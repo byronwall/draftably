@@ -5,9 +5,10 @@
  */
 import { validate } from '@draftably/runtime';
 import { MAX_SOURCE_BYTES, SourceError } from '../../../src/lib/render-url';
+import { ROUTING_HEADER } from './render';
 import { keyAccount, type AuthEnv } from './auth';
 import { balance } from './credits';
-import { type Format, type RuntimeNote } from './draw';
+import { ROUTE_WORK, type Format, type RuntimeNote } from './draw';
 import { ApiError, DiagramError, errorJson } from './errors';
 import { toDraft, type Note } from './mermaid';
 import { embedUrl, render } from './render';
@@ -81,7 +82,7 @@ export async function checkDiagram(r: DrawRequest, rendered: RuntimeNote[] = [])
     };
   }
   const result = await validate(draft, {
-    limits: { maxSourceBytes: MAX_SOURCE_BYTES },
+    limits: { maxSourceBytes: MAX_SOURCE_BYTES, maxRouteWork: ROUTE_WORK },
     layoutChecks: true,
   });
   if (!result.ok)
@@ -138,6 +139,7 @@ export async function handleApi(req: Request, env: ApiEnv, ctx: ExecutionContext
         );
         const { headers } = drawn.out;
         headers.set('X-Draftably-Cache', drawn.hit ? 'hit' : 'miss');
+        if (drawn.routing) headers.set(ROUTING_HEADER, drawn.routing);
         if (drawn.left)
           headers.set('X-Draftably-Credits-Left', String(drawn.left.grant + drawn.left.bought));
         return new Response(drawn.out.body, { headers });

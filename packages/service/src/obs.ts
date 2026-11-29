@@ -46,6 +46,8 @@ export interface Wide {
   source_type?: string;
   source_bytes?: number;
   out_bytes?: number;
+  /** How routing ended when it ran out of its work limit: `rough` or `stopped`. */
+  routing?: string;
   scale?: number;
   scheme?: string;
   pixels?: number;

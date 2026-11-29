@@ -11,7 +11,7 @@
  */
 import { encodeSource, MAX_SEGMENT } from '../../../src/lib/render-url';
 import { balance, COST, spend, type Balance } from './credits';
-import { draw } from './draw';
+import { draw, type RuntimeNote } from './draw';
 import { ApiError } from './errors';
 import { freshness, sourceType } from './mermaid';
 import { bump, byteSize, note, span } from './obs';
@@ -30,7 +30,12 @@ export interface Drawn {
   cacheControl: string;
   /** The balance after a paid miss. */
   left?: Balance;
+  /** How routing ended when it ran out of its work limit: `rough` or `stopped`. */
+  routing?: string;
 }
+
+/** The response header, also kept on the cached image, that carries `Drawn.routing`. */
+export const ROUTING_HEADER = 'X-Draftably-Routing';
 
 // The DOM lib (for Mermaid's types) hides the Workers-only `caches.default`.
 const cache = () => (caches as unknown as { default: Cache }).default;
@@ -95,7 +100,8 @@ async function renderNow<P>(
     // A dated image's lifetime is counted again: it still ends at the next UTC midnight.
     const cacheControl = freshness(source, opts.type)?.cacheControl ?? IMMUTABLE;
     note({ out_bytes: byteSize(body) });
-    return { body, hit: true, cacheControl, out: await prepare(body, cacheControl) };
+    const routing = hit.headers.get(ROUTING_HEADER) ?? undefined;
+    return { body, hit: true, cacheControl, routing, out: await prepare(body, cacheControl) };
   }
   await beforeDraw?.();
   const cost = COST[format];
@@ -106,8 +112,10 @@ async function renderNow<P>(
     note({ credits_left: b.grant + b.bought });
     if (b.grant + b.bought < cost) throw outOfCredits();
   }
-  const body = await draw(source, format, opts);
-  note({ out_bytes: byteSize(body) });
+  const notes: RuntimeNote[] = [];
+  const body = await draw(source, format, opts, notes);
+  const routing = notes.find(n => n.code === 'DRAFT_ROUTE_UNFINISHED')?.nativeCode;
+  note({ out_bytes: byteSize(body), ...(routing ? { routing } : {}) });
   const cacheControl = freshness(source, opts.type)?.cacheControl ?? IMMUTABLE;
   const out = await prepare(body, cacheControl);
   let left: Balance | undefined;
@@ -131,10 +139,18 @@ async function renderNow<P>(
   }
   ctx.waitUntil(
     span('cache.put', { format, out_bytes: byteSize(body) }, () =>
-      cache().put(key, new Response(body, { headers: { 'Cache-Control': cacheControl } })),
+      cache().put(
+        key,
+        new Response(body, {
+          headers: {
+            'Cache-Control': cacheControl,
+            ...(routing ? { [ROUTING_HEADER]: routing } : {}),
+          },
+        }),
+      ),
     ),
   );
-  return { body, hit: false, cacheControl, left, out };
+  return { body, hit: false, cacheControl, left, out, routing };
 }
 
 /**
