@@ -30,7 +30,7 @@ export interface CompileLimits {
    * drawing checks of `validate` keep only the checks that need no lines, with the same warning.
    * No limit unless set.
    */
-  maxRouteWork: number;
+  maxRouteWork?: number;
 }
 
 export interface RenderLimits extends CompileLimits {

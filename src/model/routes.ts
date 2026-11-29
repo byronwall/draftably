@@ -408,6 +408,10 @@ function shiftedLabel(
   home?: Rect,
   work?: LabelWork,
 ): EdgeLabelBox {
+  const a0 = points[0] || { x: 0, y: 0 },
+    b0 = points[1] || a0,
+    middle = { x: (a0.x + b0.x) / 2, y: (a0.y + b0.y) / 2, w, h };
+  if (work && work.left < 0) return middle;
   const shifted: EdgeLabelBox[] = [],
     // A spot made costs a quarter step; one tried, two and a step per 16 boxes and labels.
     step = 2 + ((obstacles.length + existing.length) >> 4);
@@ -475,9 +479,7 @@ function shiftedLabel(
     const rank = s.score! - cost(s) * 16;
     if (rank > top || (rank === top && i < best)) [best, top] = [i, rank];
   }
-  const a = points[0] || { x: 0, y: 0 },
-    b = points[1] || a;
-  return best >= 0 ? shifted[best] : { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, w, h };
+  return best >= 0 ? shifted[best] : middle;
 }
 
 export interface DrawnRoute extends Route {
@@ -1064,11 +1066,6 @@ export function drawRoutes(
       labelWork,
     ),
     labels = new Map(labelled.map((route, i) => [route, boxes[i]]));
-  if (allowance && labelWork) {
-    allowance.labels = labelWork.left;
-    // Labels placed with less search than without a limit: not the full drawing.
-    if (labelWork.left < 0) note('rough');
-  }
   // A label can fit between two boxes while its padding still hides the arrowhead.
   // Trim the padding only when the full text and a small margin fit beside the wings.
   for (const [route, label] of labels) {
@@ -1143,18 +1140,26 @@ export function drawRoutes(
       ...route,
       label: labels.get(route) ?? null,
       path: drawnPath(route.points, edge, radius),
-      halo: halos
-        ? haloPath(
-            route.points,
-            result.routes
-              .filter((_, j) => j !== i && !(whole.has(i) && whole.has(j)))
-              .map(r => r.points),
-            frames,
-          )
-        : '',
+      // Past the label share, the lines left get no halo where they cross.
+      halo:
+        halos && !(labelWork && labelWork.left < 0)
+          ? haloPath(
+              route.points,
+              result.routes
+                .filter((_, j) => j !== i && !(whole.has(i) && whole.has(j)))
+                .map(r => r.points),
+              frames,
+              labelWork,
+            )
+          : '',
       ...(c?.to ? { cross: c.to.cross } : c?.from ? { cross: c.from.cross } : {}),
     };
   });
+  if (allowance && labelWork) {
+    allowance.labels = labelWork.left;
+    // Labels or halos made with less search than without a limit: not the full drawing.
+    if (labelWork.left < 0) note('rough');
+  }
   // Later lines draw over earlier ones, so a whole line goes last and the other line gives way.
   return [...drawn.filter((_, i) => !whole.has(i)), ...drawn.filter((_, i) => whole.has(i))];
 }
@@ -1222,7 +1227,17 @@ export function wholeLines(lines: { points: Point[]; marks: Rect[] }[]): Set<num
 }
 
 /** The pieces of `points` around each place it crosses `others` or a frame's border, as a path. */
-export function haloPath(points: Point[], others: Point[][], frames: Rect[]): string {
+/**
+ * The halo pieces where a line crosses others and group frames. With `work`, it costs a step
+ * per 16 segments it tests, and 32 per piece: about what the renderer spends sampling the
+ * surface under it.
+ */
+export function haloPath(
+  points: Point[],
+  others: Point[][],
+  frames: Rect[],
+  work?: LabelWork,
+): string {
   const box = boxOf(points);
   // Lines whose boxes miss this one's cannot cross it; the rest keep their order.
   const cuts = [
@@ -1238,6 +1253,7 @@ export function haloPath(points: Point[], others: Point[][], frames: Rect[]): st
     ),
   ];
   const out: string[] = [];
+  if (work) work.left -= 1 + ((cuts.length * points.length) >> 4);
   for (const s of segsOf(points)) {
     const len = Math.hypot(s[1].x - s[0].x, s[1].y - s[0].y);
     if (!len) continue;
@@ -1250,6 +1266,7 @@ export function haloPath(points: Point[], others: Point[][], frames: Rect[]): st
         from = Math.max(0, at - HALO_REACH),
         to = Math.min(len, at + HALO_REACH);
       const r = (n: number) => Math.round(n * 10) / 10;
+      if (work) work.left -= 32;
       out.push(
         `M${r(s[0].x + dx * from)} ${r(s[0].y + dy * from)}L${r(s[0].x + dx * to)} ${r(s[0].y + dy * to)}`,
       );
@@ -1336,7 +1353,7 @@ const recent = new Map<string, RoutingResult>();
  * them after the full routing ran out); `stopped`, some lines run through what is in the way.
  */
 export type RouteEnd = 'full' | 'rough' | 'stopped';
-const ENDS: RouteEnd[] = ['full', 'rough', 'stopped'];
+export const ROUTE_ENDS: RouteEnd[] = ['full', 'rough', 'stopped'];
 
 /**
  * What a `routeWork` scope may still spend, in grid steps: routing's share (three quarters) and
@@ -1353,7 +1370,7 @@ let allowance: Allowance | null = null;
 let quickAfter = false;
 let worst: RouteEnd = 'full';
 const note = (end: RouteEnd) => {
-  if (ENDS.indexOf(end) > ENDS.indexOf(worst)) worst = end;
+  if (ROUTE_ENDS.indexOf(end) > ROUTE_ENDS.indexOf(worst)) worst = end;
 };
 
 /**

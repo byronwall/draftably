@@ -44,3 +44,13 @@ it('validate keeps the box checks and says the line checks did not finish', asyn
   for (const line of ['edge-through-node', 'edge-through-title', 'label-collision'])
     expect(codes).not.toContain(line);
 });
+
+it('a limited Compare keeps both color schemes', async () => {
+  // The dark pass routes the panels again: it must route them as the light pass did.
+  const source = grouped()
+    .replace('version=1', 'version=1\ncompare "before" "after"')
+    .replace(/^node n3 "Service 3"(.*)$/m, '~node n3 "Service 3"$1 shape=diamond was-shape=box');
+  const r = await renderSvg(source, { colorScheme: 'auto', limits: { maxRouteWork: 1_000 } });
+  expect(r.ok && end(r)).toBe('stopped');
+  expect(r.ok && r.value.svg.includes('light-dark(')).toBe(true);
+});
