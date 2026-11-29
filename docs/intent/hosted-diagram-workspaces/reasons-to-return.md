@@ -1,0 +1,36 @@
+# What brings someone back to a diagram?
+
+A useful retention measure is a second job completed with an existing diagram. Count a human who uses last week's diagram to resolve a new question, or an agent that reuses it in a later user-initiated task. Count scheduled API traffic separately. A feature that eliminates the need to open Draftably can still succeed.
+
+## Sixteen reasons to return
+
+| Trigger | Product idea | Smallest convincing example |
+| --- | --- | --- |
+| Someone disputes an arrow | **Ask about this connection.** Anchor a question, answer and supporting evidence to an edge. Keep unresolved questions available to the next agent. | A reviewer asks whether payment retries are bounded. The owner answers with the policy and a test link. A later reader can inspect both. |
+| A developer changes a linked file | **Verify this diagram.** Bind a view to deliberately selected paths or symbols and a last-verified commit. Show the relevant diff and offer Confirm, Revise or Unlink. | One PR touches retry policy and one changes an unrelated README. Only the first enters the review queue. A changed file establishes a reason to review; it proves no diagram assertion by itself. |
+| A new incident starts | **Show what actually happened.** Overlay one supplied trace or event fixture on an authored sequence, with an explicit mapping and gaps where evidence is missing. | Compare a successful checkout with a timeout. The same sequence highlights where the two diverged. Start with pasted JSON before a telemetry integration. |
+| Support gets a familiar ticket | **Use a diagram as a runbook.** Attach a diagnostic question and a next step to a branch. Keep each run's observations separate from the canonical diagram. | Two support reps use the same refund workflow. Each can hand off their position and observations without editing the guide. |
+| A design decision resurfaces | **Keep the road not taken.** Branch a proposal and attach the decision, rationale and reconsideration condition to the fork. | Reopen the queue-versus-direct-call decision when ordering guarantees change. See the rejected design and why it lost. |
+| A teammate joins | **Practice a failure.** Hide the next steps, ask the learner to predict them, then reveal the author's explanation. | A new hire predicts what happens after a token expires. The maintainer sees which transition people repeatedly misunderstand. |
+| An incident crosses systems | **Where else does this component appear?** Give a deliberately linked entity a stable key across diagrams. Offer backlinks to relevant views. | From Payments, find the onboarding sequence and failure runbook. Another team's unrelated Payments label stays separate. |
+| An engineer is writing a PR | **Suggest a diagram at the point of work.** Given changed paths or an explicit topic, return up to three relevant workspace views with a reason. | An agent editing retry policy retrieves an existing diagram for the PR description. Measure accepted suggestions and suppress repeated dismissals. |
+| Someone starts a recurring deliverable | **A recipe that asks for missing inputs.** Parameterize a set of views, their relationships and evidence slots. | Start a service launch packet. Supply service name and owner once. The packet asks for its missing failure path and links to the runbook. |
+| A diagram already lives in a wiki | **Give the embed a useful doorway.** Offer optional actions to inspect the source, report an error on a node, or see related views under existing permissions. | A reader notices an obsolete queue in the wiki. The owner receives the exact element and edition the reader saw. |
+| A release needs explanation | **Tell me who needs this change.** Associate a change with reader roles and draft a short, reviewable release explanation. | Removing automatic retries matters to support and SDK users. Generate two accurate blurbs from the same accepted change, with links to the relevant step. |
+| Someone has only two minutes | **Read the same system at different depths.** Author named views with a small visible subset and an explicit expansion path. | A lead sees five business steps. An engineer expands just the payment step and retains their place when collapsing it. |
+| An agent finishes a long session | **Curate the run in one pass.** Present its candidates as a contact sheet with keep, replace, group and leave-in-history actions. | Twelve renders become two canonical diagrams and one alternative. A fresh agent can tell which three the user endorsed. |
+| The same domain rule appears in five views | **Check a diagram assertion.** Let authors name a small invariant over the source graph and return a counterexample when it fails. | A retry cycle must contain a bounded-exit branch. Start with explicit node IDs and one fixture. Label the result as a check on the drawing. |
+| A team hands work to another team | **Leave a resumption point.** Save the exact view, selected elements, open question and intended next action as a compact MCP-readable handoff. | Friday's agent stops at the dead-letter path. Monday's agent opens directly there and asks for the missing policy without rereading the whole workspace. |
+| A designer needs a second opinion | **A blind choice between alternatives.** Present two candidate views at equal scale and ask a concrete comprehension question before revealing the author or rationale. | Which retry diagram lets a reviewer correctly identify the terminal failure? Keep the answer and time alongside the choice. |
+
+## Three different bets worth testing
+
+1. **Developers return because the workspace remembers what they trust.** Run the evidence-bound review queue in shadow mode against ten historical changes in one repo. Have the diagram owner label each prompt useful or noise. Expand only if the owner wants the queue enabled for the next real PR.
+2. **Agents return because prior work makes the next task cheaper.** Replay five real follow-up prompts in fresh sessions, with and without the curated handoff. Record correct reuse of a prior diagram, duplicate diagrams created and user corrections. Reject the design if it makes the agent confidently reuse obsolete work.
+3. **Operators return because the diagram helps finish a live task.** Give two people a simulated failed checkout, the same sequence and the same event data. Give one the trace overlay, then swap conditions on a second fixture. Compare correct diagnosis, time and unsupported claims. Build a provider adapter only if the overlay helps them explain where evidence ends.
+
+## Open choices
+
+Choose the recurring job before choosing an integration. A solo developer has enough authority to test curation and handoffs immediately. A repository owner can judge freshness prompts. Runbooks and trace overlays need someone with a recurring operational question and representative examples.
+
+Start with the cheapest test that fits an actual week of work. Suggested pilot: one Draftably repo, one active PR, two sessions on different days, and a check that the second session used the right prior diagram.
