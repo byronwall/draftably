@@ -80,11 +80,16 @@ export async function checkDiagram(r: DrawRequest, rendered: RuntimeNote[] = [])
       diagnostics: [{ severity: 'error', message: e.message, ...at(line) }],
     };
   }
-  const result = await validate(draft, { limits: { maxSourceBytes: MAX_SOURCE_BYTES } });
+  const result = await validate(draft, {
+    limits: { maxSourceBytes: MAX_SOURCE_BYTES },
+    layoutChecks: true,
+  });
   if (!result.ok)
     noteError('ERR_SOURCE', result.diagnostics.find(d => d.severity === 'error')?.code);
-  // Lines in a draft converted from Mermaid name nothing the caller wrote, so they are left out.
+  // Lines in a draft converted from Mermaid name nothing the caller wrote, so they are left out,
+  // and each note says its ids and fixes are in the converted source.
   const own = r.opts.type === 'draftably';
+  const said = (m: string) => (own ? m : `In the Draftably source converted from Mermaid: ${m}`);
   const seen = new Set(result.diagnostics.map(d => `${d.message}@${d.location?.line ?? ''}`));
   const extra = rendered.filter(d => !seen.has(`${d.message}@${d.location?.line ?? ''}`));
   return {
@@ -94,7 +99,7 @@ export async function checkDiagram(r: DrawRequest, rendered: RuntimeNote[] = [])
       ...notes.map(n => ({ severity: 'warning', message: n.message, ...at(n.line) })),
       ...[...result.diagnostics, ...extra].map(d => ({
         severity: d.severity,
-        message: d.message,
+        message: said(d.message),
         ...(own ? at(d.location?.line) : {}),
       })),
     ],

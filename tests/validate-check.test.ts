@@ -12,7 +12,7 @@ it('validate gives the same notes as draftably check on every example', async ()
   expect(files.length).toBeGreaterThan(20);
   for (const f of files) {
     const source = fs.readFileSync(path.join('examples', f), 'utf8');
-    const result = await validate(source);
+    const result = await validate(source, { layoutChecks: true });
     const want = checkNotes(await compile(source)).map(d => `${d.level} ${d.line} ${d.message}`);
     const got = result.diagnostics.map(d => `${d.severity} ${d.location?.line} ${d.message}`);
     expect(got, f).toEqual(want);
@@ -42,6 +42,19 @@ edge shipped ship -> end
 edge cancelled cancel -> end
 layout root engine=layered direction=down
 `;
-  const result = await validate(source);
+  // Off by default: the Mermaid package's parse() only needs to know the source compiles.
+  expect((await validate(source)).diagnostics.map(d => d.nativeCode)).not.toContain(
+    'backward-side',
+  );
+  const result = await validate(source, { layoutChecks: true });
   expect(result.diagnostics.map(d => d.nativeCode)).toContain('backward-side');
+});
+
+// The hosted check has 5 s of CPU; routing a large diagram takes longer.
+it('validate skips layout checks over the size limit and says so', async () => {
+  const lines = ['diagram "big"'];
+  for (let i = 0; i < 90; i++) lines.push(`node n${i} "Node ${i}"`);
+  for (let i = 1; i < 90; i++) lines.push(`edge e${i} n${i - 1} -> n${i}`);
+  const result = await validate(lines.join('\n'), { layoutChecks: true });
+  expect(result.diagnostics.map(d => d.nativeCode)).toContain('layout-checks-skipped');
 });

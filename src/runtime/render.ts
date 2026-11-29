@@ -4,7 +4,7 @@ import { runtimeVersion, fontMetricsVersion } from './version';
 import { forScheme, resolveAppearance } from '../model/appearance';
 import { mergeSchemes } from './schemes';
 import { compile, type Scene } from '../dsl/compile';
-import { checkNotes } from '../dsl/conflicts';
+import { cappedCheckNotes } from '../dsl/conflicts';
 import { projectScene } from '../dsl/project';
 import { DslError, parseModel, type Model } from '../dsl/syntax';
 import { withState } from '../model/status';
@@ -522,7 +522,7 @@ export async function validate(
         ),
       );
     const errors = scene.diagnostics.filter(d => d.level === 'error');
-    if (errors.length)
+    if (errors.length && !options.layoutChecks)
       return {
         ok: false,
         reason: 'input',
@@ -530,18 +530,20 @@ export async function validate(
           diagnostic('DRAFT_COMPILE', d.message, sourceId, d.line, undefined, d.code, d.ids),
         ),
       };
-    // The same notes as `draftably check`, so the service's check matches the CLI's.
-    return {
-      ok: true,
-      diagnostics: checkNotes(scene).map(d => ({
-        code: 'DRAFT_COMPILE',
-        severity: d.level,
-        message: d.message,
-        ...(d.line ? { location: { ...(sourceId ? { sourceId } : {}), line: d.line } } : {}),
-        itemIds: [...d.ids],
-        nativeCode: d.code,
-      })),
-    };
+    // With layoutChecks, the notes `draftably check` gives, warnings kept beside any errors, so
+    // the service's check matches the CLI's.
+    const notes = options.layoutChecks ? cappedCheckNotes(scene) : scene.diagnostics;
+    const diagnostics = notes.map(d => ({
+      code: 'DRAFT_COMPILE',
+      severity: d.level,
+      message: d.message,
+      ...(d.line ? { location: { ...(sourceId ? { sourceId } : {}), line: d.line } } : {}),
+      itemIds: [...d.ids],
+      nativeCode: d.code,
+    }));
+    return notes.some(d => d.level === 'error')
+      ? { ok: false, reason: 'input', diagnostics }
+      : { ok: true, diagnostics };
   } catch (error) {
     const d = nativeDiagnostic(error, sourceId);
     return fail(
