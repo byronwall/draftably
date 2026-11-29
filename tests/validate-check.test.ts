@@ -49,12 +49,3 @@ layout root engine=layered direction=down
   const result = await validate(source, { layoutChecks: true });
   expect(result.diagnostics.map(d => d.nativeCode)).toContain('backward-side');
 });
-
-// The hosted check has 5 s of CPU; routing a large diagram takes longer.
-it('validate skips layout checks over the size limit and says so', async () => {
-  const lines = ['diagram "big"'];
-  for (let i = 0; i < 90; i++) lines.push(`node n${i} "Node ${i}"`);
-  for (let i = 1; i < 90; i++) lines.push(`edge e${i} n${i - 1} -> n${i}`);
-  const result = await validate(lines.join('\n'), { layoutChecks: true });
-  expect(result.diagnostics.map(d => d.nativeCode)).toContain('layout-checks-skipped');
-});

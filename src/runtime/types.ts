@@ -70,8 +70,8 @@ export interface ValidateOptions {
   limits?: Partial<CompileLimits>;
   /**
    * Also give the drawing checks `draftably check` gives: overlaps, lines through boxes, links
-   * against the flow. They route the drawing, so they cost far more than compiling; a diagram
-   * over `LAYOUT_CHECK_LIMIT` boxes, groups and links gets a note that they were skipped.
+   * against the flow. They route the drawing as rendering does (and share its route cache), so
+   * they cost about one render, far more than compiling.
    */
   layoutChecks?: boolean;
 }

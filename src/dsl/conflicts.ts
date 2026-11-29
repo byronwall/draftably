@@ -249,28 +249,6 @@ export const checkNotes = (scene: Scene, fileNotes: Diagnostic[] = []): Diagnost
   ...sceneConflicts(scene),
 ];
 
-/**
- * The most boxes, groups and links a hosted check routes. The checks' CPU time grows fast with
- * size: about 1.6 s at 60 boxes and 75 links, 3 to 4 s at 80 and 100, 7 s at 100 and 126 (Node,
- * an M-series Mac); a hosted check gets 5 s. The largest example takes 0.35 s.
- */
-export const LAYOUT_CHECK_LIMIT = 150;
-
-/** `checkNotes` when the scene is within `LAYOUT_CHECK_LIMIT`; else its own notes and why. */
-export function cappedCheckNotes(scene: Scene): Diagnostic[] {
-  const size = scene.objects.length + scene.edges.length;
-  if (size <= LAYOUT_CHECK_LIMIT) return checkNotes(scene);
-  return [
-    ...scene.diagnostics,
-    {
-      level: 'info',
-      code: 'layout-checks-skipped',
-      message: `Drawing checks (overlaps, lines through boxes, links against the flow) were skipped: ${scene.objects.length} boxes and groups and ${scene.edges.length} links are over ${LAYOUT_CHECK_LIMIT} in all. Run draftably check to see them.`,
-      ids: [],
-    },
-  ];
-}
-
 export function sceneConflicts(scene: Scene): Diagnostic[] {
   const doc = projectScene(scene);
   const { vg, rects } = visibleRects(doc);
