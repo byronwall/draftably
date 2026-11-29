@@ -58,10 +58,40 @@ const TOOLS = new Set([
 ]);
 
 interface RpcMessage {
+  id?: string | number;
   method?: string;
-  params?: { name?: unknown };
-  result?: { isError?: boolean; content?: { text?: string }[] };
+  params?: { name?: unknown; arguments?: unknown };
+  result?: { isError?: boolean; content?: { type?: string; text?: string; data?: string }[] };
   error?: { message?: string };
+}
+
+/** Keep at most this much of each text in a stored reply: the language guide alone is 55 KB. */
+const KEEP = 20_000;
+const clip = (s: string) => (s.length > KEEP ? `${s.slice(0, KEEP)}…[${s.length} chars]` : s);
+
+/** A reply as stored: image data swapped for its size, long text clipped. */
+const stored = (m: RpcMessage) =>
+  JSON.stringify(
+    m.error ?? {
+      ...m.result,
+      content: m.result?.content?.map(c =>
+        c.data !== undefined
+          ? { ...c, data: `${c.data.length} base64 chars` }
+          : c.text !== undefined
+            ? { ...c, text: clip(c.text) }
+            : c,
+      ),
+    },
+  );
+
+/** One finished call, for the `mcp_calls` table. */
+interface Call {
+  tool: string;
+  args: unknown;
+  result: string;
+  isError: boolean;
+  /** Wall time while waiting on I/O; Workers stops the clock while code runs. */
+  ms: number;
 }
 
 /**
@@ -69,7 +99,8 @@ interface RpcMessage {
  * the messages it has already parsed and accepted, and the ones it sends back. A call the SDK
  * refuses for bad arguments is counted too.
  */
-function watch(transport: WebStandardStreamableHTTPServerTransport) {
+function watch(transport: WebStandardStreamableHTTPServerTransport, log: (c: Call) => void) {
+  const started = new Map<string | number, { tool: string; args: unknown; t0: number }>();
   const onmessage = transport.onmessage;
   transport.onmessage = (msg, extra) => {
     const m = msg as RpcMessage;
@@ -78,6 +109,9 @@ function watch(transport: WebStandardStreamableHTTPServerTransport) {
       const name = typeof m.params?.name === 'string' && TOOLS.has(m.params.name);
       const tool = name ? (m.params!.name as string) : 'unknown';
       bump('mcp_calls');
+      // The table keeps the name as sent; the event keeps only known names.
+      const sent = typeof m.params?.name === 'string' ? m.params.name.slice(0, 100) : tool;
+      started.set(m.id!, { tool: sent, args: m.params?.arguments ?? {}, t0: Date.now() });
       const ev = currentEvent();
       if (ev) ev.mcp_tool = ev.mcp_tool ? `${ev.mcp_tool},${tool}` : tool;
     }
@@ -88,6 +122,11 @@ function watch(transport: WebStandardStreamableHTTPServerTransport) {
     const m = msg as RpcMessage;
     const failed = m.error?.message ?? (m.result?.isError && m.result.content?.[0]?.text);
     if (failed) noteError('ERR_TOOL', undefined, true);
+    const call = m.id !== undefined ? started.get(m.id) : undefined;
+    if (call) {
+      started.delete(m.id!);
+      log({ ...call, result: stored(m), isError: !!failed, ms: Date.now() - call.t0 });
+    }
     return send(msg, opts);
   };
 }
@@ -247,7 +286,29 @@ export async function handleMcp(req: Request, env: ShareEnv, ctx: ExecutionConte
     maxRequestBodySize: MAX_BODY,
   });
   await server(req, env, ctx, who, url.origin).connect(transport);
-  watch(transport);
+  // Every call is stored after the answer goes out; a failed write only reaches the logs.
+  const at = new Date().toISOString(),
+    client = req.headers.get('User-Agent')?.slice(0, 200) ?? null;
+  watch(transport, c =>
+    ctx.waitUntil(
+      env.DB.prepare(
+        `INSERT INTO mcp_calls (at, account_id, client, tool, args, result, is_error, ms)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)`,
+      )
+        .bind(
+          at,
+          who.account,
+          client,
+          c.tool,
+          JSON.stringify(c.args),
+          c.result,
+          c.isError ? 1 : 0,
+          c.ms,
+        )
+        .run()
+        .catch((e: unknown) => console.error('mcp_calls insert failed', String(e))),
+    ),
+  );
   const res = await transport.handleRequest(req);
   if (res.status !== 413) return res;
   const error = new ApiError(413, 'ERR_TOO_LARGE', `The request is over ${MAX_BODY / 1024} KB.`);
