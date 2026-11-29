@@ -148,7 +148,7 @@ function server(req: Request, env: ShareEnv, ctx: ExecutionContext, who: Payer, 
     'validate_diagram',
     {
       description:
-        'Check a diagram without drawing it. Returns errors and warnings with line numbers. Free.',
+        'Check a diagram without drawing it. Gives the same notes as `draftably check`: errors, layout warnings (overlaps, a link that leaves its box against the flow) and hints, with line numbers. Free.',
       inputSchema: { code, type },
     },
     async args =>

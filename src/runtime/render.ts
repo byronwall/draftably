@@ -4,6 +4,7 @@ import { runtimeVersion, fontMetricsVersion } from './version';
 import { forScheme, resolveAppearance } from '../model/appearance';
 import { mergeSchemes } from './schemes';
 import { compile, type Scene } from '../dsl/compile';
+import { checkNotes } from '../dsl/conflicts';
 import { projectScene } from '../dsl/project';
 import { DslError, parseModel, type Model } from '../dsl/syntax';
 import { withState } from '../model/status';
@@ -529,9 +530,10 @@ export async function validate(
           diagnostic('DRAFT_COMPILE', d.message, sourceId, d.line, undefined, d.code, d.ids),
         ),
       };
+    // The same notes as `draftably check`, so the service's check matches the CLI's.
     return {
       ok: true,
-      diagnostics: scene.diagnostics.map(d => ({
+      diagnostics: checkNotes(scene).map(d => ({
         code: 'DRAFT_COMPILE',
         severity: d.level,
         message: d.message,
