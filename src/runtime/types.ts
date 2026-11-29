@@ -68,6 +68,12 @@ export interface ValidateOptions {
   sourceId?: string;
   signal?: AbortSignal;
   limits?: Partial<CompileLimits>;
+  /**
+   * Also give the drawing checks `draftably check` gives: overlaps, lines through boxes, links
+   * against the flow. They route the drawing as rendering does (and share its route cache), so
+   * they cost about one render, far more than compiling.
+   */
+  layoutChecks?: boolean;
 }
 
 export interface ItemSummary {

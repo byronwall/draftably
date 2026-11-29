@@ -238,6 +238,17 @@ export function findConflicts(
 }
 
 /** Project a compiled scene, route it as the CLI draws it, and report its conflicts. */
+/**
+ * Every note `draftably check` gives for a compiled scene, in its order: the compiler's notes,
+ * then `fileNotes` (link checks that need the file on disk), then drawing conflicts. The CLI and
+ * the runtime's `validate` (and so the service's check) both use this, so they cannot drift.
+ */
+export const checkNotes = (scene: Scene, fileNotes: Diagnostic[] = []): Diagnostic[] => [
+  ...scene.diagnostics,
+  ...fileNotes,
+  ...sceneConflicts(scene),
+];
+
 export function sceneConflicts(scene: Scene): Diagnostic[] {
   const doc = projectScene(scene);
   const { vg, rects } = visibleRects(doc);

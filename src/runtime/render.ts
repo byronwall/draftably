@@ -4,6 +4,7 @@ import { runtimeVersion, fontMetricsVersion } from './version';
 import { forScheme, resolveAppearance } from '../model/appearance';
 import { mergeSchemes } from './schemes';
 import { compile, type Scene } from '../dsl/compile';
+import { checkNotes } from '../dsl/conflicts';
 import { projectScene } from '../dsl/project';
 import { DslError, parseModel, type Model } from '../dsl/syntax';
 import { withState } from '../model/status';
@@ -521,6 +522,8 @@ export async function validate(
         ),
       );
     const errors = scene.diagnostics.filter(d => d.level === 'error');
+    // A source with errors gets only its errors: the drawing checks route it, which can cost
+    // seconds that rendering never spends (it stops at the first error).
     if (errors.length)
       return {
         ok: false,
@@ -529,17 +532,20 @@ export async function validate(
           diagnostic('DRAFT_COMPILE', d.message, sourceId, d.line, undefined, d.code, d.ids),
         ),
       };
-    return {
-      ok: true,
-      diagnostics: scene.diagnostics.map(d => ({
-        code: 'DRAFT_COMPILE',
-        severity: d.level,
-        message: d.message,
-        ...(d.line ? { location: { ...(sourceId ? { sourceId } : {}), line: d.line } } : {}),
-        itemIds: [...d.ids],
-        nativeCode: d.code,
-      })),
-    };
+    // With layoutChecks, the notes `draftably check` gives, so the service's check matches the
+    // CLI's. A drawing conflict can itself be an error.
+    const notes = options.layoutChecks ? checkNotes(scene) : scene.diagnostics;
+    const diagnostics = notes.map(d => ({
+      code: 'DRAFT_COMPILE',
+      severity: d.level,
+      message: d.message,
+      ...(d.line ? { location: { ...(sourceId ? { sourceId } : {}), line: d.line } } : {}),
+      itemIds: [...d.ids],
+      nativeCode: d.code,
+    }));
+    return notes.some(d => d.level === 'error')
+      ? { ok: false, reason: 'input', diagnostics }
+      : { ok: true, diagnostics };
   } catch (error) {
     const d = nativeDiagnostic(error, sourceId);
     return fail(

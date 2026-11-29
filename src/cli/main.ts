@@ -9,7 +9,7 @@ import path from 'node:path';
 import { isMainThread, workerData } from 'node:worker_threads';
 import { compile, type Diagnostic } from '../dsl/compile';
 import { compareDetailed } from '../dsl/compare';
-import { hintMoves, sceneConflicts } from '../dsl/conflicts';
+import { checkNotes, hintMoves } from '../dsl/conflicts';
 import { statusLabel, usedStatuses, withState } from '../model/status';
 import type { Diagram } from '../model/types';
 import { canonicalGeometry, projectScene } from '../dsl/project';
@@ -312,7 +312,7 @@ async function checkFile(
 ) {
   const source = await read(file),
     scene = await compile(source, codeFiles(file, source));
-  const diagnostics = [...scene.diagnostics, ...linkNotes(scene, file), ...sceneConflicts(scene)];
+  const diagnostics = checkNotes(scene, linkNotes(scene, file));
   // Measure only a file that compiles cleanly; errors come first.
   const drawn =
     metrics && !diagnostics.some(d => d.level === 'error') ? await draw(source) : undefined;
@@ -567,7 +567,7 @@ export async function main(argv: string[]): Promise<number> {
           console.log(done.changes.length ? `Applied ${done.id}:\n${done.text}` : done.text);
           if (!done.changes.length) return 0;
           const scene = await compile(fs.readFileSync(path.resolve(file!), 'utf8'));
-          const notes = [...scene.diagnostics, ...sceneConflicts(scene)];
+          const notes = checkNotes(scene);
           for (const d of notes)
             if (!flag('--quiet') || d.level !== 'info') console.log(describe(d));
           const errors = notes.filter(d => d.level === 'error').length,
