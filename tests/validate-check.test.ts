@@ -17,7 +17,8 @@ it('validate gives the same notes as draftably check on every example', async ()
     const got = result.diagnostics.map(d => `${d.severity} ${d.location?.line} ${d.message}`);
     expect(got, f).toEqual(want);
   }
-});
+  // Routes every example twice: about 5 s on CI.
+}, 60_000);
 
 it('validate reports a link that leaves its box against the flow', async () => {
   const source = `diagram "Order approval workflow"
