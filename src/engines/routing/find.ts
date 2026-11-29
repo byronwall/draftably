@@ -267,7 +267,9 @@ function findAmong(
       if (floor < cutoff()) pool.push({ c, o, raw, floor, idx, k });
     });
   };
-  for (const pair of sidePairs(ctx, e, used, edgeObs, from, to, axis, old)) {
+  // Out of work, no side pair is tried: the line is drawn through what is in the way, below.
+  const pairsOf = ctx.work.left < 0 ? [] : sidePairs(ctx, e, used, edgeObs, from, to, axis, old);
+  for (const pair of pairsOf) {
     const { c } = pair;
     if (!pair.tight) candidates.push(c);
     if (!pair.paths) continue;

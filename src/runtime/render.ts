@@ -37,7 +37,7 @@ const routeWorkOf = (limits: CompileLimits) =>
 /** The warning a drawing gets when its routing ran out of work, by how it ended. */
 const UNFINISHED = {
   rough:
-    'Routing ran out of its work limit before it improved every line: lines may cross more and are less tidy than `draftably render` draws them.',
+    'Routing or label placement ran out of its work limit: lines may cross more, and labels sit less clear, than `draftably render` draws them.',
   stopped:
     'Routing stopped at its work limit: some lines run straight through boxes or groups, and labels ignore the lines. `draftably render` draws this file in full.',
 };

@@ -42,7 +42,7 @@ function image(body: BodyInit, format: Format, status = 200, cache = IMMUTABLE) 
       'Content-Type': TYPES[format],
       'Cache-Control': cache,
       'Access-Control-Allow-Origin': '*',
-      'Access-Control-Expose-Headers': 'X-Draftably-Error',
+      'Access-Control-Expose-Headers': `X-Draftably-Error, ${ROUTING_HEADER}`,
       'X-Draftably-Version': runtimeVersion,
     },
   });

@@ -12,7 +12,7 @@ import { placeNotes } from '../model/note';
 import { covers, segments, segmentInside, shrink } from '../model/geometry';
 import { groupHeaderFor } from '../model/labels';
 import { groupTitleInk, labelBoxes } from '../model/label-hits';
-import { computeRoutes, routeWork, type DrawnRoute } from '../model/routes';
+import { drawRoutes, routeResult, routeWork, type DrawnRoute } from '../model/routes';
 import { drawnRect } from '../model/ranges';
 import type { Diagram, Point, Rect } from '../model/types';
 import { compile, type Diagnostic, type Scene } from './compile';
@@ -257,11 +257,12 @@ export const checkNotes = (
 export function sceneConflicts(scene: Scene, work?: number): Diagnostic[] {
   const doc = projectScene(scene);
   const { vg, rects } = visibleRects(doc);
-  const { value: routes, end } = routeWork(
-    work,
-    () => computeRoutes(doc, vg, rects, { previous: [] }).routes,
-  );
-  if (end !== 'full')
+  // Labels are placed only for lines routed in full: the line checks need both.
+  const { value: routes, end } = routeWork(work, () => {
+    const result = routeResult(doc, vg, rects, { previous: [] });
+    return result.report.unfinished ? null : drawRoutes(doc, vg, rects, result);
+  });
+  if (end !== 'full' || !routes)
     return [
       ...findConflicts(scene, doc, rects, []),
       {

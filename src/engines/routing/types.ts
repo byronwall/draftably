@@ -105,6 +105,8 @@ export interface RoutingReport extends RouteMetrics {
    * was routed, but the passes that reroute them stopped. Absent when routing finished.
    */
   unfinished?: 'lines' | 'passes';
+  /** The grid steps spent, at most `work`. Present only when `work` was set. */
+  spent?: number;
 }
 
 /**

@@ -16,7 +16,7 @@ import { embedUrl, render, type Payer } from './render';
 /** What `render_diagram` says when routing ran out of its work limit. */
 const ROUTE_NOTE = {
   rough:
-    'Partial drawing: routing ran out of its work limit before it improved every line, so lines may cross more than `draftably render` draws them.',
+    'Partial drawing: routing or label placement ran out of its work limit, so lines may cross more and labels sit less clear than `draftably render` draws them.',
   stopped:
     'Partial drawing: routing stopped at its work limit, so some lines run straight through boxes or groups. `draftably render` draws this file in full; fewer groups or links also help.',
 };

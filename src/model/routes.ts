@@ -134,6 +134,7 @@ function labelSpots(
   look: ResolvedAppearance,
   avoid: LabelAvoid,
   wrap?: number,
+  work?: LabelWork,
 ) {
   const { w, h } = edgeLabelSize(label, look, false, wrap),
     spots: LabelSpot[] = [];
@@ -199,7 +200,9 @@ function labelSpots(
       }
     return out;
   };
-  for (let i = 1; i < points.length; i++) {
+  // A spot costs two steps, and one more per 16 boxes and lines it is tested against.
+  const step = 2 + ((lines.length + obstacles.length) >> 4);
+  segs: for (let i = 1; i < points.length; i++) {
     const a = points[i - 1],
       b = points[i],
       len = manhattan(a, b);
@@ -225,6 +228,7 @@ function labelSpots(
         along = { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
       for (const offset of offsets) {
         const p = flat ? { x: along.x, y: along.y + offset } : { x: along.x + offset, y: along.y };
+        if (work && (work.left -= step) < 0) break segs;
         if (obstacles.some(o => overlaps(box(p), o, 4))) continue;
         const crowding = cost(p, k > steps);
         if (!Number.isFinite(crowding)) continue;
@@ -241,6 +245,14 @@ function labelSpots(
     }
   }
   return { w, h, spots, cost };
+}
+
+/**
+ * What label placement may still spend, in steps (see `Allowance`). Past it, a label takes the
+ * spots found so far, or the middle of its first segment.
+ */
+export interface LabelWork {
+  left: number;
 }
 
 /** One edge label for `placeEdgeLabels`: its text, its route, and what it should keep clear of. */
@@ -266,15 +278,18 @@ export function placeEdgeLabels(
   obstacles: Rect[],
   look: ResolvedAppearance = resolveAppearance(),
   fixed: Rect[] = [],
+  work?: LabelWork,
 ): EdgeLabelBox[] {
+  const out = () => !!work && work.left < 0;
   const prepared = jobs.map(j => {
-      const at = labelSpots(j.label, j.points, obstacles, look, j.avoid ?? {}),
+      const at = labelSpots(j.label, j.points, obstacles, look, j.avoid ?? {}, undefined, work),
         full = edgeLabelLines(j.label, look).length;
       // A label that no spot clears of the lines around it also tries narrower wraps. Each extra
       // line costs a little, so a label keeps its own shape wherever that is about as clear.
       if (Math.min(Infinity, ...at.spots.map(s => s.cost)) < 3) return at;
       for (const wrap of LABEL_NARROW_WRAPS) {
-        const narrow = labelSpots(j.label, j.points, obstacles, look, j.avoid ?? {}, wrap),
+        if (out()) break;
+        const narrow = labelSpots(j.label, j.points, obstacles, look, j.avoid ?? {}, wrap, work),
           extra = edgeLabelLines(j.label, look, false, wrap).length - full;
         if (narrow.w >= at.w - 8 || extra <= 0) continue;
         at.spots.push(...narrow.spots.map(s => ({ ...s, cost: s.cost + extra })));
@@ -298,6 +313,7 @@ export function placeEdgeLabels(
     let best: LabelSpot | null = null,
       bestCost = Infinity;
     for (const s of prepared[i].spots) {
+      if (work && (work.left -= 2 + (others.length >> 4)) < 0) break;
       const r = rectOf(i, s);
       if (others.some(o => overlaps(r, o, 6))) continue;
       // A label within its height of another reads as one phrase with it: that costs as much as
@@ -326,6 +342,7 @@ export function placeEdgeLabels(
           obstacles.some(o => overlaps(box(p), o, 4)) || others.some(o => overlaps(box(p), o, 6)),
         cost,
         jobs[i].avoid?.home,
+        work,
       );
       costs[i] = cost(chosen[i]!) + 8;
     }
@@ -339,6 +356,7 @@ export function placeEdgeLabels(
   // it does when the labels it displaces move and, all told, fewer lines run through labels.
   const sum = () => costs.reduce((a, b) => a + b, 0);
   for (const i of order) {
+    if (out()) break;
     if (costs[i] < 3) continue;
     const solo = cheapest(i, fixed);
     if (!solo || solo.cost >= costs[i]) continue;
@@ -388,8 +406,11 @@ function shiftedLabel(
   blocked: (p: Point) => boolean,
   cost: (p: Point) => number = () => 0,
   home?: Rect,
+  work?: LabelWork,
 ): EdgeLabelBox {
-  const shifted: EdgeLabelBox[] = [];
+  const shifted: EdgeLabelBox[] = [],
+    // A spot made costs a quarter step; one tried, two and a step per 16 boxes and labels.
+    step = 2 + ((obstacles.length + existing.length) >> 4);
   for (let i = 1; i < points.length; i++) {
     const a = points[i - 1],
       b = points[i],
@@ -430,11 +451,13 @@ function shiftedLabel(
         offsets.add(center - extent - along);
         offsets.add(center + extent - along);
       }
-      for (const offset of offsets)
+      for (const offset of offsets) {
+        if (work && (work.left -= slides.length >> 2) < 0) break;
         for (const slide of offset ? slides : []) {
           const q = { x: p.x + nx * offset + ny * slide, y: p.y + ny * offset - nx * slide };
           shifted.push({ ...q, w, h, score: pScore - (Math.abs(offset) + Math.abs(slide)) * 2 });
         }
+      }
     }
   }
   // The nearest clear spot, where a line through the text (cost 5) counts as 40px further: the
@@ -447,6 +470,7 @@ function shiftedLabel(
   for (const i of order) {
     const s = shifted[i];
     if (s.score! < top) break;
+    if (work && (work.left -= step) < 0) break;
     if (blocked(s)) continue;
     const rank = s.score! - cost(s) * 16;
     if (rank > top || (rank === top && i < best)) [best, top] = [i, rank];
@@ -1012,6 +1036,7 @@ export function drawRoutes(
     return open.get(ancestors(doc, e.a).find(g => up.has(g) && open.has(g)) ?? '');
   };
   // Labels are placed together once every route exists, so none sits on a line drawn after it.
+  const labelWork = allowance ? { left: allowance.labels } : undefined;
   const labelled = result.routes.filter(route => byEdge.get(route.id)!.label && !message(route)),
     boxes = placeEdgeLabels(
       labelled.map(route => {
@@ -1035,8 +1060,15 @@ export function drawRoutes(
       }),
       obstacles,
       look,
+      [],
+      labelWork,
     ),
     labels = new Map(labelled.map((route, i) => [route, boxes[i]]));
+  if (allowance && labelWork) {
+    allowance.labels = labelWork.left;
+    // Labels placed with less search than without a limit: not the full drawing.
+    if (labelWork.left < 0) note('rough');
+  }
   // A label can fit between two boxes while its padding still hides the arrowhead.
   // Trim the padding only when the full text and a small margin fit beside the wings.
   for (const [route, label] of labels) {
@@ -1306,9 +1338,18 @@ const recent = new Map<string, RoutingResult>();
 export type RouteEnd = 'full' | 'rough' | 'stopped';
 const ENDS: RouteEnd[] = ['full', 'rough', 'stopped'];
 
-// The work limit `routeWork` sets, whether a full routing that runs out tries quick mode, and
-// the worst end so far.
-let workLimit: number | undefined;
+/**
+ * What a `routeWork` scope may still spend, in grid steps: routing's share (three quarters) and
+ * the label placement's (the rest). Every routing and label placement in the scope spends from
+ * it, so a drawing that routes several times (a Compare's panels) shares one limit.
+ */
+export interface Allowance {
+  routes: number;
+  labels: number;
+}
+// The scope's allowance, whether a full routing that runs out tries quick mode, and the worst
+// end so far.
+let allowance: Allowance | null = null;
 let quickAfter = false;
 let worst: RouteEnd = 'full';
 const note = (end: RouteEnd) => {
@@ -1316,19 +1357,22 @@ const note = (end: RouteEnd) => {
 };
 
 /**
- * Run `draw` with every routing in it held to `work` grid steps (see `RoutingOptions.work`), and
- * say how the worst of them ended. With `quick`, a full routing that runs out is done again in
- * quick mode, with the same limit. `draw` must not await: the limit holds only while it runs.
+ * Run `draw` with all its routing and label placement held to `work` grid steps in all (see
+ * `Allowance` and `RoutingOptions.work`), and say how the worst routing ended. A full routing may
+ * spend half of what routing has left. With `quick`, one that runs out is done again in quick
+ * mode with the rest. `draw` must not await: the limit holds only while it runs.
  */
 export function routeWork<T>(work: number | undefined, draw: () => T, quick = false) {
-  const outer = [workLimit, quickAfter, worst] as const;
-  [workLimit, quickAfter, worst] = [work, quick, 'full'];
+  const outer = [allowance, quickAfter, worst] as const;
+  const routes = work === undefined ? 0 : Math.floor((work * 3) / 4);
+  allowance = work === undefined ? null : { routes, labels: work - routes };
+  [quickAfter, worst] = [quick, 'full'];
   try {
     const value = draw();
     return { value, end: worst };
   } finally {
     const end = worst;
-    [workLimit, quickAfter, worst] = outer;
+    [allowance, quickAfter, worst] = outer;
     note(end);
   }
 }
@@ -1345,7 +1389,12 @@ function routingKey(
       previous: options.previous ?? [],
       quick: !!options.quick,
       // A full routing that runs out is not drawn: it stops at once.
-      ...(workLimit === undefined ? {} : { work: workLimit, stopWhenOut: !options.quick }),
+      ...(allowance
+        ? {
+            work: Math.max(0, options.quick ? allowance.routes : Math.floor(allowance.routes / 2)),
+            stopWhenOut: !options.quick,
+          }
+        : {}),
     };
   return { input, settings, key: JSON.stringify([input, settings]) };
 }
@@ -1382,9 +1431,10 @@ export function routeResult(
     hit = recent.get(key),
     result = hit ? structuredClone(hit) : RouteLab.compute(input, settings);
   keep(key, result);
+  if (allowance) allowance.routes -= result.report.spent ?? 0;
   const cut = result.report.unfinished;
   if (cut !== 'lines') {
-    if (cut || (settings.quick && workLimit !== undefined)) note('rough');
+    if (cut || (settings.quick && allowance)) note('rough');
     return result;
   }
   // A full routing cut in its first pass stopped there. Quick mode searches once a line and

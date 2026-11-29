@@ -39,13 +39,13 @@ export interface DrawOptions {
 export const MAX_PIXELS = 8_000_000;
 
 /**
- * The most grid steps routing may take for one drawing or check (`maxRouteWork`). Routing counts
- * work, not time: a Worker stops its clock during CPU work, and the same source must always draw
- * the same. About 8 M steps a second in Node on an M-series Mac. Every file in the repository
- * routes in full under it, byte for byte as the CLI draws it. A grouped layered DAG of 40 nodes
- * comes back rough (quick mode) and one of 60 to 100 stopped, each in under 2.5 s there.
+ * The most steps routing and label placement may take for one drawing or check (`maxRouteWork`).
+ * It counts work, not time: a Worker stops its clock during CPU work, and the same source must
+ * always draw the same. Measured cold in Node on an M-series Mac: every file in the repository
+ * draws in full under it, byte for byte as the CLI draws it; grouped layered DAGs of 20 to 100
+ * nodes (up to 364 links) come back rough or stopped in under 2.8 s, and are checked in under 1 s.
  */
-export const ROUTE_WORK = 8_000_000;
+export const ROUTE_WORK = 16_000_000;
 
 /** Options from a query string or JSON body, with defaults; anything else is refused. */
 export function drawOptions(get: (key: string) => string | null | undefined): DrawOptions {

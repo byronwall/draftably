@@ -31,6 +31,7 @@ export function compute(input: RouteInput, rawOptions: RoutingOptions = {}): Rou
           milliseconds: Date.now() - ctx.began,
           passes: 0,
           unfinished: 'lines',
+          ...spentOf(ctx),
         },
       };
     }
@@ -41,6 +42,10 @@ export function compute(input: RouteInput, rawOptions: RoutingOptions = {}): Rou
   ctx.work.lines = ctx.work.out;
   return finish(ctx);
 }
+
+/** `spent` for the report: the steps used of `work`, when it was set. */
+const spentOf = ({ rawOptions: { work }, work: { left } }: Context) =>
+  work === undefined ? {} : { spent: Math.min(work, work - left) };
 
 /** Run the quality passes with the routes in edge order. Fixed routes stay in their lanes. */
 export function finish(ctx: Context): RoutingResult {
@@ -84,6 +89,7 @@ export function finish(ctx: Context): RoutingResult {
     milliseconds: Date.now() - began,
     passes: rawOptions.quick ? 1 : s.passes,
     ...(work.out ? { unfinished: work.lines ? ('lines' as const) : ('passes' as const) } : {}),
+    ...spentOf(ctx),
   };
   return { routes, report };
 }
