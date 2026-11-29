@@ -84,6 +84,7 @@
     "o11y": "node scripts/o11y.ts",
     "service:dev": "pnpm --dir packages/service dev",
     "service:deploy": "pnpm --dir packages/service deploy",
+    "service:calls": "node scripts/mcp-calls.ts",
     "prove:runtime": "node scripts/prove-runtime-browser.ts",
     "mermaid:build": "node scripts/build-mermaid.ts",
     "frameworks:build": "node scripts/build-frameworks.ts",
