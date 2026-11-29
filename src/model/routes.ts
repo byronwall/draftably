@@ -141,6 +141,10 @@ function labelSpots(
     lines = (avoid.routes ?? []).map(route => ({
       route,
       shared: !!start && !!route[0] && manhattan(route[0], start) < 1,
+      x0: Math.min(...route.map(p => p.x)),
+      x1: Math.max(...route.map(p => p.x)),
+      y0: Math.min(...route.map(p => p.y)),
+      y1: Math.max(...route.map(p => p.y)),
     }));
   // The text itself, inside the label's padding: 8px each side, its lines of the annotation type.
   const ink =
@@ -151,11 +155,19 @@ function labelSpots(
       text = { x: r.x + 8, y: p.y - ink / 2, w: Math.max(1, w - 16), h: ink },
       through = grown(r, -1),
       touch = grown(r, 3),
-      near = grown(r, LINE_CLEARANCE);
+      near = grown(r, LINE_CLEARANCE),
+      halo = grown(text, HALO_WIDTH / 2),
+      // Every box tested below lies inside this one. A line whose own box misses it can hit
+      // none of them (`segmentHits` is strict), so skipping it changes no cost.
+      x0 = Math.min(near.x, halo.x),
+      x1 = Math.max(near.x + near.w, halo.x + halo.w),
+      y0 = Math.min(near.y, halo.y),
+      y1 = Math.max(near.y + near.h, halo.y + halo.h);
     let c = 0;
-    for (const { route, shared } of lines) {
+    for (const { route, shared, ...b } of lines) {
+      if (b.x1 <= x0 || b.x0 >= x1 || b.y1 <= y0 || b.y0 >= y1) continue;
       const hits = (q: Rect) => route.some((s, i) => i && segmentHits(route[i - 1], s, q));
-      if (clearText && hits(grown(text, HALO_WIDTH / 2))) return Infinity;
+      if (clearText && hits(halo)) return Infinity;
       if (hits(text)) c += shared ? 1 : 5;
       else if (hits(through)) c += shared ? 1 : 3;
       else if (!shared && hits(touch)) c += 2;
