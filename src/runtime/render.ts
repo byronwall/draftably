@@ -522,7 +522,9 @@ export async function validate(
         ),
       );
     const errors = scene.diagnostics.filter(d => d.level === 'error');
-    if (errors.length && !options.layoutChecks)
+    // A source with errors gets only its errors: the drawing checks route it, which can cost
+    // seconds that rendering never spends (it stops at the first error).
+    if (errors.length)
       return {
         ok: false,
         reason: 'input',
@@ -530,8 +532,8 @@ export async function validate(
           diagnostic('DRAFT_COMPILE', d.message, sourceId, d.line, undefined, d.code, d.ids),
         ),
       };
-    // With layoutChecks, the notes `draftably check` gives, warnings kept beside any errors, so
-    // the service's check matches the CLI's.
+    // With layoutChecks, the notes `draftably check` gives, so the service's check matches the
+    // CLI's. A drawing conflict can itself be an error.
     const notes = options.layoutChecks ? checkNotes(scene) : scene.diagnostics;
     const diagnostics = notes.map(d => ({
       code: 'DRAFT_COMPILE',
