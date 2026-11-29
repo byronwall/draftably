@@ -138,6 +138,12 @@ function labelSpots(
 ) {
   const { w, h } = edgeLabelSize(label, look, false, wrap),
     spots: LabelSpot[] = [];
+  // Out of work: no spots, and no lines gathered to cost them against. Gathering them costs a
+  // step a line.
+  if (work && (work.left < 0 || spend(work, avoid.routes?.length ?? 0))) {
+    work.cut = true;
+    return { w, h, spots, cost: (_p: Point) => 0 };
+  }
   const box = (p: Point) => ({ x: p.x - w / 2, y: p.y - h / 2, w, h });
   const start = points[0],
     lines = (avoid.routes ?? []).map(route => ({
@@ -228,7 +234,7 @@ function labelSpots(
         along = { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
       for (const offset of offsets) {
         const p = flat ? { x: along.x, y: along.y + offset } : { x: along.x + offset, y: along.y };
-        if (work && (work.left -= step) < 0) break segs;
+        if (spend(work, step)) break segs;
         if (obstacles.some(o => overlaps(box(p), o, 4))) continue;
         const crowding = cost(p, k > steps);
         if (!Number.isFinite(crowding)) continue;
@@ -253,7 +259,13 @@ function labelSpots(
  */
 export interface LabelWork {
   left: number;
+  /** Something was skipped for want of work: the drawing is not the unlimited one. */
+  cut?: boolean;
 }
+
+/** Spend `n` of `work`: true, and marked cut, when that leaves it overdrawn. */
+const spend = (work: LabelWork | undefined, n: number) =>
+  !!work && (work.left -= n) < 0 && (work.cut = true);
 
 /** One edge label for `placeEdgeLabels`: its text, its route, and what it should keep clear of. */
 export interface LabelJob {
@@ -288,7 +300,10 @@ export function placeEdgeLabels(
       // line costs a little, so a label keeps its own shape wherever that is about as clear.
       if (Math.min(Infinity, ...at.spots.map(s => s.cost)) < 3) return at;
       for (const wrap of LABEL_NARROW_WRAPS) {
-        if (out()) break;
+        if (out()) {
+          work!.cut = true;
+          break;
+        }
         const narrow = labelSpots(j.label, j.points, obstacles, look, j.avoid ?? {}, wrap, work),
           extra = edgeLabelLines(j.label, look, false, wrap).length - full;
         if (narrow.w >= at.w - 8 || extra <= 0) continue;
@@ -313,7 +328,7 @@ export function placeEdgeLabels(
     let best: LabelSpot | null = null,
       bestCost = Infinity;
     for (const s of prepared[i].spots) {
-      if (work && (work.left -= 2 + (others.length >> 4)) < 0) break;
+      if (spend(work, 2 + (others.length >> 4))) break;
       const r = rectOf(i, s);
       if (others.some(o => overlaps(r, o, 6))) continue;
       // A label within its height of another reads as one phrase with it: that costs as much as
@@ -356,7 +371,10 @@ export function placeEdgeLabels(
   // it does when the labels it displaces move and, all told, fewer lines run through labels.
   const sum = () => costs.reduce((a, b) => a + b, 0);
   for (const i of order) {
-    if (out()) break;
+    if (out()) {
+      work!.cut = true;
+      break;
+    }
     if (costs[i] < 3) continue;
     const solo = cheapest(i, fixed);
     if (!solo || solo.cost >= costs[i]) continue;
@@ -411,7 +429,10 @@ function shiftedLabel(
   const a0 = points[0] || { x: 0, y: 0 },
     b0 = points[1] || a0,
     middle = { x: (a0.x + b0.x) / 2, y: (a0.y + b0.y) / 2, w, h };
-  if (work && work.left < 0) return middle;
+  if (work && work.left < 0) {
+    work.cut = true;
+    return middle;
+  }
   const shifted: EdgeLabelBox[] = [],
     // A spot made costs a quarter step; one tried, two and a step per 16 boxes and labels.
     step = 2 + ((obstacles.length + existing.length) >> 4);
@@ -456,7 +477,7 @@ function shiftedLabel(
         offsets.add(center + extent - along);
       }
       for (const offset of offsets) {
-        if (work && (work.left -= slides.length >> 2) < 0) break;
+        if (spend(work, slides.length >> 2)) break;
         for (const slide of offset ? slides : []) {
           const q = { x: p.x + nx * offset + ny * slide, y: p.y + ny * offset - nx * slide };
           shifted.push({ ...q, w, h, score: pScore - (Math.abs(offset) + Math.abs(slide)) * 2 });
@@ -474,7 +495,7 @@ function shiftedLabel(
   for (const i of order) {
     const s = shifted[i];
     if (s.score! < top) break;
-    if (work && (work.left -= step) < 0) break;
+    if (spend(work, step)) break;
     if (blocked(s)) continue;
     const rank = s.score! - cost(s) * 16;
     if (rank > top || (rank === top && i < best)) [best, top] = [i, rank];
@@ -1038,7 +1059,7 @@ export function drawRoutes(
     return open.get(ancestors(doc, e.a).find(g => up.has(g) && open.has(g)) ?? '');
   };
   // Labels are placed together once every route exists, so none sits on a line drawn after it.
-  const labelWork = allowance ? { left: allowance.labels } : undefined;
+  const labelWork: LabelWork | undefined = allowance ? { left: allowance.labels } : undefined;
   const labelled = result.routes.filter(route => byEdge.get(route.id)!.label && !message(route)),
     boxes = placeEdgeLabels(
       labelled.map(route => {
@@ -1142,7 +1163,7 @@ export function drawRoutes(
       path: drawnPath(route.points, edge, radius),
       // Past the label share, the lines left get no halo where they cross.
       halo:
-        halos && !(labelWork && labelWork.left < 0)
+        halos && !(labelWork && labelWork.left < 0 && (labelWork.cut = true))
           ? haloPath(
               route.points,
               result.routes
@@ -1158,7 +1179,7 @@ export function drawRoutes(
   if (allowance && labelWork) {
     allowance.labels = labelWork.left;
     // Labels or halos made with less search than without a limit: not the full drawing.
-    if (labelWork.left < 0) note('rough');
+    if (labelWork.cut) note('rough');
   }
   // Later lines draw over earlier ones, so a whole line goes last and the other line gives way.
   return [...drawn.filter((_, i) => !whole.has(i)), ...drawn.filter((_, i) => whole.has(i))];
@@ -1229,8 +1250,8 @@ export function wholeLines(lines: { points: Point[]; marks: Rect[] }[]): Set<num
 /** The pieces of `points` around each place it crosses `others` or a frame's border, as a path. */
 /**
  * The halo pieces where a line crosses others and group frames. With `work`, it costs a step
- * per 16 segments it tests, and 32 per piece: about what the renderer spends sampling the
- * surface under it.
+ * per 16 segments it tests, and 64 and 8 a group frame per piece: about what the renderer
+ * spends sampling the surface under it.
  */
 export function haloPath(
   points: Point[],
@@ -1266,7 +1287,7 @@ export function haloPath(
         from = Math.max(0, at - HALO_REACH),
         to = Math.min(len, at + HALO_REACH);
       const r = (n: number) => Math.round(n * 10) / 10;
-      if (work) work.left -= 32;
+      spend(work, 64 + 8 * frames.length);
       out.push(
         `M${r(s[0].x + dx * from)} ${r(s[0].y + dy * from)}L${r(s[0].x + dx * to)} ${r(s[0].y + dy * to)}`,
       );
@@ -1356,9 +1377,10 @@ export type RouteEnd = 'full' | 'rough' | 'stopped';
 export const ROUTE_ENDS: RouteEnd[] = ['full', 'rough', 'stopped'];
 
 /**
- * What a `routeWork` scope may still spend, in grid steps: routing's share (three quarters) and
- * the label placement's (the rest). Every routing and label placement in the scope spends from
- * it, so a drawing that routes several times (a Compare's panels) shares one limit.
+ * What a `routeWork` scope may still spend, in steps: routing's share (three quarters of the
+ * limit) and the share for labels and crossing halos (an eighth: their steps cost about twice a
+ * routing step). Every routing and label placement in the scope spends from it, so a drawing that
+ * routes several times (a Compare's panels) shares one limit.
  */
 export interface Allowance {
   routes: number;
@@ -1382,7 +1404,7 @@ const note = (end: RouteEnd) => {
 export function routeWork<T>(work: number | undefined, draw: () => T, quick = false) {
   const outer = [allowance, quickAfter, worst] as const;
   const routes = work === undefined ? 0 : Math.floor((work * 3) / 4);
-  allowance = work === undefined ? null : { routes, labels: work - routes };
+  allowance = work === undefined ? null : { routes, labels: Math.floor(work / 8) };
   [quickAfter, worst] = [quick, 'full'];
   try {
     const value = draw();

@@ -60,8 +60,13 @@ export interface Checked {
  * Check a diagram without drawing it: `/v1/validate`, the MCP tool and the notes on a new short
  * link. A line names the submitted text, so a Mermaid fence in Markdown counts the lines before
  * it. `rendered` adds the renderer's own warnings (a dropped link), when the caller drew it.
+ * Without `layoutChecks`, only the compiler's notes: for a drawing whose routing ran out.
  */
-export async function checkDiagram(r: DrawRequest, rendered: RuntimeNote[] = []): Promise<Checked> {
+export async function checkDiagram(
+  r: DrawRequest,
+  rendered: RuntimeNote[] = [],
+  layoutChecks = true,
+): Promise<Checked> {
   const submitted = r.source.split('\n');
   const at = (line?: number) => {
     const text = line ? submitted[line - 1]?.trim() : undefined;
@@ -83,7 +88,7 @@ export async function checkDiagram(r: DrawRequest, rendered: RuntimeNote[] = [])
   }
   const result = await validate(draft, {
     limits: { maxSourceBytes: MAX_SOURCE_BYTES, maxRouteWork: ROUTE_WORK },
-    layoutChecks: true,
+    layoutChecks,
   });
   if (!result.ok)
     noteError('ERR_SOURCE', result.diagnostics.find(d => d.severity === 'error')?.code);
