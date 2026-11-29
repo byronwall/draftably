@@ -2,6 +2,7 @@ import {
   RouteLab,
   type PriorRoute,
   type Route,
+  type RoutingReport,
   type RoutingResult,
 } from '../engines/routing-engine';
 import { clamp, contains, inside, manhattan, overlaps, rounded, roundedPath } from './geometry';
@@ -432,18 +433,27 @@ function shiftedLabel(
       for (const offset of offsets)
         for (const slide of offset ? slides : []) {
           const q = { x: p.x + nx * offset + ny * slide, y: p.y + ny * offset - nx * slide };
-          if (blocked(q)) continue;
           shifted.push({ ...q, w, h, score: pScore - (Math.abs(offset) + Math.abs(slide)) * 2 });
         }
     }
   }
-  // The nearest spot, where a line through the text (cost 5) counts as 40px further: the label
-  // may step past a line or two, or out of its group, but never flees far from its edge.
-  const rank = new Map(shifted.map(s => [s, s.score! - cost(s) * 16]));
-  shifted.sort((a, b) => rank.get(b)! - rank.get(a)!);
+  // The nearest clear spot, where a line through the text (cost 5) counts as 40px further: the
+  // label may step past a line or two, or out of its group, but never flees far from its edge.
+  // Of equal ranks, the spot made first. A cost is never negative, so no spot ranks above its
+  // score: spots are tried best score first, and the rest are skipped once none can win.
+  const order = shifted.map((_, i) => i).sort((i, j) => shifted[j].score! - shifted[i].score!);
+  let best = -1,
+    top = -Infinity;
+  for (const i of order) {
+    const s = shifted[i];
+    if (s.score! < top) break;
+    if (blocked(s)) continue;
+    const rank = s.score! - cost(s) * 16;
+    if (rank > top || (rank === top && i < best)) [best, top] = [i, rank];
+  }
   const a = points[0] || { x: 0, y: 0 },
     b = points[1] || a;
-  return shifted[0] || { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, w, h };
+  return best >= 0 ? shifted[best] : { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, w, h };
 }
 
 export interface DrawnRoute extends Route {
@@ -891,7 +901,7 @@ export function drawRoutes(
   doc: Diagram,
   vg: VisibleGraph,
   rects: Map<string, Rect>,
-  result: Pick<RoutingResult, 'routes'>,
+  result: Pick<RoutingResult, 'routes'> & { report?: Pick<RoutingReport, 'unfinished'> },
   halos = true,
 ): DrawnRoute[] {
   // A route for an edge this graph doesn't draw (a timeline's on-chart line) is dropped.
@@ -1010,7 +1020,11 @@ export function drawRoutes(
           label: byEdge.get(route.id)!.label!,
           points: route.points,
           avoid: {
-            routes: result.routes.filter(r => r !== route).map(r => r.points),
+            // Lines that stopped at the work limit run through everything: labels then keep
+            // clear of boxes and each other only, which costs far less.
+            routes: result.report?.unfinished
+              ? []
+              : result.routes.filter(r => r !== route).map(r => r.points),
             borders,
             marks,
             home: home(byEdge.get(route.id)!),
@@ -1284,6 +1298,41 @@ function messageRoute(
  */
 const recent = new Map<string, RoutingResult>();
 
+/**
+ * How a routing under a work limit ended, worst last: `full`, as without a limit; `rough`, every
+ * line routed but not every one improved (the passes that reroute stopped, or quick mode drew
+ * them after the full routing ran out); `stopped`, some lines run through what is in the way.
+ */
+export type RouteEnd = 'full' | 'rough' | 'stopped';
+const ENDS: RouteEnd[] = ['full', 'rough', 'stopped'];
+
+// The work limit `routeWork` sets, whether a full routing that runs out tries quick mode, and
+// the worst end so far.
+let workLimit: number | undefined;
+let quickAfter = false;
+let worst: RouteEnd = 'full';
+const note = (end: RouteEnd) => {
+  if (ENDS.indexOf(end) > ENDS.indexOf(worst)) worst = end;
+};
+
+/**
+ * Run `draw` with every routing in it held to `work` grid steps (see `RoutingOptions.work`), and
+ * say how the worst of them ended. With `quick`, a full routing that runs out is done again in
+ * quick mode, with the same limit. `draw` must not await: the limit holds only while it runs.
+ */
+export function routeWork<T>(work: number | undefined, draw: () => T, quick = false) {
+  const outer = [workLimit, quickAfter, worst] as const;
+  [workLimit, quickAfter, worst] = [work, quick, 'full'];
+  try {
+    const value = draw();
+    return { value, end: worst };
+  } finally {
+    const end = worst;
+    [workLimit, quickAfter, worst] = outer;
+    note(end);
+  }
+}
+
 function routingKey(
   doc: Diagram,
   vg: VisibleGraph,
@@ -1295,6 +1344,8 @@ function routingKey(
       ...doc.settings.routing,
       previous: options.previous ?? [],
       quick: !!options.quick,
+      // A full routing that runs out is not drawn: it stops at once.
+      ...(workLimit === undefined ? {} : { work: workLimit, stopWhenOut: !options.quick }),
     };
   return { input, settings, key: JSON.stringify([input, settings]) };
 }
@@ -1331,6 +1382,16 @@ export function routeResult(
     hit = recent.get(key),
     result = hit ? structuredClone(hit) : RouteLab.compute(input, settings);
   keep(key, result);
+  const cut = result.report.unfinished;
+  if (cut !== 'lines') {
+    if (cut || (settings.quick && workLimit !== undefined)) note('rough');
+    return result;
+  }
+  // A full routing cut in its first pass stopped there. Quick mode searches once a line and
+  // skips the passes that reroute, so it often fits where the full one ran out.
+  if (quickAfter && !settings.quick)
+    return routeResult(doc, vg, rects, { ...options, quick: true });
+  note('stopped');
   return result;
 }
 

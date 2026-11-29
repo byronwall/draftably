@@ -12,7 +12,7 @@ import { placeNotes } from '../model/note';
 import { covers, segments, segmentInside, shrink } from '../model/geometry';
 import { groupHeaderFor } from '../model/labels';
 import { groupTitleInk, labelBoxes } from '../model/label-hits';
-import { computeRoutes, type DrawnRoute } from '../model/routes';
+import { computeRoutes, routeWork, type DrawnRoute } from '../model/routes';
 import { drawnRect } from '../model/ranges';
 import type { Diagram, Point, Rect } from '../model/types';
 import { compile, type Diagnostic, type Scene } from './compile';
@@ -242,17 +242,36 @@ export function findConflicts(
  * Every note `draftably check` gives for a compiled scene, in its order: the compiler's notes,
  * then `fileNotes` (link checks that need the file on disk), then drawing conflicts. The CLI and
  * the runtime's `validate` (and so the service's check) both use this, so they cannot drift.
+ * `work` limits the routing (see `RoutingOptions.work`).
  */
-export const checkNotes = (scene: Scene, fileNotes: Diagnostic[] = []): Diagnostic[] => [
-  ...scene.diagnostics,
-  ...fileNotes,
-  ...sceneConflicts(scene),
-];
+export const checkNotes = (
+  scene: Scene,
+  fileNotes: Diagnostic[] = [],
+  work?: number,
+): Diagnostic[] => [...scene.diagnostics, ...fileNotes, ...sceneConflicts(scene, work)];
 
-export function sceneConflicts(scene: Scene): Diagnostic[] {
+/**
+ * The drawing's conflicts. When routing runs out of `work`, only the checks that need no lines
+ * (boxes on boxes, a box outside its group), and a note that the others did not finish.
+ */
+export function sceneConflicts(scene: Scene, work?: number): Diagnostic[] {
   const doc = projectScene(scene);
   const { vg, rects } = visibleRects(doc);
-  const { routes } = computeRoutes(doc, vg, rects, { previous: [] });
+  const { value: routes, end } = routeWork(
+    work,
+    () => computeRoutes(doc, vg, rects, { previous: [] }).routes,
+  );
+  if (end !== 'full')
+    return [
+      ...findConflicts(scene, doc, rects, []),
+      {
+        level: 'warning',
+        code: 'route-unfinished',
+        message:
+          'The checks that need the lines did not finish: routing stopped at its work limit. Box overlaps were checked; lines through boxes, label and note overlaps, and links against the flow were not. `draftably check` runs them all.',
+        ids: [],
+      },
+    ];
   return [
     ...findConflicts(scene, doc, rects, routes),
     ...noteConflicts(scene, doc, rects, routes),

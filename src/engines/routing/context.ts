@@ -19,6 +19,7 @@ import type {
   RouteMetrics,
   RoutingOptions,
   Side,
+  Work,
 } from './types.ts';
 
 /** The drawing as the passes change it. */
@@ -51,6 +52,7 @@ export function createContext(input: RouteInput, rawOptions: RoutingOptions) {
   for (const [id, g] of groups) if (g.collapsed) rects.set(id, { ...g, shape: 'box' });
   const all = new Map<string, Box | RouteGroupInput>([...groups, ...rects]);
   const state: RouteState = { routes: [], fixedPlans: new Set() };
+  const work: Work = { left: rawOptions.work ?? Infinity, out: false };
   const near: NearBox[] = s.standoff
     ? [
         // A group's frame stub stands for the group, whose border is already in the list.
@@ -296,6 +298,7 @@ export function createContext(input: RouteInput, rawOptions: RoutingOptions) {
   };
   return {
     rawOptions,
+    work,
     facingFans,
     titleBands,
     began,
