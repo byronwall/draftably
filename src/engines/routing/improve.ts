@@ -25,7 +25,7 @@ export function improve(ctx: Context) {
     return value;
   };
   if (!rawOptions.quick)
-    for (let pass = 1; pass < s.passes; pass++) {
+    for (let pass = 1; pass < s.passes && !ctx.work.out; pass++) {
       const before = accepted;
       const currentMetrics = metrics(state.routes);
       if (
@@ -58,6 +58,8 @@ export function improve(ctx: Context) {
       });
       let current = total(state.routes);
       for (const e of order) {
+        // Out of work, a route found again would only be worse: keep what there is.
+        if (ctx.work.out) break;
         if (state.fixedPlans.has(e.id)) continue;
         const i = state.routes.findIndex(r => r.id === e.id),
           used = state.routes.filter((_, j) => j !== i),

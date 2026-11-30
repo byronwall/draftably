@@ -12,6 +12,14 @@ import guide from '../../../skills/draftably/SKILL.md';
 import { ApiError, checkDiagram, errorJson } from './api';
 import { DEFAULT_FORMAT } from './draw';
 import { embedUrl, render, type Payer } from './render';
+
+/** What `render_diagram` says when routing ran out of its work limit. */
+const ROUTE_NOTE = {
+  rough:
+    'Partial drawing: routing or label placement ran out of its work limit, so lines may cross more and labels sit less clear than `draftably render` draws them.',
+  stopped:
+    'Partial drawing: routing stopped at its work limit, so some lines run straight through boxes or groups. `draftably render` draws this file in full; fewer groups or links also help.',
+};
 import { toDraft } from './mermaid';
 import { bump, currentEvent, note, noteError, span } from './obs';
 import { MAX_BODY, readRequest, refusal } from './request';
@@ -178,6 +186,7 @@ function server(req: Request, env: ShareEnv, ctx: ExecutionContext, who: Payer, 
           drawn.hit
             ? 'From the cache: no credits spent.'
             : `Credits left: ${drawn.left!.grant + drawn.left!.bought}`,
+          ...(drawn.routing ? [ROUTE_NOTE[drawn.routing as keyof typeof ROUTE_NOTE]] : []),
         ].join('\n');
         return { content: [drawn.out, { type: 'text' as const, text: summary }] };
       }),

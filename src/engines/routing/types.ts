@@ -99,6 +99,24 @@ export interface RoutingReport extends RouteMetrics {
   edges: number;
   milliseconds: number;
   passes: number;
+  /**
+   * The routing ran out of its `work` budget. `lines`: in the first pass, so the lines routed
+   * after that found no search and run straight through what is in the way. `passes`: every line
+   * was routed, but the passes that reroute them stopped. Absent when routing finished.
+   */
+  unfinished?: 'lines' | 'passes';
+  /** The grid steps spent, at most `work`. Present only when `work` was set. */
+  spent?: number;
+}
+
+/**
+ * What routing may still spend, in grid steps, whether it has run out, and whether that was
+ * in the first pass (`lines`).
+ */
+export interface Work {
+  left: number;
+  out: boolean;
+  lines?: boolean;
 }
 
 export interface RoutingResult {
@@ -130,6 +148,17 @@ export interface RoutingOptions extends Partial<RoutingSettings> {
    * fold lane's waypoints) onto the next. On unless false.
    */
   jogs?: boolean;
+  /**
+   * The most grid steps routing may take: every grid cell a search lays out and every cell it
+   * visits counts one. It counts work, not time, so the same input always draws the same. When
+   * it runs out, routing stops searching and reports `unfinished`. No limit unless set.
+   */
+  work?: number;
+  /**
+   * When `work` runs out, return at once with the lines routed so far, for a caller that will
+   * not draw them (it routes again in quick mode, or checks only the boxes).
+   */
+  stopWhenOut?: boolean;
 }
 
 export type Axis = 'x' | 'y';

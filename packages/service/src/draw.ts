@@ -38,6 +38,15 @@ export interface DrawOptions {
  */
 export const MAX_PIXELS = 8_000_000;
 
+/**
+ * The most steps routing and label placement may take for one drawing or check (`maxRouteWork`).
+ * It counts work, not time: a Worker stops its clock during CPU work, and the same source must
+ * always draw the same. Measured cold in Node on an M-series Mac: every file in the repository
+ * draws in full under it, byte for byte as the CLI draws it; grouped layered DAGs of 20 to 100
+ * nodes (up to 364 links) come back rough or stopped in under 2.8 s, and are checked in under 1 s.
+ */
+export const ROUTE_WORK = 16_000_000;
+
 /** Options from a query string or JSON body, with defaults; anything else is refused. */
 export function drawOptions(get: (key: string) => string | null | undefined): DrawOptions {
   const scheme = get('scheme') ?? 'light';
@@ -56,6 +65,9 @@ export function drawOptions(get: (key: string) => string | null | undefined): Dr
 export interface RuntimeNote {
   severity: string;
   message: string;
+  code?: string;
+  /** For `DRAFT_ROUTE_UNFINISHED`: how routing ended, `rough` or `stopped`. */
+  nativeCode?: string;
   location?: { line?: number };
 }
 
@@ -68,7 +80,7 @@ export function drawSvg(source: string, opts: DrawOptions, notes?: RuntimeNote[]
     const result = await renderSvg(source, {
       colorScheme: opts.scheme,
       links: webLinks(source),
-      limits: { maxSourceBytes: MAX_SOURCE_BYTES },
+      limits: { maxSourceBytes: MAX_SOURCE_BYTES, maxRouteWork: ROUTE_WORK },
     });
     if (!result.ok) {
       const d = result.diagnostics.find(x => x.severity === 'error') ?? result.diagnostics[0];
@@ -124,9 +136,14 @@ async function png(svg: string, scale: number, source?: string) {
  * `draftably inspect --png` writes it: in a metadata chunk and in a faint pixel strip below the
  * drawing, so `draftably open` reads it back, also for a Mermaid input.
  */
-export async function draw(source: string, format: Format, opts: DrawOptions) {
+export async function draw(
+  source: string,
+  format: Format,
+  opts: DrawOptions,
+  notes?: RuntimeNote[],
+) {
   const { draft } = await toDraft(source, opts.type);
-  const svg = await drawSvg(draft, opts);
+  const svg = await drawSvg(draft, opts, notes);
   if (format === 'svg') return svg;
   return png(svg, opts.scale, formatSource(draft));
 }

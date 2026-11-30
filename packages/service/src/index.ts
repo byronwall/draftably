@@ -11,7 +11,7 @@ import { handleAccount } from './account';
 import { homePage } from './html';
 import { ApiError, handleApi, requireKey, type ApiEnv } from './api';
 import { errorImage, type Format } from './draw';
-import { render, type Payer } from './render';
+import { render, ROUTING_HEADER, type Payer } from './render';
 import { readRequest, refusal } from './request';
 import { handleAuthorize, oauthOptions, type OAuthEnv } from './oauth';
 import {
@@ -42,7 +42,7 @@ function image(body: BodyInit, format: Format, status = 200, cache = IMMUTABLE) 
       'Content-Type': TYPES[format],
       'Cache-Control': cache,
       'Access-Control-Allow-Origin': '*',
-      'Access-Control-Expose-Headers': 'X-Draftably-Error',
+      'Access-Control-Expose-Headers': `X-Draftably-Error, ${ROUTING_HEADER}`,
       'X-Draftably-Version': runtimeVersion,
     },
   });
@@ -152,6 +152,7 @@ async function imageResponse(
     const res = drawn.out;
     if (!payer) res.headers.set('Vary', 'Authorization');
     res.headers.set('X-Draftably-Cache', drawn.hit ? 'hit' : 'miss');
+    if (drawn.routing) res.headers.set(ROUTING_HEADER, drawn.routing);
     return res;
   } catch (caught) {
     const e = refusal(codeHint(caught, url));

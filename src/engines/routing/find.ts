@@ -267,7 +267,9 @@ function findAmong(
       if (floor < cutoff()) pool.push({ c, o, raw, floor, idx, k });
     });
   };
-  for (const pair of sidePairs(ctx, e, used, edgeObs, from, to, axis, old)) {
+  // Out of work, no side pair is tried: the line is drawn through what is in the way, below.
+  const pairsOf = ctx.work.left < 0 ? [] : sidePairs(ctx, e, used, edgeObs, from, to, axis, old);
+  for (const pair of pairsOf) {
     const { c } = pair;
     if (!pair.tight) candidates.push(c);
     if (!pair.paths) continue;
@@ -287,15 +289,26 @@ function findAmong(
   // Best first, so the best route is found early and the floor stops the rest. A side pair's
   // doglegs join the queue before any path whose floor is at or above the pair's `min`.
   pairs.sort((p, q) => p.min - q.min || p.idx - q.idx);
+  // Each side pair's doglegs and each path tried cost a step per four obstacles they are tested
+  // against: about what a search step costs. Out of work, the paths found so far are all there is.
+  const { work } = ctx;
   for (let next = 0; ;) {
+    if (work.left < 0) {
+      work.out = true;
+      break;
+    }
     const head = pool.items[0];
     if (next < pairs.length && (!head || pairs[next].min <= head.floor)) {
       if (pairs[next].min >= cutoff()) next = pairs.length;
-      else expand(pairs[next++]);
+      else {
+        work.left -= 1 + (pairs[next].o.length >> 2);
+        expand(pairs[next++]);
+      }
       continue;
     }
     if (!head || head.floor >= cutoff()) break;
     const p = pool.pop();
+    work.left -= 1 + (p.o.length >> 2);
     if (p.path) {
       remember(p.path, p.c, p.c.obs, genOf(p));
       continue;
@@ -355,7 +368,7 @@ function findAmong(
       for (const m of rawOptions.window === false ? [null] : WINDOWS) {
         const win = m === null ? null : grow(span, m);
         // The standoff makes some searches wander; it gets a larger budget.
-        part = search(p, q, c.obs, used, s, near, near.length ? 64000 : 16000, win);
+        part = search(p, q, c.obs, used, s, near, near.length ? 64000 : 16000, win, ctx.work);
         if (part) break;
       }
       if (!part) {

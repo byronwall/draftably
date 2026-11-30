@@ -5,9 +5,10 @@
  */
 import { validate } from '@draftably/runtime';
 import { MAX_SOURCE_BYTES, SourceError } from '../../../src/lib/render-url';
+import { ROUTING_HEADER } from './render';
 import { keyAccount, type AuthEnv } from './auth';
 import { balance } from './credits';
-import { type Format, type RuntimeNote } from './draw';
+import { ROUTE_WORK, type Format, type RuntimeNote } from './draw';
 import { ApiError, DiagramError, errorJson } from './errors';
 import { toDraft, type Note } from './mermaid';
 import { embedUrl, render } from './render';
@@ -59,8 +60,13 @@ export interface Checked {
  * Check a diagram without drawing it: `/v1/validate`, the MCP tool and the notes on a new short
  * link. A line names the submitted text, so a Mermaid fence in Markdown counts the lines before
  * it. `rendered` adds the renderer's own warnings (a dropped link), when the caller drew it.
+ * Without `layoutChecks`, only the compiler's notes: for a drawing whose routing ran out.
  */
-export async function checkDiagram(r: DrawRequest, rendered: RuntimeNote[] = []): Promise<Checked> {
+export async function checkDiagram(
+  r: DrawRequest,
+  rendered: RuntimeNote[] = [],
+  layoutChecks = true,
+): Promise<Checked> {
   const submitted = r.source.split('\n');
   const at = (line?: number) => {
     const text = line ? submitted[line - 1]?.trim() : undefined;
@@ -81,8 +87,8 @@ export async function checkDiagram(r: DrawRequest, rendered: RuntimeNote[] = [])
     };
   }
   const result = await validate(draft, {
-    limits: { maxSourceBytes: MAX_SOURCE_BYTES },
-    layoutChecks: true,
+    limits: { maxSourceBytes: MAX_SOURCE_BYTES, maxRouteWork: ROUTE_WORK },
+    layoutChecks,
   });
   if (!result.ok)
     noteError('ERR_SOURCE', result.diagnostics.find(d => d.severity === 'error')?.code);
@@ -138,6 +144,7 @@ export async function handleApi(req: Request, env: ApiEnv, ctx: ExecutionContext
         );
         const { headers } = drawn.out;
         headers.set('X-Draftably-Cache', drawn.hit ? 'hit' : 'miss');
+        if (drawn.routing) headers.set(ROUTING_HEADER, drawn.routing);
         if (drawn.left)
           headers.set('X-Draftably-Credits-Left', String(drawn.left.grant + drawn.left.bought));
         return new Response(drawn.out.body, { headers });

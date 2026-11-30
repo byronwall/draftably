@@ -36,7 +36,14 @@ export function panelDrawn(doc: Diagram) {
 export function surfaces(doc: Diagram, look: ResolvedAppearance) {
   const { vg, rects } = visibleRects(doc),
     seq = doc.layout.sequence,
-    panel = !!seq && panelDrawn(doc);
+    panel = !!seq && panelDrawn(doc),
+    // A group's fill depends only on the file, so it is worked out once, not at every point.
+    fills = new Map<string, string>(),
+    fillOf = (id: string) => {
+      let f = fills.get(id);
+      if (f === undefined) fills.set(id, (f = drawnSwatch(doc, look, id, 'group').fill));
+      return f;
+    };
   return (p: Point): Surface => {
     let fill = look.canvas;
     if (seq && panel && within(p, seq.panel)) fill = panelSwatch(look).fill;
@@ -45,7 +52,7 @@ export function surfaces(doc: Diagram, look: ResolvedAppearance) {
       if (!r || g.frame === 'none') continue;
       const hull = g.frame === 'soft' && g.hull?.length ? g.hull : [{ x: 0, y: 0, w: r.w, h: r.h }];
       if (hull.some(h => within(p, { x: r.x + h.x, y: r.y + h.y, w: h.w, h: h.h })))
-        fill = drawnSwatch(doc, look, g.id, 'group').fill;
+        fill = fillOf(g.id);
     }
     const i = seq ? seq.phases.findIndex(ph => p.y >= ph.y && p.y <= ph.y + ph.h) : -1;
     return i < 0 || !within(p, seq!.panel)

@@ -12,7 +12,7 @@ import {
   segments,
 } from './geometry.ts';
 import { Heap } from './heap.ts';
-import type { NearBox, Obstacle, Point, Route, RoutingSettings } from './types.ts';
+import type { NearBox, Obstacle, Point, Route, RoutingSettings, Work } from './types.ts';
 
 const FAR = 100000;
 /** Search window margins round the two boxes, tried in turn; null is the whole grid. */
@@ -51,7 +51,7 @@ interface GridLine {
 /**
  * A* over the grid of lines through the ends, the obstacles' sides, the standoff bands and a lane
  * beside every routed line. Returns the cheapest path from `start` to `end`, or null when none
- * is found within `limit` visits.
+ * is found within `limit` visits or `work` runs out (which marks it `out`).
  */
 export function search(
   start: Point,
@@ -62,7 +62,12 @@ export function search(
   near: NearBox[] = [],
   limit = 16000,
   win: Window | null = null,
+  work?: Work,
 ) {
+  if (work && work.left <= 0) {
+    work.out = true;
+    return null;
+  }
   const xs = [start.x, end.x],
     ys = [start.y, end.y];
   // A wall's far side (`obsFor`) lies millions of units out: a line there would let a search
@@ -99,6 +104,11 @@ export function search(
     Y = [...new Set(ys.filter(inY).map(round))].sort((a, b) => a - b),
     nx = X.length,
     ny = Y.length;
+  // Laying out the grid costs a step per cell, before its arrays are made.
+  if (work && (work.left -= nx * ny) < 0) {
+    work.out = true;
+    return null;
+  }
   const startCell = Y.indexOf(round(start.y)) * nx + X.indexOf(round(start.x)),
     endCell = Y.indexOf(round(end.y)) * nx + X.indexOf(round(end.x));
   const heap = new Heap(),
@@ -264,6 +274,10 @@ export function search(
   let result: number | null = null,
     visits = 0;
   while (heap.length && visits++ < limit) {
+    if (work && --work.left < 0) {
+      work.out = true;
+      return null;
+    }
     heap.pop();
     const ckey = heap.key,
       cg = heap.g;

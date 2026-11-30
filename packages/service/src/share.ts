@@ -113,7 +113,12 @@ export async function createShare(
     const { draft } = await toDraft(source, kind);
     const rendered: RuntimeNote[] = [];
     const svg = await drawSvg(draft, { type: kind, scheme: 'light', scale: 1 }, rendered);
-    const notes = (await checkDiagram(r, rendered)).diagnostics.filter(d => d.severity !== 'error');
+    // A drawing whose routing ran out would run out again in the checks: they skip the drawing
+    // checks, and the drawing's own warning says why.
+    const partial = rendered.some(n => n.code === 'DRAFT_ROUTE_UNFINISHED');
+    const notes = (await checkDiagram(r, rendered, !partial)).diagnostics.filter(
+      d => d.severity !== 'error',
+    );
     return { pngScale: await maxPngScale(svg, draft), notes };
   };
   const found = await find();
