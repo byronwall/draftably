@@ -98,6 +98,8 @@ export async function openImageSource(file: File) {
     (/svg/.test(file.type) || /\.svg$/i.test(file.name) ? null : await readStripSource(file));
   if (source === null) return false;
   await activeSession().settleSave();
+  // The image opens in place of the file, so a held or failed edit must be resolved first.
+  if (activeSession().leaveBlocked()) return true;
   // Named after the diagram's title, since a pasted image is just "image.png".
   const title = /^diagram\s+"([^"]*)"/m.exec(source)?.[1] ?? file.name.replace(/\.[^.]+$/, ''),
     name =
@@ -236,11 +238,7 @@ export async function importForeignText(text: string, name = '', { reviewed = fa
   const request = ++importRequest;
   activeSession().prepareForEdit();
   await activeSession().settleSave();
-  if (
-    activeSession().fileMode() &&
-    !activeSession().exampleMode() &&
-    activeSession().fileStatus() !== 'saved'
-  )
+  if (activeSession().pendingEdit())
     throw Error('Resolve the current file’s save status before importing another diagram.');
   const address = location.href;
   const original = activeSession().fileMode()
@@ -263,11 +261,7 @@ export async function importForeignText(text: string, name = '', { reviewed = fa
         : activeSession().snapshot()) !== original
     )
       throw Error('The current diagram changed during import. Import again to continue.');
-    if (
-      activeSession().fileMode() &&
-      !activeSession().exampleMode() &&
-      activeSession().fileStatus() !== 'saved'
-    )
+    if (activeSession().pendingEdit())
       throw Error('Resolve the current file’s save status before importing another diagram.');
     const id = keepImportedSource(source);
     location.assign(`${location.pathname}?import=${encodeURIComponent(id)}`);

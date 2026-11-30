@@ -201,6 +201,19 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
   let leaving = false;
   const leaveAgreed = () => leaving;
   const agreeToLeave = () => void (leaving = true);
+  /** An edit that is not on disk and needs the user: a held conflict or a failed save. */
+  const pendingEdit = () => state.proposal() !== null || state.save() === 'failed';
+  /**
+   * Refuse to leave the open file while it has a pending edit, with a toast that says why. Every
+   * way to open something else in place asks this first, since a new session drops the edit.
+   */
+  function leaveBlocked() {
+    if (!pendingEdit()) return false;
+    toast('Your last edit was not saved. Retry it or keep the file before opening another.');
+    return true;
+  }
+  /** The event stream is down: the toolbar may show a conflict or failure over it. */
+  const fileOffline = state.offline;
   /** What the toolbar shows: the concern that needs the user most wins. */
   const fileStatus = (): FileStatus =>
     state.proposal() !== null
@@ -583,15 +596,9 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
       else if (state.save() === 'saving') state.setSave('idle');
       const external = externalDuringSave;
       externalDuringSave = null;
-      // The file was replaced after this save landed; show the newer version.
-      if (
-        external &&
-        external.revision !== diskRevision &&
-        state.save() === 'idle' &&
-        state.proposal() === null &&
-        !state.sourceError()
-      )
-        void acceptDisk(external.source, external.revision, { announce: true });
+      // The file was replaced while this save was in flight: handle it as if it arrived now. A
+      // save that restarted buffers it again; an edit the save did not land becomes a conflict.
+      if (external) onExternalChange(external.source, external.revision);
     }
   }
 
@@ -973,10 +980,7 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
     // Edits made in the open file while this one was asked for are saved to it first.
     await settleSave();
     // A save that failed or met a newer file keeps this file open, with its Retry or choice.
-    if (ticket === opening && (state.save() === 'failed' || state.proposal() !== null)) {
-      toast('Your last edit was not saved. Retry it or keep the file before opening another.');
-      return null;
-    }
+    if (ticket === opening && leaveBlocked()) return null;
     // A later open won the race: this file is not the one to show.
     if (ticket !== opening) return null;
     document.title = `${file} · draftably`;
@@ -1228,6 +1232,9 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
     leaveAgreed,
     agreeToLeave,
     fileStatus,
+    fileOffline,
+    pendingEdit,
+    leaveBlocked,
     sourceError,
     fileScene,
     fileDiagnostics,

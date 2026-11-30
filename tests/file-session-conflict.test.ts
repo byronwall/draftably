@@ -87,6 +87,10 @@ it('D1: a second outside change keeps a conflict a conflict', async () => {
   // The banner still offers "My edit"; the toolbar and the file-switch guard must agree.
   expect(s.conflictProposal()).toBe(src('My edit'));
   expect(s.fileStatus()).toBe('conflict');
+  // A dropped stream shows beside the conflict, not instead of it.
+  fs.streams.at(-1)!.dispatchEvent(new Event('error'));
+  expect(s.fileStatus()).toBe('conflict');
+  expect(s.fileOffline()).toBe(true);
 });
 
 it("D2: opening another file never offers the last file's unsaved edit", async () => {
