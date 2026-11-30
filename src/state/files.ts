@@ -233,10 +233,12 @@ export async function openFile(file: File | undefined, replaceImageId: string | 
 
 let importRequest = 0;
 
-/** The open file has an edit that is not on disk: held, failed, or a Source draft with an error. */
+/** The open file has an edit that is not on disk: held, failed, or a Source draft not yet saved. */
 const importBlocked = () =>
   activeSession().pendingEdit() ||
-  (activeSession().fileMode() && !activeSession().exampleMode() && !!activeSession().sourceError());
+  (activeSession().fileMode() &&
+    !activeSession().exampleMode() &&
+    (!!activeSession().sourceError() || activeSession().sourceDraft() !== null));
 
 /** Convert before switching files; failed or cancelled imports leave the current work in place. */
 export async function importForeignText(text: string, name = '', { reviewed = false } = {}) {
