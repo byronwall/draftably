@@ -569,6 +569,8 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
           return;
         }
         if (res.status === 409) {
+          // The 409 carries the file as it is now; an event buffered before it is no newer.
+          externalDuringSave = null;
           enterConflict(body.source, body.revision);
           return;
         }

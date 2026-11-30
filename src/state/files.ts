@@ -233,12 +233,17 @@ export async function openFile(file: File | undefined, replaceImageId: string | 
 
 let importRequest = 0;
 
+/** The open file has an edit that is not on disk: held, failed, or a Source draft with an error. */
+const importBlocked = () =>
+  activeSession().pendingEdit() ||
+  (activeSession().fileMode() && !activeSession().exampleMode() && !!activeSession().sourceError());
+
 /** Convert before switching files; failed or cancelled imports leave the current work in place. */
 export async function importForeignText(text: string, name = '', { reviewed = false } = {}) {
   const request = ++importRequest;
   activeSession().prepareForEdit();
   await activeSession().settleSave();
-  if (activeSession().pendingEdit())
+  if (importBlocked())
     throw Error('Resolve the current file’s save status before importing another diagram.');
   const address = location.href;
   const original = activeSession().fileMode()
@@ -261,7 +266,7 @@ export async function importForeignText(text: string, name = '', { reviewed = fa
         : activeSession().snapshot()) !== original
     )
       throw Error('The current diagram changed during import. Import again to continue.');
-    if (activeSession().pendingEdit())
+    if (importBlocked())
       throw Error('Resolve the current file’s save status before importing another diagram.');
     const id = keepImportedSource(source);
     location.assign(`${location.pathname}?import=${encodeURIComponent(id)}`);
