@@ -20,13 +20,13 @@ On desktop, a workspace opens with its name, diagram count and a responsive grid
 
 ## Behavior
 
-| Action | Expected result |
-| --- | --- |
-| Render successfully while signed in | Capture under the account, including cache hits. Return the durable diagram ID alongside the existing result. |
-| Revise with an explicit diagram ID | Update its current source and preview in every placement. A stale revision returns a conflict. |
-| Generate a long image URL, validate, or convert source | Preserve the existing transient operation. An explicit save promotes the result. |
-| Remove a card or delete a workspace | Other placements and the gallery entry survive. Public shares continue to address their published snapshot. |
-| Open a private thumbnail | Authenticate the request. Keep private source out of public image URLs and shared response caches. |
+| Action                                                 | Expected result                                                                                               |
+| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------- |
+| Render successfully while signed in                    | Capture under the account, including cache hits. Return the durable diagram ID alongside the existing result. |
+| Revise with an explicit diagram ID                     | Update its current source and preview in every placement. A stale revision returns a conflict.                |
+| Generate a long image URL, validate, or convert source | Preserve the existing transient operation. An explicit save promotes the result.                              |
+| Remove a card or delete a workspace                    | Other placements and the gallery entry survive. Public shares continue to address their published snapshot.   |
+| Open a private thumbnail                               | Authenticate the request. Keep private source out of public image URLs and shared response caches.            |
 
 ## Decisions and boundaries
 

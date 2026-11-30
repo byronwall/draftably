@@ -10,13 +10,13 @@ The hosted Worker in `packages/service/src/` already resolves API keys and MCP O
 
 ### Proposed contract
 
-| User operation | REST and MCP equivalents |
-| --- | --- |
-| Find diagrams, fetch latest source | `GET /v1/diagrams[/:id]` · `list_diagrams`, `get_diagram` |
-| Save or revise | `POST /v1/diagrams`, `PATCH /v1/diagrams/:id` · `save_diagram` with optional ID and expected revision |
-| Create, discover, reopen | `POST /v1/workspaces`, `GET /v1/workspaces[/:id]` · `create_workspace`, `list_workspaces`, `get_workspace` |
-| Add, remove or reorder cards | `PATCH /v1/workspaces/:id` · `update_workspace` with expected version and ordered diagram IDs |
-| Delete a workspace | `DELETE /v1/workspaces/:id` · `delete_workspace` |
+| User operation                     | REST and MCP equivalents                                                                                   |
+| ---------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| Find diagrams, fetch latest source | `GET /v1/diagrams[/:id]` · `list_diagrams`, `get_diagram`                                                  |
+| Save or revise                     | `POST /v1/diagrams`, `PATCH /v1/diagrams/:id` · `save_diagram` with optional ID and expected revision      |
+| Create, discover, reopen           | `POST /v1/workspaces`, `GET /v1/workspaces[/:id]` · `create_workspace`, `list_workspaces`, `get_workspace` |
+| Add, remove or reorder cards       | `PATCH /v1/workspaces/:id` · `update_workspace` with expected version and ordered diagram IDs              |
+| Delete a workspace                 | `DELETE /v1/workspaces/:id` · `delete_workspace`                                                           |
 
 List results carry opaque cursors, titles, IDs and update times. A workspace read returns ordered cards plus its version. A fresh session can rediscover it by title and disambiguate duplicate names by ID. Never require session-global “current workspace” state.
 

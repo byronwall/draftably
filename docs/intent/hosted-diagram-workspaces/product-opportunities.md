@@ -48,12 +48,12 @@ Start with two immutable manifests and a text change summary. Side-by-side image
 
 ## Where to invest after those proofs
 
-| Candidate | What would justify building it |
-| --- | --- |
-| Coordinated comparison | Two diagrams share element IDs and reviewers repeatedly lose their place switching between them. Test linked focus on a single payment path. |
-| Portable workspace bundle | A second account or local CLI needs to reproduce a whole explanation. Round-trip the manifest, sources and links with external IDs remapped. |
-| Saved searches | Teams repeatedly gather the same cross-project set. Start with “diagrams mentioning Payments updated since Friday” and show why each matched. |
-| Guided presentation | Readers use one workspace to teach a process. A next/previous path and deep link to the current view may meet the need without a separate slide editor. |
+| Candidate                 | What would justify building it                                                                                                                          |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Coordinated comparison    | Two diagrams share element IDs and reviewers repeatedly lose their place switching between them. Test linked focus on a single payment path.            |
+| Portable workspace bundle | A second account or local CLI needs to reproduce a whole explanation. Round-trip the manifest, sources and links with external IDs remapped.            |
+| Saved searches            | Teams repeatedly gather the same cross-project set. Start with “diagrams mentioning Payments updated since Friday” and show why each matched.           |
+| Guided presentation       | Readers use one workspace to teach a process. A next/previous path and deep link to the current view may meet the need without a separate slide editor. |
 
 ## Open decisions
 

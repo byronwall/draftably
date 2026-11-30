@@ -67,27 +67,21 @@
       {
         "id": "C1",
         "statement": "One place to see diagrams",
-        "sources": [
-          "U"
-        ],
+        "sources": ["U"],
         "confidence": "high",
         "kind": "goal"
       },
       {
         "id": "C2",
         "statement": "Workspaces group diagrams",
-        "sources": [
-          "U"
-        ],
+        "sources": ["U"],
         "confidence": "high",
         "kind": "goal"
       },
       {
         "id": "C3",
         "statement": "API and MCP parity",
-        "sources": [
-          "U"
-        ],
+        "sources": ["U"],
         "confidence": "high",
         "kind": "goal"
       }
@@ -118,10 +112,7 @@
       "decision_rule": "Prototype coordinates if reading order cannot convey a required relationship."
     },
     "rabbit_holes": [],
-    "open_decisions": [
-      "Automatic capture or explicit saves",
-      "Ordered cards or spatial placement"
-    ]
+    "open_decisions": ["Automatic capture or explicit saves", "Ordered cards or spatial placement"]
   },
   "implementation": {
     "status": "current",
@@ -142,15 +133,8 @@
           "mode": "fake",
           "rationale": "Test arrangement before persisting it"
         },
-        "failure_modes": [
-          "Partial write",
-          "Stale revision"
-        ],
-        "proof_rungs": [
-          "Memory",
-          "Local D1",
-          "Staging"
-        ],
+        "failure_modes": ["Partial write", "Stale revision"],
+        "proof_rungs": ["Memory", "Local D1", "Staging"],
         "local_proof": "Replay contract tests with local binding",
         "live_proof": "Staging account round trip",
         "rollout": "Gate capture separately from reads"
@@ -179,9 +163,7 @@
         "rollback": "Disable capture",
         "valid_intermediate_state": "Private account history",
         "status": "planned",
-        "dependencies_introduced": [
-          "D1"
-        ]
+        "dependencies_introduced": ["D1"]
       },
       {
         "id": "m3",
@@ -205,10 +187,7 @@
       }
     ],
     "cut_line": [],
-    "open_decisions": [
-      "Automatic capture or explicit saves",
-      "Ordered cards or spatial placement"
-    ]
+    "open_decisions": ["Automatic capture or explicit saves", "Ordered cards or spatial placement"]
   },
   "history": [
     {
