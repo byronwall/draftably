@@ -136,3 +136,20 @@ it('D3: a save that lands while the event stream is down keeps the Offline statu
   // Outside changes are not followed until the stream reopens; the banner must say so.
   expect(s.fileStatus()).toBe('offline');
 });
+
+it('a disk event buffered during a save that meets a 409 does not roll back the conflict', async () => {
+  let push!: (source: string, revision: string) => void;
+  const fs = server(async () => {
+    push(src('A older'), 'a2'); // arrives while the PUT is in flight
+    return Response.json({ source: src('A newest'), revision: 'a3' }, { status: 409 });
+  });
+  push = fs.push;
+  const s = await session();
+  await s.openFileSession('a.draft');
+  await settle(s);
+  await s.typeSource(src('My edit'), 1);
+  await s.settleSave();
+  await settle(s);
+  expect(s.fileStatus()).toBe('conflict');
+  expect(s.currentSource()).toBe(src('A newest'));
+});
