@@ -1,5 +1,15 @@
 # @draftably/runtime
 
+## 0.15.0
+
+### Minor Changes
+
+- 7040799: Add a `maxRouteWork` limit to `renderSvg` and `validate`: routing counts its work and, past the limit, returns a rough or partial drawing with a `DRAFT_ROUTE_UNFINISHED` warning. Edge labels on large drawings are placed faster, with the same results.
+
+### Patch Changes
+
+- 617459e: validate now gives the same notes as draftably check: layout warnings such as overlaps and links that leave a box against the flow
+
 ## 0.14.0
 
 ### Minor Changes

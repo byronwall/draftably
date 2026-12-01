@@ -1,5 +1,15 @@
 # @draftably/react
 
+## 0.15.0
+
+### Patch Changes
+
+- Updated dependencies [bb29e2b]
+- Updated dependencies [617459e]
+- Updated dependencies [7040799]
+  - @draftably/editor@0.15.0
+  - @draftably/runtime@0.15.0
+
 ## 0.14.0
 
 ### Patch Changes

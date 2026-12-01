@@ -1,5 +1,13 @@
 # @draftably/mermaid
 
+## 0.6.4
+
+### Patch Changes
+
+- Updated dependencies [617459e]
+- Updated dependencies [7040799]
+  - @draftably/runtime@0.15.0
+
 ## 0.6.3
 
 ### Patch Changes
