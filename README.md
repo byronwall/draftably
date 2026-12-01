@@ -177,6 +177,7 @@ Run repository CLI commands as `pnpm draftably …`. Build the editor with `pnpm
 using `pnpm draftably open`.
 
 - [Architecture](docs/ARCHITECTURE.md): source map and how the pieces fit together.
+- [Render service](docs/SERVICE.md): the hosted API, its limits, local setup and deploys.
 - [Checks](docs/CHECKS.md): test suites, browser proofs, screenshots and performance budgets.
 - [Releasing](docs/RELEASING.md): Changesets and package publishing.
 - [Source record](docs/IMPORT.md): the original release and Meld language prototype.

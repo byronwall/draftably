@@ -285,6 +285,8 @@ keyboard controls, narrow layout, and isolation from host styles.
 
 ## Render service
 
+[SERVICE.md](SERVICE.md) describes the service.
+
 `pnpm prove:service-boundary` (about 20 s, in CI) starts the render service in local workerd on a
 fresh D1. It sends the same inputs through an anonymous and a keyed GET image URL, `POST
 /v1/render`, the MCP tool `render_diagram` and a short link. Each input must give the same image

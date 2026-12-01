@@ -356,6 +356,12 @@ source file is newer than `dist-cli/`.
 
 The user guides live on the site: [Support](https://draftably.dev/docs/support), [Render SVG](https://draftably.dev/docs/render-svg), [Markdown](https://draftably.dev/docs/markdown), [How embedding works](https://draftably.dev/docs/embed-concepts) and [Build an adapter](https://draftably.dev/docs/build-an-adapter). Their source is in `site/docs/pages/`.
 
+## packages/service/ — hosted render service
+
+A Cloudflare Worker that draws diagrams for `draftably.dev`: image URLs, short links, a REST API and
+an MCP server. It bundles `@draftably/runtime` and shares the URL codec, the Mermaid importer and
+the PNG pipeline (`src/model/raster.ts`) with the CLI. See [Render service](SERVICE.md).
+
 ## editor/ — the embeddable editor
 
 `editor/index.ts` is the surface a host builds on. `Editor` draws the canvas for one session.
