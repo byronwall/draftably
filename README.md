@@ -123,6 +123,13 @@ pnpm dlx draftably skill install                       # ./.claude/skills/drafta
 pnpm dlx draftably skill install --dir .agents/skills  # Codex or another skills folder
 ```
 
+Or install the same skill from this repository, which is
+[listed on skills.sh](https://skills.sh/byronwall/draftably/draftably):
+
+```sh
+npx skills add byronwall/draftably
+```
+
 Then ask for a concrete result, for example:
 
 > Draw the checkout flow in src/checkout as a .draft file next to it, and open it for me.
