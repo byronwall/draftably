@@ -115,8 +115,6 @@ Read the [CLI guide](https://draftably.dev/docs/cli) for commands and options, a
 
 ## Use with a coding agent
 
-[![skills.sh](https://skills.sh/b/byronwall/draftably)](https://skills.sh/byronwall/draftably)
-
 The package bundles a skill that teaches agents to write, check, render and refine `.draft` files.
 Install it in your project:
 
