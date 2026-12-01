@@ -1,6 +1,8 @@
 ---
 name: draftably-diagram-evals
 description: Improve Draftably diagram rendering, evaluate a layout or routing change, or audit coverage of diagram types, options, and real authoring workflows.
+metadata:
+  internal: true
 ---
 
 # Draftably diagram evals

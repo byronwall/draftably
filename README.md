@@ -115,12 +115,21 @@ Read the [CLI guide](https://draftably.dev/docs/cli) for commands and options, a
 
 ## Use with a coding agent
 
+[![skills.sh](https://skills.sh/b/byronwall/draftably)](https://skills.sh/byronwall/draftably)
+
 The package bundles a skill that teaches agents to write, check, render and refine `.draft` files.
 Install it in your project:
 
 ```sh
 pnpm dlx draftably skill install                       # ./.claude/skills/draftably
 pnpm dlx draftably skill install --dir .agents/skills  # Codex or another skills folder
+```
+
+Or install the same skill from this repository, which is
+[listed on skills.sh](https://skills.sh/byronwall/draftably/draftably):
+
+```sh
+npx skills add byronwall/draftably
 ```
 
 Then ask for a concrete result, for example:
