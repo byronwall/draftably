@@ -98,6 +98,8 @@ export async function openImageSource(file: File) {
     (/svg/.test(file.type) || /\.svg$/i.test(file.name) ? null : await readStripSource(file));
   if (source === null) return false;
   await activeSession().settleSave();
+  // The image opens in place of the file, so a held or failed edit must be resolved first.
+  if (activeSession().leaveBlocked()) return true;
   // Named after the diagram's title, since a pasted image is just "image.png".
   const title = /^diagram\s+"([^"]*)"/m.exec(source)?.[1] ?? file.name.replace(/\.[^.]+$/, ''),
     name =
@@ -231,16 +233,19 @@ export async function openFile(file: File | undefined, replaceImageId: string | 
 
 let importRequest = 0;
 
+/** The open file has an edit that is not on disk: held, failed, or a Source draft not yet saved. */
+const importBlocked = () =>
+  activeSession().pendingEdit() ||
+  (activeSession().fileMode() &&
+    !activeSession().exampleMode() &&
+    (!!activeSession().sourceError() || activeSession().sourceDraft() !== null));
+
 /** Convert before switching files; failed or cancelled imports leave the current work in place. */
 export async function importForeignText(text: string, name = '', { reviewed = false } = {}) {
   const request = ++importRequest;
   activeSession().prepareForEdit();
   await activeSession().settleSave();
-  if (
-    activeSession().fileMode() &&
-    !activeSession().exampleMode() &&
-    activeSession().fileStatus() !== 'saved'
-  )
+  if (importBlocked())
     throw Error('Resolve the current file’s save status before importing another diagram.');
   const address = location.href;
   const original = activeSession().fileMode()
@@ -263,11 +268,7 @@ export async function importForeignText(text: string, name = '', { reviewed = fa
         : activeSession().snapshot()) !== original
     )
       throw Error('The current diagram changed during import. Import again to continue.');
-    if (
-      activeSession().fileMode() &&
-      !activeSession().exampleMode() &&
-      activeSession().fileStatus() !== 'saved'
-    )
+    if (importBlocked())
       throw Error('Resolve the current file’s save status before importing another diagram.');
     const id = keepImportedSource(source);
     location.assign(`${location.pathname}?import=${encodeURIComponent(id)}`);

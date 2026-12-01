@@ -93,6 +93,8 @@ export interface FileSessionInfo {
 }
 
 export type FileStatus = 'saved' | 'saving' | 'invalid' | 'conflict' | 'failed' | 'offline';
+/** Where the last save of the open file stands. */
+type SaveState = 'idle' | 'saving' | 'failed';
 
 interface SourceStep {
   before: string;
@@ -135,7 +137,11 @@ function readScratch(): Record<string, { source: string; at: number }> {
 export function createFileSession(s: DocumentPart & CanvasTextPart) {
   const state = (() => {
     const [info, setInfo] = createSignal<FileSessionInfo | null>(null);
-    const [status, setStatus] = createSignal<FileStatus>('saved');
+    // Three separate concerns, so a write for one never erases another: save progress, a held
+    // conflict (`proposal`) and the event stream. `fileStatus` is derived from them.
+    const [save, setSave] = createSignal<SaveState>('idle');
+    /** The event stream that follows the file on disk dropped and has not reopened. */
+    const [offline, setOffline] = createSignal(false);
     const [sourceError, setSourceError] = createSignal<{ message: string; line: number } | null>(
       null,
     );
@@ -159,8 +165,10 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
       setMovedByChange,
       info,
       setInfo,
-      status,
-      setStatus,
+      save,
+      setSave,
+      offline,
+      setOffline,
       sourceError,
       setSourceError,
       scene,
@@ -193,7 +201,32 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
   let leaving = false;
   const leaveAgreed = () => leaving;
   const agreeToLeave = () => void (leaving = true);
-  const fileStatus = state.status;
+  /** An edit that is not on disk and needs the user: a held conflict or a failed save. */
+  const pendingEdit = () => state.proposal() !== null || state.save() === 'failed';
+  /**
+   * Refuse to leave the open file while it has a pending edit, with a toast that says why. Every
+   * way to open something else in place asks this first, since a new session drops the edit.
+   */
+  function leaveBlocked() {
+    if (!pendingEdit()) return false;
+    toast('Your last edit was not saved. Retry it or keep the file before opening another.');
+    return true;
+  }
+  /** The event stream is down: the toolbar may show a conflict or failure over it. */
+  const fileOffline = state.offline;
+  /** What the toolbar shows: the concern that needs the user most wins. */
+  const fileStatus = (): FileStatus =>
+    state.proposal() !== null
+      ? 'conflict'
+      : state.save() === 'failed'
+        ? 'failed'
+        : state.offline()
+          ? 'offline'
+          : state.save() === 'saving'
+            ? 'saving'
+            : state.sourceError()
+              ? 'invalid'
+              : 'saved';
   const sourceError = state.sourceError;
   const fileScene = state.scene;
   const fileDiagnostics = (): Diagnostic[] => state.scene()?.diagnostics ?? [];
@@ -396,10 +429,7 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
         undrawable = true;
         throw error;
       }
-      batch(() => {
-        state.setSourceError({ message: error.message, line: error.line });
-        state.setStatus('invalid');
-      });
+      state.setSourceError({ message: error.message, line: error.line });
       undrawable = false;
       // Waiting edits run now and are refused: the file has an error to fix first.
       if (source === localSource) shownSource = source;
@@ -469,7 +499,8 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
     pendingIds.clear();
     const scene = await showSource(source);
     if (!scene) return;
-    state.setStatus('saved');
+    // The disk now holds what is shown: nothing is left unsaved. A held proposal stays held.
+    if (!saving) state.setSave('idle');
     if (!announce) return;
     const moved = previous
       ? movedOutsideEdit(previous, scene, readSource(previousSource), readSource(source))
@@ -500,7 +531,7 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
       diskSource = localSource;
       savedMessage = null;
       savedAction = undefined;
-      state.setStatus('saved');
+      state.setSave('idle');
       hostSave(localSource);
       return;
     }
@@ -518,7 +549,7 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
     }
     saving = true;
     let restart = false;
-    state.setStatus('saving');
+    state.setSave('saving');
     try {
       for (;;) {
         saveAgain = false;
@@ -538,11 +569,13 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
           return;
         }
         if (res.status === 409) {
+          // The 409 carries the file as it is now; an event buffered before it is no newer.
+          externalDuringSave = null;
           enterConflict(body.source, body.revision);
           return;
         }
         if (!res.ok) {
-          state.setStatus('failed');
+          state.setSave('failed');
           toast(`Not saved: ${body.error ?? res.statusText}`);
           return;
         }
@@ -552,23 +585,22 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
         if (takeFiles(body.files)) void showSource(localSource);
         if (!saveAgain) break;
       }
-      state.setStatus('saved');
+      state.setSave('idle');
       if (savedMessage) toast(savedMessage, savedAction);
       savedMessage = null;
       savedAction = undefined;
     } catch {
-      state.setStatus('failed');
+      state.setSave('failed');
       toast('Not saved: the file server is not reachable.');
     } finally {
       saving = false;
       if (restart) void save();
-      else if (state.status() === 'saving')
-        state.setStatus(state.sourceError() ? 'invalid' : 'saved');
+      else if (state.save() === 'saving') state.setSave('idle');
       const external = externalDuringSave;
       externalDuringSave = null;
-      // The file was replaced after this save landed; show the newer version.
-      if (external && external.revision !== diskRevision && state.status() === 'saved')
-        void acceptDisk(external.source, external.revision, { announce: true });
+      // The file was replaced while this save was in flight: handle it as if it arrived now. A
+      // save that restarted buffers it again; an edit the save did not land becomes a conflict.
+      if (external) onExternalChange(external.source, external.revision);
     }
   }
 
@@ -583,17 +615,15 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
     resetHistory();
     batch(() => {
       state.setProposal(unsaved);
+      // The proposal now holds the unsaved edit; a failed save before it is no longer pending.
+      if (!saving) state.setSave('idle');
       void showSource(source);
-      state.setStatus('conflict');
     });
   }
 
   /** Discard the edit that could not be saved and keep the file as it is on disk. */
   function keepDiskVersion() {
-    batch(() => {
-      state.setProposal(null);
-      state.setStatus(state.sourceError() ? 'invalid' : 'saved');
-    });
+    state.setProposal(null);
   }
 
   /** Save the edit that could not be saved, replacing the newer file. */
@@ -631,7 +661,6 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
       }
       if ((await showSource(next)) && ticket === typing) {
         setDraft(null);
-        if (state.status() === 'invalid') state.setStatus('saved');
       }
       return;
     }
@@ -648,7 +677,6 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
       state.setRedoStack([]);
       setLocal(next);
       setDraft(null);
-      if (state.status() === 'invalid') state.setStatus('saved');
     });
     savedMessage = null;
     savedAction = undefined;
@@ -954,10 +982,7 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
     // Edits made in the open file while this one was asked for are saved to it first.
     await settleSave();
     // A save that failed or met a newer file keeps this file open, with its Retry or choice.
-    if (ticket === opening && (state.status() === 'failed' || state.status() === 'conflict')) {
-      toast('Your last edit was not saved. Retry it or keep the file before opening another.');
-      return null;
-    }
+    if (ticket === opening && leaveBlocked()) return null;
     // A later open won the race: this file is not the one to show.
     if (ticket !== opening) return null;
     document.title = `${file} · draftably`;
@@ -1092,6 +1117,10 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
     // A disk change buffered during the last file's save belongs to that file.
     externalDuringSave = null;
     stopListening();
+    // A held edit, a failed save and a dropped stream belong to the last file, never this one.
+    state.setProposal(null);
+    state.setSave(saving ? 'saving' : 'idle');
+    state.setOffline(false);
     setDraft(null);
     if (!info.example) scratchKey = '';
     state.setRestored(false);
@@ -1148,7 +1177,7 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
       if (takeFiles(files) && !state.sourceError()) void showSource(localSource);
     });
     events.addEventListener('error', () => {
-      if (fileEvents === events) state.setStatus('offline');
+      if (fileEvents === events) state.setOffline(true);
     });
     events.addEventListener('open', async () => {
       // Catch up on anything missed while disconnected.
@@ -1156,11 +1185,10 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
         const info: FileSessionInfo = await (await fetch(`./api/session${query}`)).json();
         if (fileEvents !== events) return;
         if (takeFiles(info.files) && info.revision === diskRevision) void showSource(localSource);
+        state.setOffline(false);
         if (info.revision !== diskRevision) onExternalChange(info.source, info.revision);
-        else if (state.status() === 'offline')
-          state.setStatus(state.sourceError() ? 'invalid' : 'saved');
       } catch {
-        if (fileEvents === events) state.setStatus('offline');
+        if (fileEvents === events) state.setOffline(true);
       }
     });
   }
@@ -1175,7 +1203,7 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
         : `${scratchName()} · not on disk`;
     }
     const name = info?.file ?? info?.name ?? '';
-    switch (state.status()) {
+    switch (fileStatus()) {
       case 'saving':
         return `${name} · Saving…`;
       case 'invalid':
@@ -1206,6 +1234,9 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
     leaveAgreed,
     agreeToLeave,
     fileStatus,
+    fileOffline,
+    pendingEdit,
+    leaveBlocked,
     sourceError,
     fileScene,
     fileDiagnostics,
