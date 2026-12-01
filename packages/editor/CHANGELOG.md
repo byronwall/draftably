@@ -1,5 +1,13 @@
 # @draftably/editor
 
+## 0.15.0
+
+### Patch Changes
+
+- bb29e2b: Keep a held conflict, a failed save and Offline when another file event arrives, and never save one file's held edit into another file
+- 617459e: validate now gives the same notes as draftably check: layout warnings such as overlaps and links that leave a box against the flow
+- 7040799: Add a `maxRouteWork` limit to `renderSvg` and `validate`: routing counts its work and, past the limit, returns a rough or partial drawing with a `DRAFT_ROUTE_UNFINISHED` warning. Edge labels on large drawings are placed faster, with the same results.
+
 ## 0.14.0
 
 ### Minor Changes
