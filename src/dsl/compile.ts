@@ -3538,6 +3538,12 @@ function layoutPass(
       )
         returns.set(c, { a, b });
     }
+    // In a chain of out-and-backs, one leg is the way back of one and the way out of the next, and
+    // the router draws it for only one of them. The chain keeps the plain handoff placement.
+    const chained = [...returns].filter(
+      ([c, { b }]) => returns.has(b) || [...returns.values()].some(r => r.b === c),
+    );
+    for (const [c] of chained) returns.delete(c);
     // A leg's level run: its label's room, or a short stub.
     const run = (a: string, b: string) => {
         const label = edgeOf(a, b)?.label;
@@ -3623,8 +3629,6 @@ function layoutPass(
     // its ports clear both neighbours and each label keeps its site.
     const balanced = new Map<string, number>();
     for (const [target, { a: source, b: id }] of returns) {
-      // A step that also ends an earlier out-and-back holds that one's gap: it stays put.
-      if (returns.has(id)) continue;
       const i = rank.get(id)!;
       const left = starts[i - 1] + longest[i - 1] + run(source, id) + ports / 2,
         rightEdge = starts[i + 1] - run(id, target) - ports / 2;

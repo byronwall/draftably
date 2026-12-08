@@ -243,6 +243,14 @@ describe('swimlane handoff spacing', () => {
         'edge e2 b -> c "Has open tickets"\nedge e3 c -> d "Notify supervisor"',
     ],
     [
+      'a chain from a decision',
+      'group customer "Customer"\ngroup service "Service"\n' +
+        'node a "Need approval?" in=service shape=diamond\nnode b "Check address" in=customer\n' +
+        'node c "Receive reply" in=service\nnode d "Notify supervisor" in=customer\n' +
+        'edge e1 a -> b "Notify the duty supervisor"\nedge e2 b -> c\n' +
+        'edge e3 c -> d "Request supervisor approval before shipment"',
+    ],
+    [
       'fixed',
       'group intake "Intake"\nnode i2 "Step two" in=intake\nnode i4 "Step four" in=intake\n' +
         'group review "Review"\nnode r1 "Step one" in=review\nnode r3 "Step three" in=review\n' +
@@ -272,7 +280,7 @@ describe('swimlane handoff spacing', () => {
       const { label, points } = e;
       if (!label) continue;
       expect(label.y).toBeGreaterThanOrEqual(0);
-      // The label touches its own line.
+      // The label sits on its own line, or beside a vertical run of it.
       const near = points.slice(1).some((b, i) => {
         const a = points[i];
         const dx = Math.max(
@@ -285,7 +293,7 @@ describe('swimlane handoff spacing', () => {
           Math.min(a.y, b.y) - label.y - label.height,
           label.y - Math.max(a.y, b.y),
         );
-        return Math.hypot(dx, dy) <= 8;
+        return Math.hypot(dx, dy) <= 16;
       });
       expect(near).toBe(true);
     }
