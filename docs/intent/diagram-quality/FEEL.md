@@ -43,6 +43,9 @@ and the tool responds the instant you touch it.
 - **A label sits on its own line.** The line runs through it, at a corner or mid-run, the same
   for every label. A label slides along its line before it steps beside it, and steps beside it
   only when another line would run through it. Half on and half beside reads as two systems.
+- **A detached label points at its line.** When no spot on or beside its line is free, a thin
+  curved leader joins the label to its own line, on a painted dash when the line is dashed. The
+  leader never crosses another line, box, label or arrowhead; if it would, the label has none.
 
 ## Placement
 
