@@ -2,7 +2,7 @@
 
 ## Pull requests and nightly review
 
-The required `check` job uses one runner. It checks changesets and language documentation against the PR's actual base, then runs `pnpm check:source` and `pnpm test:unit`. A newer push cancels the older run for that PR.
+The required `check` job uses one runner. It checks changesets and language documentation against the PR's actual base, then runs `pnpm check:source`, `pnpm test:unit` and `pnpm eval:diagrams:test` (the audit scripts' tests). A newer push cancels the older run for that PR.
 
 **Nightly proof review** runs on main at 07:17 UTC. Start it early with `gh workflow run nightly.yml --ref main`. The Actions run contains the suite results, the benchmark table, and a diagram-quality review. Open the **diagram-review** summary for the baseline and changed drawings. Its artifact includes the full comparison and a visual review. The first sweep uses the parent commit. Later sweeps compare with the last successful sweep on the same branch that is an ancestor of the tested commit.
 

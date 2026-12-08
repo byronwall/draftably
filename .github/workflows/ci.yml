@@ -34,3 +34,4 @@ jobs:
           pnpm skill:check "$BASE_SHA"
       - run: pnpm check:source
       - run: pnpm test:unit
+      - run: pnpm eval:diagrams:test
