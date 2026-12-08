@@ -4586,14 +4586,29 @@ function layoutPass(
     const begin = a[u] + a[width] / 2,
       end = b[u] + b[width] / 2,
       dir = Math.sign(end - begin);
-    // An authored port on the track side of either end, or of a card the skip passes, keeps its
-    // approach: the router takes this skip.
-    const passed = skip.lane.filter(id => {
-      const c = swimBoxes.get(id)!,
-        mid = c[u] + c[width] / 2;
-      return (mid - begin) * (mid - end) < 0;
-    });
-    if ([e.source, e.target, ...passed].some(id => held(id, side))) continue;
+    const mid = (id: string) => {
+      const c = swimBoxes.get(id)!;
+      return c[u] + c[width] / 2;
+    };
+    const passed = skip.lane.filter(id => (mid(id) - begin) * (mid(id) - end) < 0);
+    // An authored port on the track side of either end keeps its approach: the router takes this
+    // skip. So does one on a card it passes when that line ends inside the skip's span, under
+    // the track. A line that leaves the span crosses the track once, as any line out of it does.
+    const trapped = (id: string) =>
+      m.edges.some(o => {
+        const other =
+          o.source === id && o.from === side
+            ? o.target
+            : o.target === id && o.to === side
+              ? o.source
+              : undefined;
+        return (
+          other !== undefined &&
+          swimBoxes.has(other) &&
+          (mid(other) - begin) * (mid(other) - end) <= 0
+        );
+      });
+    if (held(e.source, side) || held(e.target, side) || passed.some(trapped)) continue;
     // A diamond has one tip on the track side. Skips leaving it fork from that tip, each out to
     // its own track; skips arriving there would share one arrowhead, so the router takes the
     // inner ones.

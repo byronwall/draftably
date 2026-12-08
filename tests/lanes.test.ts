@@ -233,7 +233,11 @@ describe('a swimlane skip past another card', () => {
     expect(Math.abs(track('s1')[across] - track('s2')[across])).toBeGreaterThanOrEqual(16);
   });
 
-  it('gives a long skip label room beside its track in vertical lanes', async () => {
+  // The second case pins the inner skip's port on the track side of a card the outer one passes.
+  it.each([
+    ['down', ''],
+    ['right', ' from=top'],
+  ])('gives a long skip label room beside its track (direction=%s%s)', async (dir, port) => {
     const out = await renderSvg(
       [
         'diagram "Skip label" version=1',
@@ -245,9 +249,9 @@ describe('a swimlane skip past another card', () => {
         'edge bc b -> c',
         'edge cd c -> d',
         'edge s1 a -> c "Confirm before processing the order and sending it to collections"',
-        'edge s2 b -> d',
+        `edge s2 b -> d${port}`,
         'edge h d -> z',
-        'layout root lanes direction=down',
+        `layout root lanes direction=${dir}`,
       ].join('\n'),
     );
     expect(out.ok).toBe(true);
