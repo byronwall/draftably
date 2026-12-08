@@ -3471,6 +3471,8 @@ function layoutPass(
     return own.algorithm === 'row' ? 'right' : own.algorithm === 'column' ? 'down' : axisOf(own);
   }
 
+  const swimSkips = new Map<string, { right: boolean; level: number; lane: string[] }>();
+
   /**
    * Swim lanes: each top-level group is a band across the reading direction, and everything in a
    * lane takes its rank from the connections of the whole drawing, so a rank is one column across
@@ -3514,17 +3516,92 @@ function layoutPass(
       at += longest[i] + (layer === layers.at(-1) ? 0 : after);
     }
     const length = at;
+    // Each lane's skips, as rank spans, and how many tracks they take above its cards.
+    const skipSpans = new Map<string, Array<{ id: string; lo: number; hi: number }>>(),
+      skipLanes = new Map<string, number>(),
+      topTaken = new Set<string>();
+    for (const e of m.edges) {
+      const lane = laneOf.get(e.source),
+        a = rank.get(e.source),
+        b = rank.get(e.target);
+      if (!lane || lane !== laneOf.get(e.target) || a === undefined || b === undefined) continue;
+      if (
+        !layers
+          .slice(Math.min(a, b) + 1, Math.max(a, b))
+          .some(layer => layer.some(id => laneOf.get(id) === lane))
+      )
+        continue;
+      skipLanes.set(lane, 1);
+      if (e.from === 'auto' && e.to === 'auto')
+        skipSpans.set(lane, [
+          ...(skipSpans.get(lane) ?? []),
+          { id: e.id, lo: Math.min(a, b), hi: Math.max(a, b) },
+        ]);
+      if (e.from === 'auto' || e.from === 'top') topTaken.add(e.source);
+    }
+    // Overlapping skips get their own tracks, the shortest nearest the cards,
+    // so no two of them share a line.
+    for (const [lane, spans] of skipSpans) {
+      const members = [...laneOf].filter(([, l]) => l === lane).map(([id]) => id);
+      const levels: Array<Array<{ lo: number; hi: number }>> = [];
+      for (const s of spans.sort((p, q) => p.hi - p.lo - (q.hi - q.lo))) {
+        let level = levels.findIndex(taken => taken.every(t => s.hi <= t.lo || t.hi <= s.lo));
+        if (level < 0) level = levels.push([]) - 1;
+        levels[level].push(s);
+        swimSkips.set(s.id, { right, level, lane: members });
+      }
+      skipLanes.set(lane, levels.length);
+    }
+    const shift = new Map<string, number>();
+    // When a skip needs a diamond's top tip, the handoff from the lane above
+    // enters its left tip. Slide the source into unused space past the lane title.
+    if (right)
+      for (const e of m.edges) {
+        if (!topTaken.has(e.target) || byId.get(e.target)?.shape !== 'diamond') continue;
+        const a = rank.get(e.source),
+          b = rank.get(e.target)!;
+        const lane = list.find(l => l.id === laneOf.get(e.target))!;
+        if (
+          a === undefined ||
+          a >= b ||
+          list.findIndex(l => l.id === laneOf.get(e.source)) >= list.indexOf(lane)
+        )
+          continue;
+        const center = starts[a] + longest[a] / 2;
+        const titleEnd = 33 + measureText(lane.label, look.groupTitle) + LANE_PITCH;
+        const dx = Math.ceil(titleEnd - GROUP_INSET - center);
+        const next = layers.findIndex(
+          (layer, i) => i > a && layer.some(id => laneOf.get(id) === laneOf.get(e.source)),
+        );
+        // Keep the gap in front of the next card, with room for the source's labels.
+        const gap = Math.max(
+          rankGap,
+          ...m.edges
+            .filter(x => x.label && (x.source === e.source || x.target === e.source))
+            .map(x => labelRoom('', '', x.label!, look).w),
+        );
+        const limit = next < 0 ? length : starts[next] - gap;
+        if (
+          dx > 0 &&
+          center + dx + major(e.source) / 2 <= limit &&
+          center + dx + LANE_PITCH < starts[b]
+        )
+          shift.set(e.source, Math.max(dx, shift.get(e.source) ?? 0));
+      }
     const depth = new Map<string, number>();
     for (const lane of list) {
       const per = layers.map(layer => layer.filter(id => laneOf.get(id) === lane.id)),
         stack = (stacked: string[]) =>
           stacked.reduce((sum, id, j) => sum + minor(id) + (j ? LANE_STACK_GAP : 0), 0),
         deep = Math.max(EMPTY_LANE, ...per.map(stack));
-      depth.set(lane.id, deep);
+      // A skip passing a sibling needs a track outside the stack, below the title.
+      const tracks = skipLanes.get(lane.id) ?? 0,
+        track = tracks ? LANE_STACK_GAP + (tracks - 1) * LANE_PITCH : 0;
+      depth.set(lane.id, deep + track);
       per.forEach((stacked, r) => {
-        let across = (deep - stack(stacked)) / 2;
+        let across = track + (deep - stack(stacked)) / 2;
         for (const id of stacked) {
-          const along = starts[r] + (longest[r] - major(id)) / 2,
+          const along = starts[r] + (longest[r] - major(id)) / 2 + (shift.get(id) ?? 0),
             p = right ? { x: along, y: across } : { x: across, y: along };
           local.set(id, { x: round(p.x), y: round(p.y) });
           bases.set(id, p);
@@ -3538,6 +3615,9 @@ function layoutPass(
       span = Math.max(length + 2 * GROUP_INSET, ...list.map(title));
     let next = 0;
     for (const lane of list) {
+      // The final band spans the whole drawing and fits its title on one line.
+      // The provisional child layout may have measured it against a single narrow card.
+      titleLines.delete(lane.id);
       const deep = depth.get(lane.id)!;
       lane.w = right ? span : Math.max(deep + 2 * GROUP_INSET, title(lane));
       lane.h = header + (right ? deep : length) + GROUP_INSET;
@@ -4329,6 +4409,55 @@ function layoutPass(
   const plans = planCorridors(corridorScopes, objects, ranking, immediate, spacing);
   for (const [id, plan] of orgPlans(m, objects, arranged && orgStacked.get(arranged)))
     plans.set(id, plan);
+  const swimBoxes = new Map(objects.map(o => [o.id, o]));
+  const authored = (id: string) =>
+    m.edges.some(
+      o => (o.source === id && o.from !== 'auto') || (o.target === id && o.to !== 'auto'),
+    );
+  // How many outer skips share this end, so each skip leaves and arrives on its own line.
+  const inside = (e: Model['edges'][number], end: 'source' | 'target') =>
+    m.edges.filter(o => {
+      const other = swimSkips.get(o.id);
+      return other && o[end] === e[end] && other.level > swimSkips.get(e.id)!.level;
+    }).length;
+  for (const e of m.edges) {
+    const skip = swimSkips.get(e.id);
+    // An authored port at either end keeps its approach: the router takes this skip.
+    if (!skip || authored(e.source) || authored(e.target)) continue;
+    const { right, level } = skip;
+    const a = swimBoxes.get(e.source)!,
+      b = swimBoxes.get(e.target)!;
+    const [u, v, width] = right ? (['x', 'y', 'w'] as const) : (['y', 'x', 'h'] as const);
+    const begin = a[u] + a[width] / 2,
+      end = b[u] + b[width] / 2,
+      dir = Math.sign(end - begin);
+    const out = inside(e, 'source'),
+      into = inside(e, 'target');
+    // A diamond has one tip on the track side.
+    if ((out && a.shape === 'diamond') || (into && b.shape === 'diamond')) continue;
+    // Tracks count up from the lane's topmost card, so overlapping skips never share one.
+    const top = Math.min(...skip.lane.map(id => swimBoxes.get(id)?.[v] ?? Infinity));
+    const track = top - LANE_PITCH * (level + 1);
+    const point = (along: number, across: number) =>
+      right ? { x: along, y: across } : { x: across, y: along };
+    const fromOffset = dir * Math.min(spacing.port * out, a[width] / 2 - 12);
+    // Approach the target on the side facing the source when another edge shares it.
+    const toOffset =
+      b.shape === 'diamond' ||
+      !m.edges.some(other => other !== e && (other.source === b.id || other.target === b.id))
+        ? 0
+        : -dir * Math.min(spacing.port * (into + 1), b[width] / 2 - 12);
+    plans.set(e.id, {
+      fromOffset,
+      toOffset,
+      points: [
+        point(begin + fromOffset, a[v]),
+        point(begin + fromOffset, track),
+        point(end + toOffset, track),
+        point(end + toOffset, b[v]),
+      ],
+    });
+  }
   const lanes = wrapLanes(
     folds,
     m.edges,

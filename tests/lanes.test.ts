@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { checkSource } from '../src/dsl/compile';
+import { canonicalGeometry, projectScene } from '../src/dsl/project';
 
 const lanes = readFileSync(path.join(__dirname, '../examples/support-lanes.draft'), 'utf8');
 
@@ -33,5 +34,128 @@ describe('swim lanes', () => {
     expect(() => checkSource('group a "A"\nnode x "X" in=a\nlayout a lanes')).toThrow(
       /layout root lanes/,
     );
+  });
+});
+
+describe('a swimlane skip past another card', () => {
+  const source = readFileSync(
+    path.join(__dirname, '../docs/intent/diagram-quality/issues/swimlane-skip/v0.draft'),
+    'utf8',
+  );
+  it.each([true, false])(
+    'clears the card and keeps the handoff inside the lanes (forced ports %s)',
+    forced => {
+      const scene = checkSource(forced ? source : source.replace('from=top to=top', ''));
+      const at = (id: string) => scene.byId.get(id)!;
+      const routes = canonicalGeometry(projectScene(scene)).routes;
+      const points = (id: string) => routes.find(r => r.id === id)!.points;
+      for (const n of scene.objects.filter(o => o.type === 'node')) {
+        const lane = at(n.parent);
+        expect(n.y + n.h).toBeLessThanOrEqual(lane.y + lane.h - 24);
+      }
+      const skip = points('u3');
+      expect(skip).toHaveLength(4);
+      expect(skip[0]).toEqual({ x: at('c2').x + at('c2').w / 2, y: at('c2').y });
+      expect(skip[1].x).toBe(skip[0].x);
+      expect(skip[1].y).toBeLessThanOrEqual(Math.min(skip[0].y, at('c3').y) - 16);
+      expect(skip[2].y).toBe(skip[1].y);
+      expect(skip[3]).toEqual({ x: skip[2].x, y: at('c5').y });
+      expect(skip[3].x).toBeLessThan(Math.min(points('u6')[0].x, points('u9')[0].x));
+      const handoff = points('u1');
+      expect(handoff).toHaveLength(3);
+      expect(handoff[1]).toEqual({ x: handoff[0].x, y: handoff[2].y });
+      expect(handoff[0].y).toBe(at('c1').y + at('c1').h);
+      expect(handoff[2].x).toBe(at('c2').x);
+      expect(handoff.every(p => p.x >= at('bot').x)).toBe(true);
+    },
+  );
+
+  it('separates skips that share a card, and leaves authored ports to the router', () => {
+    const lines = (extra: string[]) =>
+      [
+        'group ops "Ops"',
+        'node a "Alpha" in=ops',
+        'node b "Bravo?" in=ops shape=diamond',
+        'node c "Charlie" in=ops',
+        'node d "Delta" in=ops',
+        'group cust "Customer"',
+        'node z "Zulu" in=cust',
+        'edge ab a -> b',
+        'edge bc b -> c',
+        'edge cd c -> d',
+        'edge h d -> z',
+        ...extra,
+        'layout root lanes',
+      ].join('\n');
+    const routes = (src: string) => canonicalGeometry(projectScene(checkSource(src))).routes;
+    const first = (r: ReturnType<typeof routes>, id: string) => r.find(x => x.id === id)!.points;
+    const shared = routes(lines(['edge s1 a -> c kind=async', 'edge s2 a -> d']));
+    expect(first(shared, 's1')[0].x).not.toBe(first(shared, 's2')[0].x);
+    // A diamond's tip already taken by an authored edge is not planned over.
+    const fixed = routes(
+      [
+        'group ops "Ops"',
+        'node a "A?" in=ops shape=diamond',
+        'node b "Bravo wide box here" in=ops',
+        'node c "C?" in=ops shape=diamond',
+        'node d "Delta" in=ops',
+        'group rev "Review"',
+        'node x "Xray" in=rev',
+        'node y "Yankee" in=rev',
+        'edge ab a -> b',
+        'edge xy x -> y',
+        'edge yc y -> c',
+        'edge cd c -> d',
+        'edge ac a -> c',
+        'edge xc x -> c to=left',
+        'layout root lanes direction=down',
+      ].join('\n'),
+    );
+    expect(first(fixed, 'ac').at(-1)).not.toEqual(first(fixed, 'xc').at(-1));
+  });
+
+  it('keeps the label gap when a feeder slides past a lane title', () => {
+    const { byId } = checkSource(
+      [
+        'group intake "Intake"',
+        'node a "Receive" in=intake',
+        'node b "Confirm" in=intake',
+        'group ext "External service review"',
+        'node c "Valid?" in=ext shape=diamond',
+        'node d "Check" in=ext',
+        'node e "Approve" in=ext',
+        'edge ab a -> b "Please confirm your billing address"',
+        'edge ac a -> c',
+        'edge cd c -> d',
+        'edge de d -> e',
+        'edge ce c -> e',
+        'layout root lanes',
+      ].join('\n'),
+    );
+    const [a, b] = [byId.get('a')!, byId.get('b')!];
+    // The unlabelled gap is 56; the label needs well over twice that.
+    expect(b.x - a.x - a.w).toBeGreaterThan(150);
+  });
+
+  it.each(['right', 'down'])('gives overlapping skips their own tracks (direction=%s)', dir => {
+    const scene = checkSource(
+      [
+        'group a "Alpha"',
+        ...['a1', 'a2', 'a3', 'a4'].map(id => `node ${id} "${id}" in=a`),
+        'group b "Beta"',
+        'node b1 "Other" in=b',
+        'edge e1 a1 -> a2',
+        'edge e2 a2 -> a3',
+        'edge e3 a3 -> a4',
+        'edge s1 a1 -> a3',
+        'edge s2 a2 -> a4',
+        'edge h a4 -> b1',
+        `layout root lanes direction=${dir}`,
+      ].join('\n'),
+    );
+    const routes = canonicalGeometry(projectScene(scene)).routes;
+    const track = (id: string) => routes.find(r => r.id === id)!.points[1];
+    const across = dir === 'right' ? 'y' : 'x';
+    expect(Math.abs(track('s1')[across] - track('s2')[across])).toBeGreaterThanOrEqual(16);
   });
 });
