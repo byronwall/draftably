@@ -147,7 +147,11 @@ describe('a swimlane skip past another card', () => {
     },
   );
 
-  it('stacks the far-tip tracks of two diamonds apart', () => {
+  // A tall card in one skip's span once lifted that track back onto the other's line.
+  it.each([
+    ['down', ''],
+    ['right', 'size b height=152'],
+  ])('stacks the far-tip tracks of two diamonds apart (direction=%s)', (dir, size) => {
     const scene = checkSource(
       [
         'group ops "Operations"',
@@ -156,15 +160,17 @@ describe('a swimlane skip past another card', () => {
         'node d "Ready?" in=ops shape=diamond',
         'node e "Release?" in=ops shape=diamond',
         'node f "Notify" in=svc',
+        size,
         ...['ab', 'bc', 'cd', 'de', 'ef', 'ad', 'bd', 'ae', 'ce'].map(
           id => `edge ${id} ${id[0]} -> ${id[1]}`,
         ),
-        'layout root lanes direction=down',
+        `layout root lanes direction=${dir}`,
       ].join('\n'),
     );
     const { routes } = canonicalGeometry(projectScene(scene));
     // bd and ce each run below the cards to their diamond's far tip, on tracks of their own.
-    const track = (id: string) => routes.find(r => r.id === id)!.points[1].x;
+    const track = (id: string) =>
+      routes.find(r => r.id === id)!.points[1][dir === 'down' ? 'x' : 'y'];
     expect(Math.abs(track('bd') - track('ce'))).toBeGreaterThanOrEqual(16);
   });
 

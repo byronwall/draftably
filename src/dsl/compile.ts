@@ -4645,11 +4645,12 @@ function layoutPass(
     const point = (along: number, across: number) =>
       right ? { x: along, y: across } : { x: across, y: along };
     if (below) {
-      // Below the cards: out of the source's far side, under every card it passes, into the
-      // diamond's far tip.
+      // Below the cards: out of the source's far side, under the lane's deepest card, into the
+      // diamond's far tip. Every track below counts out from that one card, as those above count
+      // out from the topmost.
       const deep = right ? 'h' : 'w',
         bottom = (id: string) => swimBoxes.get(id)![v] + swimBoxes.get(id)![deep],
-        track = Math.max(...[e.source, e.target, ...passed].map(bottom)) + skip.offset;
+        track = Math.max(...skip.lane.map(bottom)) + skip.offset;
       plans.set(e.id, {
         fromOffset: 0,
         toOffset: 0,
