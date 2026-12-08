@@ -109,6 +109,8 @@ test('rejects failed and truncated SVG inspection', () => {
     const result = audit(sequence, { nodes, routes }, drawing, mode);
     assert.match(result.error, /SVG inspect (failed|returned incomplete)/);
     assert.equal(result.defectIndex, undefined);
+    // A failed render keeps the variant name, so the compare reports it instead of a mismatch.
+    assert.equal(result.file, 'v0.draft');
   }
 });
 

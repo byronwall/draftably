@@ -518,22 +518,24 @@ function measure(file) {
   const source = fs.readFileSync(file, 'utf8');
   const check = run('check', file);
   const warnings = check.out.split('\n').filter(l => /warning/i.test(l));
-  if (!check.ok) return { file, error: check.out.trim() };
+  if (!check.ok) return { file: path.basename(file), error: check.out.trim() };
   const inspected = run('inspect', file);
-  if (!inspected.ok) return { file, error: `inspect failed: ${inspected.out}` };
+  if (!inspected.ok)
+    return { file: path.basename(file), error: `inspect failed: ${inspected.out}` };
   let geo;
   try {
     geo = JSON.parse(inspected.out);
     if (!Array.isArray(geo.nodes) || !Array.isArray(geo.routes))
       throw new Error('missing geometry');
   } catch (e) {
-    return { file, error: `invalid inspect geometry: ${e.message}` };
+    return { file: path.basename(file), error: `invalid inspect geometry: ${e.message}` };
   }
   const rendered = run('inspect', file, '--svg');
-  if (!rendered.ok) return { file, error: `SVG inspect failed: ${rendered.out}` };
+  if (!rendered.ok)
+    return { file: path.basename(file), error: `SVG inspect failed: ${rendered.out}` };
   const svg = rendered.out;
   if (!/<svg\b/.test(svg) || !/<\/svg>\s*$/.test(svg))
-    return { file, error: 'SVG inspect returned incomplete output' };
+    return { file: path.basename(file), error: 'SVG inspect returned incomplete output' };
   const { edges, diamonds, direction, edgeGap, groupTitles, sequence, actions } =
     parseSource(source);
 
