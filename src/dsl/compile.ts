@@ -4410,34 +4410,51 @@ function layoutPass(
   for (const [id, plan] of orgPlans(m, objects, arranged && orgStacked.get(arranged)))
     plans.set(id, plan);
   const swimBoxes = new Map(objects.map(o => [o.id, o]));
+  const authored = (id: string) =>
+    m.edges.some(
+      o => (o.source === id && o.from !== 'auto') || (o.target === id && o.to !== 'auto'),
+    );
+  // How many outer skips share this end, so each skip leaves and arrives on its own line.
+  const inside = (e: Model['edges'][number], end: 'source' | 'target') =>
+    m.edges.filter(o => {
+      const other = swimSkips.get(o.id);
+      return other && o[end] === e[end] && other.level > swimSkips.get(e.id)!.level;
+    }).length;
   for (const e of m.edges) {
     const skip = swimSkips.get(e.id);
-    if (!skip) continue;
+    // An authored port at either end keeps its approach: the router takes this skip.
+    if (!skip || authored(e.source) || authored(e.target)) continue;
     const { right, level } = skip;
     const a = swimBoxes.get(e.source)!,
       b = swimBoxes.get(e.target)!;
     const [u, v, width] = right ? (['x', 'y', 'w'] as const) : (['y', 'x', 'h'] as const);
     const begin = a[u] + a[width] / 2,
-      end = b[u] + b[width] / 2;
+      end = b[u] + b[width] / 2,
+      dir = Math.sign(end - begin);
+    const out = inside(e, 'source'),
+      into = inside(e, 'target');
+    // A diamond has one tip on the track side.
+    if ((out && a.shape === 'diamond') || (into && b.shape === 'diamond')) continue;
     // Tracks count up from the lane's topmost card, so overlapping skips never share one.
     const top = Math.min(...skip.lane.map(id => swimBoxes.get(id)?.[v] ?? Infinity));
     const track = top - LANE_PITCH * (level + 1);
     const point = (along: number, across: number) =>
       right ? { x: along, y: across } : { x: across, y: along };
+    const fromOffset = dir * Math.min(spacing.port * out, a[width] / 2 - 12);
     // Approach the target on the side facing the source when another edge shares it.
-    const offset =
+    const toOffset =
       b.shape === 'diamond' ||
       !m.edges.some(other => other !== e && (other.source === b.id || other.target === b.id))
         ? 0
-        : Math.sign(begin - end) * Math.min(spacing.port, b[width] / 2 - 12);
+        : -dir * Math.min(spacing.port * (into + 1), b[width] / 2 - 12);
     plans.set(e.id, {
-      fromOffset: 0,
-      toOffset: offset,
+      fromOffset,
+      toOffset,
       points: [
-        point(begin, a[v]),
-        point(begin, track),
-        point(end + offset, track),
-        point(end + offset, b[v]),
+        point(begin + fromOffset, a[v]),
+        point(begin + fromOffset, track),
+        point(end + toOffset, track),
+        point(end + toOffset, b[v]),
       ],
     });
   }

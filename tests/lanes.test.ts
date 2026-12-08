@@ -70,6 +70,50 @@ describe('a swimlane skip past another card', () => {
     },
   );
 
+  it('separates skips that share a card, and leaves authored ports to the router', () => {
+    const lines = (extra: string[]) =>
+      [
+        'group ops "Ops"',
+        'node a "Alpha" in=ops',
+        'node b "Bravo?" in=ops shape=diamond',
+        'node c "Charlie" in=ops',
+        'node d "Delta" in=ops',
+        'group cust "Customer"',
+        'node z "Zulu" in=cust',
+        'edge ab a -> b',
+        'edge bc b -> c',
+        'edge cd c -> d',
+        'edge h d -> z',
+        ...extra,
+        'layout root lanes',
+      ].join('\n');
+    const routes = (src: string) => canonicalGeometry(projectScene(checkSource(src))).routes;
+    const first = (r: ReturnType<typeof routes>, id: string) => r.find(x => x.id === id)!.points;
+    const shared = routes(lines(['edge s1 a -> c kind=async', 'edge s2 a -> d']));
+    expect(first(shared, 's1')[0].x).not.toBe(first(shared, 's2')[0].x);
+    // A diamond's tip already taken by an authored edge is not planned over.
+    const fixed = routes(
+      [
+        'group ops "Ops"',
+        'node a "A?" in=ops shape=diamond',
+        'node b "Bravo wide box here" in=ops',
+        'node c "C?" in=ops shape=diamond',
+        'node d "Delta" in=ops',
+        'group rev "Review"',
+        'node x "Xray" in=rev',
+        'node y "Yankee" in=rev',
+        'edge ab a -> b',
+        'edge xy x -> y',
+        'edge yc y -> c',
+        'edge cd c -> d',
+        'edge ac a -> c',
+        'edge xc x -> c to=left',
+        'layout root lanes direction=down',
+      ].join('\n'),
+    );
+    expect(first(fixed, 'ac').at(-1)).not.toEqual(first(fixed, 'xc').at(-1));
+  });
+
   it('keeps the label gap when a feeder slides past a lane title', () => {
     const { byId } = checkSource(
       [
