@@ -116,7 +116,7 @@ describe('a swimlane skip past another card', () => {
   });
 
   it('keeps the label gap when a feeder slides past a lane title', () => {
-    const { byId } = checkSource(
+    const scene = checkSource(
       [
         'group intake "Intake"',
         'node a "Receive" in=intake',
@@ -133,9 +133,17 @@ describe('a swimlane skip past another card', () => {
         'layout root lanes',
       ].join('\n'),
     );
+    const { byId } = scene;
     const [a, b] = [byId.get('a')!, byId.get('b')!];
     // The unlabelled gap is 56; the label needs well over twice that.
     expect(b.x - a.x - a.w).toBeGreaterThan(150);
+    // The slide pushes Confirm on instead, so the feeder drops into the lane below, not round it.
+    const [intake, ext] = [byId.get('intake')!, byId.get('ext')!];
+    const feeder = canonicalGeometry(projectScene(scene)).routes.find(r => r.id === 'ac')!;
+    for (const p of feeder.points) {
+      expect(p.x).toBeGreaterThanOrEqual(intake.x);
+      expect(p.y).toBeLessThanOrEqual(ext.y + ext.h);
+    }
   });
 
   it.each(['right', 'down'])('gives overlapping skips their own tracks (direction=%s)', dir => {
