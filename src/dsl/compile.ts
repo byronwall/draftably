@@ -3573,7 +3573,14 @@ function layoutPass(
         const next = layers.findIndex(
           (layer, i) => i > a && layer.some(id => laneOf.get(id) === laneOf.get(e.source)),
         );
-        const limit = next < 0 ? length : starts[next] - rankGap;
+        // Keep the gap in front of the next card, with room for the source's labels.
+        const gap = Math.max(
+          rankGap,
+          ...m.edges
+            .filter(x => x.label && (x.source === e.source || x.target === e.source))
+            .map(x => labelRoom('', '', x.label!, look).w),
+        );
+        const limit = next < 0 ? length : starts[next] - gap;
         if (
           dx > 0 &&
           center + dx + major(e.source) / 2 <= limit &&

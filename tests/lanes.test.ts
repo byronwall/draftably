@@ -70,6 +70,29 @@ describe('a swimlane skip past another card', () => {
     },
   );
 
+  it('keeps the label gap when a feeder slides past a lane title', () => {
+    const { byId } = checkSource(
+      [
+        'group intake "Intake"',
+        'node a "Receive" in=intake',
+        'node b "Confirm" in=intake',
+        'group ext "External service review"',
+        'node c "Valid?" in=ext shape=diamond',
+        'node d "Check" in=ext',
+        'node e "Approve" in=ext',
+        'edge ab a -> b "Please confirm your billing address"',
+        'edge ac a -> c',
+        'edge cd c -> d',
+        'edge de d -> e',
+        'edge ce c -> e',
+        'layout root lanes',
+      ].join('\n'),
+    );
+    const [a, b] = [byId.get('a')!, byId.get('b')!];
+    // The unlabelled gap is 56; the label needs well over twice that.
+    expect(b.x - a.x - a.w).toBeGreaterThan(150);
+  });
+
   it.each(['right', 'down'])('gives overlapping skips their own tracks (direction=%s)', dir => {
     const scene = checkSource(
       [
