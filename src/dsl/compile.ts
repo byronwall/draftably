@@ -3701,33 +3701,45 @@ function layoutPass(
           held(e.target, far)
         )
           continue;
-        swimSkips.set(s.id, { right, level: -1, offset: LANE_PITCH, lane: members, below: true });
-        belowRoom.set(lane, LANE_PITCH + 4);
-      }
-      const levels: Array<Array<{ id: string; lo: number; hi: number }>> = [];
-      for (const s of spans.filter(x => !swimSkips.get(x.id)?.below)) {
-        let level = levels.findIndex(taken => taken.every(t => s.hi <= t.lo || t.hi <= s.lo));
-        if (level < 0) level = levels.push([]) - 1;
-        levels[level].push(s);
+        swimSkips.set(s.id, { right, level: -1, offset: 0, lane: members, below: true });
       }
       // A label on a track straddles it, so each track sits out far enough for its label to
       // clear the cards, or the track inside it and that track's label. Both the lane's depth
-      // and the skip's plan read these offsets.
+      // and the skip's plan read these offsets. Tracks above and below the cards stack apart.
       const across = (id: string) => {
         const label = m.edges.find(e => e.id === id)?.label,
           size = label && edgeLabelSize(label, look);
         return size ? (right ? size.h : size.w) / 2 : 0;
       };
-      let offset = 0,
-        inner = 0;
-      levels.forEach((taken, level) => {
-        const half = Math.max(0, ...taken.map(t => across(t.id)));
-        offset += Math.max(LANE_PITCH, Math.ceil((level ? inner : 0) + half + SKIP_LABEL_GAP));
-        inner = half;
-        for (const t of taken) swimSkips.set(t.id, { right, level, offset, lane: members });
-      });
-      // The outermost label may reach part way into the lane's inset.
-      trackRoom.set(lane, offset + 4 + Math.max(0, Math.ceil(inner - GROUP_INSET / 2)));
+      const stack = (side: typeof spans, below: boolean) => {
+        const levels: Array<typeof spans> = [];
+        for (const s of side) {
+          let level = levels.findIndex(taken => taken.every(t => s.hi <= t.lo || t.hi <= s.lo));
+          if (level < 0) level = levels.push([]) - 1;
+          levels[level].push(s);
+        }
+        let offset = 0,
+          inner = 0;
+        levels.forEach((taken, level) => {
+          const half = Math.max(0, ...taken.map(t => across(t.id)));
+          offset += Math.max(LANE_PITCH, Math.ceil((level ? inner : 0) + half + SKIP_LABEL_GAP));
+          inner = half;
+          for (const t of taken)
+            swimSkips.set(t.id, {
+              right,
+              level: below ? -1 - level : level,
+              offset,
+              lane: members,
+              below,
+            });
+        });
+        // The outermost label may reach part way into the lane's inset.
+        return offset + 4 + Math.max(0, Math.ceil(inner - GROUP_INSET / 2));
+      };
+      const under = spans.filter(x => swimSkips.get(x.id)?.below);
+      if (under.length) belowRoom.set(lane, stack(under, true));
+      const over = spans.filter(x => !under.includes(x));
+      trackRoom.set(lane, stack(over, false));
     }
     const shift = new Map<string, number>();
     // When a skip needs a diamond's top tip, the handoff from the lane above

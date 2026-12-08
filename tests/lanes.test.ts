@@ -147,6 +147,27 @@ describe('a swimlane skip past another card', () => {
     },
   );
 
+  it('stacks the far-tip tracks of two diamonds apart', () => {
+    const scene = checkSource(
+      [
+        'group ops "Operations"',
+        'group svc "Service"',
+        ...['a', 'b', 'c'].map(id => `node ${id} "${id}" in=ops`),
+        'node d "Ready?" in=ops shape=diamond',
+        'node e "Release?" in=ops shape=diamond',
+        'node f "Notify" in=svc',
+        ...['ab', 'bc', 'cd', 'de', 'ef', 'ad', 'bd', 'ae', 'ce'].map(
+          id => `edge ${id} ${id[0]} -> ${id[1]}`,
+        ),
+        'layout root lanes direction=down',
+      ].join('\n'),
+    );
+    const { routes } = canonicalGeometry(projectScene(scene));
+    // bd and ce each run below the cards to their diamond's far tip, on tracks of their own.
+    const track = (id: string) => routes.find(r => r.id === id)!.points[1].x;
+    expect(Math.abs(track('bd') - track('ce'))).toBeGreaterThanOrEqual(16);
+  });
+
   it('plans skips past an authored port on another side of their cards', () => {
     const scene = checkSource(
       [
