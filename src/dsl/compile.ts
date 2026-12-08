@@ -3512,11 +3512,14 @@ function layoutPass(
     const fixed = new Set(
       ranking.filter(e => e.from !== 'auto' || e.to !== 'auto').map(e => owner(e.target)),
     );
-    const laneEnd = new Map<string, number>();
+    const laneEnd = new Map<string, number>(),
+      laneFloor: number[] = [],
+      trailingGap: number[] = [];
     let length = 0,
       nextRank = 0;
     for (const [i, layer] of layers.entries()) {
       const occupied = new Set(layer.map(id => laneOf.get(id)!));
+      laneFloor.push(Math.max(0, ...[...occupied].map(l => laneEnd.get(l) ?? 0)));
       const target = layer.length === 1 ? layer[0] : undefined;
       const source = target && predecessor.get(target);
       // Align single handoffs, but keep space around a fork or join. An
@@ -3532,7 +3535,13 @@ function layoutPass(
         (outgoing.get(target) ?? 0) <= 1 &&
         !fixed.has(target)
       ) {
-        earliest = starts[i - 1] + LANE_PITCH;
+        const handoff = m.edges.find(e => e.source === source && e.target === target);
+        const label = handoff?.label && labelRoom('', '', handoff.label, look);
+        // A labelled handoff needs a visible horizontal (or vertical) run beside
+        // its source. Otherwise the only label site can fall across a lane border.
+        earliest = label
+          ? starts[i - 1] + longest[i - 1] + (right ? label.w : label.h) / 2 - longest[i] / 2
+          : starts[i - 1] + LANE_PITCH;
         const lane = list.find(l => l.id === laneOf.get(target))!;
         if (right && list.indexOf(lane) > list.findIndex(l => l.id === laneOf.get(source)))
           earliest = Math.max(
@@ -3544,9 +3553,7 @@ function layoutPass(
               longest[i] / 2,
           );
       }
-      const start = Math.ceil(
-        Math.max(0, earliest, ...[...occupied].map(l => laneEnd.get(l) ?? 0)),
-      );
+      const start = Math.ceil(Math.max(earliest, laneFloor[i]));
       starts.push(start);
       const end = start + longest[i];
       nextRank = end + rankGap;
@@ -3561,10 +3568,45 @@ function layoutPass(
         const room = labelRoom('', '', e.label, look);
         const clear = end + (right ? room.w : room.h);
         nextRank = Math.max(nextRank, clear);
-        const earlierLane = laneOf.get(a < b ? source : target)!;
+        if (laneOf.get(source) !== laneOf.get(target)) continue;
+        const earlierLane = laneOf.get(source)!;
         laneEnd.set(earlierLane, Math.max(laneEnd.get(earlierLane)!, clear));
       }
+      trailingGap.push(Math.max(...[...occupied].map(l => laneEnd.get(l)! - end)));
       length = Math.max(length, end);
+    }
+    // Centre the middle step of an out-and-back handoff on the gap it serves.
+    // Its vertical legs then clear both cards in the other lane.
+    const balanced = new Map<string, number>();
+    for (const [i, layer] of layers.entries()) {
+      if (layer.length !== 1) continue;
+      const id = layer[0],
+        source = predecessor.get(id);
+      if (!source || outgoing.get(id) !== 1 || fixed.has(id)) continue;
+      const target = pairs.find(([a]) => a === id)![1];
+      if (
+        fixed.has(target) ||
+        rank.get(source) !== i - 1 ||
+        rank.get(target) !== i + 1 ||
+        laneOf.get(source) !== laneOf.get(target) ||
+        laneOf.get(source) === laneOf.get(id)
+      )
+        continue;
+      const left = starts[i - 1] + longest[i - 1],
+        rightEdge = starts[i + 1];
+      const middle = (left + rightEdge - major(id)) / 2;
+      const following = layers.findIndex(
+        (l, j) => j > i && l.some(k => laneOf.get(k) === laneOf.get(id)),
+      );
+      const limit = following < 0 ? length : starts[following] - trailingGap[i];
+      if (middle >= laneFloor[i] && middle >= starts[i - 1] && middle + major(id) <= limit) {
+        balanced.set(id, middle - starts[i]);
+        if (following >= 0)
+          laneFloor[following] = Math.max(
+            laneFloor[following],
+            middle + major(id) + trailingGap[i],
+          );
+      }
     }
     // Each lane's skips, as rank spans, and how many tracks they take above its cards.
     const skipSpans = new Map<string, Array<{ id: string; lo: number; hi: number }>>(),
@@ -3651,7 +3693,8 @@ function layoutPass(
       per.forEach((stacked, r) => {
         let across = track + (deep - stack(stacked)) / 2;
         for (const id of stacked) {
-          const along = starts[r] + (longest[r] - major(id)) / 2 + (shift.get(id) ?? 0),
+          const along =
+              starts[r] + (longest[r] - major(id)) / 2 + (shift.get(id) ?? balanced.get(id) ?? 0),
             p = right ? { x: along, y: across } : { x: across, y: along };
           local.set(id, { x: round(p.x), y: round(p.y) });
           bases.set(id, p);

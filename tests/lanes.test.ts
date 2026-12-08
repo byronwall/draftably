@@ -192,7 +192,10 @@ describe('swimlane handoff spacing', () => {
       path.join(__dirname, '../docs/intent/diagram-quality/issues/swimlane-handoffs/v0.draft'),
       'utf8',
     );
-    const { byId } = checkSource(source);
+    const scene = checkSource(source),
+      { byId } = scene;
+    const { routes } = canonicalGeometry(projectScene(scene));
+    expect(routes.every(r => r.points.length <= 3)).toBe(true);
     expect(byId.get('bot')!.w).toBeLessThan(1500);
     const bot = ['f2', 'f4', 'f6', 'f7b', 'f9'].map(id => byId.get(id)!);
     bot.slice(1).forEach((n, i) => expect(n.x - bot[i].x - bot[i].w).toBeGreaterThanOrEqual(56));
