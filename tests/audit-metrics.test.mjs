@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const box = (id, d, x, y, w, h, text) =>
-  `<g data-id="${id}"><path d="${d}" stroke-linecap="round"/><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="4" fill="white"/><text font-weight="500">${text}</text></g>`;
+  `<g data-id="${id}"><path d="${d}" class="edge-stroke" stroke-linecap="round" stroke-linejoin="round"/><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="4" fill="white"/><text font-weight="500">${text}</text></g>`;
 const frame = body =>
   `<svg viewBox="-100 -100 700 1000"><g transform="translate(0,0)">${body}</g></svg>`;
 const nodes = [
@@ -54,6 +54,7 @@ function audit(source, geo, svg, mode = '') {
       'scripts/diagram-audit.mjs',
       'scripts/lib/audit-labels.mjs',
       'scripts/lib/buckets.mjs',
+      'scripts/lib/node-border.mjs',
       'src/model/font-metrics.json',
     ]) {
       fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
