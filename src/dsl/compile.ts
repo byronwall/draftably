@@ -3526,6 +3526,7 @@ function layoutPass(
       // unrelated member of the preceding rank does not block another lane.
       let earliest = nextRank;
       if (
+        right &&
         source &&
         target &&
         rank.get(source) === i - 1 &&
@@ -3540,10 +3541,10 @@ function layoutPass(
         // A labelled handoff needs a visible horizontal (or vertical) run beside
         // its source. Otherwise the only label site can fall across a lane border.
         earliest = label
-          ? starts[i - 1] + longest[i - 1] + (right ? label.w : label.h) / 2 - longest[i] / 2
+          ? starts[i - 1] + longest[i - 1] + label.w / 2 - longest[i] / 2
           : starts[i - 1] + LANE_PITCH;
         const lane = list.find(l => l.id === laneOf.get(target))!;
-        if (right && list.indexOf(lane) > list.findIndex(l => l.id === laneOf.get(source)))
+        if (list.indexOf(lane) > list.findIndex(l => l.id === laneOf.get(source)))
           earliest = Math.max(
             earliest,
             33 +
@@ -3579,7 +3580,7 @@ function layoutPass(
     // Its vertical legs then clear both cards in the other lane.
     const balanced = new Map<string, number>();
     for (const [i, layer] of layers.entries()) {
-      if (layer.length !== 1) continue;
+      if (!right || layer.length !== 1) continue;
       const id = layer[0],
         source = predecessor.get(id);
       if (!source || outgoing.get(id) !== 1 || fixed.has(id)) continue;

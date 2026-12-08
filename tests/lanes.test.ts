@@ -197,6 +197,9 @@ describe('swimlane handoff spacing', () => {
     const { routes } = canonicalGeometry(projectScene(scene));
     expect(routes.every(r => r.points.length <= 3)).toBe(true);
     expect(byId.get('bot')!.w).toBeLessThan(1500);
+    const down = checkSource(source.replace('fit=wide', 'direction=down'));
+    // The vertical recipe needs its original separation for forward-facing ports.
+    expect(down.byId.get('bot')!.h).toBe(1406);
     const bot = ['f2', 'f4', 'f6', 'f7b', 'f9'].map(id => byId.get(id)!);
     bot.slice(1).forEach((n, i) => expect(n.x - bot[i].x - bot[i].w).toBeGreaterThanOrEqual(56));
   });

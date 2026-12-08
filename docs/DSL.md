@@ -528,8 +528,8 @@ edge e2 triage -> resolved
 layout root lanes
 ```
 
-Each step takes its rank from the connections of the whole drawing. Successive ranks can overlap
-along the reading direction when a single handoff changes lanes. Steps in the same lane keep
+Each step takes its rank from the connections of the whole drawing. In horizontal lanes, successive
+ranks can overlap along the reading direction when a single handoff changes lanes. Steps in the same lane keep
 their gap and room for edge labels. Steps of one lane in one rank stack across it. With `direction=right` (the default) lanes
 are bands stacked top to bottom, in file order or the order an `order root` line gives; with
 `direction=down` they are columns side by side and the steps run down the page. Every lane is as
