@@ -25,9 +25,14 @@ test('failed base removes stale reports and invalid cache; retry rerenders', asy
     clearReports(dir);
     assert.equal(fs.existsSync(path.join(dir, 'compare.md')), false);
     assert.equal(fs.existsSync(path.join(dir, 'coverage.md')), false);
+    // A drawing that fails to render passes the result check, so the error names it and its cause.
     await assert.rejects(
-      baselineCache(cache, async () => write([{ error: 'SVG failed' }]), load),
-      /Baseline contains render errors/,
+      baselineCache(
+        cache,
+        async () => write([{ slug: 'sample', file: 'v0.draft', error: 'a overlaps b' }]),
+        at => assertResults(load(at), ['sample/v0.draft']),
+      ),
+      /Baseline contains render errors[\s\S]*sample\/v0\.draft: a overlaps b/,
     );
     assert.equal(fs.existsSync(cache), false);
     let calls = 0;
