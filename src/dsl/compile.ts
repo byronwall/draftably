@@ -3507,11 +3507,17 @@ function layoutPass(
       predecessor.set(b, predecessor.has(b) ? null : a);
       outgoing.set(a, (outgoing.get(a) ?? 0) + 1);
     }
-    // Preserve the space in front of authored ports. An automatic handoff
-    // can turn vertically when adjacent ranks overlap; a fixed one may not.
+    // Preserve the space around authored ports. An automatic handoff can turn
+    // vertically when adjacent ranks overlap; a fixed one may not, and a card
+    // that slides over a fixed approach would sit in its path.
     const fixed = new Set(
-      ranking.filter(e => e.from !== 'auto' || e.to !== 'auto').map(e => owner(e.target)),
+      ranking
+        .filter(e => e.from !== 'auto' || e.to !== 'auto')
+        .flatMap(e => [owner(e.source), owner(e.target)]),
     );
+    // The edge behind a ranked pair, which may end on a card inside a boxed group.
+    const edgeOf = (a: string, b: string) =>
+      m.edges.find(e => owner(e.source) === a && owner(e.target) === b);
     const laneEnd = new Map<string, number>(),
       laneFloor: number[] = [],
       trailingGap: number[] = [];
@@ -3534,9 +3540,10 @@ function layoutPass(
         outgoing.get(source) === 1 &&
         predecessor.get(source) !== null &&
         (outgoing.get(target) ?? 0) <= 1 &&
+        !fixed.has(source) &&
         !fixed.has(target)
       ) {
-        const handoff = m.edges.find(e => e.source === source && e.target === target);
+        const handoff = edgeOf(source, target);
         const label = handoff?.label && labelRoom('', '', handoff.label, look);
         // A labelled handoff needs a visible horizontal (or vertical) run beside
         // its source. Otherwise the only label site can fall across a lane border.
@@ -3585,7 +3592,10 @@ function layoutPass(
         source = predecessor.get(id);
       if (!source || outgoing.get(id) !== 1 || fixed.has(id)) continue;
       const target = pairs.find(([a]) => a === id)![1];
+      // A labelled leg needs the run beside its card that centring would take away.
       if (
+        edgeOf(source, id)?.label ||
+        edgeOf(id, target)?.label ||
         fixed.has(target) ||
         rank.get(source) !== i - 1 ||
         rank.get(target) !== i + 1 ||

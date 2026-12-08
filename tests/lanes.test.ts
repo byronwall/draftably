@@ -3,6 +3,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { checkSource } from '../src/dsl/compile';
 import { canonicalGeometry, projectScene } from '../src/dsl/project';
+import { renderSvg } from '../src/runtime/render';
 
 const lanes = readFileSync(path.join(__dirname, '../examples/support-lanes.draft'), 'utf8');
 
@@ -202,5 +203,55 @@ describe('swimlane handoff spacing', () => {
     expect(down.byId.get('bot')!.h).toBe(1406);
     const bot = ['f2', 'f4', 'f6', 'f7b', 'f9'].map(id => byId.get(id)!);
     bot.slice(1).forEach((n, i) => expect(n.x - bot[i].x - bot[i].w).toBeGreaterThanOrEqual(56));
+  });
+
+  // Each drawing once broke the compaction: a centred return step left no run for
+  // its label, a boxed target hid the label from the gap, and a card slid over an
+  // authored top approach.
+  it.each([
+    [
+      'return',
+      'group customer "Customer"\nnode opens "Opens a ticket" in=customer\n' +
+        'node resolved "Sees it resolved" in=customer\ngroup agents "Support agents"\n' +
+        'node triage "Triage" in=agents\nedge e1 opens -> triage\n' +
+        'edge e2 triage -> resolved "Address verified"',
+    ],
+    [
+      'boxed',
+      'group intake "Intake"\nnode a "Receive" in=intake\ngroup rv "Review"\n' +
+        'group review "Case review" in=rv\nnode b "Inspect" in=review\nnode c "Decide" in=rv\n' +
+        'edge ab a -> b "Please confirm your billing address"\nedge bc b -> c',
+    ],
+    [
+      'fixed',
+      'group intake "Intake"\nnode i2 "Step two" in=intake\nnode i4 "Step four" in=intake\n' +
+        'group review "Review"\nnode r1 "Step one" in=review\nnode r3 "Step three" in=review\n' +
+        'edge e1 r1 -> i2\nedge e2 i2 -> r3 to=top\nedge e3 r3 -> i4',
+    ],
+  ])('keeps labels on their handoffs and clear routes (%s)', async (_, body) => {
+    const out = await renderSvg(`diagram "Handoffs" version=1\n${body}\nlayout root lanes`);
+    expect(out.ok).toBe(true);
+    for (const e of Object.values((out.ok && out.value.geometry?.edges) || {})) {
+      expect(e.blocked).toBe(false);
+      const { label, points } = e;
+      if (!label) continue;
+      expect(label.y).toBeGreaterThanOrEqual(0);
+      // The label touches its own line.
+      const near = points.slice(1).some((b, i) => {
+        const a = points[i];
+        const dx = Math.max(
+          0,
+          Math.min(a.x, b.x) - label.x - label.width,
+          label.x - Math.max(a.x, b.x),
+        );
+        const dy = Math.max(
+          0,
+          Math.min(a.y, b.y) - label.y - label.height,
+          label.y - Math.max(a.y, b.y),
+        );
+        return Math.hypot(dx, dy) <= 8;
+      });
+      expect(near).toBe(true);
+    }
   });
 });
