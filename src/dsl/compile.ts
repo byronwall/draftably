@@ -3592,10 +3592,7 @@ function layoutPass(
         source = predecessor.get(id);
       if (!source || outgoing.get(id) !== 1 || fixed.has(id)) continue;
       const target = pairs.find(([a]) => a === id)![1];
-      // A labelled leg needs the run beside its card that centring would take away.
       if (
-        edgeOf(source, id)?.label ||
-        edgeOf(id, target)?.label ||
         fixed.has(target) ||
         rank.get(source) !== i - 1 ||
         rank.get(target) !== i + 1 ||
@@ -3610,7 +3607,14 @@ function layoutPass(
         (l, j) => j > i && l.some(k => laneOf.get(k) === laneOf.get(id)),
       );
       const limit = following < 0 ? length : starts[following] - trailingGap[i];
-      if (middle >= laneFloor[i] && middle >= starts[i - 1] && middle + major(id) <= limit) {
+      // Moving toward a labelled return leg takes the run its label was given.
+      const towardLabel = middle > starts[i] && edgeOf(id, target)?.label;
+      if (
+        !towardLabel &&
+        middle >= laneFloor[i] &&
+        middle >= starts[i - 1] &&
+        middle + major(id) <= limit
+      ) {
         balanced.set(id, middle - starts[i]);
         if (following >= 0)
           laneFloor[following] = Math.max(

@@ -223,6 +223,13 @@ describe('swimlane handoff spacing', () => {
         'edge ab a -> b "Please confirm your billing address"\nedge bc b -> c',
     ],
     [
+      'both legs labelled',
+      'group intake "Intake"\ngroup review "Case review"\nnode decision "Approve?" in=review\n' +
+        'node request "Send request" in=intake\nnode verified "Address verified?" in=review\n' +
+        'edge handoff decision -> request "Please confirm the address for this account"\n' +
+        'edge result request -> verified "yes"',
+    ],
+    [
       'fixed',
       'group intake "Intake"\nnode i2 "Step two" in=intake\nnode i4 "Step four" in=intake\n' +
         'group review "Review"\nnode r1 "Step one" in=review\nnode r3 "Step three" in=review\n' +
