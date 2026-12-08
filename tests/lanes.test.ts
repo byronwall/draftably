@@ -69,4 +69,26 @@ describe('a swimlane skip past another card', () => {
       expect(handoff.every(p => p.x >= at('bot').x)).toBe(true);
     },
   );
+
+  it.each(['right', 'down'])('gives overlapping skips their own tracks (direction=%s)', dir => {
+    const scene = checkSource(
+      [
+        'group a "Alpha"',
+        ...['a1', 'a2', 'a3', 'a4'].map(id => `node ${id} "${id}" in=a`),
+        'group b "Beta"',
+        'node b1 "Other" in=b',
+        'edge e1 a1 -> a2',
+        'edge e2 a2 -> a3',
+        'edge e3 a3 -> a4',
+        'edge s1 a1 -> a3',
+        'edge s2 a2 -> a4',
+        'edge h a4 -> b1',
+        `layout root lanes direction=${dir}`,
+      ].join('\n'),
+    );
+    const routes = canonicalGeometry(projectScene(scene)).routes;
+    const track = (id: string) => routes.find(r => r.id === id)!.points[1];
+    const across = dir === 'right' ? 'y' : 'x';
+    expect(Math.abs(track('s1')[across] - track('s2')[across])).toBeGreaterThanOrEqual(16);
+  });
 });

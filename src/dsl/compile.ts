@@ -3471,7 +3471,7 @@ function layoutPass(
     return own.algorithm === 'row' ? 'right' : own.algorithm === 'column' ? 'down' : axisOf(own);
   }
 
-  const swimSkips = new Map<string, boolean>();
+  const swimSkips = new Map<string, { right: boolean; level: number; lane: string[] }>();
 
   /**
    * Swim lanes: each top-level group is a band across the reading direction, and everything in a
@@ -3516,7 +3516,9 @@ function layoutPass(
       at += longest[i] + (layer === layers.at(-1) ? 0 : after);
     }
     const length = at;
-    const skipLanes = new Set<string>(),
+    // Each lane's skips, as rank spans, and how many tracks they take above its cards.
+    const skipSpans = new Map<string, Array<{ id: string; lo: number; hi: number }>>(),
+      skipLanes = new Map<string, number>(),
       topTaken = new Set<string>();
     for (const e of m.edges) {
       const lane = laneOf.get(e.source),
@@ -3529,9 +3531,26 @@ function layoutPass(
           .some(layer => layer.some(id => laneOf.get(id) === lane))
       )
         continue;
-      skipLanes.add(lane);
-      swimSkips.set(e.id, right);
+      skipLanes.set(lane, 1);
+      if (e.from === 'auto' && e.to === 'auto')
+        skipSpans.set(lane, [
+          ...(skipSpans.get(lane) ?? []),
+          { id: e.id, lo: Math.min(a, b), hi: Math.max(a, b) },
+        ]);
       if (e.from === 'auto' || e.from === 'top') topTaken.add(e.source);
+    }
+    // Overlapping skips get their own tracks, the shortest nearest the cards,
+    // so no two of them share a line.
+    for (const [lane, spans] of skipSpans) {
+      const members = [...laneOf].filter(([, l]) => l === lane).map(([id]) => id);
+      const levels: Array<Array<{ lo: number; hi: number }>> = [];
+      for (const s of spans.sort((p, q) => p.hi - p.lo - (q.hi - q.lo))) {
+        let level = levels.findIndex(taken => taken.every(t => s.hi <= t.lo || t.hi <= s.lo));
+        if (level < 0) level = levels.push([]) - 1;
+        levels[level].push(s);
+        swimSkips.set(s.id, { right, level, lane: members });
+      }
+      skipLanes.set(lane, levels.length);
     }
     const shift = new Map<string, number>();
     // When a skip needs a diamond's top tip, the handoff from the lane above
@@ -3569,7 +3588,8 @@ function layoutPass(
           stacked.reduce((sum, id, j) => sum + minor(id) + (j ? LANE_STACK_GAP : 0), 0),
         deep = Math.max(EMPTY_LANE, ...per.map(stack));
       // A skip passing a sibling needs a track outside the stack, below the title.
-      const track = skipLanes.has(lane.id) ? LANE_STACK_GAP : 0;
+      const tracks = skipLanes.get(lane.id) ?? 0,
+        track = tracks ? LANE_STACK_GAP + (tracks - 1) * LANE_PITCH : 0;
       depth.set(lane.id, deep + track);
       per.forEach((stacked, r) => {
         let across = track + (deep - stack(stacked)) / 2;
@@ -4384,14 +4404,17 @@ function layoutPass(
     plans.set(id, plan);
   const swimBoxes = new Map(objects.map(o => [o.id, o]));
   for (const e of m.edges) {
-    const right = swimSkips.get(e.id);
-    if (right === undefined || e.from !== 'auto' || e.to !== 'auto') continue;
+    const skip = swimSkips.get(e.id);
+    if (!skip) continue;
+    const { right, level } = skip;
     const a = swimBoxes.get(e.source)!,
       b = swimBoxes.get(e.target)!;
     const [u, v, width] = right ? (['x', 'y', 'w'] as const) : (['y', 'x', 'h'] as const);
     const begin = a[u] + a[width] / 2,
       end = b[u] + b[width] / 2;
-    const track = Math.min(a[v], b[v]) - LANE_PITCH;
+    // Tracks count up from the lane's topmost card, so overlapping skips never share one.
+    const top = Math.min(...skip.lane.map(id => swimBoxes.get(id)?.[v] ?? Infinity));
+    const track = top - LANE_PITCH * (level + 1);
     const point = (along: number, across: number) =>
       right ? { x: along, y: across } : { x: across, y: along };
     // Approach the target on the side facing the source when another edge shares it.
