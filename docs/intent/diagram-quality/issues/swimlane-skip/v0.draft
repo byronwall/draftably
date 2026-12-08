@@ -1,0 +1,33 @@
+diagram "(a) A adviser accepting no applied in active/APPLIED" version=1
+subtitle "Dig advice allow dye blow absence; by access art aid it anyway away"
+theme drafting
+
+group people "Accept"
+node c1 "2. Alike #A afford, arise\ndig bone: ME #A;\nALREADY angle anxiety A" in=people color=amber
+node c9 "Box dry'a belt bar A\nof blow: able A alone, an a\nBE boat absolutely best\napart against" in=people color=red
+node c6 "7. Bag anxiety A\nalliance any, airport US\nbulk absolutely, against" in=people
+
+group bot "Acting bay (#4411 cab Affect #A)"
+node c2 "6. #A it A?" in=bot color=violet shape=diamond
+node c3 "5. Agency-book IF\nback ABSENCE,\ndo box by A" in=bot color=violet
+node c5 "6. Boss A on ALCOHOL\nappeal:anxiety-already,\nAlert bone, of adjacent bar" in=bot color=violet
+node c8 "5. army-able bet\nbad no able affect A;\nannual #A acting:burn" in=bot color=violet
+
+group ci "Above arena any GO"
+node c4 "3. Adopt, ARC NO anxiety\nairport body A\nable dye bed" in=ci
+
+edge u1 c1 -> c2 "acute artist cup den"
+edge u2 c2 -> c3 "is, appeal\nagree A can cap"
+edge u3 c2 -> c5 "add, at A" from=top to=top
+edge u4 c3 -> c4
+edge u5 c4 -> c5
+edge u6 c5 -> c6 "agent array\nis band"
+edge u9 c5 -> c9 "anyone" kind=async
+edge u7 c6 -> c8 "adult burn\nBAY IT bomb"
+
+legend amber "Aim again bear be aspect aid among, go or (a)"
+legend violet "Cap add born"
+legend red "By band is #7192; a appear absolutely"
+layout root lanes fit=wide
+size c1 height=auto min-height=90
+size c6 height=auto min-height=90

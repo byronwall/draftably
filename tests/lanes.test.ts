@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { checkSource } from '../src/dsl/compile';
+import { canonicalGeometry, projectScene } from '../src/dsl/project';
 
 const lanes = readFileSync(path.join(__dirname, '../examples/support-lanes.draft'), 'utf8');
 
@@ -34,4 +35,38 @@ describe('swim lanes', () => {
       /layout root lanes/,
     );
   });
+});
+
+describe('a swimlane skip past another card', () => {
+  const source = readFileSync(
+    path.join(__dirname, '../docs/intent/diagram-quality/issues/swimlane-skip/v0.draft'),
+    'utf8',
+  );
+  it.each([true, false])(
+    'clears the card and keeps the handoff inside the lanes (forced ports %s)',
+    forced => {
+      const scene = checkSource(forced ? source : source.replace('from=top to=top', ''));
+      const at = (id: string) => scene.byId.get(id)!;
+      const routes = canonicalGeometry(projectScene(scene)).routes;
+      const points = (id: string) => routes.find(r => r.id === id)!.points;
+      for (const n of scene.objects.filter(o => o.type === 'node')) {
+        const lane = at(n.parent);
+        expect(n.y + n.h).toBeLessThanOrEqual(lane.y + lane.h - 24);
+      }
+      const skip = points('u3');
+      expect(skip).toHaveLength(4);
+      expect(skip[0]).toEqual({ x: at('c2').x + at('c2').w / 2, y: at('c2').y });
+      expect(skip[1].x).toBe(skip[0].x);
+      expect(skip[1].y).toBeLessThanOrEqual(Math.min(skip[0].y, at('c3').y) - 16);
+      expect(skip[2].y).toBe(skip[1].y);
+      expect(skip[3]).toEqual({ x: skip[2].x, y: at('c5').y });
+      expect(skip[3].x).toBeLessThan(Math.min(points('u6')[0].x, points('u9')[0].x));
+      const handoff = points('u1');
+      expect(handoff).toHaveLength(3);
+      expect(handoff[1]).toEqual({ x: handoff[0].x, y: handoff[2].y });
+      expect(handoff[0].y).toBe(at('c1').y + at('c1').h);
+      expect(handoff[2].x).toBe(at('c2').x);
+      expect(handoff.every(p => p.x >= at('bot').x)).toBe(true);
+    },
+  );
 });
