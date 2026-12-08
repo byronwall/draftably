@@ -115,6 +115,38 @@ describe('a swimlane skip past another card', () => {
     expect(first(fixed, 'ac').at(-1)).not.toEqual(first(fixed, 'xc').at(-1));
   });
 
+  it.each(['right', 'down'])(
+    'gives each of two skips into a diamond its own tip (direction=%s)',
+    dir => {
+      const scene = checkSource(
+        [
+          'group ops "Operations"',
+          'group review "Review"',
+          ...['a', 'b', 'c', 'e', 'g'].map(id => `node ${id} "${id}" in=ops`),
+          'node d "Ready?" in=ops shape=diamond',
+          'node x "Notify" in=review',
+          'edge ab a -> b',
+          'edge bc b -> c',
+          'edge cd c -> d',
+          'edge de d -> e',
+          'edge dg d -> g',
+          'edge ad a -> d',
+          'edge bd b -> d',
+          'edge ex e -> x',
+          `layout root lanes direction=${dir}`,
+        ].join('\n'),
+      );
+      const { routes } = canonicalGeometry(projectScene(scene));
+      const tips = ['ad', 'bd', 'cd'].map(id => routes.find(r => r.id === id)!.points.at(-1));
+      expect(new Set(tips.map(p => `${p!.x},${p!.y}`)).size).toBe(3);
+      const ops = scene.byId.get('ops')!;
+      for (const p of routes.find(r => r.id === 'bd')!.points) {
+        expect(p.y).toBeLessThan(ops.y + ops.h);
+        expect(p.x).toBeLessThan(ops.x + ops.w);
+      }
+    },
+  );
+
   it('plans skips past an authored port on another side of their cards', () => {
     const scene = checkSource(
       [
