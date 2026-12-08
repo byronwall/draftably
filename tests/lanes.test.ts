@@ -3,6 +3,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { checkSource } from '../src/dsl/compile';
 import { canonicalGeometry, projectScene } from '../src/dsl/project';
+import { renderSvg } from '../src/runtime/render';
 
 const lanes = readFileSync(path.join(__dirname, '../examples/support-lanes.draft'), 'utf8');
 
@@ -157,5 +158,107 @@ describe('a swimlane skip past another card', () => {
     const track = (id: string) => routes.find(r => r.id === id)!.points[1];
     const across = dir === 'right' ? 'y' : 'x';
     expect(Math.abs(track('s1')[across] - track('s2')[across])).toBeGreaterThanOrEqual(16);
+  });
+});
+
+describe('swimlane handoff spacing', () => {
+  const series = [
+    'group work "Work"',
+    'node one "Receive" in=work',
+    'node two "Review" in=work',
+    'node three "Publish" in=work',
+    'edge first one -> two "this label requires a wider horizontal gap"',
+    'edge second two -> three',
+    'layout root lanes',
+  ].join('\n');
+
+  it('keeps the full labelled and unlabelled gaps in a single lane', () => {
+    const { byId } = checkSource(series);
+    const gap = (a: string, b: string) => byId.get(b)!.x - byId.get(a)!.x - byId.get(a)!.w;
+    expect(gap('one', 'two')).toBe(179);
+    expect(gap('two', 'three')).toBe(56);
+  });
+
+  it('keeps the approach to explicit along-axis ports', () => {
+    const fixed = series
+      .replace('node two', 'group other "Other"\nnode two')
+      .replace('"Review" in=work', '"Review" in=other')
+      .replace('horizontal gap"', 'horizontal gap" from=right to=left');
+    const { byId } = checkSource(fixed);
+    expect(byId.get('two')!.x - byId.get('one')!.x - byId.get('one')!.w).toBe(179);
+  });
+
+  it('compacts an alternating chain while keeping every lane ordered', () => {
+    const source = readFileSync(
+      path.join(__dirname, '../docs/intent/diagram-quality/issues/swimlane-handoffs/v0.draft'),
+      'utf8',
+    );
+    const scene = checkSource(source),
+      { byId } = scene;
+    const { routes } = canonicalGeometry(projectScene(scene));
+    expect(routes.every(r => r.points.length <= 3)).toBe(true);
+    expect(byId.get('bot')!.w).toBeLessThan(1500);
+    const down = checkSource(source.replace('fit=wide', 'direction=down'));
+    // The vertical recipe needs its original separation for forward-facing ports.
+    expect(down.byId.get('bot')!.h).toBe(1406);
+    const bot = ['f2', 'f4', 'f6', 'f7b', 'f9'].map(id => byId.get(id)!);
+    bot.slice(1).forEach((n, i) => expect(n.x - bot[i].x - bot[i].w).toBeGreaterThanOrEqual(56));
+  });
+
+  // Each drawing once broke the compaction: a centred return step left no run for
+  // its label, a boxed target hid the label from the gap, and a card slid over an
+  // authored top approach.
+  it.each([
+    [
+      'return',
+      'group customer "Customer"\nnode opens "Opens a ticket" in=customer\n' +
+        'node resolved "Sees it resolved" in=customer\ngroup agents "Support agents"\n' +
+        'node triage "Triage" in=agents\nedge e1 opens -> triage\n' +
+        'edge e2 triage -> resolved "Address verified"',
+    ],
+    [
+      'boxed',
+      'group intake "Intake"\nnode a "Receive" in=intake\ngroup rv "Review"\n' +
+        'group review "Case review" in=rv\nnode b "Inspect" in=review\nnode c "Decide" in=rv\n' +
+        'edge ab a -> b "Please confirm your billing address"\nedge bc b -> c',
+    ],
+    [
+      'both legs labelled',
+      'group intake "Intake"\ngroup review "Case review"\nnode decision "Approve?" in=review\n' +
+        'node request "Send request" in=intake\nnode verified "Address verified?" in=review\n' +
+        'edge handoff decision -> request "Please confirm the address for this account"\n' +
+        'edge result request -> verified "yes"',
+    ],
+    [
+      'fixed',
+      'group intake "Intake"\nnode i2 "Step two" in=intake\nnode i4 "Step four" in=intake\n' +
+        'group review "Review"\nnode r1 "Step one" in=review\nnode r3 "Step three" in=review\n' +
+        'edge e1 r1 -> i2\nedge e2 i2 -> r3 to=top\nedge e3 r3 -> i4',
+    ],
+  ])('keeps labels on their handoffs and clear routes (%s)', async (_, body) => {
+    const out = await renderSvg(`diagram "Handoffs" version=1\n${body}\nlayout root lanes`);
+    expect(out.ok).toBe(true);
+    for (const e of Object.values((out.ok && out.value.geometry?.edges) || {})) {
+      expect(e.blocked).toBe(false);
+      const { label, points } = e;
+      if (!label) continue;
+      expect(label.y).toBeGreaterThanOrEqual(0);
+      // The label touches its own line.
+      const near = points.slice(1).some((b, i) => {
+        const a = points[i];
+        const dx = Math.max(
+          0,
+          Math.min(a.x, b.x) - label.x - label.width,
+          label.x - Math.max(a.x, b.x),
+        );
+        const dy = Math.max(
+          0,
+          Math.min(a.y, b.y) - label.y - label.height,
+          label.y - Math.max(a.y, b.y),
+        );
+        return Math.hypot(dx, dy) <= 8;
+      });
+      expect(near).toBe(true);
+    }
   });
 });
