@@ -230,6 +230,12 @@ describe('swimlane handoff spacing', () => {
         'edge result request -> verified "yes"',
     ],
     [
+      'out and back, the handoff out labelled',
+      'group customer "Customer"\ngroup service "Support"\nnode a "Open ticket" in=customer\n' +
+        'node b "Check address" in=service\nnode c "Receive reply" in=customer\n' +
+        'edge e1 a -> b "Needs review"\nedge e2 b -> c "yes"',
+    ],
+    [
       'fixed',
       'group intake "Intake"\nnode i2 "Step two" in=intake\nnode i4 "Step four" in=intake\n' +
         'group review "Review"\nnode r1 "Step one" in=review\nnode r3 "Step three" in=review\n' +

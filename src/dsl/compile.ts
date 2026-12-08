@@ -3518,6 +3518,32 @@ function layoutPass(
     // The edge behind a ranked pair, which may end on a card inside a boxed group.
     const edgeOf = (a: string, b: string) =>
       m.edges.find(e => owner(e.source) === a && owner(e.target) === b);
+    // An out-and-back handoff: a step in another lane between two neighbours in one lane, keyed
+    // by the return's target. Both legs run level on the neighbours' row into the one gap between
+    // them and turn at the step's two ports, a port gap apart, so that gap is the site of both
+    // labels: it holds the way out's run, the two ports and the way back's run.
+    const returns = new Map<string, { a: string; b: string }>();
+    for (const [i, layer] of layers.entries()) {
+      if (!right || layer.length !== 1) continue;
+      const b = layer[0],
+        a = predecessor.get(b);
+      if (!a || outgoing.get(b) !== 1 || fixed.has(b)) continue;
+      const c = pairs.find(([x]) => x === b)![1];
+      if (
+        !fixed.has(c) &&
+        rank.get(a) === i - 1 &&
+        rank.get(c) === i + 1 &&
+        laneOf.get(a) === laneOf.get(c) &&
+        laneOf.get(a) !== laneOf.get(b)
+      )
+        returns.set(c, { a, b });
+    }
+    // A leg's level run: its label's room, or a short stub.
+    const run = (a: string, b: string) => {
+        const label = edgeOf(a, b)?.label;
+        return label ? labelRoom('', '', label, look).w : LANE_PITCH;
+      },
+      ports = Math.max(m.routing.portGap ?? 16, m.routing.edgeGap ?? 16);
     const laneEnd = new Map<string, number>(),
       laneFloor: number[] = [],
       trailingGap: number[] = [];
@@ -3561,6 +3587,16 @@ function layoutPass(
               longest[i] / 2,
           );
       }
+      for (const id of layer) {
+        const back = returns.get(id);
+        if (back) {
+          const r = rank.get(back.a)!;
+          earliest = Math.max(
+            earliest,
+            starts[r] + longest[r] + run(back.a, back.b) + ports + run(back.b, id),
+          );
+        }
+      }
       const start = Math.ceil(Math.max(earliest, laneFloor[i]));
       starts.push(start);
       const end = start + longest[i];
@@ -3583,38 +3619,19 @@ function layoutPass(
       trailingGap.push(Math.max(...[...occupied].map(l => laneEnd.get(l)! - end)));
       length = Math.max(length, end);
     }
-    // Centre the middle step of an out-and-back handoff on the gap it serves.
-    // Its vertical legs then clear both cards in the other lane.
+    // Centre the middle step of an out-and-back handoff between the two runs its legs need, so
+    // its ports clear both neighbours and each label keeps its site.
     const balanced = new Map<string, number>();
-    for (const [i, layer] of layers.entries()) {
-      if (!right || layer.length !== 1) continue;
-      const id = layer[0],
-        source = predecessor.get(id);
-      if (!source || outgoing.get(id) !== 1 || fixed.has(id)) continue;
-      const target = pairs.find(([a]) => a === id)![1];
-      if (
-        fixed.has(target) ||
-        rank.get(source) !== i - 1 ||
-        rank.get(target) !== i + 1 ||
-        laneOf.get(source) !== laneOf.get(target) ||
-        laneOf.get(source) === laneOf.get(id)
-      )
-        continue;
-      const left = starts[i - 1] + longest[i - 1],
-        rightEdge = starts[i + 1];
+    for (const [target, { a: source, b: id }] of returns) {
+      const i = rank.get(id)!;
+      const left = starts[i - 1] + longest[i - 1] + run(source, id) + ports / 2,
+        rightEdge = starts[i + 1] - run(id, target) - ports / 2;
       const middle = (left + rightEdge - major(id)) / 2;
       const following = layers.findIndex(
         (l, j) => j > i && l.some(k => laneOf.get(k) === laneOf.get(id)),
       );
       const limit = following < 0 ? length : starts[following] - trailingGap[i];
-      // Moving toward a labelled return leg takes the run its label was given.
-      const towardLabel = middle > starts[i] && edgeOf(id, target)?.label;
-      if (
-        !towardLabel &&
-        middle >= laneFloor[i] &&
-        middle >= starts[i - 1] &&
-        middle + major(id) <= limit
-      ) {
+      if (middle >= laneFloor[i] && middle >= starts[i - 1] && middle + major(id) <= limit) {
         balanced.set(id, middle - starts[i]);
         if (following >= 0)
           laneFloor[following] = Math.max(
