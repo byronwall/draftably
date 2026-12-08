@@ -1,5 +1,15 @@
 # @draftably/runtime
 
+## 0.15.1
+
+### Patch Changes
+
+- 6a5160b: Compact single handoffs across swimlanes while preserving spacing for cards and labels in the same lane.
+- d6cc9a1: Show a selected object's relative placement rule in the editor, including which object it refers to
+  and whether the layout had to relax it.
+- e046dfe: Keep swimlane steps inside their final frames and leave a clear track for same-lane skips and their cross-lane handoffs.
+- 8bb7b9b: Connect clear detached edge labels to their lines with curved leaders and make modest room for labels on preferred nearby nodes.
+
 ## 0.15.0
 
 ### Minor Changes
