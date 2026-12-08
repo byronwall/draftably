@@ -238,8 +238,8 @@ Good defaults:
   within 5:1; `fold=never` keeps one line. A called-only group sits beside its caller.
 - A group of peers: `layout groupId row gap=24` or `layout groupId engine=grid`.
 - A process with roles: `layout root lanes` makes each top-level group a swim lane (bands,
-  `direction=down` for columns). Every node must sit in a lane; steps line up in rank columns
-  across all lanes. **Fits** one flow that passes between roles (a request moving from client
+  `direction=down` for columns). Every node must sit in a lane; steps in the same lane keep their spacing. A single
+  handoff can overlap successive rank columns across lanes. **Fits** one flow that passes between roles (a request moving from client
   to server to storage). **Doesn't fit** several independent flows: each one crosses every lane
   and the lines tangle. Draw independent flows as groups side by side instead.
 - An exchange between participants: `layout root sequence`. Nodes are participants across the

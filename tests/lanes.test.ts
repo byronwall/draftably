@@ -159,3 +159,42 @@ describe('a swimlane skip past another card', () => {
     expect(Math.abs(track('s1')[across] - track('s2')[across])).toBeGreaterThanOrEqual(16);
   });
 });
+
+describe('swimlane handoff spacing', () => {
+  const series = [
+    'group work "Work"',
+    'node one "Receive" in=work',
+    'node two "Review" in=work',
+    'node three "Publish" in=work',
+    'edge first one -> two "this label requires a wider horizontal gap"',
+    'edge second two -> three',
+    'layout root lanes',
+  ].join('\n');
+
+  it('keeps the full labelled and unlabelled gaps in a single lane', () => {
+    const { byId } = checkSource(series);
+    const gap = (a: string, b: string) => byId.get(b)!.x - byId.get(a)!.x - byId.get(a)!.w;
+    expect(gap('one', 'two')).toBe(179);
+    expect(gap('two', 'three')).toBe(56);
+  });
+
+  it('keeps the approach to explicit along-axis ports', () => {
+    const fixed = series
+      .replace('node two', 'group other "Other"\nnode two')
+      .replace('"Review" in=work', '"Review" in=other')
+      .replace('horizontal gap"', 'horizontal gap" from=right to=left');
+    const { byId } = checkSource(fixed);
+    expect(byId.get('two')!.x - byId.get('one')!.x - byId.get('one')!.w).toBe(179);
+  });
+
+  it('compacts an alternating chain while keeping every lane ordered', () => {
+    const source = readFileSync(
+      path.join(__dirname, '../docs/intent/diagram-quality/issues/swimlane-handoffs/v0.draft'),
+      'utf8',
+    );
+    const { byId } = checkSource(source);
+    expect(byId.get('bot')!.w).toBeLessThan(1500);
+    const bot = ['f2', 'f4', 'f6', 'f7b', 'f9'].map(id => byId.get(id)!);
+    bot.slice(1).forEach((n, i) => expect(n.x - bot[i].x - bot[i].w).toBeGreaterThanOrEqual(56));
+  });
+});
