@@ -12,7 +12,7 @@ import { findNode, isCell, onTimeline, selectionRoots } from '../model/graph';
 import { groupHeaderFor } from '../model/labels';
 import { CODE_MAX_WIDTH, type CodeBlock } from '../model/code';
 import type { ColorKey, Diagram, DiagramEdge, DiagramNode, PortSide, Rect } from '../model/types';
-import { contentOrigin, layoutView, type Scene } from './compile';
+import { contentOrigin, layoutView, type Scene, type SceneObject } from './compile';
 import {
   addRefinement,
   bare,
@@ -812,6 +812,73 @@ function reorderLanes(input: EditInput, scope: string) {
   return true;
 }
 
+/** The built-in recipe that arranges a scope's children, or `engine` when its line names one. */
+function recipeOf(source: SourceDoc, scope: string) {
+  const s = layoutStatement(source, scope);
+  if (s && getAttr(s, 'engine')) return 'engine';
+  return s?.args[1]?.value ?? (scope === 'root' ? 'flow' : 'column');
+}
+
+/**
+ * A drop in a scope that places its children in one line (a `row`, a `column`, or the lanes of a
+ * swim-lane diagram) is a new order, not a position. The dropped object goes before the first
+ * sibling whose middle it now precedes along the line, and the scope's `order` line says so.
+ * Soft positions on the scope's children are removed, since the line places them again.
+ *
+ * Returns null when the drop left the line (it sits beside the siblings, not among them) or the
+ * siblings do not stand in one line, so the caller saves a position as before; otherwise whether
+ * the order changed.
+ */
+function reorderLine(
+  source: SourceDoc,
+  scene: Scene,
+  scope: string,
+  id: string,
+  me: Rect,
+  along: 'x' | 'y',
+): boolean | null {
+  const kids = scene.objects.filter(o => o.parent === scope && o.id !== id);
+  if (!kids.length) return false;
+  const across = along === 'x' ? 'y' : 'x',
+    size = (r: { w: number; h: number }, axis: 'x' | 'y') => (axis === 'x' ? r.w : r.h),
+    at = (o: SceneObject, axis: 'x' | 'y') => (axis === 'x' ? o.localX : o.localY),
+    // The band the line occupies across its direction; a drop mostly outside it left the line.
+    lo = Math.min(...kids.map(o => at(o, across))),
+    hi = Math.max(...kids.map(o => at(o, across) + size(o, across))),
+    inBand = Math.min(hi, me[across] + size(me, across)) - Math.max(lo, me[across]);
+  if (inBand < size(me, across) / 2) return null;
+  const line = [...kids].sort((a, b) => at(a, along) - at(b, along));
+  // Hand placements can stand the children in more than one line; then a drop is a position.
+  if (
+    line.some(
+      (o, i) => i > 0 && at(o, along) < at(line[i - 1], along) + size(line[i - 1], along) - 0.5,
+    )
+  )
+    return null;
+  const middle = me[along] + size(me, along) / 2,
+    next = line.findIndex(o => middle < at(o, along) + size(o, along) / 2),
+    order = line.map(o => o.id);
+  order.splice(next < 0 ? order.length : next, 0, id);
+  // What the file draws without a new line: its `order` line, or the declarations as written.
+  const written = statements(source).find(s => s.command === 'order' && s.args[0]?.value === scope),
+    members = new Set(order),
+    natural = written
+      ? written.args.slice(1).map(a => a.value)
+      : statements(source)
+          .filter(s => isDeclaration(s) && members.has(s.args[0].value))
+          .map(s => s.args[0].value);
+  const changed = !(natural.length === order.length && natural.every((o, i) => o === order[i]));
+  if (changed) {
+    removeWhere(source, s => s.command === 'order' && s.args[0]?.value === scope);
+    addRefinement(source, statement('order', [bare(scope), ...order.map(o => bare(o))]));
+  }
+  removeWhere(
+    source,
+    s => ['near', 'nudge', 'stay'].includes(s.command) && members.has(s.args[0]?.value),
+  );
+  return changed;
+}
+
 function placeSelection(
   input: EditInput,
   sid: (id: string) => string,
@@ -820,8 +887,20 @@ function placeSelection(
 ) {
   const { source, before, after, label } = input,
     // A sequence places everything in lanes, so no position would change the drawing.
-    lanes = layoutStatement(source, 'root')?.args[1]?.value === 'sequence';
-  let keptLane = false;
+    lanes = layoutStatement(source, 'root')?.args[1]?.value === 'sequence',
+    // Swim lanes rank every step by its connections, so a step has a lane and no position.
+    swim = recipeOf(source, 'root') === 'lanes',
+    laneAxis = layoutStatement(source, 'root')
+      ? getAttr(layoutStatement(source, 'root')!, 'direction')?.value === 'down'
+        ? 'x'
+        : 'y'
+      : 'y';
+  let keptLane = false,
+    keptStep = false;
+  // Objects whose drop was saved as structure (an order or a container), which need no anchors.
+  const structural = new Set<string>(),
+    // Containers an object was moved out of: their other children close the gap it left.
+    left = new Set<string>();
   // Positions are written in the containers that lay objects out, so soft groups drop out: a
   // moved soft group places each of its members instead, with a `stay` at its new position.
   const scene = layoutView(input.scene),
@@ -883,6 +962,7 @@ function placeSelection(
       is = after.layout.nodes[id];
     if (!is) continue;
     const parentChanged = !compiled || compiled.parent !== sid(parentOf(id));
+    if (compiled && parentChanged) left.add(compiled.parent);
     // Resizing can snap a frame's corner to the grid; that is not a request to move it.
     const moved =
       !lanes &&
@@ -950,6 +1030,34 @@ function placeSelection(
           ),
         );
         notes.push(`placed ${sourceId}`);
+      } else if (swim && sid(parentOf(id)) !== 'root') {
+        // The step's `in=` is already written; inside a lane its rank comes from its connections.
+        if (parentChanged) notes.push(`moved ${sourceId} to ${sid(parentOf(id))}`);
+        else keptStep = true;
+        structural.add(sourceId);
+      } else if (
+        (() => {
+          const scope = sid(parentOf(id)),
+            recipe = recipeOf(source, scope),
+            along =
+              swim && scope === 'root'
+                ? (laneAxis as 'x' | 'y')
+                : recipe === 'row'
+                  ? 'x'
+                  : recipe === 'column'
+                    ? 'y'
+                    : null,
+            changed = along && reorderLine(source, scene, scope, sourceId, now, along);
+          if (changed === null) return false;
+          // An unchanged place in the same line falls through, so a small move is still saved.
+          if (!changed && !parentChanged) return false;
+          clearPosition(source, sourceId);
+          notes.push(changed ? `reordered ${scope}` : `moved ${sourceId} to ${scope}`);
+          structural.add(sourceId);
+          return true;
+        })()
+      ) {
+        // Saved as the scope's order.
       } else {
         const near = nearOf();
         const createsCycle = (ref: string) => {
@@ -1058,16 +1166,20 @@ function placeSelection(
       }
       notes.push(`resized ${sourceId} to ${Math.round(is.w)}×${Math.round(is.h)}`);
     }
-    if (notes.length > noted) placed.push(sourceId);
+    if (notes.length > noted && !structural.has(sourceId)) placed.push(sourceId);
   }
   notes.splice(0, notes.length, ...new Set(notes));
+  if (keptStep && !notes.length)
+    throw new UnsupportedEdit(
+      'Lanes place each step by its connections. Drop it in another lane to move it there.',
+    );
   if (keptLane && !notes.length)
     throw new UnsupportedEdit(
       'A participant stays in its lane. Drag it past a neighbor to reorder.',
     );
   // A resize lets the layout move the neighbours: anchors at their old places would only give way.
   const anchored =
-    lanes || label.startsWith('Resize') ? [] : anchorSurroundings(source, scene, placed);
+    lanes || label.startsWith('Resize') ? [] : anchorSurroundings(source, scene, placed, left);
   if (anchored.length) notes.push(`anchored ${anchored.length} nearby`);
 }
 
@@ -1077,7 +1189,13 @@ function placeSelection(
  * additions then move nearby objects instead of rearranging distant ones. Objects that already
  * have a position refinement keep it. Returns the anchored ids.
  */
-export function anchorSurroundings(source: SourceDoc, drawn: Scene, edited: string[]): string[] {
+export function anchorSurroundings(
+  source: SourceDoc,
+  drawn: Scene,
+  edited: string[],
+  /** Containers an edited object left; an anchor on their children would hold its gap open. */
+  left = new Set<string>(),
+): string[] {
   if (!edited.length) return [];
   const scene = layoutView(drawn);
   const hinted = new Set(
@@ -1094,6 +1212,7 @@ export function anchorSurroundings(source: SourceDoc, drawn: Scene, edited: stri
   for (const o of scene.objects) {
     if (!scopes.has(o.parent) || editedSet.has(o.id) || hinted.has(o.id) || !exists.has(o.id))
       continue;
+    if (o.parent !== 'root' && left.has(o.parent)) continue;
     addRefinement(
       source,
       statement(

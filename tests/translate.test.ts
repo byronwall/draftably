@@ -250,6 +250,76 @@ describe('translating editor edits', () => {
   });
 });
 
+describe('drops that change structure', () => {
+  const lanes = readFileSync(path.join(__dirname, '../examples/support-lanes.draft'), 'utf8');
+  const hints = (text: string) => text.split('\n').filter(l => /^(near|nudge|stay|pin) /.test(l));
+
+  it('saves a drop past a sibling in a column as the order, with no position lines', () => {
+    // `clients` has no layout line, so it is a column: Web app above Mobile app.
+    const { text, scene, result } = edit(checkout, 'Move objects', ['web'], d => {
+      const mobile = d.layout.nodes.mobile;
+      d.layout.nodes.web.y = mobile.y + mobile.h / 2 + 4;
+    });
+    expect(text).toMatch(/^order clients mobile web$/m);
+    expect(hints(text)).toEqual([]);
+    expect(result.notes).toEqual(['reordered clients']);
+    expect(scene.byId.get('mobile')!.y).toBeLessThan(scene.byId.get('web')!.y);
+    // No refinement gives way: the file has none.
+    expect(scene.diagnostics.filter(d => /gave way|ignored/.test(d.message))).toEqual([]);
+  });
+
+  it('keeps a drop beside a row as a position: it left the line', () => {
+    const { text } = edit(checkout, 'Move objects', ['payments'], d => {
+      const orders = d.layout.nodes.orders;
+      d.layout.nodes.payments.x = orders.x - 30;
+      d.layout.nodes.payments.y = orders.y + orders.h + 40;
+    });
+    expect(text).not.toMatch(/^order /m);
+    expect(text).toMatch(/^near payments orders side=below/m);
+  });
+
+  it('moves a box into a row at the place it was dropped and closes the gap it left', () => {
+    const { text, scene } = edit(checkout, 'Move objects', ['web'], d => {
+      const orders = d.layout.nodes.orders;
+      d.graph.nodes.find(n => n.id === 'web')!.parentId = 'services';
+      d.layout.nodes.web.x = orders.x - 40;
+      d.layout.nodes.web.y = orders.y;
+    });
+    expect(text).toMatch(/^node web "Web app" in=services$/m);
+    // `web` is declared before `orders`, so the file already says this order.
+    expect(text).not.toMatch(/^order /m);
+    // Mobile app is the only box left in its container and is not held where it was.
+    expect(text).not.toMatch(/^(stay|near|nudge) (web|mobile|orders|payments) /m);
+    const x = (id: string) => scene.byId.get(id)!.x;
+    expect(x('web')).toBeLessThan(x('orders'));
+    expect(x('orders')).toBeLessThan(x('payments'));
+  });
+
+  it('moves a step to another swim lane with its `in=` alone', () => {
+    const { text, scene } = edit(lanes, 'Move objects', ['link'], d => {
+      const opens = d.layout.nodes.opens;
+      d.graph.nodes.find(n => n.id === 'link')!.parentId = 'customer';
+      d.layout.nodes.link.y = opens.y;
+    });
+    expect(text).toMatch(/^node link "Link to incident" in=customer$/m);
+    expect(hints(text)).toEqual([]);
+    expect(text).not.toMatch(/^order /m);
+    expect(scene.byId.get('link')!.parent).toBe('customer');
+  });
+
+  it('refuses a drag inside a lane, which a lane cannot hold, and reorders dragged lanes', () => {
+    expect(() =>
+      edit(lanes, 'Move objects', ['link'], d => void (d.layout.nodes.link.x += 60)),
+    ).toThrow(UnsupportedEdit);
+    const { text } = edit(lanes, 'Move objects', ['billing_team'], d => {
+      const move = d.layout.nodes.customer.y - 20 - d.layout.nodes.billing_team.y;
+      for (const id of ['billing_team', 'refund']) d.layout.nodes[id].y += move;
+    });
+    expect(text).toMatch(/^order root billing_team customer bot agents$/m);
+    expect(hints(text)).toEqual([]);
+  });
+});
+
 describe('stability after a refinement', () => {
   const drag = () =>
     edit(checkout, 'Move objects', ['payments'], d => {
