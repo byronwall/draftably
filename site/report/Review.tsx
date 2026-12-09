@@ -26,7 +26,12 @@ const NOTES = {
 };
 
 /** The diagram as it will be sent, with marks on top, a note and Send. */
-export function Review(props: { copy: Copy; onReset: () => void }) {
+export function Review(props: {
+  copy: Copy;
+  /** Why a file dropped or pasted over this report did not open. */
+  refused: string;
+  onReset: () => void;
+}) {
   const [drawing] = createResource(
     () => props.copy.source,
     source => draw(source),
@@ -339,8 +344,12 @@ export function Review(props: { copy: Copy; onReset: () => void }) {
             </button>
           </Show>
         </div>
-        <p class="report-answer" classList={{ 'is-error': !!problem() }} role="status">
-          {sent() ? 'Thanks, sent.' : problem()}
+        <p
+          class="report-answer"
+          classList={{ 'is-error': !sent() && !!(problem() || props.refused) }}
+          role="status"
+        >
+          {sent() ? 'Thanks, sent.' : problem() || props.refused}
         </p>
         <h2>Diagram source we receive</h2>
         <pre class="report-source">

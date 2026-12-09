@@ -79,6 +79,9 @@ export function Shell(props: RouteSectionProps) {
   const onPaste = async (e: ClipboardEvent) => {
     const file = e.clipboardData?.files[0];
     if (file) {
+      // A page with its own intake holds a draft: a picture pasted into its note is not a new
+      // diagram.
+      if (intake() && editable(e.target)) return;
       e.preventDefault();
       await openFile(file);
       return;

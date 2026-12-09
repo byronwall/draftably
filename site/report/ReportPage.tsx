@@ -28,11 +28,13 @@ export function ReportPage() {
   const begin = () => {
     setProblem('');
     setChoice(null);
-    setCopy(null);
     return ++ticket;
   };
 
-  /** Hide the words of a diagram this page has been handed as written. */
+  /**
+   * Hide the words of a diagram this page has been handed as written. A copy on screen, with its
+   * marks and note, stays until the new one is ready.
+   */
   const take = async (source: string, mine = begin()) => {
     setBusy(true);
     // Hiding the words holds the main thread: let the page say so first.
@@ -49,6 +51,7 @@ export function ReportPage() {
   };
 
   const takeFile = async (file: File) => {
+    // A file that holds no diagram leaves the page as it is, with a reason.
     const mine = begin();
     try {
       const source = await readDiagramFile(file);
@@ -92,9 +95,12 @@ export function ReportPage() {
 
   const reset = () => {
     begin();
+    setCopy(null);
     setBusy(false);
     history.replaceState(history.state, '', location.pathname);
   };
+  // Cancel drops the new diagram only, when one is on screen already.
+  const cancel = () => (copy() ? setChoice(null) : reset());
   const pick = (picked: Copy) => {
     setChoice(null);
     setCopy(picked);
@@ -157,7 +163,7 @@ export function ReportPage() {
               </main>
             }
           >
-            {shown => <Review copy={shown} onReset={reset} />}
+            {shown => <Review copy={shown} refused={problem()} onReset={reset} />}
           </Show>
         </Show>
       </Show>
@@ -167,12 +173,12 @@ export function ReportPage() {
             class="report-dialog"
             aria-labelledby="report-changed"
             ref={dialog => queueMicrotask(() => dialog.showModal())}
-            onCancel={reset}
+            onCancel={cancel}
           >
             <h2 id="report-changed">The layout changed when we hid your text. Sorry.</h2>
             <p>Choose what the report holds. Nothing is sent until you press Send.</p>
             <div class="report-choices">
-              <button type="button" class="tool quiet" onClick={reset}>
+              <button type="button" class="tool quiet" onClick={cancel}>
                 Cancel
               </button>
               <button type="button" class="tool" onClick={() => pick(offer().original)}>
