@@ -10,6 +10,7 @@ import {
   MAX_ROUTED,
   pageScale,
   parseDeck,
+  readLabelFloor,
   slideSvg,
   STEPS,
 } from '../src/dsl/slides';
@@ -774,6 +775,61 @@ describe('views of a model', () => {
       'mobile',
       'web',
     ]);
+  });
+
+  it('keeps every edge when the printed split is pasted, and warns edge-unshown for a cut edge (break-it C27)', async () => {
+    // Not a chain: each step also skips one ahead, so runs that share an end box cut edges.
+    const model = Array.from({ length: 24 }, (_, i) => `node n${i} "Check the step number ${i}"`)
+      .concat(Array.from({ length: 23 }, (_, i) => `edge e${i} n${i} -> n${i + 1}`))
+      .concat(Array.from({ length: 22 }, (_, i) => `edge s${i} n${i} -> n${i + 2}`))
+      .join('\n');
+    const whole = await layoutDeck(parseDeck(`${model}\nslide all "All"\nshow all\n`)),
+      cut = whole.diagnostics.find(d => d.code === 'crowded-view')!.message,
+      lines = [...cut.matchAll(/`(show [^`]+)`/g)].map(m => m[1]);
+    expect(lines.length).toBeGreaterThanOrEqual(2);
+    for (const l of lines) expect(l).toMatch(/ context=1$/);
+    const deckOf = (ls: string[]) =>
+      `${model}\n${ls.map((l, i) => `slide p${i} "Part ${i}"\n${l}`).join('\n')}\n`;
+    // Pasted as printed: every edge is drawn on some slide, as a line or a stub.
+    const pasted = await layoutDeck(parseDeck(deckOf(lines)));
+    const drawn = new Set(pasted.slides.flatMap(l => [...(l.slide.view?.edges ?? [])]));
+    expect(drawn.size).toBe(45);
+    expect(pasted.diagnostics.map(d => d.code)).not.toContain('edge-unshown');
+    // Without context=1 the skip edges between runs are drawn nowhere, and check says so once.
+    const bare = await layoutDeck(parseDeck(deckOf(lines.map(l => l.replace(' context=1', ''))))),
+      notes = bare.diagnostics.filter(d => d.code === 'edge-unshown');
+    expect(notes).toHaveLength(1);
+    expect(notes[0].message).toMatch(/^\d+ edges of the model join boxes the deck shows/);
+    expect(notes[0].ids.length).toBe(
+      45 - new Set(bare.slides.flatMap(l => [...l.slide.view!.edges])).size,
+    );
+  });
+
+  it('takes DRAFTABLY_LABEL_FLOOR only as an integer from 16 to 24 (break-it C29)', () => {
+    expect(['16', '18', '24'].map(readLabelFloor)).toEqual([16, 18, 24]);
+    for (const v of ['8', '1', '-5', '0.1', '17.5', '25', 'abc', '', undefined])
+      expect(readLabelFloor(v), String(v)).toBe(0);
+  });
+
+  it('takes no larger label that breaks a word the least label keeps whole (break-it C28)', async () => {
+    const src = (word: string) =>
+      `deck "Seq"\nslide s1 "Part"\nnode user "User"\nnode app "Web app"\nedge m1 user -> app "sign in"\nedge m3 app -> user "${word}" kind=async\nlayout s1.diagram sequence`;
+    // The pieces a message label is drawn in: one <text>, or its <tspan> lines.
+    const pieces = (svg: string, word: string) =>
+      [...svg.matchAll(/<text[^>]*>([^]*?)<\/text>/g)]
+        .map(m =>
+          m[1].includes('<tspan') ? [...m[1].matchAll(/>([^<]+)</g)].map(x => x[1]) : [m[1]],
+        )
+        .find(p => p.join('') === word)!;
+    // "welcome" is whole at the least label, so it is whole at the label the slide takes. The
+    // least label breaks "acknowledgement" once; a larger one may not break it more.
+    for (const [word, most] of [
+      ['welcome', 1],
+      ['acknowledgement', 2],
+    ] as const) {
+      const l = (await layoutDeck(parseDeck(src(word)))).slides[0];
+      expect(pieces(slideSvg(l), word).length, word).toBeLessThanOrEqual(most);
+    }
   });
 
   it('warns unshown, crowded-view and an unknown id on bad decks, and none of them on tour.draft', async () => {

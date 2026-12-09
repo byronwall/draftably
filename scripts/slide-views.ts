@@ -16,6 +16,7 @@
  *   node scripts/slide-views.ts --floors 24,20,18,16   one summary row per floor
  *
  * The floor is passed to the CLI as `DRAFTABLY_LABEL_FLOOR`, a measurement knob, not language.
+ * The CLI takes an integer floor from 16 to 24 and ignores any other value.
  */
 import { execFile } from 'node:child_process';
 import fs from 'node:fs';
@@ -231,18 +232,25 @@ const arg = (name: string) => {
   const i = process.argv.indexOf(name);
   return i < 0 ? undefined : process.argv[i + 1];
 };
+/** A floor the CLI takes: an integer from 16 to 24. The CLI ignores any other, so refuse it here. */
+const floorOf = (v: string) => {
+  const n = Number(v);
+  if (!Number.isInteger(n) || n < 16 || n > 24)
+    throw new Error(`A label floor is an integer from 16 to 24; got ${v}.`);
+  return n;
+};
 const floors = arg('--floors');
 if (floors) {
   console.log('| Label floor | Fit as one slide | As views | Whole only | Still fail |');
   console.log('| --- | --- | --- | --- | --- |');
-  for (const floor of floors.split(',').map(Number)) {
+  for (const floor of floors.split(',').map(floorOf)) {
     const c = counts(await sweep(floor));
     console.log(
       `| ${floor} px | ${c.fit.length} | ${c.views.length} | ${c.whole.length} | ${c.still.length}: ${c.still.map(bare).join(', ') || '—'} |`,
     );
   }
 } else {
-  const floor = arg('--floor') ? Number(arg('--floor')) : undefined,
+  const floor = arg('--floor') ? floorOf(arg('--floor')!) : undefined,
     rows = await sweep(floor),
     c = counts(rows);
   console.log('| Example | Nodes | One `show all` slide | Slides as views | Still fails |');

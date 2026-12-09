@@ -46,6 +46,8 @@ export interface View extends Show {
   groups: number;
   /** `focus=` with each id in a collapsed group taken to that group. */
   emphasis: string[];
+  /** Model edges the view draws: alone, merged into one line by a collapse, or to a stub. */
+  edges: Set<string>;
 }
 
 /** The lines above the first slide that describe objects, and their parsed model. */
@@ -293,7 +295,8 @@ export function viewOf(
   const out: Statement[] = [],
     whole = all && !collapsed.size;
   const pairs = new Map<string, Statement>(),
-    drawnEdges = new Set<string>();
+    drawnEdges = new Set<string>(),
+    edges = new Set<string>();
   for (const s of src.lines) {
     const id = s.args[0]?.value ?? '';
     switch (s.command) {
@@ -328,6 +331,7 @@ export function viewOf(
         if (s.command === 'action' && moved) break;
         const key = `${a}->${b}`,
           had = moved ? pairs.get(key) : undefined;
+        edges.add(id);
         if (had) {
           // Edges a collapse makes into one keep a label only when they all say the same.
           const label = had.args[4];
@@ -455,6 +459,7 @@ export function viewOf(
       boxes: drawn.size - groups + stubs.length,
       groups,
       emphasis: [...new Set(show.focus.map(proxy))],
+      edges,
     },
     lines: out,
   };

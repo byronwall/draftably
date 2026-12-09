@@ -234,8 +234,9 @@ A file with a `slide` line is a deck. `slides.ts` reads it with `parseDeck`; `sy
   that overflows at the floor reports `crowded-view` (`crowdedNote`), and one past `MAX_VIEW`
   boxes is reported without a layout (`crowdedEstimate`). A crowded view with no group to
   collapse gets a cut in edge order from `splitNote`. A timeline or lanes root draws whole, so
-  `viewOf` refuses a part of it. `DRAFTABLY_LABEL_FLOOR` lowers the label floor for
-  `scripts/slide-views.ts` to measure; it is not part of the language.
+  `viewOf` refuses a part of it. `DRAFTABLY_LABEL_FLOOR` (an integer from 16 to 24; any other
+  value is ignored) lowers the label floor for `scripts/slide-views.ts` to measure; it is not part
+  of the language.
 - **Steps and references.** `stepsOf` lists a slide's build steps: which items show and which
   ids are in focus. A step reuses the one layout: `slideSvg(layout, css, k)` hides later items,
   fades the rest with `CONTEXT_FADE`, and draws the diagram through `withState`

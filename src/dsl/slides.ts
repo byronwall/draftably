@@ -31,7 +31,13 @@ import {
   type DiagramAppearance,
   type ResolvedAppearance,
 } from '../model/appearance';
-import { measureText as measureWidth, truncateText, type FaceId } from '../model/fonts';
+import {
+  measureText as measureWidth,
+  truncateText,
+  type FaceId,
+  type TypeProfile,
+} from '../model/fonts';
+import { edgeLabelType, LABEL_WRAP, MESSAGE_WRAP, PHASE_WRAP } from '../model/labels';
 import { FRAME_PAD } from '../model/frame';
 import {
   layoutProse,
@@ -672,10 +678,16 @@ export function labelStep(page: Pick<Page, 'w' | 'h'>, appearance: DiagramAppear
 /**
  * A measurement knob, not part of the language: `DRAFTABLY_LABEL_FLOOR=18` sets the least diagram
  * label in px at 1080p, for `scripts/slide-views.ts` to measure how many examples a lower floor
- * would fit. Unset, the floor is `labelStep`'s.
+ * would fit. It takes an integer from 16 to 24; any other value is ignored, so `check` never
+ * passes labels under 16 px. Unset, the floor is `labelStep`'s.
  */
-const LABEL_FLOOR =
-  (typeof process !== 'undefined' && Number(process.env?.DRAFTABLY_LABEL_FLOOR)) || 0;
+export const readLabelFloor = (raw: string | undefined) => {
+  const n = Number(raw);
+  return raw && Number.isInteger(n) && n >= 16 && n <= 24 ? n : 0;
+};
+const LABEL_FLOOR = readLabelFloor(
+  typeof process !== 'undefined' ? process.env?.DRAFTABLY_LABEL_FLOOR : undefined,
+);
 
 /** The label sizes from `top` down to `least`, largest first: the scale's steps, and `least`. */
 const labelsDown = (top: number, least: number, s: number) => {
@@ -1345,7 +1357,18 @@ async function fitAt(deck: Deck, slide: Slide, b: number): Promise<{ fit?: Fit; 
             )
           : [];
     let cramped: Fit | undefined;
+    const floor = labels.at(-1);
     for (const label of labels.length ? labels : [h.t.label]) {
+      // A larger label that breaks a word its least step keeps whole is no fit: the wrap widths
+      // of line labels and phases do not grow with the type.
+      if (
+        diagram &&
+        !diagram.fix &&
+        floor !== undefined &&
+        label > floor + 1e-9 &&
+        (await brokenAt(diagram, label, tight)) > (await brokenAt(diagram, floor, tight))
+      )
+        continue;
       let cands = await rungAt(deck, slide, b, tight, label);
       // Each rung tries every reading direction and fold until half the compiles are spent;
       // then the best so far is kept, and the rest of the ladder only steps type.
@@ -1388,6 +1411,31 @@ async function fitAt(deck: Deck, slide: Slide, b: number): Promise<{ fit?: Fit; 
     if (cramped) return { fit: cramped, worst: worst! };
   }
   return { worst: worst! };
+}
+
+/** Mid-word breaks in the diagram's line and phase labels at `label` type. */
+async function brokenAt(block: DiagramBlock, label: number, tight: boolean) {
+  const [d] = await drawDiagram(block, label, tight);
+  return d ? brokenWords(d.scene) : 0;
+}
+
+/**
+ * Mid-word breaks in a drawing's line and phase labels: a word wider than the width its label
+ * wraps to breaks about once per wrap width it runs past.
+ */
+function brokenWords(scene: Scene) {
+  const look = scene.look;
+  let n = 0;
+  const count = (text: string, width: number, type: TypeProfile) => {
+    for (const word of text.split(/\s+/))
+      if (word) n += Math.max(0, Math.ceil(measureWidth(word, type) / width - 1e-6) - 1);
+  };
+  for (const e of scene.edges) {
+    const message = e.row !== undefined;
+    if (e.label) count(e.label, message ? MESSAGE_WRAP : LABEL_WRAP, edgeLabelType(look, message));
+  }
+  for (const ph of scene.model.phases) count(ph.label, PHASE_WRAP, look.annotation);
+  return n;
 }
 
 /**
@@ -1655,10 +1703,14 @@ function splitNote(
     parts: Scene['objects'][] = [];
   for (let i = 0; i < order.length - 1; i += size - 1)
     parts.push(order.slice(i, Math.min(order.length, i + size)));
+  // Runs share their end boxes, so a chain keeps every edge. Any other edge joins two runs, and
+  // `context=1` draws it on each as a stub to the box the other run shows.
+  const at = new Map(order.map((o, i) => [o.id, i])),
+    chain = edges.every(e => Math.abs(at.get(e.source)! - at.get(e.target)!) === 1);
   const line = (part: Scene['objects']) => {
     const shown = part.map(o => o.id),
       folded = shown.filter(id => view.collapsed.has(id));
-    return `\`show ${shown.join(' ')}${folded.length ? ` collapse=${folded.join(',')}` : ''}\``;
+    return `\`show ${shown.join(' ')}${folded.length ? ` collapse=${folded.join(',')}` : ''}${chain ? '' : ' context=1'}\``;
   };
   return `${stubs}show it on ${parts.length} slides: ${parts.map(line).join(' then ')}`;
 }
@@ -2638,6 +2690,24 @@ function modelNotes(deck: Deck): Diagnostic[] {
         line: o.line,
         ids: [o.id],
       });
+  // An edge between two boxes the deck shows, which no slide draws: a split cut it.
+  const views = deck.slides.flatMap(x => (x.view ? [x.view] : [])),
+    shown = new Set(views.flatMap(v => v.shown.filter(id => !v.collapsed.has(id)))),
+    drawn = new Set(views.flatMap(v => [...v.edges])),
+    cut = model.edges.filter(e => shown.has(e.source) && shown.has(e.target) && !drawn.has(e.id));
+  if (cut.length)
+    out.push({
+      level: 'warning',
+      code: 'edge-unshown',
+      message: `${cut.length} edge${cut.length === 1 ? '' : 's'} of the model join${cut.length === 1 ? 's' : ''} boxes the deck shows, and no slide draws ${cut.length === 1 ? 'it' : 'them'}: ${cut
+        .slice(0, 3)
+        .map(e => `${e.id} (${e.source} -> ${e.target})`)
+        .join(
+          ', ',
+        )}${cut.length > 3 ? ', …' : ''}. Show both ends on one slide, or add context=1 to a show line to draw each as a stub.`,
+      line: cut[0].line,
+      ids: cut.map(e => e.id),
+    });
   for (const [i, x] of deck.slides.entries()) {
     const before = deck.slides[i - 1];
     if (!x.view || x.view.like || !before?.view) continue;
