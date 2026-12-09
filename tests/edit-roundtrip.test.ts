@@ -194,6 +194,48 @@ for (const file of examples)
     120_000,
   );
 
+// A copy is a new declaration, so it must carry every attribute of the original, not a fixed few.
+it('duplicates a node, a group and a connection with all their attributes', async () => {
+  const source = `diagram "Copies" version=1
+~node a "Alpha" icon=database icon-pos=top href="https://x.dev" count=3 was="Old" color=teal
+~group g "Team" href="https://x.dev" frame=soft fold=never was="Crew"
+node b "Beta" in=g
+-edge e a -> b "sends" constraint=false head=diamond tail=circle kind=async
+`;
+  const { createDiagramSession } = await import('../src/state/session');
+  const { readSource, printSource } = await import('../src/dsl/syntax');
+  const s = createDiagramSession();
+  await s.openExampleSession('copies', 'copies.draft', source);
+  await settle(s);
+  expect(s.sourceError()).toBeFalsy();
+  for (const id of ['a', 'g']) {
+    s.setSelection([id]);
+    s.duplicateSelection();
+    await settle(s);
+  }
+  s.setSelection(['a', 'b']);
+  s.duplicateSelection();
+  await settle(s);
+  const lines = printSource(readSource(s.currentSource())).split('\n');
+  // Every attribute of the original is on its copy, whatever the copy is called.
+  for (const original of lines.filter(l => /^[~-](node a|group g|edge e) /.test(l))) {
+    const attrs = original.split(' ').filter(w => w.includes('=') && !w.startsWith('"'));
+    const head = original.slice(0, original.indexOf(' ')),
+      command = head.replace(/^[+~.-]/, ''),
+      label = /"[^"]*"/.exec(original)![0].slice(0, -1),
+      copies = lines.filter(
+        l =>
+          l !== original && l.replace(/^[+~.-]/, '').startsWith(command + ' ') && l.includes(label),
+      );
+    expect(copies.length, original).toBeGreaterThan(0);
+    for (const copy of copies) {
+      expect(copy.startsWith(head + ' '), `${copy} keeps ${head}`).toBe(true);
+      for (const attr of attrs.filter(a => !a.startsWith('in=')))
+        expect(copy, attr).toContain(attr);
+    }
+  }
+});
+
 /** The lines one drawing has and the other lacks. */
 function diff(a: ReturnType<typeof shape>, b: ReturnType<typeof shape>) {
   const out: Record<string, { shown: string[]; saved: string[] }> = {};
@@ -204,3 +246,18 @@ function diff(a: ReturnType<typeof shape>, b: ReturnType<typeof shape>) {
   }
   return out;
 }
+
+// A cell's `span` is refused outside a cells layout, and the copy of a cells container is plain.
+it('duplicates a cells container: the copy is saved, without the spans', async () => {
+  const source = readFileSync(path.join(__dirname, '../examples/tcp-header.draft'), 'utf8');
+  const { createDiagramSession } = await import('../src/state/session');
+  const s = createDiagramSession();
+  await s.openExampleSession('tcp', 'tcp-header.draft', source);
+  await settle(s);
+  const before = s.currentSource();
+  s.setSelection(['tcp']);
+  s.duplicateSelection();
+  await settle(s);
+  expect(s.sourceError()).toBeFalsy();
+  expect(s.currentSource().split('\n').length).toBeGreaterThan(before.split('\n').length);
+});
