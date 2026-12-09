@@ -17,44 +17,137 @@ import {
   setAttr,
   statements,
 } from '../dsl/source-edits';
-import { DslError, parseModel, printSource, readSource, type Statement } from '../dsl/syntax';
+import {
+  DslError,
+  parseModel,
+  printSource,
+  readSource,
+  type SourceDoc,
+  type Statement,
+} from '../dsl/syntax';
 import { hasSlides, parseDeck } from '../dsl/slides';
 
 const ID = /^[A-Za-z_][A-Za-z0-9_.-]*$/;
 
-/** The declaration `target` names: `node.id`, `group.id`, `edge.id`, `action.id`, or a bare id. */
+/**
+ * The declaration `target` names: `node.id`, `group.id`, `edge.id`, `action.id`, or a bare id.
+ *
+ * In a deck, ids are local to their slide, so an edit reaches only the slide that holds the
+ * target. `why.e1` names `e1` on slide `why`; a bare `e1` is fine when one slide has it, and
+ * refused when several do. A bare id names an object before a slide, so `slide.orders` names the
+ * slide when it holds a node `orders` too. `doc` is then that slide's lines alone; `done()` puts
+ * them back into the whole file.
+ */
 function find(source: string, target: string) {
-  const doc = readSource(source),
-    kind = /^(node|group|edge|action)\./.exec(target)?.[1],
+  const whole = readSource(source),
+    kind = /^(node|group|edge|action|slide)\./.exec(target)?.[1],
     id = kind ? target.slice(kind.length + 1) : target;
+  if (!hasSlides(whole)) {
+    const s = kind === 'slide' ? undefined : findIn(whole, id, kind);
+    if (!s) throw new DslError(`No ${kind ?? 'node, group, edge or action'} ${id}.`);
+    return { doc: whole, s, id, slide: undefined, done: () => whole };
+  }
+  const parts = sections(whole),
+    hits: Array<{ part: (typeof parts)[number]; s: Statement; id: string }> = [];
+  for (const part of parts) {
+    if (kind === 'slide') continue;
+    // `why.e1` on slide why; a slide's own `why.text1` and `why.diagram` keep their prefix.
+    const local = id.startsWith(part.id + '.') ? id.slice(part.id.length + 1) : undefined;
+    for (const name of [id, ...(local ? [local] : [])]) {
+      const s = findIn(part.doc, name, kind, part.id);
+      if (s) {
+        hits.push({ part, s, id: name });
+        break;
+      }
+    }
+  }
+  if (hits.length > 1)
+    throw new DslError(
+      `${id} is on slides ${hits.map(h => h.part.id).join(', ')}. Name one: ${hits.map(h => `${h.part.id}.${h.id}`).join(' or ')}.`,
+    );
+  const hit =
+    hits[0] ??
+    (() => {
+      const part = !kind || kind === 'slide' ? parts.find(p => p.id === id) : undefined;
+      return part ? { part, s: part.head, id } : undefined;
+    })();
+  if (!hit) throw new DslError(`No ${kind ?? 'node, group, edge, action, text or slide'} ${id}.`);
+  const { part } = hit;
+  return {
+    doc: part.doc,
+    s: hit.s,
+    id: hit.id,
+    slide: part.id,
+    done: () => {
+      whole.lines = [
+        ...whole.lines.slice(0, part.from),
+        ...part.doc.lines,
+        ...whole.lines.slice(part.to),
+      ];
+      return whole;
+    },
+  };
+}
+
+/** A deck's slides: each `slide` line and the lines up to the next one, as a doc of its own. */
+function sections(doc: SourceDoc) {
+  const heads = doc.lines.flatMap((line, i) =>
+    line.kind === 'statement' && line.command === 'slide' ? [i] : [],
+  );
+  return heads.map((from, k) => {
+    const to = heads[k + 1] ?? doc.lines.length,
+      head = doc.lines[from] as Statement;
+    return {
+      id: head.args[0]?.value ?? '',
+      head,
+      from,
+      to,
+      doc: { ...doc, lines: doc.lines.slice(from, to) },
+    };
+  });
+}
+
+/** The statement `id` names in `doc`; `slide` makes `<slide>.text<N>` name its N-th text block. */
+function findIn(doc: SourceDoc, id: string, kind: string | undefined, slide?: string) {
   const s =
     kind === 'edge' || kind === 'action'
       ? edgeStatement(doc, id)
-      : (declaration(doc, id) ?? (kind ? undefined : (edgeStatement(doc, id) ?? block(doc, id))));
-  if (!s || (kind && s.command !== kind))
-    throw new DslError(`No ${kind ?? 'node, group, edge or action'} ${id}.`);
-  return { doc, s, id };
+      : (declaration(doc, id) ??
+        (kind ? undefined : (edgeStatement(doc, id) ?? text(doc, id, slide))));
+  return s && (!kind || s.command === kind) ? s : undefined;
 }
 
-/** A `slide`, or a `text` block with its id written. */
-const block = (doc: ReturnType<typeof readSource>, id: string) =>
-  statements(doc).find(
-    s =>
-      (s.command === 'slide' || s.command === 'text') &&
-      s.args[0] &&
-      !s.args[0].quoted &&
-      s.args[0].value === id,
+/** A `text` block by its written id, or by the id the slide gives it (`why.text2`). */
+function text(doc: SourceDoc, id: string, slide?: string) {
+  const texts = statements(doc).filter(s => s.command === 'text'),
+    n = slide && id.startsWith(slide + '.text') ? Number(id.slice(slide.length + 5)) : NaN;
+  return (
+    texts.find(s => s.args[0] && !s.args[0].quoted && s.args[0].value === id) ??
+    (Number.isInteger(n) && n >= 1 && texts[n - 1] && !written(texts[n - 1])
+      ? texts[n - 1]
+      : undefined)
   );
+}
 
-/** Where a statement keeps its label among its arguments. */
-const labelAt = (s: Statement) => (s.command === 'edge' ? 4 : s.command === 'action' ? 2 : 1);
+/** Whether a text block's id is written on its line. */
+const written = (s: Statement) => !!s.args[0] && !s.args[0].quoted;
+
+/** Where a statement keeps its label among its arguments; a text block's label is its heading. */
+const labelAt = (s: Statement) =>
+  s.command === 'edge'
+    ? 4
+    : s.command === 'action'
+      ? 2
+      : s.command === 'text' && !written(s)
+        ? 0
+        : 1;
 
 /**
  * Set fields on one declaration: `label="…"` replaces its label, `key=value` sets an attribute,
  * and `key=` removes it.
  */
 export function setFields(source: string, target: string, fields: string[]) {
-  const { doc, s } = find(source, target);
+  const { doc, s, done } = find(source, target);
   if (!fields.length) throw new DslError('Give at least one field, such as label="New label".');
   for (const field of fields) {
     const at = field.indexOf('=');
@@ -64,7 +157,10 @@ export function setFields(source: string, target: string, fields: string[]) {
     if (key === 'label') {
       const i = labelAt(s);
       while (s.args.length < i) s.args.push(quoted(''));
-      s.args[i] = quoted(value);
+      // A text block with no heading takes one; its id, written or not, stays.
+      if (s.command === 'text' && (!s.args[i] || !s.args[i].quoted))
+        s.args.splice(i, 0, quoted(value));
+      else s.args[i] = quoted(value);
     } else {
       // `answers=` alone made a reply, so the line keeps that word when its target goes.
       if (key === 'answers' && value === '' && getAttr(s, 'answers') && !getAttr(s, 'message'))
@@ -76,7 +172,8 @@ export function setFields(source: string, target: string, fields: string[]) {
       );
     }
   }
-  return check(printSource(settled(doc)));
+  settled(doc);
+  return check(printSource(done()));
 }
 
 /** Every CLI edit keeps the timeline rule, as editor edits do (`settleTimelines`). */
@@ -93,7 +190,7 @@ export function removeIds(source: string, ids: string[]) {
   if (!ids.length) throw new DslError('Name the ids to remove.');
   let next = source;
   for (const target of ids) {
-    const { doc, s, id } = find(next, target);
+    const { doc, s, id, done } = find(next, target);
     if (isEdge(s)) removeEdge(doc, id);
     else if (s.command === 'slide')
       throw new DslError(
@@ -112,20 +209,24 @@ export function removeIds(source: string, ids: string[]) {
       removeWhere(doc, x => x === s);
       removeReferences(doc, id);
     }
-    next = printSource(settled(doc));
+    settled(doc);
+    next = printSource(done());
   }
   return check(next);
 }
 
 /** Rename an id everywhere it is used: declarations, edges, `in=`, refinements and states. */
-export function renameId(source: string, from: string, to: string) {
+export function renameId(source: string, target: string, to: string) {
+  let from = target;
   if (!ID.test(to)) throw new DslError(`${to} is not a valid id.`);
-  const { doc, s: own } = find(source, from);
+  const found = find(source, from),
+    { doc, s: own, slide: where, done } = found;
+  from = found.id;
   // A table's rows and every `->` to them spell its id inside a body, which this rename can't reach.
-  const objects = hasSlides(doc)
-    ? parseDeck(doc).slides.flatMap(x =>
-        x.blocks.flatMap(b => (b.kind === 'diagram' ? b.model.objects : [])),
-      )
+  const objects = where
+    ? parseDeck(source)
+        .slides.filter(x => x.id === where)
+        .flatMap(x => x.blocks.flatMap(b => (b.kind === 'diagram' ? b.model.objects : [])))
     : parseModel(source).objects;
   if (
     (own.command === 'group' && own.body) ||
@@ -135,25 +236,46 @@ export function renameId(source: string, from: string, to: string) {
       `${from} is a table or a row a table's -> names. Rename it in the source, with its body and every -> to it.`,
       own.line,
     );
-  if (declaration(doc, to) || edgeStatement(doc, to) || block(doc, to))
-    throw new DslError(`${to} is already used.`);
-  // A slide's blocks are named after it: `why.diagram`, `why.text1`.
   const slide = own.command === 'slide';
+  if (
+    declaration(doc, to) ||
+    edgeStatement(doc, to) ||
+    text(doc, to, where) ||
+    (slide && sections(readSource(source)).some(p => p.id === to))
+  )
+    throw new DslError(`${to} is already used.`);
+  // A text block whose id the slide gave it gets `to` written on its line.
+  if (own.command === 'text' && !written(own)) own.args.unshift(bare(to));
+  // A slide's blocks are named after it: `why.diagram`, `why.text1`. Its `slide` line and its
+  // `layout why` and `order why` lines name the slide, never an object that shares its id.
+  const head = where ? statements(doc)[0] : undefined,
+    names = (s: Statement, i: number) =>
+      s === head
+        ? i === 0
+        : (s.command === 'layout' || s.command === 'order') &&
+          i === 0 &&
+          s.args[0]?.value === where;
   for (const s of statements(doc)) {
     // Labels and other text are quoted; ids never are.
-    s.args = s.args.map(w =>
+    s.args = s.args.map((w, i) =>
       w.quoted
         ? w
-        : w.value === from
-          ? bare(to)
-          : slide && w.value.startsWith(from + '.')
-            ? bare(to + w.value.slice(from.length))
+        : slide
+          ? names(s, i)
+            ? bare(to)
+            : w.value.startsWith(from + '.')
+              ? bare(to + w.value.slice(from.length))
+              : w
+          : !names(s, i) && w.value === from
+            ? bare(to)
             : w,
     );
-    for (const key of ['in', 'root', 'answers', 'near'])
-      if (getAttr(s, key)?.value === from) setAttr(s, key, bare(to));
+    if (!slide)
+      for (const key of ['in', 'root', 'answers', 'near'])
+        if (getAttr(s, key)?.value === from) setAttr(s, key, bare(to));
   }
-  return check(printSource(settled(doc)));
+  settled(doc);
+  return check(printSource(done()));
 }
 
 /** The edited source, refused if it no longer parses. */

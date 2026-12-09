@@ -494,7 +494,8 @@ Run `draftably check deck.draft`. It prints the arrangement as `info` with the l
 it, and an `overflow` warning with the block id and pixels when text cannot fit at the 20 px
 floor: cut text or split the slide. Draw with `draftably inspect deck.draft#why --png why.png`.
 `page`, `deck` or `text` in a file with no `slide` line is an error; nodes above the first slide
-are an error too. The viewer shows a deck read-only.
+are an error too. The viewer shows a deck read-only. Ids are local to a slide: `set`, `rm` and
+`mv` change one slide, and an id two slides share is named with its slide (`retry.e1`).
 
 ## Guidance
 

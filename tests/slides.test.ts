@@ -155,6 +155,69 @@ describe('slides', () => {
     expect(() => removeIds(read('why'), ['why'])).toThrow(/is a slide/);
   });
 
+  it('edits only the slide that holds the target, and names a shared id by its slide', () => {
+    // Break-it C6, C7, C8: two slides reuse api and e1; slide orders holds a node orders.
+    const source = [
+      'slide orders "Orders persist"',
+      'text pts "Why" <<MD',
+      '  - Orders write first',
+      'MD',
+      'node api "API gateway"',
+      'node orders "Orders"',
+      'edge e1 api -> orders "create"',
+      'layout orders column',
+      '',
+      'slide retry "Retries read the stored order"',
+      'text <<MD',
+      '  - One queue',
+      'MD',
+      'node api "API gateway"',
+      'node q "Retry queue"',
+      'edge e1 api -> q "enqueue"',
+      '',
+    ].join('\n');
+    const diagram = (src: string, slide: string) =>
+      parseDeck(src)
+        .slides.find(x => x.id === slide)!
+        .blocks.flatMap(b => (b.kind === 'diagram' ? b.model.objects.map(o => o.id) : []));
+    const edges = (src: string, slide: string) =>
+      parseDeck(src)
+        .slides.find(x => x.id === slide)!
+        .blocks.flatMap(b => (b.kind === 'diagram' ? b.model.edges.map(e => e.id) : []));
+    // rm a node on one slide takes its own edge, not the other slide's e1.
+    const removed = removeIds(source, ['orders']);
+    expect(edges(removed, 'orders')).toEqual([]);
+    expect(edges(removed, 'retry')).toEqual(['e1']);
+    // A bare id two slides share is refused; the slide's name picks one.
+    expect(() => removeIds(source, ['e1'])).toThrow(
+      /e1 is on slides orders, retry\. Name one: orders\.e1 or retry\.e1/,
+    );
+    expect(() => renameId(source, 'api', 'gateway')).toThrow(/Name one/);
+    const moved = renameId(source, 'retry.api', 'gateway');
+    expect(diagram(moved, 'retry')).toContain('gateway');
+    expect(diagram(moved, 'orders')).toContain('api');
+    // A node that shares its slide's id renames alone; slide.orders names the slide.
+    const node = renameId(source, 'orders', 'ord');
+    expect(node).toMatch(/^slide orders "/m);
+    expect(node).toMatch(/^layout orders column$/m);
+    expect(diagram(node, 'orders')).toEqual(['api', 'ord']);
+    expect(renameId(source, 'slide.orders', 'persist')).toMatch(
+      /^slide persist "[^]*^layout persist column$/m,
+    );
+    // The id a slide gives a text block works in set, mv and rm.
+    const set = setFields(source, 'retry.text1', ['label=One queue']);
+    expect(parseDeck(set).slides[1].blocks[0]).toMatchObject({
+      id: 'retry.text1',
+      heading: 'One queue',
+    });
+    expect(parseDeck(renameId(source, 'retry.text1', 'queue')).slides[1].blocks[0].id).toBe(
+      'queue',
+    );
+    expect(parseDeck(removeIds(source, ['retry.text1'])).slides[1].blocks.map(b => b.kind)).toEqual(
+      ['diagram'],
+    );
+  });
+
   it('refuses a text body past its limit instead of laying it out', () => {
     const body = Array.from({ length: 200 }, (_, i) => `  - point ${i}`).join('\n');
     expect(() => parseDeck(`slide x "X"\ntext <<MD\n${body}\nMD`)).toThrow(/Limit: 120 lines/);

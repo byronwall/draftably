@@ -1804,6 +1804,12 @@ Rules:
 - `page`, `deck` or `text` in a file with no `slide` line is an error. A file with no `slide` line
   is a diagram file, and compiles as before.
 - `node`, `group` and `edge` above the first slide are an error in this version.
+- Ids are local to a slide, and `set`, `rm` and `mv` change only the slide that holds the
+  target. Name an id two slides share by its slide: `draftably rm deck.draft retry.e1`. A bare id
+  that several slides use is refused, and the message names each choice. A bare id names an
+  object before a slide; `slide.orders` names the slide when it also holds a node `orders`. The
+  id a slide gives a text block, such as `opts.text1`, works too: `set` gives it a heading, and
+  `mv` writes the new id on its line.
 - Limits: 200 slides, 12 blocks on a slide, 120 lines or 12,000 characters in a text body.
 
 ### Text bodies
