@@ -1765,6 +1765,76 @@ Specify `gap=` when the distance matters. A detached label can use a short curve
 Soft rules give way to keep siblings from overlapping. When one does, `check` reports it with its
 line. Pins never move; conflicting pins are reported as errors.
 
+## Slides
+
+A file with a `slide` line is a deck of slides. Each `slide` line starts a section, and the lines
+after it belong to that slide until the next `slide` line. The layout picks the type size, the
+spacing and the arrangement. The source never holds a font size or a coordinate.
+
+```text
+page 16:9
+
+slide why "Orders persist before payment"
+text <<MD
+  - [Orders](@orders) write first, so a failed charge loses nothing
+  - [Payments](@payments) retries read the stored order
+MD
+node api "API gateway"
+node orders "Orders"
+node payments "Payments" shape=pill
+edge e1 api -> orders "create"
+edge e2 orders -> payments "authorize"
+```
+
+| Statement                         | Meaning                                                                                                                                                                                 |
+| --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `page 16:9`                       | The slide frame: `16:9` (the default, 1920×1080), `4:3`, `1:1`, `9:16`, or pixels such as `1200x630` (320–8000 on each side). Print sizes such as `a4` are an error in this version.    |
+| `deck "title"`                    | Names the deck. Optional.                                                                                                                                                               |
+| `slide id "title"`                | Starts a slide. A slide with a title and no blocks is a title slide.                                                                                                                    |
+| `subtitle "text"`                 | Inside a slide, the line under its title.                                                                                                                                               |
+| `text [id] ["heading"] <<TAG`     | A text block. The body is kept as written. With no id, the block is `<slide>.text<N>`. `color=` draws it as a tinted card; `frame=box` draws a plain card; `frame=none` is the default. |
+| `node`, `group`, `edge`, `range`… | Inside a slide, the slide's diagram block, `<slide>.diagram`. Ids are local to the slide.                                                                                               |
+| `layout <slide> row\|column`      | Sets the slide's arrangement: blocks side by side, or stacked.                                                                                                                          |
+| `order <slide> id...`             | Sets the order of the slide's blocks.                                                                                                                                                   |
+| `layout <slide>.diagram ...`      | Sets the diagram's own layout, as `layout root` does in a diagram file.                                                                                                                 |
+
+Rules:
+
+- `page`, `deck`, `theme`, `theme-color` and `config` lines go above the first slide.
+- `page`, `deck` or `text` in a file with no `slide` line is an error. A file with no `slide` line
+  is a diagram file, and compiles as before.
+- `node`, `group` and `edge` above the first slide are an error in this version.
+- Limits: 200 slides, 12 blocks on a slide, 120 lines or 12,000 characters in a text body.
+
+### Text bodies
+
+A text body is a small part of Markdown: paragraphs, `-` bullets (two spaces nest a level),
+`1.` numbered items, `##` headings, `**bold**`, `*italic*`, `` `code` ``, and `[links](url)`.
+`[words](@id)` refers to an object, and `{#id}` at the end of an item gives it an anchor. This
+version draws a reference as colored text.
+
+### Type and fit
+
+The type scale comes from the page height. At 1080 pixels high the steps are 20, 22, 24, 27, 30,
+34, 40, 48, 56 and 72 px. Body text starts at 30, slide titles are 56 and a title slide's title
+is 72. The diagram's node titles use a label step from the same scale, set through the theme's
+type and padding, so the diagram is laid out at that size and not scaled after layout.
+
+When the blocks do not fit, the layout tries, in turn, a smaller body step, tighter spacing, and
+the other arrangements: text beside the diagram, text above it, or a row. The floor is 20 px at
+1080 pixels high. Below that, `check` reports overflow.
+
+`check` prints the chosen arrangement and the layout line that changes it:
+
+```text
+info    line 3: Slide why: text left of the diagram, body 30 px. To stack them, write: layout why column
+warning line 5: Slide crowded: points is 414 px too tall at the floor size. Remove a bullet or split the slide. [overflow]
+```
+
+`inspect file.draft#slide --png out.png` draws one slide at the page size; `--svg` writes it with
+its fonts. With no `#slide`, it draws the first slide. `open` shows a deck as read-only: the
+start page shows its first slide, and the Editor says that it cannot draw or edit a deck yet.
+
 ## Command line
 
 This page lists each command and explains how variants, conflicts and exports work. To learn a command by use, read the [CLI guide](https://draftably.dev/docs/cli).
@@ -1836,6 +1906,8 @@ most that wide. The CLI draws the PNG itself with the bundled fonts, so it needs
 
 `inspect` uses the Editor's own router and the same font tables, so its geometry matches the
 Editor. `inspect --svg` draws with the file's theme and embeds its fonts.
+
+For a deck, `inspect file.draft#slide` draws that slide. See [Slides](#slides).
 
 ### skill
 
