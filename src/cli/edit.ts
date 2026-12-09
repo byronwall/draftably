@@ -37,6 +37,9 @@ const ID = /^[A-Za-z_][A-Za-z0-9_.-]*$/;
  * refused when several do. A bare id names an object before a slide, so `slide.orders` names the
  * slide when it holds a node `orders` too. `doc` is then that slide's lines alone; `done()` puts
  * them back into the whole file.
+ *
+ * An object of the model (the lines above the first slide) is one object on every slide that
+ * shows it, so its edit reaches the whole file: `doc` is the whole file and `model` is set.
  */
 function find(source: string, target: string) {
   const whole = readSource(source),
@@ -45,10 +48,15 @@ function find(source: string, target: string) {
   if (!hasSlides(whole)) {
     const s = kind === 'slide' ? undefined : findIn(whole, id, kind);
     if (!s) throw new DslError(`No ${kind ?? 'node, group, edge or action'} ${id}.`);
-    return { doc: whole, s, id, slide: undefined, done: () => whole };
+    return { doc: whole, s, id, slide: undefined, model: false, done: () => whole };
   }
   const parts = sections(whole),
     hits: Array<{ part: (typeof parts)[number]; s: Statement; id: string }> = [];
+  if (kind !== 'slide') {
+    const top = { ...whole, lines: whole.lines.slice(0, parts[0]?.from ?? whole.lines.length) },
+      s = findIn(top, id, kind);
+    if (s) return { doc: whole, s, id, slide: undefined, model: true, done: () => whole };
+  }
   for (const part of parts) {
     if (kind === 'slide') continue;
     // `why.e1` on slide why; a slide's own `why.text1` and `why.diagram` keep their prefix.
@@ -78,6 +86,7 @@ function find(source: string, target: string) {
     s: hit.s,
     id: hit.id,
     slide: part.id,
+    model: false,
     done: () => {
       whole.lines = [
         ...whole.lines.slice(0, part.from),
@@ -190,7 +199,7 @@ export function removeIds(source: string, ids: string[]) {
   if (!ids.length) throw new DslError('Name the ids to remove.');
   let next = source;
   for (const target of ids) {
-    const { doc, s, id, done } = find(next, target);
+    const { doc, s, id, model, done } = find(next, target);
     if (isEdge(s)) removeEdge(doc, id);
     else if (s.command === 'slide')
       throw new DslError(
@@ -203,9 +212,14 @@ export function removeIds(source: string, ids: string[]) {
         s.line,
       );
     else {
-      const parent = getAttr(s, 'in');
+      const parent = getAttr(s, 'in'),
+        members: string[] = [];
       for (const member of statements(doc))
-        if (getAttr(member, 'in')?.value === id) setAttr(member, 'in', parent);
+        if (getAttr(member, 'in')?.value === id) {
+          setAttr(member, 'in', parent);
+          members.push(member.args[0].value);
+        }
+      if (model) dropFromViews(doc, id, members);
       removeWhere(doc, x => x === s);
       removeReferences(doc, id);
     }
@@ -213,6 +227,35 @@ export function removeIds(source: string, ids: string[]) {
     next = printSource(done());
   }
   return check(next);
+}
+
+/**
+ * Take a removed model object out of every slide's `show` lines. A shown group's members, which
+ * move up to its container, take its place in the list; `collapse=` and `focus=` drop it, and a
+ * show line left with no ids goes.
+ */
+function dropFromViews(doc: SourceDoc, id: string, members: string[]) {
+  for (const s of statements(doc)) {
+    if (s.command !== 'show') continue;
+    s.args = s.args.flatMap(w => (w.value === id && !w.quoted ? members.map(m => bare(m)) : [w]));
+    for (const key of ['collapse', 'focus']) {
+      const list = getAttr(s, key)?.value.split(',');
+      if (list) {
+        const left = list.filter(x => x !== id);
+        setAttr(s, key, left.length ? bare(left.join(',')) : undefined);
+      }
+    }
+  }
+  removeWhere(doc, s => s.command === 'show' && !s.args.length);
+}
+
+/** The slides whose `show` lines draw model object `id`, for `rm` to say what it took away. */
+export function slidesShowing(source: string, id: string) {
+  const doc = readSource(source);
+  if (!hasSlides(doc)) return [];
+  return parseDeck(doc)
+    .slides.filter(x => x.view?.covers.has(id))
+    .map(x => x.id);
 }
 
 /** Rename an id everywhere it is used: declarations, edges, `in=`, refinements and states. */
@@ -227,7 +270,9 @@ export function renameId(source: string, target: string, to: string) {
     ? parseDeck(source)
         .slides.filter(x => x.id === where)
         .flatMap(x => x.blocks.flatMap(b => (b.kind === 'diagram' ? b.model.objects : [])))
-    : parseModel(source).objects;
+    : found.model
+      ? (parseDeck(source).model?.model.objects ?? [])
+      : parseModel(source).objects;
   if (
     (own.command === 'group' && own.body) ||
     objects.some(o => o.row?.ref === from || o.row?.ref?.startsWith(from + '.'))
@@ -270,12 +315,24 @@ export function renameId(source: string, target: string, to: string) {
             ? bare(to)
             : w,
     );
-    if (!slide)
+    if (!slide) {
       for (const key of ['in', 'root', 'answers', 'near'])
         if (getAttr(s, key)?.value === from) setAttr(s, key, bare(to));
+      // A view's lists of model ids.
+      for (const key of ['collapse', 'focus']) {
+        const list = s.command === 'show' ? getAttr(s, key)?.value.split(',') : undefined;
+        if (list?.includes(from))
+          setAttr(s, key, bare(list.map(x => (x === from ? to : x)).join(',')));
+      }
+    }
   }
   settled(doc);
-  return check(printSource(done()));
+  const out = done();
+  // `like=` names a slide from another slide's show line.
+  if (slide)
+    for (const s of statements(out))
+      if (s.command === 'show' && getAttr(s, 'like')?.value === from) setAttr(s, 'like', bare(to));
+  return check(printSource(out));
 }
 
 /** The edited source, refused if it no longer parses. */

@@ -17,6 +17,7 @@ import { canonicalGeometry, projectScene } from '../dsl/project';
 import { DslError, formatSource, readSource } from '../dsl/syntax';
 import { sceneConflicts } from '../dsl/conflicts';
 import { hasSlides, layoutDeck, parseDeck, pickLayout, type SlideLayout } from '../dsl/slides';
+import { viewSummary } from '../dsl/views';
 import { embedSvgSource, isImageName, readImageSource } from '../model/embed';
 import { inlineSources } from '../dsl/inline-sources';
 import { cliRootName, readCodeFiles } from '../server/code-files';
@@ -404,6 +405,7 @@ function outlineText(laid: Awaited<ReturnType<typeof layoutDeck>>) {
     const steps = l.steps.length ? `  (${counted(l.steps.length, 'step')})` : '';
     out.push(`${String(i + 1).padStart(2)}. ${l.name}: ${l.slide.title}${steps}`);
     if (l.slide.subtitle) out.push(`    ${l.slide.subtitle}`);
+    if (l.slide.view) out.push(`    shows: ${viewSummary(l.slide.view)}`);
     for (const say of l.slide.say) out.push(`    say: ${say}`);
   });
   return out.join('\n');
@@ -730,9 +732,12 @@ export async function main(argv: string[]): Promise<number> {
       case 'rm':
       case 'mv': {
         if (!file || isImageName(file)) throw new UsageError(`${command} rewrites a .draft file.`);
-        const { removeIds, renameId, setFields } = await import('./edit');
+        const { removeIds, renameId, setFields, slidesShowing } = await import('./edit');
         const source = await read(file),
           args = rest.filter(a => !a.startsWith('--'));
+        // A model object leaves every slide that showed it: say which.
+        const showed =
+          command === 'rm' ? [...new Set(args.flatMap(id => slidesShowing(source, id)))] : [];
         let next: string;
         if (command === 'set') next = setFields(source, args[0] ?? '', args.slice(1));
         else if (command === 'rm') next = removeIds(source, args);
@@ -745,7 +750,7 @@ export async function main(argv: string[]): Promise<number> {
           command === 'set'
             ? `Set ${args.slice(1).join(' ')} on ${args[0]}.`
             : command === 'rm'
-              ? `Removed ${args.join(', ')} and every line that used ${args.length > 1 ? 'them' : 'it'}.`
+              ? `Removed ${args.join(', ')} and every line that used ${args.length > 1 ? 'them' : 'it'}.${showed.length ? ` Slide${showed.length > 1 ? 's' : ''} ${showed.join(', ')} showed ${args.length > 1 ? 'them' : 'it'}.` : ''}`
               : `Renamed ${args[0]} to ${args[1]}.`,
         );
         return checkFile(file, '', false, flag('--quiet'));
