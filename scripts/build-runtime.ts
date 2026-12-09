@@ -76,7 +76,7 @@ mkdirSync(path.join(out, 'fonts'), { recursive: true });
 const css = Object.values(FACES)
   .map(face => {
     cpSync(path.join(root, 'src/assets/fonts', face.file), path.join(out, 'fonts', face.file));
-    return `@font-face{font-family:'${face.family}';font-weight:${face.weight};font-style:normal;font-display:block;src:url('./fonts/${face.file}') format('woff2')}`;
+    return `@font-face{font-family:'${face.family}';font-weight:${face.weight};font-style:${face.style ?? 'normal'};font-display:block;src:url('./fonts/${face.file}') format('woff2')}`;
   })
   .join('\n');
 writeFileSync(path.join(out, 'fonts.css'), css);

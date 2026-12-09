@@ -8,21 +8,33 @@ import sans500 from '../assets/fonts/inter-latin-500-normal.woff2?inline';
 import sans600 from '../assets/fonts/inter-latin-600-normal.woff2?inline';
 import serif600 from '../assets/fonts/source-serif-4-latin-600-normal.woff2?inline';
 import mono500 from '../assets/fonts/jetbrains-mono-latin-500-normal.woff2?inline';
+import sans400 from '../assets/fonts/inter-latin-400-normal.woff2?inline';
+import sans700 from '../assets/fonts/inter-latin-700-normal.woff2?inline';
+import sans400i from '../assets/fonts/inter-latin-400-italic.woff2?inline';
 
 const DATA: Record<FaceId, string> = {
   'sans-500': sans500,
   'sans-600': sans600,
   'serif-600': serif600,
   'mono-500': mono500,
+  'sans-400': sans400,
+  'sans-700': sans700,
+  'sans-400-italic': sans400i,
 };
 
 /**
  * `@font-face` rules for the faces an appearance draws with, and JetBrains Mono when the drawing
  * has a code node.
  */
-export function fontFaceCss(look: ResolvedAppearance, code = false, timeline = false): string {
+export function fontFaceCss(
+  look: ResolvedAppearance,
+  code = false,
+  timeline = false,
+  extra: FaceId[] = [],
+): string {
   const faces = [
     ...new Set<FaceId>([
+      ...extra,
       look.title.face,
       // A timeline's row names use the title font's regular face; other drawings never need it.
       ...(timeline ? [look.detail.face] : []),
@@ -36,7 +48,7 @@ export function fontFaceCss(look: ResolvedAppearance, code = false, timeline = f
       const face = FACES[id];
       // Vite may label the data URL with a generic type; browsers only need the bytes.
       const url = DATA[id].replace(/^data:[^;]*;/, 'data:font/woff2;');
-      return `@font-face{font-family:'${face.family}';font-weight:${face.weight};font-style:normal;src:url(${url}) format('woff2');}`;
+      return `@font-face{font-family:'${face.family}';font-weight:${face.weight};font-style:${face.style ?? 'normal'};src:url(${url}) format('woff2');}`;
     })
     .join('');
 }
@@ -51,6 +63,7 @@ export function registerFonts() {
     const face = FACES[id],
       font = new FontFace(face.family, `url(${url.replace(/^data:[^;]*;/, 'data:font/woff2;')})`, {
         weight: String(face.weight),
+        style: face.style ?? 'normal',
       });
     document.fonts.add(font);
     void font.load().catch(() => {});

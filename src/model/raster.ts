@@ -13,6 +13,9 @@ export const REGISTERED: Record<FaceId, string> = {
   'sans-600': 'Inter',
   'serif-600': 'Source Serif 4',
   'mono-500': 'JetBrains Mono',
+  'sans-400': 'Inter',
+  'sans-700': 'Inter',
+  'sans-400-italic': 'Inter',
 };
 
 /**

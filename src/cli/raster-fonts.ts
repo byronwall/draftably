@@ -13,12 +13,18 @@ import sans500 from './fonts/inter-latin-500-normal.ttf?inline';
 import sans600 from './fonts/inter-latin-600-normal.ttf?inline';
 import serif600 from './fonts/source-serif-4-latin-600-normal.ttf?inline';
 import mono500 from './fonts/jetbrains-mono-latin-500-normal.ttf?inline';
+import sans400 from './fonts/inter-latin-400-normal.ttf?inline';
+import sans700 from './fonts/inter-latin-700-normal.ttf?inline';
+import sans400i from './fonts/inter-latin-400-italic.ttf?inline';
 
 const DATA: Record<FaceId, string> = {
   'sans-500': sans500,
   'sans-600': sans600,
   'serif-600': serif600,
   'mono-500': mono500,
+  'sans-400': sans400,
+  'sans-700': sans700,
+  'sans-400-italic': sans400i,
 };
 
 let files: Record<FaceId, string> | undefined;

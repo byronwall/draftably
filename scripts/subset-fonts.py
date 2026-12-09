@@ -29,6 +29,7 @@ CACHE = ROOT / "tmp/font-src"
 UPSTREAM = "https://raw.githubusercontent.com/google/fonts/83c62e30d87daa70216dab6b984d00d20d96d585/ofl"
 SOURCES = {
     "Inter": "inter/Inter%5Bopsz,wght%5D.ttf",
+    "Inter Italic": "inter/Inter-Italic%5Bopsz,wght%5D.ttf",
     "Source Serif 4": "sourceserif4/SourceSerif4%5Bopsz,wght%5D.ttf",
     "JetBrains Mono": "jetbrainsmono/JetBrainsMono%5Bwght%5D.ttf",
 }
@@ -45,9 +46,13 @@ REQUIRED = "→←↑↓↔◆◇■□●○▲▼✓✗"
 # Layout features each face keeps: the ones the earlier subsets carried.
 FEATURES = ["ccmp", "locl", "mark", "mkmk", "kern", "frac", "numr", "dnom", "pnum", "tnum"]
 FACES = [
-    # (file stem, family, style, weight, features beyond FEATURES)
+    # (file stem, source, style, weight, features beyond FEATURES)
     ("inter-latin-500-normal", "Inter", "Medium", 500, ["calt"]),
     ("inter-latin-600-normal", "Inter", "SemiBold", 600, ["calt"]),
+    # Slide prose: body text, **bold** and *italic*.
+    ("inter-latin-400-normal", "Inter", "Regular", 400, ["calt"]),
+    ("inter-latin-700-normal", "Inter", "Bold", 700, ["calt"]),
+    ("inter-latin-400-italic", "Inter Italic", "Italic", 400, ["calt"]),
     ("source-serif-4-latin-600-normal", "Source Serif 4", "SemiBold", 600, ["liga"]),
     # Code reads as typed, so the mono face keeps no ligature features (calt, liga, dlig, clig,
     # rlig): `==`, `!=`, `>=` and `->` stay two characters in every export.
@@ -113,9 +118,12 @@ def borrow(font, donor, chars):
 
 
 def name_face(font, family, style, weight):
+    # The italic source registers under its upright family, with the italic style bits it carries.
+    family = family.removesuffix(" Italic")
     names = font["name"]
     full = f"{family} {style}"
-    for nid, value in {1: full, 2: "Regular", 4: full, 6: full.replace(" ", ""),
+    sub = "Italic" if style == "Italic" else "Regular"
+    for nid, value in {1: full, 2: sub, 4: full, 6: full.replace(" ", ""),
                        16: family, 17: style}.items():
         names.setName(value, nid, 3, 1, 0x409)
         names.setName(value, nid, 1, 0, 0)

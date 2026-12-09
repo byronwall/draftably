@@ -21,6 +21,9 @@ const FACES = {
   'sans-600': 'inter-latin-600-normal.woff2',
   'serif-600': 'source-serif-4-latin-600-normal.woff2',
   'mono-500': 'jetbrains-mono-latin-500-normal.woff2',
+  'sans-400': 'inter-latin-400-normal.woff2',
+  'sans-700': 'inter-latin-700-normal.woff2',
+  'sans-400-italic': 'inter-latin-400-italic.woff2',
 };
 let chars = '';
 for (let c = 32; c < 127; c++) chars += String.fromCharCode(c);
