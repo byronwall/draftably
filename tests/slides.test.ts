@@ -306,6 +306,15 @@ describe('prose wrapping', () => {
     expect(sizes(40)).toEqual([40 * 0.88]);
   });
 
+  it('stops indenting past three levels, so a deep list keeps to its column', () => {
+    // Break-it C14: ten levels ran past a 320 px column into the diagram.
+    const body = Array.from({ length: 10 }, (_, i) => `${'  '.repeat(i + 1)}- level ${i}`),
+      layout = layoutProse(readProse(body), 320, { size: 20, heading: 22, tight: false });
+    const lefts = layout.lines.map(l => l.runs[0].x);
+    expect(lefts.slice(3)).toEqual(lefts.slice(3).map(() => lefts[3]));
+    expect(layout.w).toBeLessThanOrEqual(320);
+  });
+
   it('reads anchors, references and nesting', () => {
     const items = readProse([
       '  ## Why now',

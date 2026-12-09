@@ -307,6 +307,9 @@ function runsOf(line: Piece[][], x0: number): ProseRun[] {
   return runs;
 }
 
+/** The deepest indent a list draws; deeper items line up with it. */
+const MAX_DEPTH = 3;
+
 /**
  * Lay `items` out at `width`. Bullets hang: the marker sits in the indent and wrapped lines align
  * with the text after it. Each nested level indents by about one em.
@@ -328,7 +331,8 @@ export function layoutProse(items: ProseItem[], width: number, type: ProseType):
       y +=
         size * (inList ? (tight ? 0.2 : 0.4) : heading ? (tight ? 0.6 : 0.9) : tight ? 0.45 : 0.7);
     }
-    const indent = list ? item.level * step : 0,
+    // Nesting past MAX_DEPTH draws at that depth, so deep lists keep to their column.
+    const indent = list ? Math.min(item.level, MAX_DEPTH) * step : 0,
       marker = list ? (item.kind === 'bullet' ? (item.level ? '–' : '•') : `${item.n}.`) : '',
       markW = marker ? measureText(marker, { face: 'sans-400', size }) : 0,
       hang = list ? Math.max(size * 1.05, markW + size * 0.45) : 0,

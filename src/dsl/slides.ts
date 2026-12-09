@@ -1041,6 +1041,10 @@ async function arrange(
         over.push({ id: last.id, px: band - region.h, side: 'tall' });
       }
     }
+    // A word or a marker wider than its column runs past it: that is overflow too.
+    for (const b of blocks)
+      if (b.kind === 'text' && b.body.w + 2 * b.pad > b.w + 0.5)
+        over.push({ id: b.id, px: b.body.w + 2 * b.pad - b.w, side: 'wide' });
     const covered = blocks.map(inked).reduce((sum, b) => sum + b.w * b.h, 0);
     out.push({
       arrangement: mode,
