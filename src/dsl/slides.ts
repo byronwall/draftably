@@ -855,7 +855,17 @@ export async function layoutSlide(deck: Deck, slide: Slide): Promise<SlideLayout
     f = frame(h.sp),
     cover = !slide.blocks.length,
     // A title slide stands a little above the middle; any other heading sits at the top.
-    headY = cover ? f.y + (f.h - h.h) * 0.42 : f.y;
+    headY = cover ? f.y + Math.max(0, (f.h - h.h) * 0.42) : f.y;
+  // A title slide has no block to report: a title and subtitle taller than the page are its
+  // overflow (break-it C15).
+  if (cover && h.h > f.h + 0.5)
+    diagnostics.push({
+      level: 'warning',
+      code: 'overflow',
+      message: `Slide ${slide.id}: the title is ${Math.ceil(h.h - f.h)} px too tall. Say it in fewer words, or move some to the subtitle.`,
+      line: slide.line,
+      ids: [slide.id],
+    });
   for (const o of pick.c.over)
     diagnostics.push({
       level: 'warning',

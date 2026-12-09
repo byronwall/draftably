@@ -238,6 +238,18 @@ describe('slides', () => {
     expect(layout.work.routed).toBeGreaterThan(0);
   });
 
+  it('reports overflow for a title slide whose title is taller than the page', async () => {
+    // Break-it C15: the title arrangement never reported overflow, and a long title started
+    // above the page.
+    const words = 'orders persist before payment so a failed charge never loses the cart '.repeat(
+        3,
+      ),
+      deck = parseDeck(`page 320x320\ntheme blueprint\nslide c "${words}"`),
+      layout = await layoutSlide(deck, deck.slides[0]);
+    expect(layout.diagnostics.filter(d => d.code === 'overflow').map(d => d.ids)).toEqual([['c']]);
+    expect(layout.title!.y).toBeGreaterThanOrEqual(layout.frame.y);
+  });
+
   it('refuses a text body past its limit instead of laying it out', () => {
     const body = Array.from({ length: 200 }, (_, i) => `  - point ${i}`).join('\n');
     expect(() => parseDeck(`slide x "X"\ntext <<MD\n${body}\nMD`)).toThrow(/Limit: 120 lines/);
