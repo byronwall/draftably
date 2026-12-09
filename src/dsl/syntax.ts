@@ -656,6 +656,7 @@ const SLIDE_WORDS: Record<string, string> = {
   text: 'A text block belongs to a slide. Add a slide line above it (slide id "title").',
   say: 'say is a speaker note on a slide. Add a slide line above it (slide id "title").',
   build: 'build makes the steps of a slide. Add a slide line above it (slide id "title").',
+  show: 'show draws objects of the model on a slide. Add a slide line above it (slide id "title").',
   slide:
     'This file is a slide deck, which this view cannot draw or edit yet. Draw a slide with draftably inspect file.draft#<slide> --png.',
 };

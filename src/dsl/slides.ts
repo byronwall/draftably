@@ -51,15 +51,7 @@ import type { Diagram, Rect } from '../model/types';
 import { renderSvg } from '../runtime/svg-renderer';
 import { CONTEXT_FADE, withState } from '../model/status';
 import { styleOf } from '../model/graph';
-import {
-  MAX_MODEL,
-  MAX_VIEW,
-  membersOf,
-  readShow,
-  viewOf,
-  type ModelSource,
-  type View,
-} from './views';
+import { MAX_VIEW, membersOf, readShow, viewOf, type ModelSource, type View } from './views';
 
 /** Limits, so a large file reports a problem instead of hanging. */
 const MAX_SLIDES = 200,
@@ -272,20 +264,11 @@ export function parseDeck(source: string | SourceDoc, files?: CodeFiles): Deck {
   const appearance = parseModel({ lines: shared }).appearance;
   let model: ModelSource | undefined;
   if (modelLines.length) {
-    if (modelLines.length > MAX_MODEL * 4)
-      throw new DslError(
-        `Limit: ${MAX_MODEL} model objects. The model above the first slide has ${modelLines.length} lines; split it into decks.`,
-        modelLines[0].line,
-      );
+    // The model parser's own limits (500 nodes and groups) bound the model.
     const m = parseModel({ lines: [...shared, ...modelLines] }, files);
     if (!m.objects.length)
       throw new DslError(
         'The lines above the first slide are the model, and it has no node or group. Add nodes, or move these lines into a slide.',
-        modelLines[0].line,
-      );
-    if (m.objects.length > MAX_MODEL)
-      throw new DslError(
-        `Limit: ${MAX_MODEL} model objects; the model has ${m.objects.length}. Split it into decks.`,
         modelLines[0].line,
       );
     model = { model: m, lines: modelLines };
@@ -1131,7 +1114,7 @@ export interface ModelMap {
   /** Height over width of the drawing; undefined when the model is past `MAP_LIMIT`. */
   aspect?: number;
   box: Rect;
-  objects: Array<{ id: string; type: 'node' | 'group'; rect: Rect }>;
+  objects: Array<{ id: string; type: 'node' | 'group'; parent: string; rect: Rect }>;
 }
 
 const maps = new WeakMap<Model, Promise<ModelMap>>();
@@ -1146,11 +1129,12 @@ function modelMap(whole: Model): Promise<ModelMap> {
         const scene = await compileParsed(whole),
           box = boxOf(scene);
         return {
-          aspect: box.w ? Math.min(2, Math.max(0.3, box.h / box.w)) : 1,
+          aspect: box.w ? Math.min(3, Math.max(0.3, box.h / box.w)) : 1,
           box,
           objects: scene.objects.map(o => ({
             id: o.id,
             type: o.type,
+            parent: o.parent,
             rect: { x: o.x, y: o.y, w: o.w, h: o.h },
           })),
         };
@@ -1567,12 +1551,19 @@ function crowdedNote(
     halves[k].push(g.id);
     sizes[k] += nodes(g.id);
   }
-  const fixes = [
-    ...(groups.length ? [`collapse=${groups[0].id} (${nodes(groups[0].id)} boxes as one)`] : []),
-    ...(top.length >= 2
-      ? [`show ${halves[0].join(' ')} and ${halves[1].join(' ')} on two slides`]
-      : ['show half of the ids on each of two slides']),
-  ];
+  // One group shown: collapse the groups inside it, and give each its own slide.
+  const inner = top.length === 1 ? groups.filter(o => o.parent === top[0].id) : [];
+  const fixes =
+    top.length >= 2
+      ? [
+          `collapse=${groups[0].id} (${nodes(groups[0].id)} boxes as one)`,
+          `show ${halves[0].join(' ')} and ${halves[1].join(' ')} on two slides`,
+        ]
+      : inner.length
+        ? [
+            `collapse=${inner.map(g => g.id).join(',')}, then show ${inner.length > 1 ? `each of ${inner.map(g => g.id).join(', ')}` : inner[0].id} on its own slide`,
+          ]
+        : [`show half of ${top.length ? `${top[0].id}'s nodes` : 'the ids'} on each of two slides`];
   return {
     level: 'warning',
     code: 'crowded-view',
@@ -2820,7 +2811,9 @@ function locatorSvg(p: PlacedDiagram, look: ResolvedAppearance, view?: View) {
         ),
       );
     else if (on) out.push(rect(o.rect, `fill="${accent}"`));
-    else if (!grouped) out.push(rect(o.rect, `fill="${line}"`));
+    // A node outside every group shows where the model's loose ends are, faintly.
+    else if (!grouped || o.parent === 'root')
+      out.push(rect(o.rect, `fill="none" stroke="${line}" stroke-width="1"`));
   }
   out.push('</g>');
   return out.join('');

@@ -13,8 +13,6 @@
  */
 import { DslError, type Model, type ModelObject, type Statement, type Word } from './syntax';
 
-/** Most objects a model may hold. Past this, a deck stops with an error instead of laying out. */
-export const MAX_MODEL = 2000;
 /**
  * Most boxes one view may draw. A slide holds about 8 to 12 boxes at readable type, so a view
  * past this is crowded without a fit search, and `check` says so at once.
@@ -314,9 +312,12 @@ export function viewOf(
         if (!on(a) || !on(b)) break;
         // Two stubs: only a chain out from the view, never a line between two neighbours.
         if (!drawn.has(a) && !drawn.has(b) && Math.abs(layer.get(a)! - layer.get(b)!) !== 1) break;
+        const moved = a !== e.source || b !== e.target;
         if (a === b && e.source !== e.target) break;
+        // A sequence's action names its participant: inside a collapsed group it has none.
+        if (s.command === 'action' && moved) break;
         const key = `${a}->${b}`,
-          had = pairs.get(key);
+          had = moved ? pairs.get(key) : undefined;
         if (had) {
           // Edges a collapse makes into one keep a label only when they all say the same.
           const label = had.args[4];
@@ -329,7 +330,7 @@ export function viewOf(
           if (b !== e.target) args[3] = bare(b);
         }
         const kept = { ...s, args };
-        pairs.set(key, kept);
+        if (!pairs.has(key)) pairs.set(key, kept);
         drawnEdges.add(id);
         out.push(kept);
         break;
@@ -358,7 +359,11 @@ export function viewOf(
         break;
       }
       case 'layout':
-        if (id === 'root' || (drawn.has(id) && !collapsed.has(id))) out.push(s);
+        // The model's reading direction was chosen for the whole drawing. A part of it reads
+        // whichever way fits the slide, so the fit search may turn a plain flow root.
+        if (id === 'root' && !whole && s.args[1]?.value === 'flow' && attr(s, 'direction'))
+          out.push(withAttr(s, 'direction', undefined));
+        else if (id === 'root' || (drawn.has(id) && !collapsed.has(id))) out.push(s);
         break;
       case 'range':
         if (drawn.has(id.split('.')[0])) out.push(s);
@@ -402,6 +407,11 @@ export function viewOf(
       default:
         out.push(s);
     }
+  }
+  // A reply keeps `answers=` only while the message it answers is drawn.
+  for (const [i, s] of out.entries()) {
+    const to = attr(s, 'answers')?.value;
+    if (to && !drawnEdges.has(to)) out[i] = withAttr(s, 'answers', undefined);
   }
   const covers = new Set<string>([...shown]);
   const groups = [...drawn].filter(
@@ -453,4 +463,24 @@ function stubOf(s: Statement, o: ModelObject): Statement {
     ],
     line: s.line,
   };
+}
+
+const counted = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+/** What a view draws, for `outline`: `2 groups, 5 nodes, 1 collapsed group (3 nodes), 3 stubs`. */
+export function viewSummary(view: View) {
+  const folded = [...view.collapsed.values()].reduce((a, b) => a + b, 0),
+    nodes = view.boxes - view.stubs.length - view.collapsed.size;
+  return [
+    ...(view.groups ? [counted(view.groups, 'group')] : []),
+    counted(nodes, 'node'),
+    ...(view.collapsed.size
+      ? [`${counted(view.collapsed.size, 'collapsed group')} (${counted(folded, 'node')})`]
+      : []),
+    ...(view.stubs.length ? [counted(view.stubs.length, 'stub')] : []),
+    ...(view.emphasis.length ? [`focus on ${view.emphasis.join(', ')}`] : []),
+    ...(view.state ? [`state ${view.state}`] : []),
+    ...(view.like ? [`like ${view.like}`] : []),
+    ...(view.map ? ['map'] : []),
+  ].join(', ');
 }
