@@ -1,5 +1,5 @@
 /** SHA-256 prefix of the metric table and its WOFF2 files, in declared face order. */
-export const fontMetricsVersion = 'ddbde82c2d7c';
+export const fontMetricsVersion = 'c2a983c2b90a';
 
 type Face = { family: string; weight: number; style?: 'italic'; file: string };
 type Id =
