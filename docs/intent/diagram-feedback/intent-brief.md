@@ -2,7 +2,7 @@
 title: 'Diagram feedback pipeline'
 slug: 'diagram-feedback'
 phase: intent
-status: draft
+status: current
 last_updated: '2026-12-09'
 ---
 
@@ -70,7 +70,12 @@ issue for that cause, and links the three reports to it.
 
 - Anonymous reports first; accounts and CLI OAuth sign-in later.
 - Three entry points: CLI, PNG drop or paste on draftably.dev, and **Report a problem** in the
-  editor, disabled once the diagram has been edited.
+  editor. The button greys out after any edit, with a tooltip that reports are only for the
+  original diagram.
+- Anonymous uploads have a generous per-IP cap, about 100 a day, tuned later.
+- The sender sees "Thanks, sent". No link and no email; account notices come later.
+- Geometry rule: node and edge positions stay equivalent, and each label keeps about the same
+  size and placement. Readable words of the same length and case come first.
 - "Wanted" is both: a mark-up layer, plus moved shapes when the person can get there.
 - An agent groups reports by cause and opens one issue per cause.
 - The closing loop is Byron's alone and can be rough on day one.
@@ -79,16 +84,17 @@ issue for that cause, and links the three reports to it.
 
 - Storing moved shapes as a second `.draft` with pinned positions.
 - An MCP tool set for the queue beside the existing `render_diagram` tools.
-- A visual code printed on the PNG so a plain screenshot still carries its source.
 
 ## Current reality that matters
 
 - **The backend exists.** `packages/service` is the `draftably-api` Worker behind
   draftably.dev: D1, KV, email sign-in, API keys, OAuth for MCP apps, short links and MCP tools.
   Reports fit there as a new table, endpoints and MCP tools. There is no admin role yet.
-- **PNGs already carry their source.** `src/model/embed.ts` writes the source to an `iTXt`
-  chunk, and `site/reopen.ts` opens a dropped or pasted PNG, `.draft` or SVG. A screenshot loses
-  the chunk; there is no visual barcode today.
+- **PNGs carry their source twice.** `src/model/embed.ts` writes an `iTXt` chunk, and
+  `src/model/strip.ts` draws a faint, error-corrected pixel strip below the drawing that
+  survives hosts which drop metadata (draftably#653). The editor reads both. `site/reopen.ts`,
+  the site's drop and paste path, appears to read only the chunk. A report image must carry
+  the garbled source in both places, or neither, never the original.
 - **Text width drives layout.** `measureText` in `src/model/fonts.ts` sums stored per-character
   widths, with no kerning. Most letters have a width no other letter shares, so a same-length
   swap changes widths. Word choice must match width; because the sum is plain, a compile can
@@ -100,8 +106,7 @@ issue for that cause, and links the three reports to it.
 
 ## What still needs your input
 
-The round 2 questions are in the conversation: abuse limits for anonymous uploads, what the
-sender gets back, and how strictly the "same geometry" rule holds.
+Nothing blocks shaping. The shape brief holds the remaining choices.
 
 ## Next step after confirmation
 
