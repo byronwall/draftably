@@ -444,6 +444,9 @@ export function translateEdit(input: EditInput): EditResult {
     if (code) writeCode(s, code);
     writeColor(s, o.id, o.parentId ?? null);
     writeShade(s, after.styles[o.id]?.shade);
+    // A copy keeps every attribute and the change mark of the object it came from.
+    for (const [key, , word] of attrsFor(type)) setAttr(s, key, word(o as Obj));
+    setMark(s, after.styles[o.id]?.status);
     insertAfter(source, s, isDeclaration);
   }
 
