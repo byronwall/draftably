@@ -75,6 +75,9 @@ import {
   readTableBlock,
   statInk,
   statSize,
+  deltaUnder,
+  statSteps,
+  STAT_TOP,
   statSvg,
   tableSvg,
   type ImageBlock,
@@ -731,8 +734,7 @@ export function typeScale(page: Pick<Page, 'w' | 'h'>, b: number) {
     /** Nested points and notes: a step under the body, never under the floor. */
     nested: at(b - 1),
     /** A stat's value, and a lone stat row's: display steps well above the body. */
-    display: at(step(72)),
-    displayAlone: STEPS[STEPS.length - 1] * s * (4 / 3),
+    display: STAT_TOP * s,
     /** A quote, a step above the body; a lone quote two. */
     quote: at(b + 2),
     quoteAlone: at(b + 3),
@@ -1620,7 +1622,8 @@ async function rungAt(deck: Deck, slide: Slide, b: number, tight: boolean, label
     region = regionOf(deck.page, h),
     t = { ...h.t, label },
     cands: Candidate[] = [];
-  for (const mode of modes) cands.push(...(await arrange(mode, slide, region, t, tight, look, s)));
+  for (const mode of modes)
+    cands.push(...(await arrange(mode, slide, region, t, tight, look, s, isCard(deck.page))));
   return cands;
 }
 
@@ -1977,6 +1980,12 @@ function bandsOf(blocks: Block[]): Block[][] {
   return out;
 }
 
+/**
+ * A card page: wider than 16:9, as social cards are (1200x630, 1200x600). Text sits under the
+ * title there, and a picture beside it keeps to the text's height.
+ */
+const isCard = (page: { w: number; h: number }) => page.w / page.h > 1.85;
+
 /** Every way to place a slide's blocks in `region` with one arrangement. */
 async function arrange(
   mode: Arrangement,
@@ -1986,6 +1995,7 @@ async function arrange(
   tight: boolean,
   look: ResolvedAppearance,
   s: number,
+  card = false,
 ): Promise<Candidate[]> {
   if (mode === 'title') return [{ arrangement: 'title', blocks: [], over: [], white: 0 }];
   const sp = spacing(s, tight),
@@ -2011,13 +2021,13 @@ async function arrange(
     };
   };
   /** A block other than text and the diagram, measured in a slot `w` by `h`. */
-  const measureOther = (b: OtherBlock, w: number, h: number, statAt?: number) =>
+  const measureOther = (b: OtherBlock, w: number, h: number, statAt?: number, statUnder = false) =>
     b.kind === 'stat'
-      ? measureStat(b, w, statAt ?? t.display, t, look, lone === 'stats')
+      ? measureStat(b, w, statAt ?? t.display, t, look, lone === 'stats', statUnder)
       : b.kind === 'quote'
         ? measureQuote(b, w, lone ? t.quoteAlone : t.quote, t, look)
         : b.kind === 'table'
-          ? measureTable(b, w, t, look)
+          ? measureTable(b, w, t, look, slots.length === 1)
           : measureImage(b, w, h, t);
   const out: Candidate[] = [];
   for (const d of drawings) {
@@ -2052,19 +2062,23 @@ async function arrange(
     if (mode === 'text-left' || mode === 'text-right') {
       // The text takes the width the figure leaves, to a readable measure; both columns meet
       // the margins.
-      const f = figureIn(region.w - sp.column - besideText, region.h),
-        dw = f.w,
-        tw = Math.min(region.w - sp.column - dw, t.body * 40);
+      // On a card, a picture beside text is at most 40% of the page wide and as tall as the text.
+      const small = card && figure!.kind === 'image',
+        slot = region.w - sp.column - besideText,
+        first = figureIn(small ? Math.min(slot, (region.w + 2 * sp.margin) * 0.4) : slot, region.h),
+        tw = Math.min(region.w - sp.column - first.w, t.body * 40),
+        stack = textStack(Math.max(tw, minText)),
+        f = small ? figureIn(first.w, Math.min(region.h, stack.h)) : first,
+        dw = f.w;
       if (tw < minText) over.push({ id: f.id, px: minText - tw, side: 'wide' });
       cramped = tw < t.body * EM_PER_CHAR * MEASURE_CHARS;
-      const stack = textStack(Math.max(tw, minText)),
-        band = Math.max(stack.h, f.h),
-        y0 = region.y + Math.max(0, (region.h - band) * LIFT),
+      const band = Math.max(stack.h, f.h),
+        y0 = region.y + (small ? 0 : Math.max(0, (region.h - band) * LIFT)),
         right = region.x + region.w,
         [tx, dx] =
           mode === 'text-left' ? [region.x, right - dw] : [right - Math.max(tw, minText), region.x];
-      stackAt(stack.placed, tx, y0 + (band - stack.h) / 2);
-      put(f, dx, y0 + (band - f.h) / 2);
+      stackAt(stack.placed, tx, y0 + (small ? 0 : (band - stack.h) / 2));
+      put(f, dx, y0 + (small ? 0 : (band - f.h) / 2));
       for (const p of stack.placed)
         if (stack.h > region.h) over.push({ id: p.id, px: stack.h - region.h, side: 'tall' });
       if (f.h > region.h) over.push({ id: f.id, px: f.h - region.h, side: 'tall' });
@@ -2089,11 +2103,11 @@ async function arrange(
         rest = slots.filter((b): b is TextBlock | OtherBlock => b.kind !== 'diagram'),
         tw = (region.w - dw - sp.column * (n - 1)) / Math.max(1, rest.length),
         stats = rest.filter((b): b is StatBlock => b.kind === 'stat'),
-        statAt = statSize(stats, tw, lone ? t.displayAlone : t.display, t, look),
+        statAt = statSize(stats, tw, t.display, t, look),
         placed = rest.map(b =>
           b.kind === 'text'
             ? measureText(b, tw, t, tight, rowCards, look, badges)
-            : measureOther(b, tw, region.h, statAt),
+            : measureOther(b, tw, region.h, statAt, deltaUnder(stats, tw, statAt, t, look)),
         ),
         // Cards hug their text: as tall as the tallest card's content, equal across the row.
         band = Math.max(d?.h ?? 0, ...placed.map(p => p.h)),
@@ -2132,16 +2146,7 @@ async function arrange(
           0.6;
       for (const row of bands) {
         const b = row[0];
-        if (b.kind === 'image') continue;
-        if (b.kind === 'stat') {
-          const k = row.length,
-            cw = (region.w - sp.column * (k - 1)) / k,
-            at = statSize(row as StatBlock[], cw, lone ? t.displayAlone : t.display, t, look),
-            ps = row.map(x => measureStat(x as StatBlock, cw, at, t, look, lone === 'stats'));
-          ps.forEach((p, i) => shapes.set(row[i], p));
-          fixed += Math.max(...ps.map(p => p.h));
-          continue;
-        }
+        if (b.kind === 'image' || b.kind === 'stat') continue;
         const p =
           b.kind === 'text'
             ? measureText(b, measure, t, tight, b.card, look, badges)
@@ -2159,6 +2164,29 @@ async function arrange(
         shapes.set(b, p);
         fixed += p.h;
       }
+      // Stats are the slide's headline: their values take the largest display step at which the
+      // stack still leaves each picture a readable height, and each value fits its column.
+      const statBands = bands.filter(r => r[0].kind === 'stat') as StatBlock[][],
+        columnOf = (row: StatBlock[]) => (region.w - sp.column * (row.length - 1)) / row.length,
+        statsAt = (top: number) =>
+          statBands.map(row => {
+            const at = statSize(row, columnOf(row), top, t, look),
+              under = deltaUnder(row, columnOf(row), at, t, look);
+            return row.map(x =>
+              measureStat(x, columnOf(row), at, t, look, lone === 'stats', under),
+            );
+          }),
+        tallOf = (rows: ReturnType<typeof statsAt>) =>
+          rows.reduce((sum, ps) => sum + Math.max(...ps.map(p => p.h)), 0),
+        room = region.h - fixed - flexible.length * t.body * 3;
+      let stats = statsAt(t.display);
+      if (statBands.length)
+        for (const top of statSteps(t)) {
+          stats = statsAt(top);
+          if (tallOf(stats) <= room) break;
+        }
+      stats.forEach((ps, k) => ps.forEach((p, i) => shapes.set(statBands[k][i], p)));
+      fixed += tallOf(stats);
       const share = flexible.length ? (region.h - fixed) / flexible.length : 0;
       for (const [b] of flexible) shapes.set(b, measureOther(b as ImageBlock, region.w, share));
       const total = fixed + flexible.reduce((sum, [b]) => sum + shapes.get(b)!.h, 0);
@@ -2220,7 +2248,7 @@ async function arrange(
 const inked = (b: Placed): Rect =>
   b.kind === 'text'
     ? { ...b, w: Math.min(b.w, b.body.w + 2 * b.pad) }
-    : b.kind === 'stat' && !b.center
+    : b.kind === 'stat'
       ? { ...b, w: Math.min(b.w, statInk(b)) }
       : b;
 

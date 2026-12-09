@@ -3,8 +3,9 @@ page 1200x630
 
 slide card "Diagrams that fit the page"
 subtitle "draftably"
-text <<MD
-  - Write the boxes and arrows as text
-  - Get slides, PNG and PDF from one file
+text "Write it as text, get it laid out" <<MD
+  - Boxes and arrows as plain lines
+  - Type and spacing picked for the page
+  - Slides, PNG and PDF from one file
 MD
 image src="img/logo.svg" alt="draftably logo: two boxes joined by a line"

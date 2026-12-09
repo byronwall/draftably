@@ -127,8 +127,8 @@ text "Next" color=blue <<MD
 MD
 
 slide numbers "The first month in three numbers"
-stat failed "0.9%" "of checkouts failed" delta="-1.8 pts" color=green
-stat pages "3" "pages a week for on-call" delta="-16" color=green
+stat failed "0.9%" "of checkouts failed" delta="-1.8 pts"
+stat pages "3" "pages a week for on-call" delta="-16"
 stat dupes "0" "duplicate orders" color=green
 say "All three are from the four weeks after the March rollout."
 

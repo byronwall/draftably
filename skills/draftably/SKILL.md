@@ -478,24 +478,24 @@ node orders "Orders"
 edge e1 api -> orders "create"
 ```
 
-| Statement                     | Meaning                                                                                                     |
-| ----------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| `page 16:9`                   | Frame: `16:9` (default), `4:3`, `1:1`, `9:16` or pixels (`1200x630`). Above the first slide.                |
-| `deck "title"`                | Optional deck name. Above the first slide.                                                                  |
-| `page ... footer="…"`         | Footer on each slide: `{title}`, `{n}`, `{total}`.                                                          |
-| `config fit=strict`           | A slide that would continue is an error instead.                                                            |
-| `say "text"`                  | Speaker notes: kept, printed by `outline`, never drawn.                                                     |
-| `build [by=bullet\|block]`    | Show the slide in steps: point by point (default) or block by block. Nothing moves between steps.           |
-| `state id ["label"] ids...`   | One step with these objects and text lines (`text.anchor`) in focus. States are the steps, in file order.   |
-| `slide id "title"`            | Starts a slide. No blocks makes a title slide; `subtitle "..."` adds the line under the title.              |
-| `text [id] ["heading"] <<TAG` | Markdown-subset body, kept verbatim. Default id `<slide>.text<N>`. `color=` or `frame=box` draws a card.    |
-| `stat [id] "68%" "label"`     | A large value and its label. `delta="+12%"` (green +, red -), `color=`. 2–4 in a run make a row.            |
-| `quote [id] "text" by="who"`  | A quotation. Alone on a slide it centres, larger.                                                           |
-| `table [id] ["caption"] <<T`  | A Markdown table at body size; `--:` aligns right. Long tables continue with the header repeated.           |
-| `image [id] ["caption"] src=` | PNG, JPEG, WebP, GIF or SVG next to the .draft. `fit=contain\|cover\|bleed`, `alt=` (always write it).      |
-| `node`, `edge`, ... in slide  | The slide's diagram block, `<slide>.diagram`. Ids are local to the slide.                                   |
-| `layout <slide> row\|column`  | Force side by side or stacked. `order <slide> id...` orders blocks. `layout <slide>.diagram ...` = diagram. |
-| `show ids...` in slide        | Draw objects of the model (the lines above the first slide). See Views below.                               |
+| Statement                     | Meaning                                                                                                         |
+| ----------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `page 16:9`                   | Frame: `16:9` (default), `4:3`, `1:1`, `9:16` or pixels (`1200x630`). Above the first slide.                    |
+| `deck "title"`                | Optional deck name. Above the first slide.                                                                      |
+| `page ... footer="…"`         | Footer on each slide: `{title}`, `{n}`, `{total}`.                                                              |
+| `config fit=strict`           | A slide that would continue is an error instead.                                                                |
+| `say "text"`                  | Speaker notes: kept, printed by `outline`, never drawn.                                                         |
+| `build [by=bullet\|block]`    | Show the slide in steps: point by point (default) or block by block. Nothing moves between steps.               |
+| `state id ["label"] ids...`   | One step with these objects and text lines (`text.anchor`) in focus. States are the steps, in file order.       |
+| `slide id "title"`            | Starts a slide. No blocks makes a title slide; `subtitle "..."` adds the line under the title.                  |
+| `text [id] ["heading"] <<TAG` | Markdown-subset body, kept verbatim. Default id `<slide>.text<N>`. `color=` or `frame=box` draws a card.        |
+| `stat [id] "68%" "label"`     | A large value and its label. `delta="+12%"` (muted), `color=` colours value and delta. 2–4 in a run make a row. |
+| `quote [id] "text" by="who"`  | A quotation. Alone on a slide it centres, larger.                                                               |
+| `table [id] ["caption"] <<T`  | A Markdown table at body size; `--:` aligns right. Long tables continue with the header repeated.               |
+| `image [id] ["caption"] src=` | PNG, JPEG, WebP, GIF or SVG next to the .draft. `fit=contain\|cover\|bleed`, `alt=` (always write it).          |
+| `node`, `edge`, ... in slide  | The slide's diagram block, `<slide>.diagram`. Ids are local to the slide.                                       |
+| `layout <slide> row\|column`  | Force side by side or stacked. `order <slide> id...` orders blocks. `layout <slide>.diagram ...` = diagram.     |
+| `show ids...` in slide        | Draw objects of the model (the lines above the first slide). See Views below.                                   |
 
 Text bodies take paragraphs, `-` bullets (indent two spaces to nest), `1.` items, `##` headings,
 bold, italic, code, links (http, https, mailto or relative), `[words](@id)` references and

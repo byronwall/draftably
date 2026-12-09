@@ -35,7 +35,7 @@ export interface StatBlock {
   id: string;
   value: string;
   label: string;
-  /** `delta="+12%"`: drawn small beside the value, green or red by its sign. */
+  /** `delta="+12%"`: drawn small beside the value, or under it, in the muted ink unless `color=`. */
   delta?: string;
   /** `color=`: the value's and the delta's family. */
   color?: string;
@@ -250,11 +250,9 @@ export interface BlockType {
   body: number;
   heading: number;
   nested: number;
-  /** A stat's value: a display step well above the body. */
+  /** The largest a stat's value draws: `STAT_TOP` at 1080. */
   display: number;
-  /** A lone stat row's value, and a lone quote: larger still. */
-  displayAlone: number;
-  /** A quote: a step above body. */
+  /** A quote: a step above body; a lone quote a step more. */
   quote: number;
   quoteAlone: number;
 }
@@ -267,23 +265,20 @@ export interface PlacedStat extends Rect {
   kind: 'stat';
   id: string;
   value: { text: string; size: number; face: FaceId; w: number; y: number };
-  delta?: { text: string; size: number; x: number };
+  /** The delta's start and baseline inside the block: beside the value, or under it. */
+  delta?: { text: string; size: number; x: number; y: number };
   label: ProseLayout;
   labelY: number;
-  /** A lone stat row centres each stat in its column. */
-  center: boolean;
   color?: string;
-  sign?: 'up' | 'down';
 }
 
-/** The space a stat's value and delta take on one line at value size `size`. */
-const valueWidth = (b: StatBlock, size: number, t: BlockType, face: FaceId) =>
-  measureText(b.value, { face, size }) +
-  (b.delta ? size * 0.16 + measureText(b.delta, { face, size: t.body }) : 0);
+/** The space a stat's value takes at value size `size`; a delta that does not fit beside it goes under it. */
+const valueWidth = (b: StatBlock, size: number, face: FaceId) =>
+  measureText(b.value, { face, size });
 
 /**
  * The value size a band of stats shares: the largest step from `top` down to the heading at which
- * every value and its delta fits its column. Values in a row read as one set at one size.
+ * every value fits its column. Values in a row read as one set at one size.
  */
 export function statSize(
   stats: StatBlock[],
@@ -292,12 +287,24 @@ export function statSize(
   t: BlockType,
   look: ResolvedAppearance,
 ) {
-  const face = look.title.face as FaceId,
-    steps = [top, ...[72, 56, 48, 40, 36, 32].map(x => x * scaleOf(t))].filter(
-      x => x <= top + 1e-9 && x >= t.heading - 1e-9,
-    );
-  return steps.find(size => stats.every(b => valueWidth(b, size, t, face) <= width)) ?? t.heading;
+  const face = look.title.face as FaceId;
+  return (
+    statSteps(t)
+      .filter(x => x <= top + 1e-9)
+      .find(size => stats.every(b => valueWidth(b, size, face) <= width)) ?? t.heading
+  );
 }
+
+/**
+ * The value steps of a stat, at 1080 high: the type scale's display steps and four above it, used
+ * by stat values only, so a figure can be the largest thing on its slide and fill it.
+ */
+const STAT_STEPS = [192, 168, 144, 120, 96, 72, 56, 48, 40, 36, 32];
+export const STAT_TOP = STAT_STEPS[0];
+
+/** The stat value steps on this page, largest first, down to the heading. */
+export const statSteps = (t: BlockType) =>
+  STAT_STEPS.map(x => x * scaleOf(t)).filter(x => x >= t.heading - 1e-9);
 
 export function measureStat(
   b: StatBlock,
@@ -305,50 +312,66 @@ export function measureStat(
   size: number,
   t: BlockType,
   look: ResolvedAppearance,
-  center: boolean,
+  lone: boolean,
+  /** Put the delta under the value: true when it does not fit beside any value of the row. */
+  under = false,
 ): Omit<PlacedStat, 'x' | 'y'> {
-  const s = scaleOf(t),
-    face = look.title.face as FaceId,
+  const face = look.title.face as FaceId,
     vw = measureText(b.value, { face, size }),
+    // A lone row's labels read two steps up, as a quote does, under the larger values.
     label = layoutProse([{ kind: 'para', level: 0, spans: readSpans(b.label), line: 0 }], width, {
-      size: t.body,
+      size: lone ? t.quote : t.body,
       heading: t.heading,
       tight: true,
     }),
-    top = 6 * s + size * 0.3,
+    top = Math.max(3, size / 24) + size * 0.16,
     valueH = size * 1.08,
-    labelY = top + valueH + t.body * 0.25;
-  const sign = b.delta
-    ? /^\s*[+↑▲]/.test(b.delta)
-      ? 'up'
-      : /^\s*[-−–↓▼]/.test(b.delta)
-        ? 'down'
-        : undefined
-    : undefined;
+    beside = !under && !deltaUnder([b], width, size, t, look),
+    // Under the value, the delta takes a line of its own at the body size.
+    drop = b.delta && !beside ? t.body * 1.4 : 0,
+    labelY = top + valueH + drop + t.body * 0.25,
+    delta = b.delta
+      ? beside
+        ? { text: b.delta, size: t.body, x: vw + size * 0.16, y: top + valueH / 2 + size * 0.36 }
+        : { text: b.delta, size: t.body, x: 0, y: top + valueH + t.body * 1.05 }
+      : undefined;
   return {
     kind: 'stat',
     id: b.id,
     value: { text: b.value, size, face, w: vw, y: top },
-    ...(b.delta ? { delta: { text: b.delta, size: t.body, x: vw + size * 0.16 } } : {}),
+    ...(delta ? { delta } : {}),
     label,
     labelY,
-    center,
     ...(b.color ? { color: b.color } : {}),
-    ...(sign ? { sign: sign as 'up' | 'down' } : {}),
     w: width,
     h: Math.round(labelY + label.h),
   };
 }
 
+/** Whether a delta in this row of stats goes under its value: one that does not fit beside does. */
+export function deltaUnder(
+  row: StatBlock[],
+  width: number,
+  size: number,
+  t: BlockType,
+  look: ResolvedAppearance,
+) {
+  const face = look.title.face as FaceId;
+  return row.some(
+    b =>
+      !!b.delta &&
+      measureText(b.value, { face, size }) +
+        size * 0.16 +
+        measureText(b.delta, { face, size: t.body }) >
+        width,
+  );
+}
+
 /** A stat's widest line: its value and delta, or its label. */
 export const statInk = (p: Omit<PlacedStat, 'x' | 'y'>) =>
   Math.max(
-    p.value.w +
-      (p.delta
-        ? p.delta.x -
-          p.value.w +
-          measureText(p.delta.text, { face: p.value.face, size: p.delta.size })
-        : 0),
+    p.value.w,
+    p.delta ? p.delta.x + measureText(p.delta.text, { face: p.value.face, size: p.delta.size }) : 0,
     p.label.w,
   );
 
@@ -357,34 +380,25 @@ const familyInk = (look: ResolvedAppearance, family: string, against: string) =>
   ensureContrast(swatchFor(look, family, look.dark ? 300 : 700).fill, against, CONTRAST.connection);
 
 export function statSvg(p: PlacedStat, look: ResolvedAppearance, ink: Inks) {
-  // A lone row centres each line of each stat in its column; otherwise they start at its left.
-  const s = p.value.size / 72,
-    line = p.delta
-      ? p.delta.x + measureText(p.delta.text, { face: p.value.face, size: p.delta.size })
-      : p.value.w,
-    rule = Math.max(40, 56 * s) * s * 1.2,
-    x = p.x + (p.center ? (p.w - line) / 2 : 0),
+  // Value and label start at the column's left. A delta is muted: a fall is often good news, so
+  // only `color=` gives it, and the value, a meaning.
+  const size = p.value.size,
+    x = p.x,
     value = p.color ? familyInk(look, p.color, ink.canvas) : ink.text,
-    delta = p.color
-      ? value
-      : p.sign === 'up'
-        ? familyInk(look, 'green', ink.canvas)
-        : p.sign === 'down'
-          ? familyInk(look, 'red', ink.canvas)
-          : ink.muted,
+    delta = p.color ? value : ink.muted,
     mid = p.y + p.value.y + (p.value.size * 1.08) / 2,
     out = [
       // A short rule in the accent marks each figure, as the title slide's bar does.
-      `<rect x="${r(p.center ? p.x + (p.w - rule) / 2 : x)}" y="${r(p.y)}" width="${r(rule)}" height="${r(Math.max(3, 6 * s))}" rx="${r(Math.max(1.5, 3 * s))}" fill="${ink.accent}"/>`,
+      `<rect x="${r(x)}" y="${r(p.y)}" width="${r(size * 0.8)}" height="${r(Math.max(3, size / 24))}" rx="${r(Math.max(1.5, size / 48))}" fill="${ink.accent}"/>`,
       `<text x="${r(x)}" y="${r(mid)}" dominant-baseline="central" ${fontAttrs(p.value.face, p.value.size)} fill="${value}">${esc(p.value.text)}</text>`,
     ];
   if (p.delta)
     out.push(
-      // The delta sits on the value's baseline, small.
-      `<text x="${r(x + p.delta.x)}" y="${r(mid + p.value.size * 0.36)}" ${fontAttrs(p.value.face, p.delta.size)} fill="${delta}">${esc(p.delta.text)}</text>`,
+      // The delta sits small on the value's baseline, or on a line under it.
+      `<text x="${r(x + p.delta.x)}" y="${r(p.y + p.delta.y)}" ${fontAttrs(p.value.face, p.delta.size)} fill="${delta}">${esc(p.delta.text)}</text>`,
     );
   out.push(
-    proseSvg(p.center ? centred(p.label, p.w) : p.label, p.x, p.y + p.labelY, {
+    proseSvg(p.label, p.x, p.y + p.labelY, {
       ...ink,
       text: ink.muted,
     }),
@@ -463,7 +477,8 @@ export interface PlacedTable extends Rect {
   caption?: ProseLayout;
   /** Top of the header row inside the block. */
   top: number;
-  cols: Array<{ x: number; w: number; align: Align }>;
+  /** Each column's place, width and alignment, and the padding inside it on each side. */
+  cols: Array<{ x: number; w: number; align: Align; left: number; right: number }>;
   /** The header first; each row's top inside the block and its height. */
   rows: Array<{ y: number; h: number; cells: ProseLayout[] }>;
   pad: number;
@@ -504,15 +519,51 @@ const bold = (spans: Span[]): Span[] => spans.map(sp => (sp.code ? sp : { ...sp,
  * A table at `width`: each column as wide as its widest cell on one line when they all fit, else
  * at least its longest word, with the room left shared by how much each column would take.
  * `wide` is how far the narrowest columns still run past `width`.
+ *
+ * A table alone on its slide is the slide's content: its type goes a step above the body when
+ * it fits, and its columns share the width up to `LONE_TABLE` at 1080, from the title's left
+ * edge, so it lines up with the title as text does.
  */
 export function measureTable(
   b: TableBlock,
   width: number,
   t: BlockType,
   look: ResolvedAppearance,
+  lone = false,
 ): Omit<PlacedTable, 'x' | 'y'> & { wide: number } {
-  const size = t.body,
-    pad = size * 0.55,
+  if (lone) {
+    const up = tableAt(b, width, t, look, t.heading);
+    if (up.wide <= 0) return spread(up, Math.min(width, LONE_TABLE * scaleOf(t)));
+    return spread(tableAt(b, width, t, look, t.body), Math.min(width, LONE_TABLE * scaleOf(t)));
+  }
+  return tableAt(b, width, t, look, t.body);
+}
+
+/** The widest a lone table draws, at 1080 high: past this, rows are hard to follow. */
+const LONE_TABLE = 1400;
+
+/** `p` widened to `width`: each column takes a share of the room by its own width. */
+function spread<T extends Omit<PlacedTable, 'x' | 'y'> & { wide: number }>(p: T, width: number): T {
+  const sum = p.cols.reduce((a, c) => a + c.w, 0);
+  if (sum >= width || p.wide > 0) return p;
+  const k = width / sum;
+  let x = 0;
+  const cols = p.cols.map(c => {
+    const col = { ...c, x, w: c.w * k };
+    x += col.w;
+    return col;
+  });
+  return { ...p, cols, w: Math.max(x, p.caption?.w ?? 0) };
+}
+
+function tableAt(
+  b: TableBlock,
+  width: number,
+  t: BlockType,
+  look: ResolvedAppearance,
+  size: number,
+): Omit<PlacedTable, 'x' | 'y'> & { wide: number } {
+  const pad = size * 0.55,
     padY = size * 0.32,
     all = [b.head.map(bold), ...b.rows],
     n = b.head.length,
@@ -520,18 +571,25 @@ export function measureTable(
     caption = b.caption
       ? layoutProse([{ kind: 'heading', level: 0, spans: [{ text: b.caption }], line: 0 }], width, {
           size: t.body,
-          heading: t.body,
+          heading: Math.max(t.body, size),
           headingFace: face,
           tight: true,
         })
       : undefined,
-    top = caption ? caption.h + t.body * 0.2 : 0;
+    top = caption ? caption.h + t.body * 0.2 : 0,
+    // The outer columns take no padding on their outer side, so the first column's text starts
+    // at the caption's and the title's left edge.
+    left = (c: number) => (c === 0 ? 0 : pad),
+    right = (c: number) => (c === n - 1 ? 0 : pad);
   const nat = Array.from(
       { length: n },
-      (_, c) => Math.max(...all.map(row => cellWidths(row[c] ?? [], size).w)) + 2 * pad,
+      (_, c) => Math.max(...all.map(row => cellWidths(row[c] ?? [], size).w)) + left(c) + right(c),
     ),
     least = Array.from({ length: n }, (_, c) =>
-      Math.min(nat[c], Math.max(...all.map(row => cellWidths(row[c] ?? [], size).word)) + 2 * pad),
+      Math.min(
+        nat[c],
+        Math.max(...all.map(row => cellWidths(row[c] ?? [], size).word)) + left(c) + right(c),
+      ),
     );
   const sum = (xs: number[]) => xs.reduce((a, x) => a + x, 0);
   let widths = nat,
@@ -546,19 +604,23 @@ export function measureTable(
   const cols: PlacedTable['cols'] = [];
   let x = 0;
   for (let c = 0; c < n; c++) {
-    cols.push({ x, w: widths[c], align: b.align[c] ?? 'left' });
+    cols.push({ x, w: widths[c], align: b.align[c] ?? 'left', left: left(c), right: right(c) });
     x += widths[c];
   }
   const rows: PlacedTable['rows'] = [];
   let y = top;
   for (const row of all) {
     const cells = cols.map((col, c) =>
-        layoutProse([{ kind: 'para', level: 0, spans: row[c] ?? [], line: 0 }], col.w - 2 * pad, {
-          size,
-          heading: size,
-          tight: true,
-          floor: t.floor,
-        }),
+        layoutProse(
+          [{ kind: 'para', level: 0, spans: row[c] ?? [], line: 0 }],
+          col.w - col.left - col.right,
+          {
+            size,
+            heading: size,
+            tight: true,
+            floor: t.floor,
+          },
+        ),
       ),
       h = Math.max(...cells.map(l => l.h)) + 2 * padY;
     rows.push({ y, h, cells });
@@ -593,8 +655,8 @@ export function tableSvg(p: PlacedTable, ink: Inks) {
     else if (i > 1) out.push(line(y, ink.rule, Math.max(1, 1.2 * s)));
     row.cells.forEach((cell, c) => {
       const col = p.cols[c],
-        inner = col.w - 2 * p.pad,
-        at = p.x + col.x + p.pad;
+        inner = col.w - col.left - col.right,
+        at = p.x + col.x + col.left;
       out.push(
         proseSvg(
           col.align === 'right'
@@ -623,8 +685,6 @@ function aligned(l: ProseLayout, width: number, how: 'right' | 'center'): ProseL
     }),
   };
 }
-
-const centred = (l: ProseLayout, width: number) => aligned(l, width, 'center');
 
 // --- Images -------------------------------------------------------------------------------------
 
