@@ -31,7 +31,7 @@ import {
   type DiagramAppearance,
   type ResolvedAppearance,
 } from '../model/appearance';
-import { measureText as measureWidth, type FaceId } from '../model/fonts';
+import { measureText as measureWidth, truncateText, type FaceId } from '../model/fonts';
 import { FRAME_PAD } from '../model/frame';
 import {
   layoutProse,
@@ -513,11 +513,24 @@ function readText(s: Statement, auto: string): TextBlock {
     fail(
       `Limit: ${MAX_BODY_LINES} lines and ${MAX_BODY_CHARS.toLocaleString('en-US')} characters in a text body. A slide holds far less; split it.`,
     );
+  const items = readProse(body),
+    anchors = new Map<string, number>();
+  for (const it of items) {
+    if (!it.anchor) continue;
+    const at = s.line + it.line,
+      first = anchors.get(it.anchor);
+    if (first !== undefined)
+      throw new DslError(
+        `Duplicate anchor {#${it.anchor}} in text ${id}: lines ${first} and ${at} both have it. Give each line its own anchor.`,
+        at,
+      );
+    anchors.set(it.anchor, at);
+  }
   return {
     kind: 'text',
     id,
     ...(heading !== undefined ? { heading } : {}),
-    items: readProse(body),
+    items,
     ...(color && color !== 'auto' ? { color } : {}),
     card: frame === 'box' || (frame !== 'none' && !!color && color !== 'auto'),
     unsafe: unsafeLinks(body.join('\n')),
@@ -1773,11 +1786,16 @@ function partOf(slide: Slide, units: Unit[], n: number): Slide {
       },
     ];
   });
+  const part = { ...slide, blocks };
+  // An edge or a state that names a `{#id}` line belongs to the part that holds that line.
+  const gone = (ref: string) =>
+    lineOf(slide, ref)?.item !== undefined && lineOf(part, ref)?.item === undefined;
   return {
-    ...slide,
+    ...part,
     title: n > 1 ? `${slide.title} (continued)` : slide.title,
     ...(n > 1 ? { subtitle: undefined, say: [] } : {}),
-    blocks,
+    links: slide.links.filter(l => !gone(l.from) && !gone(l.to)),
+    states: slide.states.map(st => ({ ...st, ids: st.ids.filter(x => !gone(x)) })),
   };
 }
 
@@ -1876,20 +1894,26 @@ export async function layoutDeck(deck: Deck): Promise<DeckLayout> {
       ids: [slide.id],
     });
   }
+  let cut = 0;
   for (const [i, l] of slides.entries()) {
     const n = i + 1;
     diagnostics.push(...l.diagnostics, ...pointNotes(l));
-    if (deck.page.footer && l.arrangement !== 'title')
+    if (deck.page.footer && l.arrangement !== 'title') {
+      const text = fitFooter(
+        expandFooter(deck.page.footer, deck.title, n, slides.length),
+        l.frame.w,
+        t.floor,
+      );
+      if (text.cut) cut++;
       l.footer = {
-        text: deck.page.footer
-          .replace(/\{title\}/g, deck.title ?? '')
-          .replace(/\{n\}/g, String(n))
-          .replace(/\{total\}/g, String(slides.length)),
+        text: text.text,
         x: l.frame.x,
         y: (l.frame.y + l.frame.h + l.page.h) / 2,
         size: t.floor,
       };
+    }
   }
+  if (cut) diagnostics.push(footerLong(deck.page, cut, 'slide'));
   for (const slide of deck.slides) diagnostics.push(...slideNotes(slide));
   // A continued slide's parts share its diagram, and with it the diagram's notes: say each once.
   const said = new Set<string>();
@@ -1899,6 +1923,28 @@ export async function layoutDeck(deck: Deck): Promise<DeckLayout> {
   });
   return { deck, body, slides, diagnostics: once };
 }
+
+/** A footer with `{title}`, `{n}` and `{total}` filled in. */
+export const expandFooter = (footer: string, title: string | undefined, n: number, total: number) =>
+  footer
+    .replace(/\{title\}/g, title ?? '')
+    .replace(/\{n\}/g, String(n))
+    .replace(/\{total\}/g, String(total));
+
+/** The footer as drawn: cut with an ellipsis when it is wider than `width` at `size`. */
+export function fitFooter(text: string, width: number, size: number) {
+  const fitted = truncateText(text, width, { face: 'sans-400', size });
+  return { text: fitted, cut: fitted !== text };
+}
+
+/** `footer-long`: the expanded footer is wider than the content on `count` pages. */
+export const footerLong = (page: Page, count: number, noun: string): Diagnostic => ({
+  level: 'warning',
+  code: 'footer-long',
+  message: `The footer is wider than the page's content on ${count} ${noun}${count === 1 ? '' : 's'}, so it ends in an ellipsis. Shorten footer= or the title it expands.`,
+  line: page.line,
+  ids: [],
+});
 
 /** `title-wraps` and `long-point` on a laid-out slide. */
 function pointNotes(l: SlideLayout): Diagnostic[] {

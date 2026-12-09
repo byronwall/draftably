@@ -602,6 +602,62 @@ describe('a deck', () => {
       expect(clean, code).not.toContain(code);
   });
 
+  it('draws an edge or a state from a {#id} line only on the part that holds that line (break-it C10)', async () => {
+    const steps = Array.from({ length: 7 }, (_, i) =>
+      [
+        `  ${i + 1}. Step R0${i + 1} does a long thing that takes room on the slide, and more words here${i ? '' : ' {#first}'}`,
+        ...[0, 1, 2, 3].map(k => `     - Sub detail line ${k} under step ${i + 1} with words`),
+      ].join('\n'),
+    );
+    const src = [
+      'slide rb "Runbook"',
+      'text steps <<MD',
+      ...steps,
+      'MD',
+      'node support "Support tool"',
+      'edge a1 steps.first -> support',
+      'state s1 "First" steps.first',
+    ].join('\n');
+    const parts = (await layoutDeck(parseDeck(src))).slides;
+    expect(parts.length).toBeGreaterThan(1);
+    expect(parts.map(l => l.links.map(x => x.id))).toEqual(parts.map((_, i) => (i ? [] : ['a1'])));
+    // A later part has no line in focus: the state names a line it does not hold.
+    for (const l of parts.slice(1))
+      expect(
+        [...(l.steps[0].textFocus?.values() ?? [])].every(s => s.size === 0),
+        l.name,
+      ).toBe(true);
+  });
+
+  it('warns footer-long and ends a footer wider than the content in an ellipsis (break-it C11)', async () => {
+    const title =
+      'Checkout rewrite: orders persist before payment, and the retry queue replaces both nightly cron jobs';
+    const src = (page: string) =>
+      `deck "${title}"\npage ${page} footer="{title} · Platform team review · December 2026 · slide {n} of {total}"\nslide a "One"\ntext <<MD\n  - Hello world\nMD`;
+    for (const page of ['9:16', '1:1', '4:3']) {
+      const laid = await layoutDeck(parseDeck(src(page))),
+        l = laid.slides[0];
+      expect(
+        laid.diagnostics.map(d => d.code),
+        page,
+      ).toContain('footer-long');
+      expect(l.footer!.text.endsWith('…'), page).toBe(true);
+      expect(
+        measureText(l.footer!.text, { face: 'sans-400', size: l.footer!.size }),
+        page,
+      ).toBeLessThanOrEqual(l.frame.w);
+    }
+    const wide = await layoutDeck(parseDeck(src('16:9')));
+    expect(wide.diagnostics.map(d => d.code)).not.toContain('footer-long');
+    expect(wide.slides[0].footer!.text).toContain('slide 1 of 1');
+  });
+
+  it('refuses two lines with the same {#anchor} in one text, naming both lines (break-it C13)', () => {
+    expect(() =>
+      parseDeck('slide a "Refs"\ntext t <<MD\n  - First {#k}\n  - Second {#k}\nMD\nnode api "API"'),
+    ).toThrow(/Duplicate anchor \{#k\} in text t: lines 3 and 4/);
+  });
+
   it('makes a continued slide an error under config fit=strict', async () => {
     const laid = await layoutDeck(parseDeck(`config fit=strict\n${source}`, files));
     expect(laid.slides.some(l => l.name.includes('~'))).toBe(false);
