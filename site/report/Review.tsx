@@ -52,6 +52,8 @@ export function Review(props: {
   let layer: SVGGElement | undefined;
 
   const sent = () => state() === 'sent';
+  // What was sent is what shows: no mark or word changes from the press on Send.
+  const locked = () => state() !== 'editing';
 
   const change = (next: Mark[]) => {
     setHistory(h => [...h, marks()]);
@@ -65,14 +67,14 @@ export function Review(props: {
   };
   const undo = () => {
     const before = history().at(-1);
-    if (!before || sent()) return;
+    if (!before || locked()) return;
     setHistory(h => h.slice(0, -1));
     setMarks(before);
     setPicked(-1);
   };
   const remove = () => {
     const i = picked();
-    if (i < 0 || sent()) return;
+    if (i < 0 || locked()) return;
     change(marks().filter((_, at) => at !== i));
     setPicked(-1);
   };
@@ -147,7 +149,7 @@ export function Review(props: {
     !!drag && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 4;
 
   const onDown = (e: PointerEvent) => {
-    if (e.button !== 0 || sent() || !layer || (e.target as Element).closest('input')) return;
+    if (e.button !== 0 || locked() || !layer || (e.target as Element).closest('input')) return;
     e.preventDefault();
     // A text still being typed is placed first.
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
@@ -233,7 +235,7 @@ export function Review(props: {
                 type="button"
                 class="report-tool"
                 aria-pressed={tool() === id}
-                disabled={sent()}
+                disabled={locked()}
                 onClick={() => setTool(id)}
               >
                 <svg viewBox="0 0 16 16" aria-hidden="true">
@@ -247,7 +249,7 @@ export function Review(props: {
           <button
             type="button"
             class="report-tool"
-            disabled={!history().length || sent()}
+            disabled={!history().length || locked()}
             onClick={undo}
           >
             Undo
@@ -255,7 +257,7 @@ export function Review(props: {
           <button
             type="button"
             class="report-tool"
-            disabled={picked() < 0 || sent()}
+            disabled={picked() < 0 || locked()}
             onClick={remove}
           >
             Delete
@@ -278,6 +280,7 @@ export function Review(props: {
           <div class="report-sheet">
             <div
               class="report-stage"
+              classList={{ 'is-locked': locked() }}
               ref={stage}
               onPointerDown={onDown}
               onPointerMove={onMove}
@@ -318,7 +321,7 @@ export function Review(props: {
             rows={4}
             maxlength={REPORT_LIMITS.note}
             placeholder="This line crosses the box."
-            disabled={sent()}
+            disabled={locked()}
             value={note()}
             onInput={e => setNote(e.currentTarget.value)}
           />

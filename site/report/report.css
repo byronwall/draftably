@@ -162,6 +162,10 @@
   user-select: none;
 }
 
+.report-stage.is-locked {
+  cursor: default;
+}
+
 /* Cut at the drawing's edge, where the service cuts the maintainer's picture. */
 .report-stage > svg {
   display: block;
