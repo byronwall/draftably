@@ -793,13 +793,75 @@ export function insertEvent(doc: Diagram, id: string, where: 'before' | 'after')
 
 /** Move a sequence event one place up or down among the events. False at either end. */
 export function moveEvent(doc: Diagram, id: string, by: -1 | 1) {
+  return moveEventTo(doc, id, doc.graph.edges.findIndex(e => e.id === id) + by);
+}
+
+/**
+ * Move a sequence event to place `to` among the events, and keep each phase a run. An event
+ * that lands between two events of a phase joins that phase. One that leaves its phase's run
+ * leaves the phase, except the only event of a phase, which takes its phase along. False when
+ * it is not an event, `to` is out of range or is its own place.
+ */
+export function moveEventTo(doc: Diagram, id: string, to: number) {
   const edges = doc.graph.edges,
-    at = edges.findIndex(e => e.id === id),
-    to = at + by;
-  if (at < 0 || to < 0 || to >= edges.length || doc.layout.edges[id]?.row === undefined)
-    return false;
-  [edges[at], edges[to]] = [edges[to], edges[at]];
+    at = edges.findIndex(e => e.id === id);
+  if (at < 0 || to === at || to < 0 || to >= edges.length) return false;
+  if (doc.layout.edges[id]?.row === undefined) return false;
+  edges.splice(to, 0, ...edges.splice(at, 1));
+  const phases = doc.layout.sequence?.phases ?? [],
+    prev = edges[to - 1]?.id,
+    next = edges[to + 1]?.id,
+    own = phases.find(p => p.ids.includes(id)),
+    host = phases.find(p => p.ids.includes(prev!) && p.ids.includes(next!));
+  if (own && (own.ids.length === 1 || own.ids.includes(prev!) || own.ids.includes(next!)))
+    return true;
+  if (own) own.ids = own.ids.filter(x => x !== id);
+  if (host) host.ids.push(id);
   return true;
+}
+
+/**
+ * Why the events `ids` cannot become a phase, or null when they can: they must be events of a
+ * sequence, in no phase yet, and a run with no other event between them.
+ */
+export function phaseBlocked(doc: Diagram, ids: string[]) {
+  const edges = doc.graph.edges,
+    at = ids
+      .filter(id => doc.layout.edges[id]?.row !== undefined)
+      .map(id => edges.findIndex(e => e.id === id))
+      .sort((a, b) => a - b);
+  if (!doc.layout.sequence || !at.length || at.length !== ids.length)
+    return 'Select one or more messages or actions of a sequence.';
+  for (const id of ids) {
+    const p = doc.layout.sequence.phases.find(p => p.ids.includes(id));
+    if (p) return `${id} is already in the phase "${p.label}".`;
+  }
+  if (at[at.length - 1] - at[0] + 1 !== at.length)
+    return 'A phase is a run of consecutive messages. Select the ones between them too.';
+  return null;
+}
+
+/** Group the events `ids` as a new phase labelled "Phase", and return the phase's id. */
+export function addPhase(doc: Diagram, ids: string[]) {
+  const phases = doc.layout.sequence!.phases;
+  let n = 1;
+  while (phases.some(p => p.id === `phase${n}`)) n++;
+  const id = `phase${n}`,
+    order = doc.graph.edges.map(e => e.id);
+  phases.push({
+    id,
+    label: 'Phase',
+    ids: [...ids].sort((a, b) => order.indexOf(a) - order.indexOf(b)),
+    y: 0,
+    h: 0,
+  });
+  return id;
+}
+
+/** Remove a phase; its events stay where they are. */
+export function removePhase(doc: Diagram, id: string) {
+  const seq = doc.layout.sequence;
+  if (seq) seq.phases = seq.phases.filter(p => p.id !== id);
 }
 
 /** Turn a sequence's activation bars on or off. The file's layout line holds the switch. */

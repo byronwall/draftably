@@ -1,16 +1,22 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { removeIds, renameId, setFields } from '../src/cli/edit';
 import { compareDetailed } from '../src/dsl/compare';
 import { checkSource } from '../src/dsl/compile';
 import { activationSpans } from '../src/dsl/sequence-layout';
 import { projectScene, visibleRects } from '../src/dsl/project';
-import { translateEdit } from '../src/dsl/translate';
+import { translateEdit, UnsupportedEdit } from '../src/dsl/translate';
 import { printSource, readSource } from '../src/dsl/syntax';
 import { normalize } from '../src/model/document';
 import { panelDoc } from '../src/model/panels';
 import {
+  addPhase,
   insertEvent,
   moveEvent,
+  moveEventTo,
+  phaseBlocked,
+  removePhase,
   replyTargets,
   setActivations,
   setMessage,
@@ -376,16 +382,73 @@ describe('edits to kinds of message', () => {
     ]);
   });
 
-  it('refuses a move that puts a reply above its message, or splits a phase', () => {
+  it('refuses a move that puts a reply above its message', () => {
     expect(() => edit(d => void moveEvent(d, 'm4', -1))).toThrow(
       /m4 answers m3, so it stays below it/,
     );
-    expect(() => edit(d => void moveEvent(d, 'm5', 1))).toThrow(/would split the phase "Verify"/);
-    expect(() => edit(d => void moveEvent(d, 'm2', 1))).toThrow(/would split the phase "Verify"/);
     // The ends of the list do not move.
     const doc = projectScene(checkSource(signIn));
     expect(moveEvent(doc, 'm1', -1)).toBe(false);
     expect(moveEvent(doc, 'm7', 1)).toBe(false);
+  });
+
+  it('moves an event out of its phase past its end, and into one between two of its events', () => {
+    // m5 is the last event of Verify: one place down it is past the phase, so it leaves it.
+    const out = edit(d => void moveEvent(d, 'm5', 1));
+    expect(out).toContain('phase verify "Verify" m3 m4\n');
+    expect(out).toMatch(/edge m6 [^\n]*\n# The auth service does this itself.\naction m5/);
+    // m2 one place down lands between m3 and m4, so it joins Verify.
+    const into = edit(d => void moveEvent(d, 'm2', 1));
+    expect(into).toContain('phase verify "Verify" m3 m2 m4 m5\n');
+    // Within its phase an event stays in it, at either end.
+    const inside = edit(d => void moveEventTo(d, 'm5', 2));
+    expect(inside).toContain('phase verify "Verify" m3 m4 m5\n');
+    expect(
+      checkSource(inside)
+        .edges.map(e => e.id)
+        .slice(1, 5),
+    ).toEqual(['m2', 'm5', 'm3', 'm4']);
+    for (const out of [into]) expect(checkSource(out).diagnostics).toEqual([]);
+  });
+
+  it('takes a phase of one event along, and refuses to drop it inside another phase', () => {
+    const one = signIn.replace('layout root', 'phase start "Start" m1\nlayout root'),
+      edit1 = (fn: (d: Diagram) => void) => {
+        const scene = checkSource(one),
+          before = projectScene(scene),
+          after = clone(before);
+        fn(after);
+        return printSource(
+          translateEdit({
+            source: readSource(one),
+            scene,
+            before,
+            after,
+            label: 'Edit',
+            selection: [],
+          }).source,
+        );
+      };
+    expect(edit1(d => void moveEvent(d, 'm1', 1))).toContain('phase start "Start" m1\n');
+    expect(() => edit1(d => void moveEventTo(d, 'm1', 2))).toThrow(
+      /would split the phase "Verify"/,
+    );
+  });
+
+  it('groups a run of events as a phase, and deletes a phase without its events', () => {
+    const doc = projectScene(checkSource(signIn));
+    expect(phaseBlocked(doc, ['m1', 'm2'])).toBeNull();
+    expect(phaseBlocked(doc, ['m1', 'm6'])).toMatch(/run of consecutive messages/);
+    expect(phaseBlocked(doc, ['m2', 'm3'])).toMatch(/m3 is already in the phase "Verify"/);
+    expect(phaseBlocked(doc, ['user'])).toMatch(/Select one or more messages/);
+    const grouped = edit(d => void addPhase(d, ['m7', 'm6']));
+    expect(grouped).toContain('phase verify "Verify" m3 m4 m5\nphase phase1 "Phase" m6 m7\n');
+    expect(checkSource(grouped).diagnostics).toEqual([]);
+    const gone = edit(d => removePhase(d, 'verify'));
+    expect(gone).not.toContain('phase verify');
+    expect(checkSource(gone).edges.map(e => e.id)).toEqual(
+      checkSource(signIn).edges.map(e => e.id),
+    );
   });
 
   it('edits actions and replies from the command line', () => {
@@ -609,5 +672,55 @@ layout root sequence activations=on
   it('refuses the switch on another recipe with a warning, not an error', () => {
     const scene = checkSource('node a "A"\nlayout root flow activations=on');
     expect(scene.model.warnings.map(w => w.code)).toContain('layout-attribute');
+  });
+});
+
+describe('moving each event of the checkout sequence to each place', () => {
+  const file = readFileSync(path.join(__dirname, '../examples/checkout-sequence.draft'), 'utf8');
+
+  it('saves a move the language allows, with the event at that place, and refuses the rest', () => {
+    const scene = checkSource(file),
+      start = projectScene(scene),
+      ids = start.graph.edges.map(e => e.id),
+      answers = new Map(start.graph.edges.flatMap(e => (e.replyTo ? [[e.id, e.replyTo]] : [])));
+    let tried = 0,
+      refused = 0,
+      saved = 0;
+    for (const id of ids)
+      for (let to = 0; to < ids.length; to++) {
+        if (ids[to] === id) continue;
+        tried++;
+        const after = clone(start);
+        expect(moveEventTo(after, id, to)).toBe(true);
+        // The language: a reply sits below the message it answers.
+        const order = ids.filter(x => x !== id);
+        order.splice(to, 0, id);
+        const allowed = [...answers].every(([r, m]) => order.indexOf(m) < order.indexOf(r));
+        let text: string;
+        try {
+          text = printSource(
+            translateEdit({
+              source: readSource(file),
+              scene,
+              before: start,
+              after,
+              label: 'Move message',
+              selection: [],
+            }).source,
+          );
+        } catch (e) {
+          expect(e).toBeInstanceOf(UnsupportedEdit);
+          expect(allowed, `${id} to ${to}: ${(e as Error).message}`).toBe(false);
+          refused++;
+          continue;
+        }
+        expect(allowed, `${id} to ${to} saved`).toBe(true);
+        const out = checkSource(text);
+        expect(out.diagnostics.filter(d => d.level === 'error')).toEqual([]);
+        expect(out.edges.map(e => e.id)).toEqual(order);
+        saved++;
+      }
+    expect([tried, refused + saved]).toEqual([90, 90]);
+    console.log(`checkout-sequence moves: ${tried} tried, ${refused} refused, ${saved} saved`);
   });
 });
