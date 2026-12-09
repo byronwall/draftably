@@ -57,7 +57,7 @@ async function shareId(r: DrawRequest) {
  * The caller's IP, hashed so the raw address is never stored. It groups one sender's shares for
  * an abuse report; it is not secret (an IPv4 hash can be brute-forced), only not stored in clear.
  */
-const ipHash = async (req: Request) => {
+export const ipHash = async (req: Request) => {
   const ip = req.headers.get('CF-Connecting-IP') ?? 'local';
   return [...(await sha256(`draftably-share:${ip}`)).subarray(0, 8)]
     .map(b => b.toString(16).padStart(2, '0'))

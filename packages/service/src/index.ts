@@ -3,6 +3,7 @@
  * same image for one runtime version; the edge cache keys on both. Anonymous image URLs are free
  * and rate-limited per IP; with an API key they spend credits instead. `/api/v1/*` is the keyed
  * REST API, `/mcp` the MCP server (API key or OAuth, oauth.ts) and `/account` the sign-in page.
+ * `/api/v1/reports` takes anonymous diagram reports (reports.ts).
  */
 import { OAuthProvider } from '@cloudflare/workers-oauth-provider';
 import { runtimeVersion } from '@draftably/runtime';
@@ -24,11 +25,10 @@ import {
 } from './share';
 import { handleEdit } from './link';
 import { handleWebhook, type StripeEnv } from './stripe';
+import { handleReports, type ReportEnv } from './reports';
 import { ipHash, note, noteError, span, withEvent, type Wide } from './obs';
 
-export interface Env extends ApiEnv, StripeEnv, ShareEnv, OAuthEnv {
-  ANON_LIMIT: RateLimit;
-}
+export interface Env extends ApiEnv, StripeEnv, ShareEnv, OAuthEnv, ReportEnv {}
 
 const TYPES: Record<Format, string> = { svg: 'image/svg+xml; charset=utf-8', png: 'image/png' };
 // The public URL carries no version, so a browser may keep it for a day, not a year. The edge
@@ -301,6 +301,10 @@ const PATHS = new Set([
   '/account/buy',
   '/account/keys/:id/revoke',
   '/account/apps/:id/revoke',
+  '/account/reports',
+  '/account/reports/:id',
+  '/api/v1/reports',
+  '/api/v1/reports/status',
   '/api/stripe/webhook',
   '/api/v1/render',
   '/api/v1/validate',
@@ -320,7 +324,8 @@ function pathLabel(route: Wide['route'], path: string) {
   if (route === 'share') return '/api/link';
   const template = path
     .replace(/^\/account\/keys\/[0-9a-f]{12}\/revoke$/, '/account/keys/:id/revoke')
-    .replace(/^\/account\/apps\/[\w-]{1,64}\/revoke$/, '/account/apps/:id/revoke');
+    .replace(/^\/account\/apps\/[\w-]{1,64}\/revoke$/, '/account/apps/:id/revoke')
+    .replace(/^\/account\/reports\/[0-9a-f]{12}$/, '/account/reports/:id');
   if (PATHS.has(template)) return template;
   // Anything else (scanner noise) logs its first segment when it is a short name that starts
   // with a letter, such as `/wp-login.php`. A token (32 characters) or an IP never matches.
@@ -334,14 +339,18 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext, full: URL) 
   if (inner === null)
     return (
       (await handleAuthorize(req, env, full)) ??
-      (await handleAccount(req, env, full)) ??
+      (await handleAccount(req, env, ctx, full)) ??
       new Response('Not found', { status: 404 })
     );
   // The handlers below route on the path inside `/api`; the URLs they build add it back.
   const url = new URL(full);
   url.pathname = inner;
   if (req.method === 'POST' && url.pathname === '/stripe/webhook') return handleWebhook(req, env);
-  const api = (await handleShare(req, env, ctx, url)) ?? (await handleApi(req, env, ctx, url));
+  // Reports take no key, so they are answered before the keyed `/v1/*` routes.
+  const api =
+    (await handleShare(req, env, ctx, url)) ??
+    (await handleReports(req, env, url)) ??
+    (await handleApi(req, env, ctx, url));
   if (api) return api;
   // HEAD would draw and charge for a body it never sends.
   if (req.method !== 'GET')

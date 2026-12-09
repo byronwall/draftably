@@ -17,6 +17,7 @@ import { esc, page } from './html';
 import { handleMcp } from './mcp';
 import { ApiError, errorJson } from './api';
 import type { ShareEnv } from './share';
+import type { ReportEnv } from './reports';
 import type { Payer } from './render';
 import { note, noteError } from './obs';
 
@@ -53,7 +54,7 @@ export interface GrantMeta {
 }
 
 /** The provider's options for one origin: `/mcp` there is the resource its tokens are for. */
-export function oauthOptions<E extends ShareEnv & OAuthEnv>(
+export function oauthOptions<E extends ShareEnv & OAuthEnv & ReportEnv>(
   origin: string,
   app: ExportedHandler<E>,
 ): OAuthProviderOptions<E> {

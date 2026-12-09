@@ -56,7 +56,10 @@ export interface Wide {
   /** A fulfilled or repeated Stripe purchase. */
   credits_bought?: number;
   /** `login_email` is the cap on links one address may hold. */
-  rate_limit?: 'anon' | 'key' | 'account' | 'login' | 'login_email';
+  rate_limit?: 'anon' | 'key' | 'account' | 'login' | 'login_email' | 'report_daily';
+  /** A diagram report: the id it was stored as, and how many marks it holds. */
+  report?: string;
+  marks?: number;
   /** The tools called, joined with commas when one request batches several. */
   mcp_tool?: string;
   mcp_calls?: number;

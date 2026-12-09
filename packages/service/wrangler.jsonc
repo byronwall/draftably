@@ -56,7 +56,9 @@
   "kv_namespaces": [{ "binding": "OAUTH_KV", "id": "47cf8d03791549509f2420999ae918c1" }],
   // Paid credits: `wrangler secret put STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET`. With no key
   // the account page offers no packs.
-  "vars": { "EMAIL_FROM": "login@draftably.dev" },
+  // Diagram reports: `REPORTS` is "on" to take them. `ADMIN_EMAILS` (comma-separated) names the
+  // accounts that read them at /account/reports and over /mcp.
+  "vars": { "EMAIL_FROM": "login@draftably.dev", "REPORTS": "off", "ADMIN_EMAILS": "" },
   // No route of its own: draftably.dev's site Worker (site/worker.ts) forwards the service's paths
   // through a service binding, with the request unchanged.
   "workers_dev": false,
@@ -107,6 +109,10 @@
         "EMAIL_FROM": "login@draftably.dev",
         // A fixture for the webhook signature check; this env is never deployed.
         "STRIPE_WEBHOOK_SECRET": "whsec_proof_fixture",
+        // The boundary proof makes this account, and sends reports up to this cap.
+        "REPORTS": "on",
+        "REPORTS_DAILY": "3",
+        "ADMIN_EMAILS": "admin@example.com",
       },
     },
   },

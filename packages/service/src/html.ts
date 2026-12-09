@@ -139,6 +139,13 @@ h1{margin:0;font-size:34px;line-height:1.1;font-weight:800;letter-spacing:-.035e
 .button.danger:hover{filter:brightness(1.08)}
 @media (prefers-color-scheme:dark){.button.danger{color:#15171f}}
 .actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:20px}
+.filters{margin-top:20px}
+.keys a.label{display:block;overflow-wrap:anywhere}.keys .sub{display:block;color:var(--muted);font-size:12.5px}
+.pager{align-items:center;margin-top:12px;font-size:13px}
+.drawing{margin-top:24px}
+.drawing img{display:block;max-width:100%;height:auto;margin:0 auto;border:1px solid var(--line);border-radius:10px}
+.said{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
+.source{margin:0;max-height:520px;overflow:auto;padding:12px;border-radius:var(--radius);background:var(--surface)}
 .footer{display:flex;align-items:center;gap:14px;flex-wrap:wrap;max-width:var(--page);width:100%;margin:56px auto 0;padding:20px var(--gutter);border-top:1px solid var(--line)}
 .footer .wordmark{font-size:16px}.footer .logo{width:18px;height:18px}
 .footer-links{display:flex;flex-wrap:wrap;gap:4px 22px;margin-left:auto;font-size:13px}

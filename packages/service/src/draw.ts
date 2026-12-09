@@ -156,6 +156,19 @@ export async function draw(
 }
 
 /**
+ * A report's source drawn with `overlay` (its marks) on top. The PNG takes scale 2, or less when
+ * the drawing would pass MAX_PIXELS.
+ */
+export async function drawMarked(source: string, overlay: string, format: Format) {
+  const drawn = await drawSvg(source, { scheme: 'light', scale: 1 });
+  // A function, so `$&` in a mark's text is not read as a replacement pattern.
+  const svg = drawn.replace(/<\/svg>\s*$/, () => `${overlay}</svg>`);
+  if (format === 'svg') return svg;
+  const { w, h } = svgSize(svg);
+  return png(svg, Math.min(2, Math.floor(Math.sqrt(MAX_PIXELS / (w * h)) * 100) / 100));
+}
+
+/**
  * The largest scale (4 down to 1) whose PNG of `svg` fits MAX_PIXELS, measured the way `draw()`
  * measures it: before and after the source strip. 0 when no scale fits.
  */
