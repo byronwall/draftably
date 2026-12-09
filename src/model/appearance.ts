@@ -77,6 +77,11 @@ export interface AppearanceOverrides {
   canvas?: string;
   text?: string;
   connection?: string;
+  /**
+   * Type, padding and corners times this. Only a slide's diagram sets it (`src/dsl/slides.ts`),
+   * so the diagram is laid out at slide type; the language has no word for it.
+   */
+  scale?: number;
 }
 
 export interface DiagramAppearance {
@@ -669,6 +674,8 @@ export interface ResolvedAppearance {
   custom: Set<string>;
   /** Strike a removed object's title through (`config strike-removed=on`). */
   strikeRemoved: boolean;
+  /** The `scale` override: 1 except in a slide's diagram. Code type reads it (`codeType`). */
+  scale: number;
 }
 
 /** Height of a group's title band, derived from the title's line height. */
@@ -683,7 +690,8 @@ export function resolveAppearance(appearance?: DiagramAppearance): ResolvedAppea
   const known = cache.get(key);
   if (known) return known;
   const p = PRESETS[a.theme] ?? PRESETS[DEFAULT_THEME],
-    o = a.overrides;
+    o = a.overrides,
+    k = o.scale ?? 1;
   const titleFont = o.titleFont ?? p.titleFont,
     annotationFont = o.annotationFont ?? p.annotationFont;
   const canvas = o.canvas ?? p.canvas;
@@ -705,7 +713,7 @@ export function resolveAppearance(appearance?: DiagramAppearance): ResolvedAppea
         ink: c.ink ?? base!.ink,
       });
   }
-  const title = typeProfile(titleFont, true, p.titleSize, p.titleLine);
+  const title = typeProfile(titleFont, true, p.titleSize * k, Math.round(p.titleLine * k));
   const resolved: ResolvedAppearance = {
     theme: a.theme,
     dark: p.dark,
@@ -725,23 +733,24 @@ export function resolveAppearance(appearance?: DiagramAppearance): ResolvedAppea
       stroke: ensureContrast(p.group.stroke, canvas, CONTRAST.frame),
       ink: ensureContrast(p.group.ink, p.group.fill, CONTRAST.paleInk),
     },
-    paddingX: o.paddingX ?? p.paddingX,
-    paddingY: o.paddingY ?? p.paddingY,
-    radius: o.radius ?? p.radius,
+    paddingX: o.paddingX ?? Math.round(p.paddingX * k),
+    paddingY: o.paddingY ?? Math.round(p.paddingY * k),
+    radius: o.radius ?? Math.round(p.radius * k),
     shadow: p.shadow,
     title,
-    detail: typeProfile(titleFont, false, p.titleSize - 1, p.titleLine - 1),
+    detail: typeProfile(titleFont, false, (p.titleSize - 1) * k, Math.round((p.titleLine - 1) * k)),
     groupTitle: title,
     annotation: typeProfile(
       annotationFont,
       false,
-      p.annotationSize,
-      Math.round(p.annotationSize * 1.4),
+      p.annotationSize * k,
+      Math.round(p.annotationSize * 1.4 * k),
     ),
     groupHeader: groupHeaderFor(title.lineHeight),
     families,
     custom,
     strikeRemoved: !!a.config?.strikeRemoved,
+    scale: k,
   };
   if (cache.size > 50) cache.clear();
   cache.set(key, resolved);

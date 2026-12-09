@@ -120,8 +120,9 @@ export function statusPaint(
   return p;
 }
 
-const CONTEXT_FADE = 0.45,
-  VACANT_FADE = 0.7;
+/** The opacity of what an emphasis state leaves out of focus; slide text fades to it too. */
+export const CONTEXT_FADE = 0.45;
+const VACANT_FADE = 0.7;
 
 function changePaint(look: ResolvedAppearance, status?: Status): StatusPaint {
   const stroke = status && HUES[status] ? strokeOf(look, status) : undefined;

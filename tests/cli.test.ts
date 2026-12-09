@@ -85,4 +85,15 @@ describe('check --metrics', () => {
     expect(out).toMatch(/^Metrics: \d+×\d+ \(aspect [\d.]+\), 0 crossings/m);
     expect(out).toContain('[aspect]');
   });
+
+  it('reads a slide exported as PNG back as a deck', async () => {
+    // Break-it C10: check and inspect decided deck or diagram from the .draft name.
+    const deck = write('slides/why.draft', fs.readFileSync('examples/slides/why.draft', 'utf8')),
+      png = path.join(dir, 'slides/why.png');
+    expect((await run('inspect', deck, '--png', png)).code).toBe(0);
+    const checked = await run('check', png);
+    expect(checked.code).toBe(0);
+    expect(checked.out).toContain('OK: 1 slide.');
+    expect((await run('inspect', png, '--json')).out).toContain('"slide":"why"');
+  });
 });

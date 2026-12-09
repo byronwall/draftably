@@ -459,6 +459,44 @@ content area.
 A preferred `near` hint with no `gap=` can leave extra space for a label on the connecting edge.
 Specify `gap=` when the distance matters. A detached label can use a short curved leader to identify its edge.
 
+### Slides
+
+A file with a `slide` line is a deck. Each `slide` starts a section that owns the lines below it.
+Write content only: the layout picks type sizes, spacing and the arrangement. Never write font
+sizes or coordinates.
+
+```draft
+page 16:9
+
+slide why "Orders persist before payment"
+text <<MD
+  - [Orders](@orders) write first, so a failed charge loses nothing
+  - One queue replaces two cron jobs
+MD
+node api "API gateway"
+node orders "Orders"
+edge e1 api -> orders "create"
+```
+
+| Statement                     | Meaning                                                                                                     |
+| ----------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `page 16:9`                   | Frame: `16:9` (default), `4:3`, `1:1`, `9:16` or pixels (`1200x630`). Above the first slide.                |
+| `deck "title"`                | Optional deck name. Above the first slide.                                                                  |
+| `slide id "title"`            | Starts a slide. No blocks makes a title slide; `subtitle "..."` adds the line under the title.              |
+| `text [id] ["heading"] <<TAG` | Markdown-subset body, kept verbatim. Default id `<slide>.text<N>`. `color=` or `frame=box` draws a card.    |
+| `node`, `edge`, ... in slide  | The slide's diagram block, `<slide>.diagram`. Ids are local to the slide.                                   |
+| `layout <slide> row\|column`  | Force side by side or stacked. `order <slide> id...` orders blocks. `layout <slide>.diagram ...` = diagram. |
+
+Text bodies take paragraphs, `-` bullets (indent two spaces to nest), `1.` items, `##` headings,
+bold, italic, code, links, `[words](@id)` references and `{#id}` anchors.
+
+Run `draftably check deck.draft`. It prints the arrangement as `info` with the line that changes
+it, and an `overflow` warning with the block id and pixels when text cannot fit at the 20 px
+floor: cut text or split the slide. Draw with `draftably inspect deck.draft#why --png why.png`.
+`page`, `deck` or `text` in a file with no `slide` line is an error; nodes above the first slide
+are an error too. The viewer shows a deck read-only. Ids are local to a slide: `set`, `rm` and
+`mv` change one slide, and an id two slides share is named with its slide (`retry.e1`).
+
 ## Guidance
 
 - Prefer structure over coordinates: groups, `layout` recipes, `order` and `align` survive

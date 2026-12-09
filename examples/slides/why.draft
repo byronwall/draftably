@@ -1,0 +1,15 @@
+page 16:9
+
+slide why "Orders persist before payment"
+text <<MD
+  - [Orders](@orders) write first, so a failed charge loses nothing
+  - [Payments](@payments) retries read the stored order
+  - One [queue](@q) replaces two cron jobs
+MD
+node api "API gateway"
+node orders "Orders"
+node payments "Payments" shape=pill
+node q "Retry queue" icon=inbox
+edge e1 api -> orders "create"
+edge e2 orders -> payments "authorize"
+edge e3 payments -> q "retry" kind=async

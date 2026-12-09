@@ -12,7 +12,13 @@ const esc = (s: string) =>
 function types(look: ResolvedAppearance) {
   return {
     title: typeProfile(look.title.role, true, 20, 26),
-    subtitle: typeProfile(look.annotation.role, false, 13, 18),
+    // A slide's diagram (`look.scale`) writes its footnotes at its own type.
+    subtitle: typeProfile(
+      look.annotation.role,
+      false,
+      13 * look.scale,
+      Math.round(18 * look.scale),
+    ),
   };
 }
 

@@ -1,0 +1,10 @@
+page 16:9
+
+slide slow "The report scans orders twice"
+node sql "orders_report.sql" shape=code src="queries/orders_report.sql#L1-L9" numbers=on
+range sql.scan1 lines=3-5 color=red "scan 1"
+range sql.scan2 lines=6-8 color=red "scan 2"
+text <<MD
+  - [The first subquery](@sql.scan1) reads every order row
+  - [The second](@sql.scan2) reads them again
+MD

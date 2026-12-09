@@ -49,14 +49,22 @@ execFileSync('pnpm', ['exec', 'tsc', '-p', 'tsconfig.runtime.json'], {
   stdio: 'inherit',
 });
 const { FACES } = await import('../src/model/font-faces.ts');
-const { fontMetricsVersion } = await import('../src/model/font-faces.ts');
-const identity = createHash('sha256').update(
-  readFileSync(path.join(root, 'src/model/font-metrics.json')),
-);
-for (const face of Object.values(FACES))
-  identity.update(readFileSync(path.join(root, 'src/assets/fonts', face.file)));
-if (identity.digest('hex').slice(0, 12) !== fontMetricsVersion)
-  throw Error('Update fontMetricsVersion after changing font bytes or metrics.');
+const { fontMetricsVersion, proseFontVersion, PROSE_FACES } =
+  await import('../src/model/font-faces.ts');
+// Diagram faces and slide prose faces each have a table and a stamp, so one set can change
+// without renaming the other's font families.
+for (const [table, prose, version, name] of [
+  ['font-metrics.json', false, fontMetricsVersion, 'fontMetricsVersion'],
+  ['prose-font-metrics.json', true, proseFontVersion, 'proseFontVersion'],
+] as const) {
+  const identity = createHash('sha256').update(readFileSync(path.join(root, 'src/model', table)));
+  for (const [id, face] of Object.entries(FACES))
+    if ((PROSE_FACES as readonly string[]).includes(id) === prose)
+      identity.update(readFileSync(path.join(root, 'src/assets/fonts', face.file)));
+  const digest = identity.digest('hex').slice(0, 12);
+  if (digest !== version)
+    throw Error(`Update ${name} to ${digest} after changing font bytes or metrics.`);
+}
 // Emitted declarations must also work with NodeNext, which requires file extensions. The engine
 // modules import each other with `.ts`, so Node can run them as they are; a package has only `.js`.
 for (const file of readdirSync(path.join(out, 'types'), { recursive: true }) as string[]) {
@@ -76,7 +84,7 @@ mkdirSync(path.join(out, 'fonts'), { recursive: true });
 const css = Object.values(FACES)
   .map(face => {
     cpSync(path.join(root, 'src/assets/fonts', face.file), path.join(out, 'fonts', face.file));
-    return `@font-face{font-family:'${face.family}';font-weight:${face.weight};font-style:normal;font-display:block;src:url('./fonts/${face.file}') format('woff2')}`;
+    return `@font-face{font-family:'${face.family}';font-weight:${face.weight};font-style:${face.style ?? 'normal'};font-display:block;src:url('./fonts/${face.file}') format('woff2')}`;
   })
   .join('\n');
 writeFileSync(path.join(out, 'fonts.css'), css);

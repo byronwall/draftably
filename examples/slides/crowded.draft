@@ -1,0 +1,25 @@
+# Deliberately too full: twelve long bullets beside a diagram. check reports overflow.
+page 16:9
+
+slide crowded "Everything we changed in the checkout rewrite"
+text points <<MD
+  - Orders are written to the database before any payment is attempted, so a failed or slow charge never loses the customer's cart, address or shipping choice. It ran in staging for two weeks against every payment provider before it reached all regions
+  - A failed charge no longer loses the cart: the stored order keeps every line item, the discount codes and the address the customer typed at checkout. It ran in staging for two weeks against every payment provider before it reached all regions
+  - Payment retries read the stored order instead of the request that started them, so a retry an hour later still charges the right amount to the right card. It ran in staging for two weeks against every payment provider before it reached all regions
+  - One retry queue replaces the two cron jobs that used to run out of step with each other and sometimes charged the same order twice in one night. It ran in staging for two weeks against every payment provider before it reached all regions
+  - The queue keeps each retry until it succeeds or a person gives up on it from the support tool, and it records who gave up and the reason they gave. It ran in staging for two weeks against every payment provider before it reached all regions
+  - Every retry writes an event to the order's history, so support can see what happened, when it happened and which service did it without reading logs. It ran in staging for two weeks against every payment provider before it reached all regions
+  - Refunds still use the old path through the billing service and its nightly batch, and they move to the same queue next quarter after the audit is done. It ran in staging for two weeks against every payment provider before it reached all regions
+  - The API gateway now sets an idempotency key on every create request, taken from the cart and the session, so a double click makes one order only. It ran in staging for two weeks against every payment provider before it reached all regions
+  - Duplicate creates return the first order instead of making a second one, and the response says so, so the checkout page can show the order it already has. It ran in staging for two weeks against every payment provider before it reached all regions
+  - The checkout page polls the order instead of waiting on the payment call, so a slow card network no longer times the whole page out for the customer. It ran in staging for two weeks against every payment provider before it reached all regions
+  - Alerts fire on queue depth and on the age of the oldest retry, not on each failed charge, so the on-call engineer is paged for trends and not for noise. It ran in staging for two weeks against every payment provider before it reached all regions
+  - The on-call runbook lost four pages of manual retry steps this quarter, and the two scripts it used are gone from the repository along with their cron entries. It ran in staging for two weeks against every payment provider before it reached all regions
+MD
+node api "API gateway"
+node orders "Orders"
+node payments "Payments" shape=pill
+node q "Retry queue" icon=inbox
+edge e1 api -> orders "create"
+edge e2 orders -> payments "authorize"
+edge e3 payments -> q "retry" kind=async

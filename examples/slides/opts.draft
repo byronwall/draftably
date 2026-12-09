@@ -1,0 +1,11 @@
+page 16:9
+
+slide opts "Two ways to retry"
+text "Cron jobs" <<MD
+  - Two schedules to keep in step
+  - A missed run loses the retry
+MD
+text "One queue" color=green <<MD
+  - One place to look
+  - A retry survives a restart
+MD

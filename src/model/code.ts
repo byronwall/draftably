@@ -87,6 +87,16 @@ export const CODE_TAB = 4;
 export const CODE_TYPE: TypeProfile = typeProfile('mono', true, 12, 17);
 /** Width of one column. */
 export const CODE_ADVANCE = measureText('M', CODE_TYPE);
+/** The listing's type in `look`: `CODE_TYPE`, times the look's `scale` in a slide's diagram. */
+export const codeType = (look: ResolvedAppearance) =>
+  look.scale === 1
+    ? CODE_TYPE
+    : typeProfile(
+        'mono',
+        true,
+        CODE_TYPE.size * look.scale,
+        Math.round(CODE_TYPE.lineHeight * look.scale),
+      );
 export const CODE_PAD = { x: 12, y: 10 };
 /** The caption band above the code, when the node has a quoted label. */
 export const CAPTION_HEIGHT = 26;
@@ -194,6 +204,9 @@ export interface CodeLayout {
   /** The size the listing needs, or the size it was given. */
   w: number;
   h: number;
+  /** The listing's type and the width of one column (`codeType`). */
+  type: TypeProfile;
+  adv: number;
   /** x of column 0 of the code, from the box's left edge. */
   left: number;
   /** x of column 0 of the line numbers; with `numbers=off` there are none. */
@@ -273,23 +286,25 @@ export function codeLayout(
   look: ResolvedAppearance,
   size: { width?: number; height?: number } = {},
 ): CodeLayout {
-  const adv = CODE_ADVANCE,
-    lh = CODE_TYPE.lineHeight,
+  const type = codeType(look),
+    adv = measureText('M', type),
+    lh = type.lineHeight,
+    pad = { x: CODE_PAD.x * look.scale, y: CODE_PAD.y * look.scale },
     lines = code.lines.length ? code.lines : [''],
     last = code.start + lines.length - 1,
     numberCols = code.numbers ? String(last).length : 0,
     gutterW = code.numbers ? (numberCols + GUTTER_GAP) * adv : 0,
-    band = caption ? CAPTION_HEIGHT : 0,
+    band = caption ? CAPTION_HEIGHT * look.scale : 0,
     longest = Math.max(...lines.map(columns)),
-    captionW = caption ? measureText(caption, look.annotation) + 2 * CODE_PAD.x : 0,
+    captionW = caption ? measureText(caption, look.annotation) + 2 * pad.x : 0,
     column = labelColumn(code, look),
     inside = code.labels === 'inside',
     // Inside, the label column takes the right padding's place: the code ends a gap before it.
     // Outside, a lane right of the box holds the leaders and labels.
-    extra = column && inside ? column + TAG_INSET + TAG_GAP - CODE_PAD.x : 0,
-    narrowest = Math.ceil(2 * CODE_PAD.x + gutterW + extra + 8 * adv),
+    extra = column && inside ? column + TAG_INSET + TAG_GAP - pad.x : 0,
+    narrowest = Math.ceil(2 * pad.x + gutterW + extra + 8 * adv),
     natural = Math.ceil(
-      Math.max(MIN_WIDTH, captionW, 2 * CODE_PAD.x + gutterW + extra + longest * adv + 0.01),
+      Math.max(MIN_WIDTH, captionW, 2 * pad.x + gutterW + extra + longest * adv + 0.01),
     ),
     // The layout box: the drawn box and the outside lane. A given width is the layout box's,
     // so the lane counts in every layout, route and bounds. A narrow width gives up label width
@@ -312,18 +327,18 @@ export function codeLayout(
           : size.width,
     w = frame + lane,
     // A given width too narrow for both keeps half its code area for the code.
-    room = frame - 2 * CODE_PAD.x - gutterW,
+    room = frame - 2 * pad.x - gutterW,
     tagW =
       column &&
       (inside
         ? Math.max(Math.min(MIN_TAG, column), Math.min(column, room / 2 - TAG_INSET - TAG_GAP))
         : outTag),
-    reserve = tagW && inside ? tagW + TAG_INSET + TAG_GAP - CODE_PAD.x : 0,
+    reserve = tagW && inside ? tagW + TAG_INSET + TAG_GAP - pad.x : 0,
     // A small tolerance, so rounding a fitted width never costs the last column.
     cols = Math.max(4, Math.floor((room - reserve) / adv + 0.05));
   const rows: CodeRow[] = [],
     long: number[] = [],
-    top = band + CODE_PAD.y,
+    top = band + pad.y,
     // A table's header line gets a gap below it, and its rule sits in the middle of the gap.
     gap = code.table && lines.length > 1 ? TABLE_GAP : 0;
   lines.forEach((text, line) => {
@@ -343,13 +358,13 @@ export function codeLayout(
       }),
     );
   });
-  const auto = band + 2 * CODE_PAD.y + rows.length * lh + gap;
+  const auto = band + 2 * pad.y + rows.length * lh + gap;
   let more = 0,
     moreY = 0,
     moreShown = false;
   if (size.height !== undefined && auto > size.height + 0.5) {
     // Keep the rows that fit with one row to spare for "… N more lines".
-    const fit = Math.max(0, Math.floor((size.height - band - 2 * CODE_PAD.y - gap) / lh) - 1);
+    const fit = Math.max(0, Math.floor((size.height - band - 2 * pad.y - gap) / lh) - 1);
     let kept = rows.slice(0, fit);
     // Never end on part of a wrapped line: drop its earlier rows too.
     const cut = rows[fit];
@@ -367,13 +382,15 @@ export function codeLayout(
     ...(rule !== undefined
       ? {
           rule,
-          ruleEnd: Math.min(frame - CODE_PAD.x - reserve, CODE_PAD.x + gutterW + longest * adv),
+          ruleEnd: Math.min(frame - pad.x - reserve, pad.x + gutterW + longest * adv),
         }
       : {}),
     w,
     h: size.height ?? auto,
-    left: CODE_PAD.x + gutterW,
-    gutter: CODE_PAD.x,
+    type,
+    adv,
+    left: pad.x + gutterW,
+    gutter: pad.x,
     numberCols,
     cols,
     caption: band,
@@ -383,7 +400,7 @@ export function codeLayout(
     moreShown,
     long,
     frame,
-    right: frame - CODE_PAD.x - reserve,
+    right: frame - pad.x - reserve,
     ...(tagW
       ? {
           tags: inside
@@ -417,7 +434,7 @@ export function codeRuns(row: CodeRow, text: string): CodeRun[] {
 }
 
 /** x of a column, from the box's left edge. */
-export const columnX = (layout: CodeLayout, col: number) => layout.left + col * CODE_ADVANCE;
+export const columnX = (layout: CodeLayout, col: number) => layout.left + col * layout.adv;
 
 /** The line number drawn on a row, or '' on a continuation row. */
 export function rowNumber(code: CodeBlock, layout: CodeLayout, row: CodeRow, i: number) {
@@ -429,12 +446,11 @@ export function rowNumber(code: CodeBlock, layout: CodeLayout, row: CodeRow, i: 
 export function lineBand(layout: CodeLayout, line: number) {
   const rows = layout.rows.filter(r => r.line === line);
   if (!rows.length) return undefined;
-  return { y: rows[0].y, h: rows.length * CODE_TYPE.lineHeight };
+  return { y: rows[0].y, h: rows.length * layout.type.lineHeight };
 }
 
 /** The ↩ that marks a wrapped row: a hook arrow in the right margin, as a path. */
-export function wrapMarkPath(x: number, y: number) {
-  const s = CODE_TYPE.lineHeight;
+export function wrapMarkPath(x: number, y: number, s = CODE_TYPE.lineHeight) {
   // Centered in an 8px square at the middle of the row.
   const cx = x,
     cy = y + s / 2;

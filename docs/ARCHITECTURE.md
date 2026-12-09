@@ -193,6 +193,26 @@ TypeScript shared by the browser and the command line.
 | `source-edits.ts`   | Helpers that add, change and remove single statements.                                          |
 | `project.ts`        | A compiled scene as an editor `Diagram`, and the canonical geometry the CLI prints.             |
 | `inline-sources.ts` | Exports: each `src=` on a code node becomes an inline `<<TAG` body, so the export stands alone. |
+| `slides.ts`         | Decks: reads `page`/`slide`/`text`, lays out one slide and draws it as SVG (see below).         |
+
+### The slide layer
+
+A file with a `slide` line is a deck. `slides.ts` reads it with `parseDeck`; `syntax.ts`
+`parseModel` refuses slide words, so a file with no `slide` line takes the diagram path unchanged.
+
+- **Text.** `model/prose.ts` reads a text body (a Markdown subset). `layoutProse` is the one
+  function that breaks lines with the font metrics; measuring and drawing both use its result.
+- **Diagram.** The slide's node, group and edge lines become a `Model` that goes through
+  `compileParsed` in `compile.ts`, the same pipeline as `compile`. The slide sets the look's
+  `scale` override (`model/appearance.ts`), so titles, padding, code type and line ends are laid
+  out at the slide's label size. A drawing is never scaled after layout.
+- **Fit.** `layoutSlide` takes the largest type that fits: body steps from 40 px down to the
+  20 px floor (at 1080 high), and at each body the diagram label from 32 px down, normal then
+  tight spacing. At each step it tries every arrangement, the root's direction and fold
+  variants, and normal or roomy diagram gaps, and keeps the fit with the least empty area. Past the floor it reports `overflow` with the block
+  id and pixels.
+- **Draw.** `slideSvg` draws the layout. `inspect` (SVG and PNG) and the viewer's start-page
+  picture all call it. The Editor shows a deck as read-only.
 
 Groups and the opinionated root layouts follow a few rules:
 

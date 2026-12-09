@@ -174,6 +174,12 @@ export async function compile(source: string, files?: CodeFiles): Promise<Scene>
   return withIcons(scene, m);
 }
 
+/** A slide's diagram (`src/dsl/slides.ts`): a model the slide layer changed, compiled as `compile` does. */
+export async function compileParsed(m: Model): Promise<Scene> {
+  const own = withOrgcharts(withMindmaps(m));
+  return withIcons(await compileFit(own), own);
+}
+
 /**
  * The scene with the data of every icon the file names, so each renderer draws from the diagram
  * alone. An icon no set has warns, with the closest names; its box keeps the room it reserved.
@@ -380,10 +386,13 @@ const SEQ_TOP = 24,
  */
 function participantWidth(o: SceneObject, look: ResolvedAppearance) {
   const text = Math.ceil(measureText(o.label, look.title));
-  if (o.label.includes('\n') || titleArea(o.shape, o.w, o.h, look, iconRoom(o)).width < text)
+  if (
+    o.label.includes('\n') ||
+    titleArea(o.shape, o.w, o.h, look, iconRoom(o, look.scale)).width < text
+  )
     return o.w;
   let w = SEQ_MIN_W;
-  while (w < o.w && titleArea(o.shape, w, o.h, look, iconRoom(o)).width < text) w += 4;
+  while (w < o.w && titleArea(o.shape, w, o.h, look, iconRoom(o, look.scale)).width < text) w += 4;
   return Math.min(w, o.w);
 }
 
@@ -394,9 +403,15 @@ function participantWidth(o: SceneObject, look: ResolvedAppearance) {
 function participantHeader(o: SceneObject, look: ResolvedAppearance): SceneObject {
   const w = participantWidth(o, look);
   if (o.shape !== 'box' && o.shape !== 'pill') return { ...o, w };
-  const lines = wrapTitle(o.label, titleArea(o.shape, w, o.h, look, iconRoom(o)).width, look),
+  const lines = wrapTitle(
+      o.label,
+      titleArea(o.shape, w, o.h, look, iconRoom(o, look.scale)).width,
+      look,
+    ),
     h = Math.ceil(
-      textHeight(lines, look) + iconLift(o) + 2 * Math.min(look.paddingY, SEQ_HEADER_PAD),
+      textHeight(lines, look) +
+        iconLift(o, look.scale) +
+        2 * Math.min(look.paddingY, SEQ_HEADER_PAD),
     );
   return { ...o, w, h: Math.min(o.h, h) };
 }
@@ -1265,7 +1280,10 @@ function fitWidth(o: ModelObject, base: { w: number; h: number }, look: Resolved
       ...rows.map((l, i) => measureText(l, type(i))),
     );
   let w = base.w;
-  while (titleArea(o.shape, w, base.h, look, iconRoom(o)).width < need && w < base.w * MAX_GROW)
+  while (
+    titleArea(o.shape, w, base.h, look, iconRoom(o, look.scale)).width < need &&
+    w < base.w * MAX_GROW
+  )
     w += 4;
   return Math.min(w, base.w * MAX_GROW);
 }
@@ -1292,8 +1310,8 @@ export function leafSize(
   if (o.shape === 'diamond') return diamondSize(o, size, base, look);
   const w = size?.width ?? fitWidth(o, base, look);
   // An icon before the title narrows its line; a tile icon over it adds to its height.
-  const area = titleArea(o.shape, w, size?.height ?? base.h, look, iconRoom(o)),
-    text = textHeight(wrapTitle(o.label, area.width, look), look) + iconLift(o);
+  const area = titleArea(o.shape, w, size?.height ?? base.h, look, iconRoom(o, look.scale)),
+    text = textHeight(wrapTitle(o.label, area.width, look), look) + iconLift(o, look.scale);
   if (size?.height !== undefined)
     return { w, h: size.height, overflow: text > area.maxHeight + 0.5 };
   return {
