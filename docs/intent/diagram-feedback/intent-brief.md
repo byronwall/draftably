@@ -12,95 +12,98 @@ last_updated: '2026-12-09'
 
 Many real diagrams render "not quite right", and today it is slow to turn one of them into a
 fix. Byron wants a short loop: someone sees a bad render, sends the diagram with a complaint in
-a few seconds, and the complaint becomes a tracked item that Byron can see and an agent can fix.
+a few seconds, and the complaint lands in a queue that Byron reviews and an agent works.
 
 The loop has four parts:
 
-1. **Capture.** The CLI and the draftably.dev page accept a diagram that renders badly.
-2. **Explain.** The person marks what is wrong: rectangles, arrows and notes on the render, and
-   if possible a "what I wanted" copy where they drag things to where they should be.
-3. **Review.** Byron, as admin, sees every report in the web app.
-4. **Drain.** An agent reads the reports through an authenticated API or MCP, opens issues,
-   fixes them and marks them resolved.
+1. **Capture.** Anyone, with no sign-in at first, sends a diagram from the CLI, by dropping or
+   pasting a draftably PNG on draftably.dev, or with **Report a problem** in the editor.
+2. **Explain.** The person marks what is wrong with rectangles, arrows and notes on top of the
+   render. When they can, they also drag shapes to where they wanted them.
+3. **Review.** Byron, as admin, sees every report on draftably.dev.
+4. **Triage.** An agent reads the queue, groups reports by cause, and opens one GitHub issue
+   per cause. Not every report earns an issue. Only Byron closes reports.
 
-Privacy makes the loop possible. People will only send real diagrams if the words are gone. The
-upload must keep the layout, sizes and structure exactly, but replace the text with
-garbled text of the same length, so the diagram still looks real and still shows the bug.
+Privacy makes the loop possible. People will only send real diagrams if their words are gone.
+Every label and id is replaced before upload, with real words that fit the same space, keep the
+capitalization and keep code style. The garbled diagram must look like a real diagram and must
+draw with exactly the same geometry, so the bug is still there.
 
 ## What matters most
 
-- **The bug survives anonymizing.** A garbled diagram must render with the same geometry as the
-  original. If the garbled copy does not show the problem, the report is useless.
-- **Sending a report is fast.** From the CLI it is one command; in the browser it is one button
-  and a short form.
-- **"Got vs wanted" is clear.** A picture of what rendered next to what the person expected
-  explains a layout bug better than prose.
-- **Agents can work the queue.** Reports are structured data an agent can list, claim, link to
-  an issue or PR, and close.
+- **The bug survives garbling.** Same shapes, sizes, wraps and routes as the original. If the
+  garbled copy does not show the problem, the report is useless.
+- **The garbled copy reads like a real diagram.** "Otter Queue" and `parseHeron()`, not
+  "Xqzt Pwlm". Keywords stay; names change.
+- **Sending is fast.** One CLI command, one drop or paste, or one button.
+- **Agents do the sorting.** Byron sees causes with linked reports, not a pile of duplicates.
 
 ## The experience you appear to want
 
-A person runs `draftably` on a file and sees a crowded group. They send it from the CLI or open
-the report view on draftably.dev. The page shows the diagram with garbled labels. They draw a
-box around the problem, add a note ("these two should sit side by side"), and drag the two
-shapes to where they belong. They send it. Byron sees the report in an admin list with the
-original render, the annotations and the "wanted" version. Later an agent pulls the open
-reports, groups them by cause, files issues, fixes the layout code, and marks each report fixed
-with a link to the PR.
+A person runs `draftably` on a file and sees a crowded group. They run a report command, or drop
+the exported PNG on draftably.dev. The page shows the diagram with garbled words. They draw a box
+around the problem, write "these two should sit side by side", and drag the two shapes over.
+They send it. Byron sees the report in an admin list: the render, the marks, and the moved
+version. An agent pulls new reports, finds that three of them share one layout cause, opens one
+issue for that cause, and links the three reports to it.
 
 ## Boundaries
 
 ### Must be true
 
-- The text in an upload is garbled; layout, sizes, shapes, groups and connections are kept.
-- Nothing the person did not choose to send leaves their machine.
-- The stored report holds the diagram, the complaint and the annotations together.
-- Only Byron (and agents he authorizes) can read the queue.
+- Every label and id is replaced before anything leaves the machine.
+- Garbled words are real words that fit the original width, keep case, and keep code tokens:
+  `function`, `=>` and backticks stay; `getUserBilling` becomes something like `getOtterHarbor`.
+- The garbled diagram compiles to the same geometry as the original.
+- Marks are a layer on the render, stored with the report.
+- Only Byron, and agents he authorizes, can read the queue.
 
 ### Must be avoided
 
-- A garbled copy that lays out differently from the original.
+- Random-character text that is hard to look at.
+- Changing language keywords (`function` to `bunction`).
 - A heavy annotation editor. Simple marks are enough.
-- Requiring a perfect "wanted" layout. Edge routing will be hard to express by dragging;
-  "close" is good enough.
+- A report made from an already-edited diagram that no longer shows what rendered.
+- One GitHub issue per report.
 
 ## What seems settled
 
-- The CLI must be able to send reports.
-- The web app gets an admin view of all reports.
-- Agents drain the queue through an authenticated path (API, CLI or MCP).
-- Annotation is simple: rectangles, arrows, text.
+- Anonymous reports first; accounts and CLI OAuth sign-in later.
+- Three entry points: CLI, PNG drop or paste on draftably.dev, and **Report a problem** in the
+  editor, disabled once the diagram has been edited.
+- "Wanted" is both: a mark-up layer, plus moved shapes when the person can get there.
+- An agent groups reports by cause and opens one issue per cause.
+- The closing loop is Byron's alone and can be rough on day one.
 
 ## Possibilities, not decisions
 
-- Same-length garbling. Byron suggested "same character count". Layout depends on text _width_,
-  not count, so the real rule is probably "same width" (see below).
-- Moving shapes to show the wanted layout, possibly reusing the editor's own drag.
-- One GitHub issue per report, or reports grouped by cause first.
-- An MCP server versus a CLI command for agents.
+- Storing moved shapes as a second `.draft` with pinned positions.
+- An MCP tool set for the queue beside the existing `render_diagram` tools.
+- A visual code printed on the PNG so a plain screenshot still carries its source.
 
 ## Current reality that matters
 
-- **draftably.dev has no backend.** It is a static site on GitHub Pages; all state lives in the
-  browser. Storing reports needs a new hosted service with storage and auth.
-- **Text width drives layout.** `measureText` in `src/model/fonts.ts` adds up stored advance
-  widths per character from `font-metrics.json`, with no kerning. In `sans-500`, 39 of 62
-  letters and digits have a width no other one shares. So a same-count random swap will change
-  widths and can change wrapping and layout. A garbler must pick replacement words whose
-  width matches the original. Because measurement is a plain sum, this is solvable and testable.
-- **IDs leak meaning too.** `.draft` ids such as `billing-db` are text; they must be garbled
-  with one mapping so edges still connect.
-- **A local loop exists.** `draftably check --metrics` prints canonical geometry, so "garbled
-  geometry equals original geometry" can be checked on every example in the repo.
-- **Feedback today is recorded by hand.** The 23 October viewer review went from a screen
-  recording to a table of requests in `docs/intent/viewer-feedback-2026-10-23`.
+- **The backend exists.** `packages/service` is the `draftably-api` Worker behind
+  draftably.dev: D1, KV, email sign-in, API keys, OAuth for MCP apps, short links and MCP tools.
+  Reports fit there as a new table, endpoints and MCP tools. There is no admin role yet.
+- **PNGs already carry their source.** `src/model/embed.ts` writes the source to an `iTXt`
+  chunk, and `site/reopen.ts` opens a dropped or pasted PNG, `.draft` or SVG. A screenshot loses
+  the chunk; there is no visual barcode today.
+- **Text width drives layout.** `measureText` in `src/model/fonts.ts` sums stored per-character
+  widths, with no kerning. Most letters have a width no other letter shares, so a same-length
+  swap changes widths. Word choice must match width; because the sum is plain, a compile can
+  check every choice.
+- **There is a local check.** `draftably check --metrics` prints canonical geometry, so
+  "garbled equals original" can be tested on every example.
+- **The service logs MCP sources.** `mcp_calls` stores full arguments. A report tool must not
+  log anything before garbling, and should garble on the client.
 
 ## What still needs your input
 
-The product-flow questions are asked in the conversation. The three that most change the build:
-who can submit, where a report starts, and what the "wanted" version is stored as.
+The round 2 questions are in the conversation: abuse limits for anonymous uploads, what the
+sender gets back, and how strictly the "same geometry" rule holds.
 
 ## Next step after confirmation
 
-Shape: pick the hosting and auth model, and prove width-preserving garbling on every example
+Shape the pipeline inside `packages/service`, and prove same-width word garbling on every example
 before building any upload path.

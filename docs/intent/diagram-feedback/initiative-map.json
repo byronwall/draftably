@@ -67,6 +67,20 @@
       "location": "docs/intent/viewer-feedback-2026-10-23/README.md",
       "anchor": "hand-built table of requests from a recording",
       "authority": "repo"
+    },
+    {
+      "id": "qa-round-1",
+      "type": "question-round",
+      "location": "conversation, 2026-12-09",
+      "anchor": "1",
+      "authority": "user"
+    },
+    {
+      "id": "service-doc",
+      "type": "doc",
+      "location": "docs/SERVICE.md; site/wrangler.jsonc; site/reopen.ts; src/model/embed.ts",
+      "anchor": "Endpoints, Short links, Sign-in keys and apps, Data; PNG iTXt draftably chunk",
+      "authority": "repo"
     }
   ],
   "intent": {
@@ -101,11 +115,11 @@
         "kind": "implementation hypothesis",
         "commitment": "tentative",
         "importance": "supporting",
-        "status": "active",
+        "status": "superseded",
         "time_horizon": "proof",
         "sources": ["dictation", "fonts"],
         "confidence": "high",
-        "notes": "Layout depends on width, not count; same-width replacement is the likely real rule."
+        "notes": "Superseded by C16: real words of the same width, matching case and code style."
       },
       {
         "id": "C4",
@@ -157,7 +171,7 @@
       },
       {
         "id": "C8",
-        "statement": "Agents drain complaints through auth or MCP: create issues, resolve them.",
+        "statement": "An agent triages the queue: it groups reports by cause and opens one GitHub issue per cause. Not every report becomes an issue.",
         "kind": "required behavior",
         "commitment": "explicit",
         "importance": "core",
@@ -169,7 +183,7 @@
       },
       {
         "id": "C9",
-        "statement": "Simple annotation: rectangles, arrows, text.",
+        "statement": "Annotations are a layer on top of the render: rectangles, arrows, text.",
         "kind": "desired experience",
         "commitment": "explicit",
         "importance": "supporting",
@@ -181,7 +195,7 @@
       },
       {
         "id": "C10",
-        "statement": "The person can move things to show the layout they wanted (got vs wanted).",
+        "statement": "The person can move shapes to show the wanted layout, and can always fall back to marking up the render.",
         "kind": "desired experience",
         "commitment": "explicit",
         "importance": "supporting",
@@ -193,15 +207,15 @@
       },
       {
         "id": "C11",
-        "statement": "draftably.dev is a static GitHub Pages app with no backend.",
+        "statement": "draftably.dev has a backend: the draftably-api Worker (packages/service) with D1, KV, email sign-in, API keys, OAuth for MCP apps, short links and MCP tools. Only the editor app keeps its state in the browser.",
         "kind": "current repository reality",
         "commitment": "explicit",
         "importance": "core",
         "status": "active",
         "time_horizon": "proof",
-        "sources": ["arch", "deploy"],
+        "sources": ["service-doc"],
         "confidence": "high",
-        "notes": ""
+        "notes": "Corrected after round 1; the first read missed packages/service."
       },
       {
         "id": "C12",
@@ -214,15 +228,95 @@
         "sources": ["dictation"],
         "confidence": "medium",
         "notes": ""
+      },
+      {
+        "id": "C13",
+        "statement": "Anyone can send a report, with no sign-in at first.",
+        "kind": "decision",
+        "commitment": "explicit",
+        "importance": "core",
+        "status": "active",
+        "time_horizon": "first release",
+        "sources": ["qa-round-1"],
+        "confidence": "high",
+        "notes": ""
+      },
+      {
+        "id": "C14",
+        "statement": "Later, reports need an account, and the CLI signs in to draftably.dev with OAuth.",
+        "kind": "future possibility",
+        "commitment": "explicit",
+        "importance": "supporting",
+        "status": "active",
+        "time_horizon": "later",
+        "sources": ["qa-round-1"],
+        "confidence": "high",
+        "notes": "The service already runs OAuth for MCP apps."
+      },
+      {
+        "id": "C15",
+        "statement": "A report starts from the CLI, from a dropped or pasted PNG that carries its source (as the playground and editor accept), or from Report a problem in the editor.",
+        "kind": "required behavior",
+        "commitment": "explicit",
+        "importance": "core",
+        "status": "active",
+        "time_horizon": "first release",
+        "sources": ["qa-round-1"],
+        "confidence": "high",
+        "notes": "PNGs carry source in an iTXt draftably chunk; there is no visual barcode today."
+      },
+      {
+        "id": "C16",
+        "statement": "Garbled text uses real, plausible words (animals, places) that fit the original width, keep capitalization and code style, and keep language keywords while swapping identifiers.",
+        "kind": "constraint",
+        "commitment": "explicit",
+        "importance": "core",
+        "status": "active",
+        "time_horizon": "first release",
+        "sources": ["qa-round-1"],
+        "confidence": "high",
+        "notes": "Random characters are hard to look at."
+      },
+      {
+        "id": "C17",
+        "statement": "All text and ids are replaced; nothing sensitive can survive; the result is visually identical except for the words.",
+        "kind": "constraint",
+        "commitment": "explicit",
+        "importance": "core",
+        "status": "active",
+        "time_horizon": "first release",
+        "sources": ["qa-round-1"],
+        "confidence": "high",
+        "notes": ""
+      },
+      {
+        "id": "C18",
+        "statement": "Report a problem in the editor is disabled after the person edits the diagram, because a moved diagram no longer shows what rendered.",
+        "kind": "desired experience",
+        "commitment": "explicit",
+        "importance": "supporting",
+        "status": "active",
+        "time_horizon": "first release",
+        "sources": ["qa-round-1"],
+        "confidence": "medium",
+        "notes": "Byron was unsure; disable-after-edit is his tentative answer."
+      },
+      {
+        "id": "C19",
+        "statement": "Only Byron triages and closes reports; the closing loop need not be perfect on day one.",
+        "kind": "decision",
+        "commitment": "explicit",
+        "importance": "supporting",
+        "status": "active",
+        "time_horizon": "first release",
+        "sources": ["qa-round-1"],
+        "confidence": "high",
+        "notes": ""
       }
     ],
     "themes": ["capture", "anonymize", "annotate", "admin review", "agent drain"],
     "conflicts": [],
-    "human_questions": [
-      "Who can submit reports?",
-      "Where does a report start: CLI, viewer, or the home page?",
-      "What is the wanted version stored as?"
-    ]
+    "human_questions": []
   },
   "brainstorm": {
     "status": "not-requested",
@@ -261,7 +355,57 @@
       "date": "2026-12-09",
       "event": "Created intent brief and map from the dictation and a code read; planning only.",
       "status": "planned"
+    },
+    {
+      "date": "2026-12-09",
+      "event": "Recorded round 1 answers; corrected the no-backend claim after reading packages/service.",
+      "status": "planned"
     }
   ],
-  "closure": null
+  "closure": null,
+  "question_rounds": {
+    "focus": "product flow",
+    "per_round": 5,
+    "planned_rounds": 2,
+    "status": "in-progress",
+    "rounds": [
+      {
+        "round": 1,
+        "theme": "product flow",
+        "source": "qa-round-1",
+        "questions": [
+          {
+            "n": 1,
+            "question": "Who can send a report?",
+            "answer": "Anybody, without auth at first; accounts later, with CLI OAuth against draftably.dev.",
+            "effect": "C13, C14. Anonymous upload needs abuse limits."
+          },
+          {
+            "n": 2,
+            "question": "Where does a report start?",
+            "answer": "CLI; drag, drop or paste a PNG that carries its data, like the playground and editor; Report a problem in the editor, greyed out after edits.",
+            "effect": "C15, C18."
+          },
+          {
+            "n": 3,
+            "question": "What is the wanted version saved as?",
+            "answer": "Both: an annotation layer on top, plus moved shapes when the person can get there.",
+            "effect": "C9, C10."
+          },
+          {
+            "n": 4,
+            "question": "What is hidden?",
+            "answer": "All text and ids, replaced with plausible real words of similar size, matching case and code style; keep syntax keywords.",
+            "effect": "C16, C17; C3 superseded."
+          },
+          {
+            "n": 5,
+            "question": "When is a report finished?",
+            "answer": "An agent triages, groups by cause, opens one issue per cause; closing is admin-only and can be rough.",
+            "effect": "C8, C19."
+          }
+        ]
+      }
+    ]
+  }
 }
