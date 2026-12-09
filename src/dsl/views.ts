@@ -277,6 +277,16 @@ export function viewOf(
         line,
       );
   }
+  // A timeline places every row on one axis, and lanes give every node a lane: a part of either
+  // is not the same drawing.
+  const rootLayout = model.layouts.find(l => l.scope === 'root')?.algorithm;
+  if ((rootLayout === 'timeline' || rootLayout === 'lanes') && !(all && !collapsed.size))
+    fail(
+      rootLayout === 'timeline'
+        ? `A timeline draws whole: use show all, or zoom into a stretch with the timeline's zoom=START..END.`
+        : `A lanes diagram draws whole: use show all, without collapse= or context=.`,
+      line,
+    );
   // The parent each drawn object keeps: its nearest drawn group, or the root.
   const parentOf = (id: string) =>
     ancestors(id).find(a => drawn.has(a) && !collapsed.has(a)) ?? 'root';
@@ -358,13 +368,31 @@ export function viewOf(
           out.push({ ...s, args: [s.args[0], ...keep] });
         break;
       }
-      case 'layout':
+      case 'layout': {
+        if (id !== 'root' && (!drawn.has(id) || collapsed.has(id))) break;
+        let kept = s;
         // The model's reading direction was chosen for the whole drawing. A part of it reads
         // whichever way fits the slide, so the fit search may turn a plain flow root.
         if (id === 'root' && !whole && s.args[1]?.value === 'flow' && attr(s, 'direction'))
-          out.push(withAttr(s, 'direction', undefined));
-        else if (id === 'root' || (drawn.has(id) && !collapsed.has(id))) out.push(s);
+          kept = withAttr(kept, 'direction', undefined);
+        // A tree or mind map centred on a node the view leaves out centres on the first drawn node
+        // no drawn edge leads into.
+        const centre = attr(kept, 'root')?.value;
+        if (centre && !drawn.has(centre)) {
+          const into = new Set(
+              model.edges
+                .filter(e => drawn.has(e.source) && drawn.has(e.target))
+                .map(e => e.target),
+            ),
+            nodes = model.objects.filter(
+              o => o.type !== 'group' && drawn.has(o.id) && !collapsed.has(o.id),
+            ),
+            top = nodes.find(o => !into.has(o.id)) ?? nodes[0];
+          kept = withAttr(kept, 'root', top?.id);
+        }
+        out.push(kept);
         break;
+      }
       case 'range':
         if (drawn.has(id.split('.')[0])) out.push(s);
         break;

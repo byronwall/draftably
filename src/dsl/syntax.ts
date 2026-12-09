@@ -259,15 +259,18 @@ function statementOf(
 // --- Formatting --------------------------------------------------------------------------------
 
 // A `:` stays bare so `icon=logos:aws-lambda` prints as written.
-const BARE = /^[A-Za-z0-9_.+:-]+$|^->$/;
-const printWord = (w: Word) =>
-  w.quoted || !BARE.test(w.value) ? JSON.stringify(w.value) : w.value;
+const BARE = /^[A-Za-z0-9_.+:-]+$|^->$/,
+  /** A slide's `show` line takes id lists: `collapse=a,b` prints as written. */
+  LIST = /^[A-Za-z0-9_.+:,-]+$/;
+const printWord = (w: Word, bare = BARE) =>
+  w.quoted || !bare.test(w.value) ? JSON.stringify(w.value) : w.value;
 
 export function printStatement(s: Statement): string {
+  const bare = s.command === 'show' ? LIST : BARE;
   const parts = [
     (s.mark ?? '') + s.command,
-    ...s.args.map(printWord),
-    ...s.attrs.map(([k, v]) => k + '=' + printWord(v)),
+    ...s.args.map(w => printWord(w, bare)),
+    ...s.attrs.map(([k, v]) => k + '=' + printWord(v, bare)),
     ...(s.body ? ['<<' + s.body.tag] : []),
   ];
   const head = parts.join(' ') + (s.comment ? ' ' + s.comment : '');

@@ -797,6 +797,31 @@ describe('views of a model', () => {
       /show draws 13 boxes; at slide type \(\d+ px labels\) they need \d+×\d+/,
     );
     expect(note.message).toMatch(/collapse=/);
+    // A chain with no group to collapse is cut in rank order, each part starting on the box the
+    // one before it ended on.
+    const chain = Array.from({ length: 24 }, (_, i) => `node n${i} "Check the step number ${i}"`)
+      .concat(Array.from({ length: 23 }, (_, i) => `edge e${i} n${i} -> n${i + 1}`))
+      .join('\n');
+    const long = await layoutDeck(parseDeck(`${chain}\nslide all "All"\nshow all\n`)),
+      cut = long.diagnostics.find(d => d.code === 'crowded-view')!.message,
+      parts = [...cut.matchAll(/`show ([^`]+)`/g)].map(m => m[1].split(' '));
+    expect(cut).toMatch(new RegExp(`show it on ${parts.length} slides: \`show n0 `));
+    expect(parts.length).toBeGreaterThanOrEqual(2);
+    for (let i = 1; i < parts.length; i++) expect(parts[i][0]).toBe(parts[i - 1].at(-1));
+    expect(new Set(parts.flat())).toEqual(new Set(Array.from({ length: 24 }, (_, i) => `n${i}`)));
+    // Each part, shown as its own slide, fits.
+    const split = await layoutDeck(
+      parseDeck(
+        `${chain}\n${parts.map((p, i) => `slide s${i} "Part ${i}"\nshow ${p.join(' ')}`).join('\n')}\n`,
+      ),
+    );
+    expect(split.diagnostics.filter(d => d.code === 'crowded-view')).toEqual([]);
+    // A timeline draws whole.
+    expect(() =>
+      parseDeck(
+        `layout root timeline\nnode a "A" at=2025-01-01\nnode b "B" at=2025-02-01\nslide one "One"\nshow a\n`,
+      ),
+    ).toThrow(/A timeline draws whole: use show all, or zoom/);
     // An unknown id names the nearest one.
     expect(() =>
       parseDeck(tour.replace('show platform context=1', 'show platfrom context=1')),
@@ -835,5 +860,9 @@ describe('views of a model', () => {
     expect(renamed).toMatch(/^show api order_svc focus=api$/m);
     expect(renamed).toMatch(/^edge e1 api -> order_svc$/m);
     expect(setFields(source, 'db', ['label=Postgres'])).toMatch(/^node db "Postgres"$/m);
+    // An edit keeps the author's unquoted id lists.
+    expect(removeIds(tour, ['lake'])).toMatch(
+      /^show clients platform data collapse=platform,data$/m,
+    );
   });
 });

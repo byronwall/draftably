@@ -662,11 +662,26 @@ export function typeScale(page: Pick<Page, 'w' | 'h'>, b: number, appearance: Di
  * titles, so the step is about 24 px at 1080p.
  */
 export function labelStep(page: Pick<Page, 'w' | 'h'>, appearance: DiagramAppearance) {
-  const s = pageScale(page),
-    base = resolveAppearance(appearance),
+  const s = pageScale(page);
+  if (LABEL_FLOOR) return LABEL_FLOOR * s;
+  const base = resolveAppearance(appearance),
     least = Math.min(base.annotation.size, base.detail.size, 12) / base.title.size;
   return (STEPS.find(step => step * least >= STEPS[0] - 1e-9) ?? STEPS.at(-1)!) * s;
 }
+
+/**
+ * A measurement knob, not part of the language: `DRAFTABLY_LABEL_FLOOR=18` sets the least diagram
+ * label in px at 1080p, for `scripts/slide-views.ts` to measure how many examples a lower floor
+ * would fit. Unset, the floor is `labelStep`'s.
+ */
+const LABEL_FLOOR =
+  (typeof process !== 'undefined' && Number(process.env?.DRAFTABLY_LABEL_FLOOR)) || 0;
+
+/** The label sizes from `top` down to `least`, largest first: the scale's steps, and `least`. */
+const labelsDown = (top: number, least: number, s: number) => {
+  const out = STEPS.map(x => x * s).filter(x => x <= top + 1e-9 && x > least + 1e-9);
+  return [least, ...out].reverse();
+};
 
 /** The widest a diagram's gaps grow on a slide with room to spare. */
 const ROOMY = 1.4;
@@ -1325,10 +1340,9 @@ async function fitAt(deck: Deck, slide: Slide, b: number): Promise<{ fit?: Fit; 
       : diagram && slide.blocks.length === 1
         ? await aloneLabels(diagram, h.t.label, regionOf(deck.page, h), tight, s)
         : diagram
-          ? STEPS.filter(x => x <= LABEL_TOP)
-              .map(x => x * s)
-              .filter(x => x >= h.t.label - 1e-9 && x < h.t.body - 1e-9)
-              .reverse()
+          ? labelsDown(Math.min(LABEL_TOP * s, h.t.body - 1e-6), h.t.label, s).filter(
+              x => x < h.t.body - 1e-9,
+            )
           : [];
     let cramped: Fit | undefined;
     for (const label of labels.length ? labels : [h.t.label]) {
@@ -1383,9 +1397,7 @@ async function fitAt(deck: Deck, slide: Slide, b: number): Promise<{ fit?: Fit; 
 async function aloneLabels(block: DiagramBlock, least: number, r: Rect, tight: boolean, s: number) {
   const drawn = await drawDiagram(block, least, tight),
     grow = Math.max(...drawn.map(d => Math.min(r.w / d.w, r.h / d.h))),
-    steps = STEPS.filter(x => x <= ALONE_TOP)
-      .map(x => x * s)
-      .filter(x => x >= least - 1e-9),
+    steps = labelsDown(ALONE_TOP * s, least, s).reverse(),
     above = steps.find(x => x > least * grow + 1e-9);
   return steps.filter(x => above === undefined || x <= above + 1e-9).reverse();
 }
@@ -1586,7 +1598,7 @@ function crowdedNote(
         ? [
             `collapse=${inner.map(g => g.id).join(',')}, then show ${inner.length > 1 ? `each of ${inner.map(g => g.id).join(', ')}` : inner[0].id} on its own slide`,
           ]
-        : [`show half of ${top.length ? `${top[0].id}'s nodes` : 'the ids'} on each of two slides`];
+        : [splitNote(slide, d, region)];
   return {
     level: 'warning',
     code: 'crowded-view',
@@ -1594,6 +1606,61 @@ function crowdedNote(
     line: slide.view?.line ?? block.line,
     ids: [slide.id, block.id],
   };
+}
+
+/**
+ * A view with no group to collapse, cut in rank order: its shown boxes sorted by their step along
+ * the edges (sources first), in as many runs as the drawing is too large for the space, each run
+ * starting with the box the one before it ended on, so the reader keeps their place. A drawing
+ * grows about in proportion to its boxes, so the count comes from the size: the larger of how far
+ * it overflows on its worse side and how far its area does, with room to spare: a part's drawing
+ * folds where the whole did, so it shrinks less than its count of boxes.
+ */
+const SPLIT_ROOM = 1.5;
+
+function splitNote(
+  slide: Slide,
+  d: { w: number; h: number; label: number; scene: Scene },
+  region: Rect,
+) {
+  const view = slide.view!,
+    boxes = d.scene.objects.filter(
+      o => o.type === 'node' && view.covers.has(o.id) && !view.stubs.includes(o.id),
+    );
+  // Stubs crowd a part as much as its own boxes: drop them first.
+  const stubs = view.stubs.length ? `drop context= (${view.stubs.length} stubs), or ` : '';
+  if (boxes.length < 3) return `${stubs}show each id on its own slide`;
+  // Each box's step: the longest run of edges into it from a box with none.
+  const ids = new Set(boxes.map(o => o.id)),
+    edges = d.scene.edges.filter(
+      e => ids.has(e.source) && ids.has(e.target) && e.source !== e.target,
+    ),
+    rank = new Map(boxes.map(o => [o.id, 0]));
+  for (let pass = 0; pass < boxes.length; pass++) {
+    let changed = false;
+    for (const e of edges)
+      if (rank.get(e.target)! < rank.get(e.source)! + 1 && rank.get(e.source)! < boxes.length) {
+        rank.set(e.target, rank.get(e.source)! + 1);
+        changed = true;
+      }
+    if (!changed) break;
+  }
+  const order = [...boxes].sort(
+      (a, b) => rank.get(a.id)! - rank.get(b.id)! || a.y - b.y || a.x - b.x,
+    ),
+    room = { w: region.w - 2 * d.label, h: region.h - 2 * d.label },
+    over = Math.max(d.w / room.w, d.h / room.h, (d.w * d.h) / (room.w * room.h)),
+    k = Math.max(2, Math.min(Math.ceil(over * SPLIT_ROOM), Math.floor(order.length / 2))),
+    size = Math.ceil((order.length + k - 1) / k),
+    parts: Scene['objects'][] = [];
+  for (let i = 0; i < order.length - 1; i += size - 1)
+    parts.push(order.slice(i, Math.min(order.length, i + size)));
+  const line = (part: Scene['objects']) => {
+    const shown = part.map(o => o.id),
+      folded = shown.filter(id => view.collapsed.has(id));
+    return `\`show ${shown.join(' ')}${folded.length ? ` collapse=${folded.join(',')}` : ''}\``;
+  };
+  return `${stubs}show it on ${parts.length} slides: ${parts.map(line).join(' then ')}`;
 }
 
 /** `crowded-view` for a view past `MAX_VIEW` boxes, which is never laid out: its size is estimated. */
@@ -2333,11 +2400,8 @@ async function settleLikes(deck: Deck, body: number) {
     const alone = run.every(x => x.blocks.length === 1);
     let top = (alone ? ALONE_TOP : LABEL_TOP) * s;
     for (const x of run) top = Math.min(top, (await fitAt(deck, x, body)).fit?.label ?? t.label);
-    const labels = STEPS.map(x => x * s).filter(
-      x => x <= top + 1e-9 && x >= t.label - 1e-9 && (alone || x < t.body - 1e-9),
-    );
     // Largest first: the run takes the largest label at which it is one picture.
-    labels.reverse();
+    const labels = labelsDown(top, t.label, s).filter(x => alone || x < t.body - 1e-9);
     let fallback: Awaited<ReturnType<typeof tryRun>> | undefined,
       done = false;
     for (const label of labels.length ? labels : [t.label]) {
@@ -2817,7 +2881,12 @@ function mapSpot(l: SlideLayout, p: PlacedDiagram): Rect {
   const r = p.drawn.map!,
     own = { x: p.x + r.x - p.drawn.x, y: p.y + r.y - p.drawn.y, w: r.w, h: r.h };
   if (l.blocks.length !== 1) return own;
-  const spot = { x: l.region.x + l.region.w - r.w, y: l.region.y + l.region.h - r.h, w: r.w, h: r.h },
+  const spot = {
+      x: l.region.x + l.region.w - r.w,
+      y: l.region.y + l.region.h - r.h,
+      w: r.w,
+      h: r.h,
+    },
     pad = p.label * 0.8;
   const clear = p.scene.objects.every(o => {
     const x = p.x + o.x - p.drawn.x,
