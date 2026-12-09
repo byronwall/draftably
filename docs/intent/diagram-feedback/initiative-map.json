@@ -8,7 +8,7 @@
     "last_updated": "2026-12-09",
     "summary": "People send badly rendered diagrams, with text garbled but layout kept, plus annotations and a wanted layout; Byron reviews them in an admin view and agents drain them into issues and fixes.",
     "status": "planned",
-    "next_action": "Run the first proof: garble all 321 tracked .draft files and compare compiled geometry."
+    "next_action": "Write the implementation plan; the garbler layer comes first, with the 321-file check as its regression test."
   },
   "artifacts": {
     "intent_brief": {
@@ -95,6 +95,13 @@
       "location": "src/model/strip.ts; src/state/files.ts; site/reopen.ts",
       "anchor": "decodeStrip; readImageSource reads only the metadata chunk",
       "authority": "repo"
+    },
+    {
+      "id": "user-2026-12-09-drift",
+      "type": "transcript",
+      "location": "conversation, 2026-12-09",
+      "anchor": "flag that the layout changed on submission ... accept it as it is or allow the original unredacted text and then just apologize; not a pixel perfect research project",
+      "authority": "user"
     }
   ],
   "intent": {
@@ -386,6 +393,18 @@
         "sources": ["qa-round-2"],
         "confidence": "high",
         "notes": "Byron asked why the strip was missed."
+      },
+      {
+        "id": "C25",
+        "statement": "When the garbled copy lays out differently, flag it at send time and let the sender send it as is or send the original text, with an apology. Close is good enough; no pixel-perfect research.",
+        "kind": "decision",
+        "commitment": "explicit",
+        "importance": "core",
+        "status": "active",
+        "time_horizon": "first release",
+        "sources": ["user-2026-12-09-drift"],
+        "confidence": "high",
+        "notes": "Resolves the open drifted-report choice. Sending original text is the sender opting out of garbling for that report."
       }
     ],
     "themes": ["capture", "anonymize", "annotate", "admin review", "agent drain"],
@@ -432,7 +451,8 @@
     "first_proof": {
       "question": "Does same-length, same-case word garbling keep node boxes and edge routes identical across real diagrams?",
       "artifact": "Local script over all 321 tracked .draft files: garble, compile both, compare canonical geometry; count matches, non-word fallbacks and failing constructs; 10 side-by-side renders.",
-      "decision_rule": "Nearly all match with few non-words: build as shaped. One construct breaks: keep its tokens. Broad failure: fall back to width-class letters for unmatched words."
+      "decision_rule": "Nearly all match with few non-words: build as shaped. One construct breaks: keep its tokens. Broad failure: fall back to width-class letters for unmatched words.",
+      "result": "2026-12-09: ladder of curated then dictionary words keeps exact geometry on 308/317 (97.2%); population scramble 102/317; letter repair rebuilds near-originals and is dropped. Report: planning tasks/TASK-0133/garble-proof.md."
     },
     "rabbit_holes": [
       "Structural text: timeline dates, byte-layout numbers, sequence messages, code tables",
@@ -441,7 +461,7 @@
       "Edge routes not following dragged shapes",
       "mcp_calls logging full arguments"
     ],
-    "open_decisions": ["Should a layout-drifted report still send with a flag, or be blocked?"]
+    "open_decisions": []
   },
   "implementation": {
     "status": "not-started",
@@ -478,6 +498,11 @@
     {
       "date": "2026-12-09",
       "event": "Wrote the shape brief.",
+      "status": "planned"
+    },
+    {
+      "date": "2026-12-09",
+      "event": "First proof done; Byron chose flag-and-ask for drifted layouts.",
       "status": "planned"
     }
   ],

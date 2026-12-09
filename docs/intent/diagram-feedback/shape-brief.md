@@ -22,11 +22,13 @@ Diagram feedback
 │   ├── Garbler (shared by CLI and browser; nothing leaves the machine before it runs)
 │   │   ├── Replaces titles, labels, notes, edge labels, footnotes, link URLs and ids
 │   │   ├── Keeps keywords, the numbers and dates that place things, icons and themes
-│   │   ├── Real words of the same length and case; code keeps its style
-│   │   │   (camelCase, snake_case, `ticks`) and swaps identifiers only
+│   │   ├── Real words of the same length and case, nearest width in the theme's
+│   │   │   fonts; code keeps its style and swaps identifiers only
+│   │   ├── Reads text, id and keyword slots from the parser, not by string matching;
+│   │   │   renamed ids keep their sort order
 │   │   ├── Drops comments; inlines `src=` code files, then garbles them
 │   │   └── Geometry check: compile both and compare node boxes and edge routes;
-│   │       retry other words; if still different, the report says "layout drifted"
+│   │       retry with dictionary words; if still different, ask the sender
 │   ├── Report page on draftably.dev (/report)
 │   │   ├── Opens from: drop or paste of a PNG (chunk or pixel strip), a .draft,
 │   │   │   or a handoff from the CLI or the editor
@@ -57,14 +59,14 @@ Diagram feedback
 
 ## Behavior
 
-| Situation                                       | Expected result                                                                                     |
-| ----------------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| Garbled geometry still differs after retries    | Send still works. The sender sees "layout drifted" first; the admin list shows the flag.            |
-| A PNG with no chunk and no strip (a screenshot) | "This image does not carry its diagram. Export it from draftably and try again."                    |
-| More than the daily cap from one address        | 429 with a plain message. Nothing is stored.                                                        |
-| The diagram was edited in the editor            | Report a problem is grey. Tooltip: reports are only for the diagram as it was opened.               |
-| A report from an older draftably                | Its version is stored. The admin view and the agent draw it with the current version and show both. |
-| The PNG the page renders for the report         | Its chunk and strip hold the garbled source, never the original.                                    |
+| Situation                                       | Expected result                                                                                             |
+| ----------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| Garbled geometry still differs after retries    | "The layout changed when we hid your text. Sorry." The sender picks: send as is, or send the original text. |
+| A PNG with no chunk and no strip (a screenshot) | "This image does not carry its diagram. Export it from draftably and try again."                            |
+| More than the daily cap from one address        | 429 with a plain message. Nothing is stored.                                                                |
+| The diagram was edited in the editor            | Report a problem is grey. Tooltip: reports are only for the diagram as it was opened.                       |
+| A report from an older draftably                | Its version is stored. The admin view and the agent draw it with the current version and show both.         |
+| The PNG the page renders for the report         | Its chunk and strip hold the garbled source, never the original.                                            |
 
 ## Examples
 
@@ -96,14 +98,10 @@ Worker holds no GitHub token, and grouping by cause stays a judgment call. Movin
 page garbles before it uploads. Reports are not public and have no share link. One setting turns
 off the endpoint and hides the three entry points.
 
-**First proof:** **Try:** a local script garbles all 321 tracked `.draft` files and compiles each
-pair. **Observe:** how many match node boxes and edge routes exactly, how many labels needed a
-non-word, and which constructs break (timelines, byte layouts, code, sequences); look at 10
-pairs side by side. **Decide:** if nearly every file matches with few non-words, build the garbler
-as shaped. If one construct breaks, keep its tokens and list them. If width-matching words fail
-broadly, fall back to letters with the same widths for the words that do not fit.
-
-**Open choice:** Should a "layout drifted" report still send with a flag, as shaped here, or be
-blocked?
+**First proof:** done 2026-12-09. **Try:** garble all 321 tracked `.draft` files and compile
+each pair. **Observe:** a ladder of readable words, then dictionary words, keeps exact geometry
+on 308 of 317 (97%); the old same-length placeholders keep 102. Letter repair rebuilds near
+copies ("Deploy" → "Deyoid"). **Decide:** build the ladder without repair; the misses (syntax
+tokens, serif themes) have fixes. Report: TASK-0133 `garble-proof.md`.
 
 Intent: [intent-brief.md](intent-brief.md).
