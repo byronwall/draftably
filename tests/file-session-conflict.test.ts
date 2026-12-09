@@ -161,6 +161,7 @@ it('D3: a save that lands while the event stream is down keeps the Offline statu
 it('a disk event buffered during a save that meets a 409 does not roll back the conflict', async () => {
   const fs = server(async () => {
     fs.push(src('A older'), 'a2'); // arrives while the PUT is in flight
+    fs.disk['a.draft'] = { source: src('A newest'), revision: 'a3' };
     return Response.json({ source: src('A newest'), revision: 'a3' }, { status: 409 });
   });
   const s = await session();
@@ -320,4 +321,87 @@ it('#762: a Source draft is saved as before when only our own saves moved the fi
     [src('One'), 'a1'],
     [src('Two'), 's1'],
   ]);
+});
+
+/**
+ * A server whose first save meets a 409 built for a3, after which the disk moves to a4 and the a4
+ * event overtakes the 409's body. Later saves are checked against the disk as the real server does.
+ */
+function delayed409() {
+  let first = true;
+  const fs = server(async (_url, body) => {
+    const disk = fs.disk['a.draft'];
+    if (first) {
+      first = false;
+      fs.disk['a.draft'] = { source: src('A four'), revision: 'a4' };
+      fs.push(src('A four'), 'a4');
+      return Response.json({ source: src('A three'), revision: 'a3' }, { status: 409 });
+    }
+    if (body.base !== disk.revision) return Response.json(disk, { status: 409 });
+    fs.disk['a.draft'] = { source: body.source, revision: 'saved' };
+    return Response.json({ revision: 'saved' });
+  });
+  return fs;
+}
+
+it('#764: a 409 overtaken by a newer disk event ends on the disk version, edit still held', async () => {
+  delayed409();
+  const s = await session();
+  await s.openFileSession('a.draft');
+  await settle(s);
+  await s.typeSource(src('My edit'), 1);
+  await s.settleSave();
+  // Neither the 409 nor the event says which is newer, so the session reads the file again.
+  expect(s.conflictProposal()).toBe(src('My edit'));
+  await vi.waitFor(() => expect(s.currentSource()).toBe(src('A four')));
+  await settle(s);
+  expect(s.fileStatus()).toBe('conflict');
+  expect(s.conflictProposal()).toBe(src('My edit'));
+});
+
+it('#764: an event that arrives during that read is not replaced by the read', async () => {
+  const fs = delayed409();
+  let reads = 0;
+  fs.hooks.onGet = async () => {
+    // The first read after the 409 is answered with a4, but a5 reaches the browser first.
+    if (reads++ !== 1) return;
+    fs.disk['a.draft'] = { source: src('A five'), revision: 'a5' };
+    fs.push(src('A five'), 'a5');
+  };
+  const s = await session();
+  await s.openFileSession('a.draft'); // read 0
+  await settle(s);
+  await s.typeSource(src('My edit'), 1);
+  await s.settleSave();
+  await vi.waitFor(() => expect(s.currentSource()).toBe(src('A five')));
+  await new Promise(resolve => setTimeout(resolve, 50));
+  await settle(s);
+  expect(s.currentSource()).toBe(src('A five'));
+  expect(s.conflictProposal()).toBe(src('My edit'));
+});
+
+it('#764: "Save my edit over it" pressed during that read never loses the edit', async () => {
+  const fs = delayed409();
+  let release!: () => void;
+  const paused = new Promise<void>(resolve => (release = resolve));
+  let reads = 0;
+  fs.hooks.onGet = async () => {
+    if (reads++ === 1) await paused;
+  };
+  const s = await session();
+  await s.openFileSession('a.draft');
+  await settle(s);
+  await s.typeSource(src('My edit'), 1);
+  await s.settleSave();
+  expect(s.conflictProposal()).toBe(src('My edit'));
+  s.saveProposalOverDisk(); // based on a3, which the disk no longer holds
+  release();
+  await s.settleSave();
+  await new Promise(resolve => setTimeout(resolve, 50));
+  await s.settleSave();
+  await settle(s);
+  // The user chose to replace a3, not a4: the edit is held again, against a4.
+  expect(s.conflictProposal()).toBe(src('My edit'));
+  expect(s.currentSource()).toBe(src('A four'));
+  expect(fs.disk['a.draft'].revision).toBe('a4');
 });

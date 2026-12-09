@@ -578,9 +578,14 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
           return;
         }
         if (res.status === 409) {
-          // The 409 carries the file as it is now; an event buffered before it is no newer.
+          // The 409 carries the file as the server read it. An event buffered during the save
+          // that names another revision was sent before or after that read: revision ids carry
+          // no order, and neither does arrival. So hold the edit against the 409's version and
+          // read the file again to learn which one the disk holds.
+          const heardOther = externalDuringSave && externalDuringSave.revision !== body.revision;
           externalDuringSave = null;
           enterConflict(body.source, body.revision);
+          if (heardOther) void readDisk(session);
           return;
         }
         if (!res.ok) {
@@ -610,6 +615,33 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
       // The file was replaced while this save was in flight: handle it as if it arrived now. A
       // save that restarted buffers it again; an edit the save did not land becomes a conflict.
       if (external) onExternalChange(external.source, external.revision);
+    }
+  }
+
+  /**
+   * Read the file from the server and take it as a change on disk. For when two reports of the
+   * disk disagree and nothing says which is newer. A report that arrives during the read has the
+   * same doubt, so the read is made again; when the disk will not stay still, the stream's own
+   * order stands.
+   */
+  async function readDisk(session: FileSessionInfo | null) {
+    for (let tries = 0; tries < 4; tries++) {
+      const before = heard;
+      let info: FileSessionInfo;
+      try {
+        const res = await fetch(`./api/session${fileQuery}`, {
+          headers: { accept: 'application/json' },
+        });
+        if (!res.ok) return;
+        info = await res.json();
+      } catch {
+        // The stream catches up on its own when the server is back.
+        return;
+      }
+      if (state.info() !== session) return;
+      if (heard !== before) continue;
+      if (takeFiles(info.files) && info.revision === diskRevision) void showSource(localSource);
+      return onExternalChange(info.source, info.revision);
     }
   }
 
@@ -1194,7 +1226,11 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
     return acceptDisk(info.source, info.revision);
   }
 
+  /** Counts the reports of the file on disk, so a read can tell that one arrived meanwhile. */
+  let heard = 0;
+
   function onExternalChange(source: string, revision: string) {
+    heard++;
     if (revision === diskRevision) return;
     if (saving) externalDuringSave = { source, revision };
     else if (localSource !== diskSource) enterConflict(source, revision);
