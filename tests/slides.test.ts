@@ -5,6 +5,8 @@ import {
   hasSlides,
   labelStep,
   layoutSlide,
+  MAX_COMPILES,
+  MAX_ROUTED,
   pageScale,
   parseDeck,
   slideSvg,
@@ -216,6 +218,24 @@ describe('slides', () => {
     expect(parseDeck(removeIds(source, ['retry.text1'])).slides[1].blocks.map(b => b.kind)).toEqual(
       ['diagram'],
     );
+  });
+
+  it('bounds the fit search by count: a dense diagram routes a few drawings, not sixty', async () => {
+    // Break-it C11: 12 boxes and 30 lines took 12 s, as every rung routed ten drawings.
+    const nodes = Array.from({ length: 12 }, (_, i) => `node n${i} "Service ${i}"`),
+      edges = Array.from(
+        { length: 30 },
+        (_, i) => `edge e${i} n${i % 12} -> n${(i * 5 + 1) % 12} "call"`,
+      ),
+      deck = parseDeck(
+        ['page 1:1', 'slide s "Dense"', 'text <<MD', '  - a point', 'MD', ...nodes, ...edges].join(
+          '\n',
+        ),
+      ),
+      layout = await layoutSlide(deck, deck.slides[0]);
+    expect(layout.work.compiles).toBeLessThanOrEqual(MAX_COMPILES);
+    expect(layout.work.routed).toBeLessThanOrEqual(MAX_ROUTED);
+    expect(layout.work.routed).toBeGreaterThan(0);
   });
 
   it('refuses a text body past its limit instead of laying it out', () => {

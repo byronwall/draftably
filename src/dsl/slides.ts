@@ -412,12 +412,15 @@ export interface SlideLayout {
   blocks: Placed[];
   arrangement: Arrangement;
   tight: boolean;
+  /** The fit search's diagram compiles and routed drawings: both bounded by count. */
+  work: { compiles: number; routed: number };
   diagnostics: Diagnostic[];
 }
 
 /** A drawn diagram at one spacing and one root variant, with its drawing's size. */
 interface Drawn {
-  svg: string;
+  /** The drawing's markup, once it is routed; until then its box is an estimate. */
+  svg?: string;
   w: number;
   h: number;
   /** The frame's corner in the drawing's own coordinates. */
@@ -427,6 +430,28 @@ interface Drawn {
   label: number;
   variant: string;
 }
+
+/**
+ * The fit search's work on one slide's diagram. A compile is cheap; routing a drawing (what
+ * `frameOf` does) is not: about 190 ms for 12 boxes and 30 lines. So the search sizes drawings
+ * from their boxes and routes only the ones a fit depends on, and both are bounded by count.
+ */
+interface Search {
+  drawings: Map<string, Promise<Drawn[]>>;
+  /** Node widths at normal type, compiled once. */
+  widths?: Promise<Map<string, number>>;
+  /** The root variant the first rung picked; later rungs draw only it. */
+  variant?: string;
+  /** What a routed frame adds round the boxes, per pixel of label type. */
+  margin?: { l: number; t: number; r: number; b: number };
+  compiles: number;
+  routed: number;
+}
+
+/** Most diagram compiles, and most routed drawings, one slide's fit search makes. */
+const MAX_COMPILES = 120,
+  MAX_ROUTED = 8;
+export { MAX_COMPILES, MAX_ROUTED };
 
 /** The ways the diagram's root can read, tried for a slot (spike: see the plan). */
 function rootVariants(m: Model): Array<{ label: string; layout: Partial<ModelLayout> }> {
@@ -485,42 +510,97 @@ function atSlideType(
 }
 
 /**
- * Draw a diagram block at `label` type, at each root variant. `tight` closes its gaps a step;
- * otherwise it is drawn at its gaps and at `ROOMY` times them, so a sparse slide can spread it.
+ * Draw a diagram block at `label` type, at each root variant (or the one the search picked).
+ * `tight` closes its gaps a step; otherwise it is drawn at its gaps and at `ROOMY` times them,
+ * so a sparse slide can spread it. The drawings are sized from their boxes, not routed.
  */
 async function drawDiagram(
   block: DiagramBlock,
   label: number,
   tight: boolean,
-  cache: Map<string, Promise<Drawn[]>>,
+  search: Search,
 ): Promise<Drawn[]> {
   const key = `${label}:${tight}`;
-  if (!cache.has(key))
-    cache.set(
+  if (!search.drawings.has(key))
+    search.drawings.set(
       key,
       (async () => {
         const m = block.model,
           look = resolveAppearance(m.appearance),
           k = label / look.title.size;
         // Node widths at normal type: the drawing the file makes in the diagram view.
-        const plain = await compileParsed(m),
-          widths = new Map(
+        search.widths ??= compileParsed(m).then(plain => {
+          search.compiles++;
+          return new Map(
             plain.objects
               .filter(
                 o => o.type === 'node' && !o.code && o.shape !== 'diamond' && o.shape !== 'circle',
               )
               .map(o => [o.id, o.w]),
           );
-        const out: Drawn[] = [];
+        });
+        const widths = await search.widths,
+          out: Drawn[] = [];
         for (const gaps of tight ? [0.75] : [1, ROOMY])
           for (const v of rootVariants(m)) {
-            const scene = await compileParsed(atSlideType(m, k, gaps, widths, v.layout));
-            out.push({ ...frameOf(scene, block.id), label, variant: v.label });
+            if (search.variant && v.label !== search.variant) continue;
+            if (search.compiles >= MAX_COMPILES && out.length) break;
+            search.compiles++;
+            const scene = await compileParsed(atSlideType(m, k, gaps, widths, v.layout)),
+              d: Drawn = { ...boxOf(scene), scene, label, variant: v.label };
+            // The first drawing is routed, to learn what a frame adds round the boxes.
+            if (!search.margin) route(d, block.id, search);
+            out.push(sized(d, search));
           }
         return out;
       })(),
     );
-  return cache.get(key)!;
+  return search.drawings.get(key)!;
+}
+
+/** The union of a scene's boxes. */
+function boxOf(scene: Scene) {
+  const os = scene.objects;
+  if (!os.length) return { x: 0, y: 0, w: 0, h: 0 };
+  const x = Math.min(...os.map(o => o.x)),
+    y = Math.min(...os.map(o => o.y));
+  return {
+    x,
+    y,
+    w: Math.max(...os.map(o => o.x + o.w)) - x,
+    h: Math.max(...os.map(o => o.y + o.h)) - y,
+  };
+}
+
+/** An unrouted drawing's estimated frame: its boxes and the margin a routed frame showed. */
+function sized(d: Drawn, search: Search): Drawn {
+  if (d.svg || !search.margin) return d;
+  const m = search.margin,
+    box = boxOf(d.scene),
+    l = d.label;
+  return {
+    ...d,
+    x: box.x - m.l * l,
+    y: box.y - m.t * l,
+    w: box.w + (m.l + m.r) * l,
+    h: box.h + (m.t + m.b) * l,
+  };
+}
+
+/** Route `d` and take its real frame. The first routed drawing sets the search's margin. */
+function route(d: Drawn, id: string, search: Search) {
+  if (d.svg) return d;
+  search.routed++;
+  const f = frameOf(d.scene, id),
+    box = boxOf(d.scene),
+    l = d.label;
+  search.margin ??= {
+    l: (box.x - f.x) / l,
+    t: (box.y - f.y) / l,
+    r: (f.x + f.w - box.x - box.w) / l,
+    b: (f.y + f.h - box.y - box.h) / l,
+  };
+  return Object.assign(d, f);
 }
 
 /** The drawing of a compiled diagram as markup, cropped to its content (no frame padding). */
@@ -611,6 +691,8 @@ interface Candidate {
   /** Share of the content area no block covers. */
   white: number;
   variant?: string;
+  /** The drawing the diagram block uses. */
+  drawn?: Drawn;
 }
 
 /** The arrangements design rules 1 to 4 allow for these blocks, best first. */
@@ -642,7 +724,7 @@ export async function layoutSlide(deck: Deck, slide: Slide): Promise<SlideLayout
     look = resolveAppearance(deck.appearance),
     s = pageScale(page),
     diagnostics: Diagnostic[] = [],
-    cache = new Map<string, Promise<Drawn[]>>();
+    search: Search = { drawings: new Map(), compiles: 0, routed: 0 };
   const header = (b: number, tight: boolean) => {
     const t = typeScale(page, b, deck.appearance),
       sp = spacing(s, tight),
@@ -693,11 +775,22 @@ export async function layoutSlide(deck: Deck, slide: Slide): Promise<SlideLayout
   const modes: Arrangement[] = slide.arrange ? [slide.arrange.mode] : arrangementsFor(slide.blocks);
   type Pick = { c: Candidate; b: number; tight: boolean; label: number };
   let chosen: Pick | undefined, worst: Pick | undefined;
-  const diagram = slide.blocks.some(x => x.kind === 'diagram');
+  const diagram = slide.blocks.find((x): x is DiagramBlock => x.kind === 'diagram');
+  const total = (c: Candidate) => c.over.reduce((sum, o) => sum + o.px, 0),
+    best = (cs: Candidate[]) => cs.reduce((a, c) => (c.white < a.white - 1e-6 ? c : a)),
+    least = (cs: Candidate[]) => cs.reduce((a, c) => (total(c) < total(a) ? c : a));
+  /** Every arrangement at one rung of the ladder. */
+  const rung = async (b: number, tight: boolean, label: number) => {
+    const h = header(b, tight),
+      t = { ...h.t, label },
+      cands: Candidate[] = [];
+    for (const mode of modes)
+      cands.push(...(await arrange(mode, slide, regionOf(h), t, tight, look, s, search)));
+    return cands;
+  };
   ladder: for (let b = BODY; b >= 0; b--)
     for (const tight of [false, true]) {
-      const h = header(b, tight),
-        region = regionOf(h);
+      const h = header(b, tight);
       // The diagram takes the largest label step that fits, from LABEL_TOP and one step under
       // the body down to the least step its annotations allow.
       const labels = diagram
@@ -707,25 +800,55 @@ export async function layoutSlide(deck: Deck, slide: Slide): Promise<SlideLayout
             .reverse()
         : [];
       for (const label of labels.length ? labels : [h.t.label]) {
-        const t = { ...h.t, label },
-          cands: Candidate[] = [];
-        for (const mode of modes)
-          cands.push(...(await arrange(mode, slide, region, t, tight, look, s, cache)));
-        const fits = cands.filter(c => !c.over.length);
-        if (fits.length) {
-          chosen = {
-            c: fits.reduce((a, c) => (c.white < a.white - 1e-6 ? c : a)),
-            b,
-            tight,
-            label,
-          };
-          break ladder;
+        let cands = await rung(b, tight, label);
+        // Each rung tries every reading direction and fold until half the compiles are spent;
+        // then the best so far is kept, and the rest of the ladder only steps type.
+        if (diagram && !search.variant && search.compiles >= MAX_COMPILES / 2) {
+          const fits = cands.filter(c => !c.over.length);
+          search.variant = (fits.length ? best(fits) : least(cands)).drawn!.variant;
         }
-        const total = (c: Candidate) => c.over.reduce((sum, o) => sum + o.px, 0);
-        worst = { c: cands.reduce((a, c) => (total(c) < total(a) ? c : a)), b, tight, label };
+        // A fit on estimated sizes holds once its drawing is routed, or the rung is tried again.
+        // A near miss is routed too: the estimate can run a little large.
+        for (;;) {
+          const fits = cands.filter(c => !c.over.length);
+          if (!fits.length) {
+            const near = least(cands),
+              d = near.drawn;
+            if (
+              !d ||
+              d.svg ||
+              search.routed >= MAX_ROUTED ||
+              total(near) > 0.15 * Math.max(d.w, d.h)
+            )
+              break;
+            route(d, diagram!.id, search);
+            cands = await rung(b, tight, label);
+            continue;
+          }
+          const top = best(fits);
+          if (!top.drawn || top.drawn.svg || search.routed >= MAX_ROUTED) {
+            chosen = { c: top, b, tight, label };
+            break ladder;
+          }
+          route(top.drawn, diagram!.id, search);
+          cands = await rung(b, tight, label);
+        }
+        worst = { c: least(cands), b, tight, label };
+        if (search.compiles >= MAX_COMPILES) break ladder;
       }
     }
-  const pick = chosen ?? worst!;
+  let pick = chosen ?? worst!;
+  // The pick's drawing is routed, and the slide laid out again with its real frame.
+  if (pick.c.drawn && !pick.c.drawn.svg) {
+    const d = route(pick.c.drawn, diagram!.id, search),
+      again = (await rung(pick.b, pick.tight, pick.label)).find(
+        c => c.drawn === d && c.arrangement === pick.c.arrangement,
+      )!;
+    pick = { ...pick, c: again };
+  }
+  pick.c.blocks = pick.c.blocks.map(p =>
+    p.kind === 'diagram' ? { ...p, svg: nested(pick.c.drawn!, p.x, p.y) } : p,
+  );
   const h = header(pick.b, pick.tight),
     f = frame(h.sp),
     cover = !slide.blocks.length,
@@ -766,6 +889,7 @@ export async function layoutSlide(deck: Deck, slide: Slide): Promise<SlideLayout
     blocks: pick.c.blocks,
     arrangement: pick.c.arrangement,
     tight: pick.tight,
+    work: { compiles: search.compiles, routed: search.routed },
     diagnostics,
   };
 }
@@ -796,13 +920,13 @@ async function arrange(
   tight: boolean,
   look: ResolvedAppearance,
   s: number,
-  cache: Map<string, Promise<Drawn[]>>,
+  search: Search,
 ): Promise<Candidate[]> {
   if (mode === 'title') return [{ arrangement: 'title', blocks: [], over: [], white: 0 }];
   const sp = spacing(s, tight),
     texts = slide.blocks.filter((b): b is TextBlock => b.kind === 'text'),
     diagram = slide.blocks.find((b): b is DiagramBlock => b.kind === 'diagram'),
-    drawings = diagram ? await drawDiagram(diagram, t.label, tight, cache) : [undefined],
+    drawings = diagram ? await drawDiagram(diagram, t.label, tight, search) : [undefined],
     // In a row with a card, every block draws as a card, so their text and edges line up.
     rowCards = texts.some(b => b.card),
     // A line of body text reads best under about 80 characters.
@@ -831,7 +955,8 @@ async function arrange(
         h: d!.h,
         label: d!.label,
         scene: d!.scene,
-        svg: nested(d!, x, y),
+        // Filled in once the slide's pick is routed.
+        svg: '',
       });
     const stackAt = (placed: Array<Omit<PlacedText, 'x' | 'y'>>, x: number, y: number) => {
       for (const p of placed) {
@@ -921,6 +1046,7 @@ async function arrange(
       over: dedupe(over),
       white: 1 - covered / (region.w * region.h),
       ...(d && d.variant !== 'as written' ? { variant: d.variant } : {}),
+      ...(d ? { drawn: d } : {}),
     });
   }
   return out;
@@ -958,7 +1084,7 @@ function dedupe(over: Candidate['over']) {
 
 /** A drawing's root `<svg>` turned into a nested one placed at x, y, cropped to its content. */
 function nested(d: Drawn, x: number, y: number) {
-  return d.svg.replace(
+  return d.svg!.replace(
     /^<svg [^>]*>/,
     `<svg x="${round(x)}" y="${round(y)}" width="${round(d.w)}" height="${round(d.h)}" viewBox="${d.x} ${d.y} ${d.w} ${d.h}" overflow="visible">`,
   );
