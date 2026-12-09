@@ -3710,13 +3710,16 @@ function layoutPass(
             .filter(x => x.label && (x.source === e.source || x.target === e.source))
             .map(x => labelRoom('', '', x.label!, look).w),
         );
-        const limit = next < 0 ? length : starts[next] - gap;
-        if (
-          dx > 0 &&
-          center + dx + major(e.source) / 2 <= limit &&
-          center + dx + LANE_PITCH < starts[b]
-        )
-          shift.set(e.source, Math.max(dx, shift.get(e.source) ?? 0));
+        // A slide that would take that room pushes the next card, and every column from it
+        // on, by what it lacks. Refusing it would leave the feeder no way into the lane below
+        // but round the lane frames.
+        const end = center + dx + major(e.source) / 2,
+          push = Math.max(0, end - (next < 0 ? length : starts[next] - gap)),
+          later = (j: number) => (next >= 0 && j >= next ? push : 0);
+        if (dx <= 0 || center + dx + LANE_PITCH >= starts[b] + later(b)) continue;
+        shift.set(e.source, Math.max(dx, shift.get(e.source) ?? 0));
+        starts.forEach((s, j) => (starts[j] = s + later(j)));
+        length = next < 0 ? Math.max(length, end) : length + push;
       }
     const depth = new Map<string, number>();
     for (const lane of list) {
