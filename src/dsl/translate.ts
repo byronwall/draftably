@@ -445,7 +445,12 @@ export function translateEdit(input: EditInput): EditResult {
     writeColor(s, o.id, o.parentId ?? null);
     writeShade(s, after.styles[o.id]?.shade);
     // A copy keeps every attribute and the change mark of the object it came from.
-    for (const [key, , word] of attrsFor(type)) setAttr(s, key, word(o as Obj));
+    // A `span` belongs to a cell: a copy of a cells container is a plain container, so its
+    // children leave theirs behind.
+    const cells =
+      !!o.parentId && layoutStatement(source, sid(o.parentId))?.args[1]?.value === 'cells';
+    for (const [key, , word] of attrsFor(type))
+      if (key !== 'span' || cells) setAttr(s, key, word(o as Obj));
     setMark(s, after.styles[o.id]?.status);
     insertAfter(source, s, isDeclaration);
   }

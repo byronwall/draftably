@@ -246,3 +246,18 @@ function diff(a: ReturnType<typeof shape>, b: ReturnType<typeof shape>) {
   }
   return out;
 }
+
+// A cell's `span` is refused outside a cells layout, and the copy of a cells container is plain.
+it('duplicates a cells container: the copy is saved, without the spans', async () => {
+  const source = readFileSync(path.join(__dirname, '../examples/tcp-header.draft'), 'utf8');
+  const { createDiagramSession } = await import('../src/state/session');
+  const s = createDiagramSession();
+  await s.openExampleSession('tcp', 'tcp-header.draft', source);
+  await settle(s);
+  const before = s.currentSource();
+  s.setSelection(['tcp']);
+  s.duplicateSelection();
+  await settle(s);
+  expect(s.sourceError()).toBeFalsy();
+  expect(s.currentSource().split('\n').length).toBeGreaterThan(before.split('\n').length);
+});
