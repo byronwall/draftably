@@ -16,7 +16,7 @@ import { projectScene } from '../dsl/project';
 import { hasSlides, layoutSlide, parseDeck, slideSvg } from '../dsl/slides';
 import { DslError, readSource } from '../dsl/syntax';
 import type { PdfOptions } from '../cli/pdf';
-import { readCodeFiles } from './code-files';
+import { readCodeFiles, readImageFiles } from './code-files';
 import { createFileSession, type FileSession } from './file-session';
 
 export interface WorkspaceFile {
@@ -126,7 +126,7 @@ export function createWorkspace(root: string): Workspace {
     const draw = (async () => {
       const doc = readSource(source);
       if (hasSlides(doc)) {
-        const deck = parseDeck(doc, files);
+        const deck = parseDeck(doc, files, readImageFiles(source, full, root));
         return slideSvg(await layoutSlide(deck, deck.slides[0]));
       }
       const scene = await compile(source, files);

@@ -58,6 +58,38 @@ import { renderSvg } from '../runtime/svg-renderer';
 import { CONTEXT_FADE, withState } from '../model/status';
 import { styleOf } from '../model/graph';
 import { MAX_VIEW, membersOf, readShow, viewOf, type ModelSource, type View } from './views';
+import {
+  BLOCK_WORDS,
+  bleedImage,
+  checkImageCount,
+  embedImage,
+  imageSvg,
+  measureImage,
+  measureQuote,
+  measureStat,
+  measureTable,
+  quoteSvg,
+  readImageBlock,
+  readQuote,
+  readStat,
+  readTableBlock,
+  statInk,
+  statSize,
+  statSvg,
+  tableSvg,
+  type ImageBlock,
+  type ImageHref,
+  type Inks,
+  type OtherBlock,
+  type PlacedImage,
+  type PlacedQuote,
+  type PlacedStat,
+  type PlacedTable,
+  type StatBlock,
+  type TableBlock,
+} from './slide-blocks';
+import { IMAGE_LIMITS, type ImageFiles } from '../model/image-file';
+import { contrast } from '../model/appearance';
 
 /** Limits, so a large file reports a problem instead of hanging. */
 const MAX_SLIDES = 200,
@@ -109,7 +141,16 @@ export interface Fix {
   variant?: string;
 }
 
-export type Block = TextBlock | DiagramBlock;
+export type Block = TextBlock | DiagramBlock | OtherBlock;
+
+/** A `fit=bleed` image: it fills the page behind the title and takes no slot. */
+export const isBleed = (b: Block): b is ImageBlock => b.kind === 'image' && b.fit === 'bleed';
+/** The blocks the arrangement places: all but a bleed image. */
+export const slotsOf = (slide: Pick<Slide, 'blocks'>) => slide.blocks.filter(b => !isBleed(b));
+const bleedOf = (slide: Pick<Slide, 'blocks'>) => slide.blocks.find(isBleed);
+/** A diagram, an image in a slot or a table: what text sits beside in two columns. */
+const isFigure = (b: Block): b is DiagramBlock | TableBlock | ImageBlock =>
+  b.kind === 'diagram' || b.kind === 'table' || (b.kind === 'image' && !isBleed(b));
 
 /** A `state` line in a slide: one step that puts `ids` in focus. */
 export interface SlideState {
@@ -216,7 +257,11 @@ const SHARED = ['theme', 'theme-color', 'config'];
  * Read a deck. Throws `DslError` with a line number for the first problem, as `parseModel`
  * does; each slide's diagram goes through `parseModel` itself, so its errors are the same.
  */
-export function parseDeck(source: string | SourceDoc, files?: CodeFiles): Deck {
+export function parseDeck(
+  source: string | SourceDoc,
+  files?: CodeFiles,
+  images?: ImageFiles,
+): Deck {
   const doc = typeof source === 'string' ? readSource(source) : source;
   const statements = doc.lines.filter((l): l is Statement => l.kind === 'statement');
   const shared: Statement[] = [],
@@ -280,8 +325,10 @@ export function parseDeck(source: string | SourceDoc, files?: CodeFiles): Deck {
     model = { model: m, lines: modelLines };
   }
   const ids = new Set<string>();
+  const imageLines = statements.filter(s => s.command === 'image');
+  checkImageCount(imageLines.length, imageLines[IMAGE_LIMITS.count]?.line ?? 0);
   const slides = sections.map(({ head, lines }) => {
-    const slide = readSlide(head, lines, shared, files, model, [...ids]);
+    const slide = readSlide(head, lines, shared, files, model, [...ids], images);
     if (ids.has(slide.id)) throw new DslError(`Duplicate slide ${slide.id}.`, head.line);
     ids.add(slide.id);
     return slide;
@@ -297,7 +344,7 @@ export function parseDeck(source: string | SourceDoc, files?: CodeFiles): Deck {
 }
 
 /** Words that belong to a slide and never to the model above the first one. */
-const SLIDE_ONLY = ['text', 'show', 'build', 'say', 'subtitle'];
+const SLIDE_ONLY = ['text', 'show', 'build', 'say', 'subtitle', ...BLOCK_WORDS];
 
 function readSlide(
   head: Statement,
@@ -306,6 +353,7 @@ function readSlide(
   files?: CodeFiles,
   src?: ModelSource,
   earlier: string[] = [],
+  images?: ImageFiles,
 ) {
   const fail = (message: string, line = head.line): never => {
     throw new DslError(message, line);
@@ -332,6 +380,27 @@ function readSlide(
     if (s.command === 'text') texts.set(s, readText(s, `${id}.text${texts.size + 1}`));
   const textOf = (ref: string) =>
     [...texts.values()].find(b => ref === b.id || ref.startsWith(b.id + '.'));
+  // Stats, quotes, tables and images, each named `<slide>.<word><N>` when it has no id.
+  const others = new Map<Statement, OtherBlock>(),
+    counts = new Map<string, number>();
+  for (const s of lines) {
+    if (!(BLOCK_WORDS as readonly string[]).includes(s.command)) continue;
+    const n = (counts.get(s.command) ?? 0) + 1,
+      auto = `${id}.${s.command}${n}`;
+    counts.set(s.command, n);
+    others.set(
+      s,
+      s.command === 'stat'
+        ? readStat(s, auto)
+        : s.command === 'quote'
+          ? readQuote(s, auto)
+          : s.command === 'table'
+            ? readTableBlock(s, auto)
+            : readImageBlock(s, auto, images),
+    );
+  }
+  if ([...others.values()].filter(isBleed).length > 1)
+    fail(`Slide ${id} has two fit=bleed images. A bleed fills the page: keep one.`);
   const diagramLines: Statement[] = [],
     shows: Statement[] = [],
     asides: Array<{ text: string; near: string; line: number }> = [];
@@ -349,6 +418,8 @@ function readSlide(
       slide.subtitle = quoted('subtitle takes one quoted line: subtitle "The one-line takeaway".');
     } else if (s.command === 'text') {
       slide.blocks.push(texts.get(s)!);
+    } else if (others.has(s)) {
+      slide.blocks.push(others.get(s)!);
     } else if (s.command === 'say') {
       slide.say.push(quoted('say takes one quoted line: say "What to tell the room".'));
     } else if (s.command === 'build') {
@@ -479,11 +550,11 @@ function readSlide(
     objects = new Set(model?.objects.map(o => o.id) ?? []);
   for (const b of slide.blocks)
     if (
-      b.kind === 'text' &&
+      b.kind !== 'diagram' &&
       (objects.has(b.id) || slide.blocks.some(x => x !== b && x.id === b.id))
     )
       fail(
-        `Duplicate id ${b.id} on slide ${id}: a text block's id must differ from every other id.`,
+        `Duplicate id ${b.id} on slide ${id}: a ${b.kind} block's id must differ from every other id.`,
         b.line,
       );
   // A line id names a text block, or one of its `{#id}` lines.
@@ -528,9 +599,9 @@ function readSlide(
   }
   for (const st of slide.states)
     for (const x of st.ids)
-      if (!known(x) && !diagramIds.has(x))
+      if (!known(x) && !diagramIds.has(x) && ![...others.values()].some(b => b.id === x))
         fail(
-          `Unknown id ${x} in state ${st.id}. A slide state names boxes, lines, code ranges, text blocks or text lines.`,
+          `Unknown id ${x} in state ${st.id}. A slide state names boxes, lines, code ranges, blocks or text lines.`,
           st.line,
         );
   if (order) {
@@ -659,6 +730,12 @@ export function typeScale(page: Pick<Page, 'w' | 'h'>, b: number) {
     badge: Math.max(STEPS[0] * s, at(b) * 0.55),
     /** Nested points and notes: a step under the body, never under the floor. */
     nested: at(b - 1),
+    /** A stat's value, and a lone stat row's: display steps well above the body. */
+    display: at(step(72)),
+    displayAlone: STEPS[STEPS.length - 1] * s * (4 / 3),
+    /** A quote, a step above the body; a lone quote two. */
+    quote: at(b + 2),
+    quoteAlone: at(b + 3),
   };
 }
 
@@ -743,7 +820,8 @@ export interface PlacedDiagram extends Rect {
   locator?: ModelMap;
 }
 
-export type Placed = PlacedText | PlacedDiagram;
+export type Placed =
+  PlacedText | PlacedDiagram | PlacedStat | PlacedQuote | PlacedTable | PlacedImage;
 
 export interface SlideLayout {
   id: string;
@@ -774,6 +852,82 @@ export interface SlideLayout {
   marks: Array<{ id: string; x: number; y: number }>;
   links: PlacedLink[];
   footer?: { text: string; x: number; y: number; size: number };
+  /**
+   * A bleed image's scrim: `color` at `alpha` from `top` to the page's foot, fading in over `fade`
+   * above it. Title, subtitle and footer draw in `ink` on it.
+   */
+  scrim?: Scrim & { top: number; fade: number };
+}
+
+/** A scrim's color and opacity, and the ink that reads on it. */
+export interface Scrim {
+  color: string;
+  alpha: number;
+  ink: string;
+}
+
+const hexRgb = (c: string) => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16));
+
+/** `color` at `alpha` over `under`, as a renderer composites it in sRGB. */
+export const composite = (color: string, alpha: number, under: string) =>
+  '#' +
+  hexRgb(color)
+    .map((v, i) => Math.round(v * alpha + hexRgb(under)[i] * (1 - alpha)))
+    .map(v => v.toString(16).padStart(2, '0'))
+    .join('')
+    .toUpperCase();
+
+/**
+ * The lightest the scrim can read: over a white part of the picture. The title is held to the
+ * theme's contrast target against this, so it reads on any picture without decoding a pixel.
+ */
+export const scrimBackdrop = (sc: Scrim) => composite(sc.color, sc.alpha, '#FFFFFF');
+
+/**
+ * A scrim in the theme's darker ink with the title in its lighter one, at the least opacity at
+ * which the title meets `CONTRAST.darkInk` over white, to at most 0.9.
+ */
+function scrimFor(look: ResolvedAppearance): Scrim {
+  const [ink, color] =
+    contrast(look.canvas, '#000000') >= contrast(look.text, '#000000')
+      ? [look.canvas, look.text]
+      : [look.text, look.canvas];
+  let alpha = 0.35;
+  while (alpha < 0.9 && contrast(ink, composite(color, alpha, '#FFFFFF')) < CONTRAST.darkInk)
+    alpha = Math.round((alpha + 0.01) * 100) / 100;
+  return { color, alpha, ink };
+}
+
+/** What to do about a block that runs out of its slot. */
+function fixFor(b: Block | undefined) {
+  if (b?.kind === 'diagram') return 'Remove boxes, or move text to another slide.';
+  if (b?.kind === 'table') return 'Remove rows or columns, or split the table across slides.';
+  if (b?.kind === 'stat') return 'Shorten the value or the label.';
+  if (b?.kind === 'quote') return 'Cut the quote, or give it a slide of its own.';
+  if (b?.kind === 'image') return 'Give the picture a slide of its own, or move text off it.';
+  return 'Remove a bullet or split the slide.';
+}
+
+/**
+ * `image-dpi`: a raster drawn at more than twice its pixel size on a screen page, which reads as
+ * blurred. (Print pages, where the rule is 150 dpi, come with milestone 5.)
+ */
+function dpiNotes(slide: Slide, placed: Placed[]): Diagnostic[] {
+  return placed.flatMap((p): Diagnostic[] => {
+    if (p.kind !== 'image' || !p.img || p.img.type === 'svg') return [];
+    const k = p.pic.w / p.img.w;
+    if (k <= 2) return [];
+    const b = slide.blocks.find(x => x.id === p.id)!;
+    return [
+      {
+        level: 'warning',
+        code: 'image-dpi',
+        message: `Slide ${slide.id}: ${p.id} (${p.img.w}×${p.img.h} px) draws at ${k.toFixed(1)} times its size, so it reads blurred. Use a file of at least ${Math.ceil(p.pic.w / 2)}×${Math.ceil(p.pic.h / 2)} px.`,
+        line: b.line,
+        ids: [slide.id, p.id],
+      },
+    ];
+  });
 }
 
 /** A reference's number and colors: its phrase, its badge's disc and the number on it. */
@@ -810,6 +964,8 @@ export interface Step {
   focus: string[];
   /** Text items in focus by block id, when the step fades the text round them. */
   textFocus?: Map<string, Set<number>>;
+  /** Stats, quotes, tables and images in focus, when the step fades the others. */
+  blockFocus?: Set<string>;
   rest: 'dim' | 'plain';
 }
 
@@ -1260,18 +1416,23 @@ interface Candidate {
 function arrangementsFor(blocks: Block[]): Arrangement[] {
   if (!blocks.length) return ['title'];
   const texts = blocks.filter((b): b is TextBlock => b.kind === 'text'),
-    diagram = blocks.some(b => b.kind === 'diagram');
-  // Rule 3: one diagram with text makes two columns; the tool tries each side and above.
-  if (diagram && texts.length) return ['text-left', 'text-right', 'text-above'];
+    figures = blocks.filter(isFigure);
+  // Rule 3: one diagram, image or table with text makes two columns; the tool tries each side
+  // and above.
+  // A picture with text always sits beside it.
+  if (figures.length === 1 && texts.length && texts.length + 1 === blocks.length)
+    return figures[0].kind === 'image'
+      ? ['text-left', 'text-right']
+      : ['text-left', 'text-right', 'text-above'];
   // Rule 2: a run of two to four text blocks with headings makes a row.
   if (
-    !diagram &&
+    texts.length === blocks.length &&
     texts.length >= 2 &&
     texts.length <= 4 &&
     texts.every(b => b.heading !== undefined)
   )
     return ['row'];
-  // Rule 4: other blocks stack.
+  // Rule 4: other blocks stack; a run of two to four stats is one row of the stack (rule 2).
   return ['column'];
 }
 
@@ -1345,7 +1506,7 @@ async function fitAt(deck: Deck, slide: Slide, b: number): Promise<{ fit?: Fit; 
     // matched slide drew at.
     const labels = diagram?.fix
       ? [diagram.fix.label]
-      : diagram && slide.blocks.length === 1
+      : diagram && slotsOf(slide).length === 1
         ? await aloneLabels(diagram, h.t.label, regionOf(deck.page, h), tight, s)
         : diagram
           ? labelsDown(Math.min(LABEL_TOP * s, h.t.body - 1e-6), h.t.label, s).filter(
@@ -1454,7 +1615,7 @@ const total = (c: Candidate) => c.over.reduce((sum, o) => sum + o.px, 0),
 async function rungAt(deck: Deck, slide: Slide, b: number, tight: boolean, label: number) {
   const look = resolveAppearance(deck.appearance),
     s = pageScale(deck.page),
-    modes: Arrangement[] = slide.arrange ? [slide.arrange.mode] : arrangementsFor(slide.blocks),
+    modes: Arrangement[] = slide.arrange ? [slide.arrange.mode] : arrangementsFor(slotsOf(slide)),
     h = headerOf(deck, slide, b, tight),
     region = regionOf(deck.page, h),
     t = { ...h.t, label },
@@ -1491,7 +1652,7 @@ async function routed(deck: Deck, slide: Slide, pick: Fit): Promise<Fit> {
 
 /** The largest body step at which `slide` fits by the ladder, or -1 when none does. */
 async function largestBody(deck: Deck, slide: Slide) {
-  if (!slide.blocks.length) return BODY;
+  if (!slotsOf(slide).length) return BODY;
   for (let b = BODY; b >= 0; b--) if ((await fitAt(deck, slide, b)).fit) return b;
   return -1;
 }
@@ -1529,8 +1690,15 @@ export async function layoutSlide(
   const h = headerOf(deck, slide, pick.b, pick.tight),
     f = frameOn(page, h.sp),
     cover = !slide.blocks.length,
-    // A title slide stands a little above the middle; any other heading sits at the top.
-    headY = cover ? f.y + Math.max(0, (f.h - h.h) * 0.42) : f.y;
+    bleed = bleedOf(slide),
+    bleedOnly = !!bleed && !slotsOf(slide).length,
+    // A title slide stands a little above the middle; a title over a picture sits at its foot;
+    // any other heading sits at the top.
+    headY = cover
+      ? f.y + Math.max(0, (f.h - h.h) * 0.42)
+      : bleedOnly
+        ? f.y + Math.max(0, f.h - h.h)
+        : f.y;
   // A title slide has no block to report: a title and subtitle taller than the page are its
   // overflow (break-it C15).
   if (cover && h.h > f.h + 0.5)
@@ -1552,15 +1720,11 @@ export async function layoutSlide(
       diagnostics.push({
         level: 'warning',
         code: 'overflow',
-        message: `Slide ${name}: ${o.id} is ${Math.ceil(o.px)} px too ${o.side} at ${pick.b ? `body ${Math.round(h.t.body)} px` : 'the floor size'}. ${
-          o.id.endsWith('.diagram')
-            ? 'Remove boxes, or move text to another slide.'
-            : 'Remove a bullet or split the slide.'
-        }`,
+        message: `Slide ${name}: ${o.id} is ${Math.ceil(o.px)} px too ${o.side} at ${pick.b ? `body ${Math.round(h.t.body)} px` : 'the floor size'}. ${fixFor(slide.blocks.find(b => b.id === o.id))}`,
         line: slide.blocks.find(b => b.id === o.id)?.line ?? slide.line,
         ids: [slide.id, o.id],
       });
-  if (!cover)
+  if (!cover && !bleedOnly)
     diagnostics.push({
       level: 'info',
       code: 'arrangement',
@@ -1587,7 +1751,7 @@ export async function layoutSlide(
     region: regionOf(page, h),
     ...(h.title ? { title: { layout: h.title, x: f.x, y: headY } } : {}),
     ...(h.sub ? { subtitle: { layout: h.sub, x: f.x, y: headY + h.titleH + h.subGap } } : {}),
-    blocks: pick.c.blocks,
+    blocks: bleed ? [bleedImage(bleed, page, h.t), ...pick.c.blocks] : pick.c.blocks,
     arrangement: pick.c.arrangement,
     tight: pick.tight,
     work: { compiles: work.compiles, routed: work.routed },
@@ -1597,6 +1761,20 @@ export async function layoutSlide(
     marks: [],
     links: [],
   };
+  if (bleed) {
+    const sc = scrimFor(look),
+      top = bleedOnly ? headY - 44 * pageScale(page) : 0;
+    layout.scrim = { ...sc, top, fade: bleedOnly ? Math.min(top, page.h * 0.3) : 0 };
+    if (contrast(sc.ink, scrimBackdrop(sc)) < CONTRAST.darkInk)
+      diagnostics.push({
+        level: 'warning',
+        code: 'image-contrast',
+        message: `Slide ${slide.id}: the title over ${bleed.id} reaches ${contrast(sc.ink, scrimBackdrop(sc)).toFixed(1)}:1 against the scrim at its lightest, under the theme's ${CONTRAST.darkInk}:1. Use a theme with a darker text ink, or drop fit=bleed.`,
+        line: bleed.line,
+        ids: [slide.id, bleed.id],
+      });
+  }
+  diagnostics.push(...dpiNotes(slide, layout.blocks));
   layout.refs = refMarks(slide, look);
   layout.marks = objectMarks(layout);
   layout.links = placeLinks(slide, layout);
@@ -1742,18 +1920,54 @@ function crowdedEstimate(deck: Deck, slide: Slide): Diagnostic {
 /** `check`'s line for the chosen arrangement, with the `layout` line that changes it. */
 function arrangementNote(slide: Slide, name: string, c: Candidate, body: number) {
   const id = slide.id,
-    size = `body ${Math.round(body)} px`;
+    size = `body ${Math.round(body)} px`,
+    fig = slotsOf(slide).find(isFigure)?.kind ?? 'diagram';
   switch (c.arrangement) {
     case 'text-left':
     case 'text-right':
-      return `Slide ${name}: text ${c.arrangement === 'text-left' ? 'left' : 'right'} of the diagram, ${size}${c.variant ? `, diagram ${c.variant}` : ''}. To stack them, write: layout ${id} column`;
+      return `Slide ${name}: text ${c.arrangement === 'text-left' ? 'left' : 'right'} of the ${fig}, ${size}${c.variant ? `, diagram ${c.variant}` : ''}. To stack them, write: layout ${id} column`;
     case 'text-above':
-      return `Slide ${name}: text above the diagram, ${size}${c.variant ? `, diagram ${c.variant}` : ''}. To set them side by side, write: layout ${id} row`;
+      return `Slide ${name}: text above the ${fig}, ${size}${c.variant ? `, diagram ${c.variant}` : ''}. To set them side by side, write: layout ${id} row`;
     case 'row':
       return `Slide ${name}: blocks in a row, ${size}. To stack them, write: layout ${id} column`;
     default:
       return `Slide ${name}: blocks stacked, ${size}. To set them side by side, write: layout ${id} row`;
   }
+}
+
+/** A lone quote, or a lone row of one to four stats: it centres on the slide at a larger step. */
+function loneOf(blocks: Block[]): 'quote' | 'stats' | undefined {
+  if (blocks.length === 1 && blocks[0].kind === 'quote') return 'quote';
+  if (blocks.length && blocks.length <= 4 && blocks.every(b => b.kind === 'stat')) return 'stats';
+  return undefined;
+}
+
+/** Runs of stats cut into rows of at most four, as even as the run allows: 5 is 3 and 2. */
+function statRows(run: StatBlock[]) {
+  const rows = Math.ceil(run.length / 4),
+    size = Math.ceil(run.length / rows),
+    out: StatBlock[][] = [];
+  for (let i = 0; i < run.length; i += size) out.push(run.slice(i, i + size));
+  return out;
+}
+
+/** The bands of a stack, top to bottom: one block each, and each run of stats as rows. */
+function bandsOf(blocks: Block[]): Block[][] {
+  const out: Block[][] = [];
+  let run: StatBlock[] = [];
+  const flush = () => {
+    out.push(...statRows(run));
+    run = [];
+  };
+  for (const b of blocks) {
+    if (b.kind === 'stat') run.push(b);
+    else {
+      flush();
+      out.push([b]);
+    }
+  }
+  flush();
+  return out;
 }
 
 /** Every way to place a slide's blocks in `region` with one arrangement. */
@@ -1768,15 +1982,20 @@ async function arrange(
 ): Promise<Candidate[]> {
   if (mode === 'title') return [{ arrangement: 'title', blocks: [], over: [], white: 0 }];
   const sp = spacing(s, tight),
-    texts = slide.blocks.filter((b): b is TextBlock => b.kind === 'text'),
-    diagram = slide.blocks.find((b): b is DiagramBlock => b.kind === 'diagram'),
+    slots = slotsOf(slide),
+    texts = slots.filter((b): b is TextBlock => b.kind === 'text'),
+    diagram = slots.find((b): b is DiagramBlock => b.kind === 'diagram'),
+    figure = slots.find(isFigure),
     drawings = diagram ? await drawDiagram(diagram, t.label, tight) : [undefined],
     badges = refNumbers(slide),
+    lone = loneOf(slots),
     // In a row with a card, every block draws as a card, so their text and edges line up.
     rowCards = texts.some(b => b.card),
     // A line of body text reads best under about 80 characters.
     measure = Math.min(region.w, t.body * 40),
-    minText = t.body * 9;
+    minText = t.body * 9,
+    // Beside an image or a table, text keeps a comfortable column; the figure takes the rest.
+    besideText = Math.max(minText, Math.min(region.w * 0.4, t.body * 22));
   const textStack = (width: number) => {
     const placed = texts.map(b => measureText(b, width, t, tight, b.card, look, badges));
     return {
@@ -1784,80 +2003,107 @@ async function arrange(
       h: placed.reduce((sum, p) => sum + p.h, 0) + sp.stack * Math.max(0, placed.length - 1),
     };
   };
+  /** A block other than text and the diagram, measured in a slot `w` by `h`. */
+  const measureOther = (b: OtherBlock, w: number, h: number, statAt?: number) =>
+    b.kind === 'stat'
+      ? measureStat(b, w, statAt ?? t.display, t, look, lone === 'stats')
+      : b.kind === 'quote'
+        ? measureQuote(b, w, lone ? t.quoteAlone : t.quote, t, look)
+        : b.kind === 'table'
+          ? measureTable(b, w, t, look)
+          : measureImage(b, w, h, t);
   const out: Candidate[] = [];
   for (const d of drawings) {
     const over: Candidate['over'] = [],
       blocks: Placed[] = [];
     let cramped = false;
-    const place = (p: Omit<PlacedText, 'x' | 'y'>, x: number, y: number) =>
-      blocks.push({ ...p, x, y });
-    const placeDiagram = (x: number, y: number) =>
-      blocks.push({
-        kind: 'diagram',
-        id: diagram!.id,
-        x,
-        y,
-        w: d!.w,
-        h: d!.h,
-        label: d!.label,
-        scene: d!.scene,
-        drawn: d!,
-        // Filled in once the slide's pick is routed (`routed`).
-        svg: '',
-      });
+    const put = (p: Omit<Placed, 'x' | 'y'>, x: number, y: number) =>
+      blocks.push({ ...p, x, y } as Placed);
+    const drawingOf = (): Omit<PlacedDiagram, 'x' | 'y'> => ({
+      kind: 'diagram',
+      id: diagram!.id,
+      w: d!.w,
+      h: d!.h,
+      label: d!.label,
+      scene: d!.scene,
+      drawn: d!,
+      // Filled in once the slide's pick is routed (`routed`).
+      svg: '',
+    });
+    /** The figure in a slot: the diagram as drawn, an image fitted to it, a table at its width. */
+    const figureIn = (w: number, h: number) => {
+      const f = figure!.kind === 'diagram' ? drawingOf() : measureOther(figure as OtherBlock, w, h);
+      if ('wide' in f && f.wide > 0) over.push({ id: f.id, px: f.wide, side: 'wide' });
+      return f;
+    };
     const stackAt = (placed: Array<Omit<PlacedText, 'x' | 'y'>>, x: number, y: number) => {
       for (const p of placed) {
-        place(p, x, y);
+        put(p, x, y);
         y += p.h + sp.stack;
       }
     };
     if (mode === 'text-left' || mode === 'text-right') {
-      // The text takes the width the diagram leaves, to a readable measure; both columns meet
+      // The text takes the width the figure leaves, to a readable measure; both columns meet
       // the margins.
-      const dw = d!.w,
+      const f = figureIn(region.w - sp.column - besideText, region.h),
+        dw = f.w,
         tw = Math.min(region.w - sp.column - dw, t.body * 40);
-      if (tw < minText) over.push({ id: diagram!.id, px: minText - tw, side: 'wide' });
+      if (tw < minText) over.push({ id: f.id, px: minText - tw, side: 'wide' });
       cramped = tw < t.body * EM_PER_CHAR * MEASURE_CHARS;
       const stack = textStack(Math.max(tw, minText)),
-        band = Math.max(stack.h, d!.h),
+        band = Math.max(stack.h, f.h),
         y0 = region.y + Math.max(0, (region.h - band) * LIFT),
         right = region.x + region.w,
         [tx, dx] =
           mode === 'text-left' ? [region.x, right - dw] : [right - Math.max(tw, minText), region.x];
       stackAt(stack.placed, tx, y0 + (band - stack.h) / 2);
-      placeDiagram(dx, y0 + (band - d!.h) / 2);
+      put(f, dx, y0 + (band - f.h) / 2);
       for (const p of stack.placed)
         if (stack.h > region.h) over.push({ id: p.id, px: stack.h - region.h, side: 'tall' });
-      if (d!.h > region.h) over.push({ id: diagram!.id, px: d!.h - region.h, side: 'tall' });
+      if (f.h > region.h) over.push({ id: f.id, px: f.h - region.h, side: 'tall' });
     } else if (mode === 'text-above') {
       const stack = textStack(measure),
         room = region.h - stack.h - sp.stack,
-        band = stack.h + sp.stack + d!.h,
+        f = figureIn(region.w, room),
+        band = stack.h + sp.stack + f.h,
         y0 = region.y + Math.max(0, (region.h - band) * LIFT);
       stackAt(stack.placed, region.x, y0);
-      placeDiagram(region.x + Math.max(0, (region.w - d!.w) / 2), y0 + stack.h + sp.stack);
-      if (d!.w > region.w) over.push({ id: diagram!.id, px: d!.w - region.w, side: 'wide' });
-      if (d!.h > room) over.push({ id: diagram!.id, px: d!.h - room, side: 'tall' });
+      // A table lines up with the text's left edge; a drawing or a picture centres.
+      put(
+        f,
+        region.x + (f.kind === 'table' ? 0 : Math.max(0, (region.w - f.w) / 2)),
+        y0 + stack.h + sp.stack,
+      );
+      if (f.w > region.w) over.push({ id: f.id, px: f.w - region.w, side: 'wide' });
+      if (f.h > room) over.push({ id: f.id, px: f.h - room, side: 'tall' });
     } else if (mode === 'row') {
-      const n = slide.blocks.length,
+      const n = slots.length,
         dw = d ? Math.min(d.w, region.w * 0.6) : 0,
-        tw = (region.w - dw - sp.column * (n - 1)) / Math.max(1, texts.length),
-        placed = texts.map(b => measureText(b, tw, t, tight, rowCards, look, badges)),
+        rest = slots.filter((b): b is TextBlock | OtherBlock => b.kind !== 'diagram'),
+        tw = (region.w - dw - sp.column * (n - 1)) / Math.max(1, rest.length),
+        stats = rest.filter((b): b is StatBlock => b.kind === 'stat'),
+        statAt = statSize(stats, tw, lone ? t.displayAlone : t.display, t, look),
+        placed = rest.map(b =>
+          b.kind === 'text'
+            ? measureText(b, tw, t, tight, rowCards, look, badges)
+            : measureOther(b, tw, region.h, statAt),
+        ),
         // Cards hug their text: as tall as the tallest card's content, equal across the row.
         band = Math.max(d?.h ?? 0, ...placed.map(p => p.h)),
         y0 = region.y + Math.max(0, (region.h - band) * LIFT);
       let x = region.x,
         i = 0;
-      for (const b of slide.blocks) {
+      for (const b of slots) {
         if (b.kind === 'diagram') {
-          placeDiagram(x, y0 + (band - d!.h) / 2);
+          put(drawingOf(), x, y0 + (band - d!.h) / 2);
           if (d!.w > dw) over.push({ id: b.id, px: d!.w - dw, side: 'wide' });
           x += dw + sp.column;
         } else {
+          const p = placed[i];
           // Cards in a row stand as tall as the tallest.
-          place(rowCards ? { ...placed[i], h: band } : placed[i], x, y0);
-          if (placed[i].h > region.h)
-            over.push({ id: b.id, px: placed[i].h - region.h, side: 'tall' });
+          put(p.kind === 'text' && rowCards ? { ...p, h: band } : p, x, y0);
+          if (p.h > region.h) over.push({ id: b.id, px: p.h - region.h, side: 'tall' });
+          if ('wide' in p && p.wide > 0) over.push({ id: b.id, px: p.wide, side: 'wide' });
           i++;
           x += tw + sp.column;
         }
@@ -1866,36 +2112,89 @@ async function arrange(
         over.push({ id: texts[0].id, px: minText - tw, side: 'wide' });
       if (d && d.h > region.h) over.push({ id: diagram!.id, px: d.h - region.h, side: 'tall' });
     } else {
-      // A stack, in block order: text at a readable measure, the diagram centred.
-      const placed = new Map(
-        texts.map(b => [b, measureText(b, measure, t, tight, b.card, look, badges)]),
-      );
-      const band =
-        [...placed.values()].reduce((sum, p) => sum + p.h, 0) +
-        (d?.h ?? 0) +
-        sp.stack * (slide.blocks.length - 1);
-      // Text alone starts under the title; a stack with a diagram or a card centres optically.
-      const plain = !d && !texts.some(b => b.card);
-      let y = region.y + (plain ? 0 : Math.max(0, (region.h - band) * LIFT));
-      for (const b of slide.blocks) {
-        if (b.kind === 'diagram') {
-          placeDiagram(region.x + Math.max(0, (region.w - d!.w) / 2), y);
-          if (d!.w > region.w) over.push({ id: b.id, px: d!.w - region.w, side: 'wide' });
-          y += d!.h + sp.stack;
-        } else {
-          place(placed.get(b)!, region.x, y);
-          y += placed.get(b)!.h + sp.stack;
+      // A stack of bands, in block order: text at a readable measure, a row of stats across the
+      // width, the diagram and pictures centred. Pictures share the height the rest leave.
+      const bands = bandsOf(slots),
+        shapes = new Map<Block, Omit<Placed, 'x' | 'y'>>(),
+        flexible = bands.filter(r => r[0].kind === 'image');
+      // A row of stats or a quote stands apart from what follows it.
+      let fixed =
+        sp.stack * (bands.length - 1) +
+        bands.slice(0, -1).filter(r => r[0].kind === 'stat' || r[0].kind === 'quote').length *
+          sp.stack *
+          0.6;
+      for (const row of bands) {
+        const b = row[0];
+        if (b.kind === 'image') continue;
+        if (b.kind === 'stat') {
+          const k = row.length,
+            cw = (region.w - sp.column * (k - 1)) / k,
+            at = statSize(row as StatBlock[], cw, lone ? t.displayAlone : t.display, t, look),
+            ps = row.map(x => measureStat(x as StatBlock, cw, at, t, look, lone === 'stats'));
+          ps.forEach((p, i) => shapes.set(row[i], p));
+          fixed += Math.max(...ps.map(p => p.h));
+          continue;
         }
+        const p =
+          b.kind === 'text'
+            ? measureText(b, measure, t, tight, b.card, look, badges)
+            : b.kind === 'diagram'
+              ? drawingOf()
+              : measureOther(
+                  b,
+                  b.kind === 'quote' && lone
+                    ? Math.min(region.w, t.body * 30)
+                    : b.kind === 'quote'
+                      ? measure
+                      : region.w,
+                  region.h,
+                );
+        shapes.set(b, p);
+        fixed += p.h;
       }
-      if (band > region.h) {
-        const last = slide.blocks.at(-1)!;
-        over.push({ id: last.id, px: band - region.h, side: 'tall' });
+      const share = flexible.length ? (region.h - fixed) / flexible.length : 0;
+      for (const [b] of flexible) shapes.set(b, measureOther(b as ImageBlock, region.w, share));
+      const total = fixed + flexible.reduce((sum, [b]) => sum + shapes.get(b)!.h, 0);
+      // Text alone starts under the title; a stack with anything else centres optically.
+      const plain = slots.every(b => b.kind === 'text' && !b.card);
+      let y = region.y + (plain ? 0 : Math.max(0, (region.h - total) * LIFT));
+      for (const row of bands) {
+        const k = row.length,
+          cw = (region.w - sp.column * (k - 1)) / k;
+        let h = 0;
+        row.forEach((b, i) => {
+          const p = shapes.get(b)!,
+            x =
+              b.kind === 'stat'
+                ? region.x + i * (cw + sp.column)
+                : b.kind === 'text' || b.kind === 'table' || (b.kind === 'quote' && !lone)
+                  ? region.x
+                  : region.x + Math.max(0, (region.w - p.w) / 2);
+          put(p, x, y);
+          h = Math.max(h, p.h);
+          if (p.w > region.w && b.kind !== 'stat')
+            over.push({ id: b.id, px: p.w - region.w, side: 'wide' });
+          const wide = (p as { wide?: number }).wide ?? 0;
+          if (wide > 0) over.push({ id: b.id, px: wide, side: 'wide' });
+          // A picture squeezed under a readable size is overflow too.
+          if (b.kind === 'image' && p.h < t.body * 3)
+            over.push({ id: b.id, px: t.body * 3 - p.h, side: 'tall' });
+        });
+        y +=
+          h + sp.stack + (row[0].kind === 'stat' || row[0].kind === 'quote' ? sp.stack * 0.6 : 0);
+      }
+      if (total > region.h) {
+        const last = slots.at(-1)!;
+        over.push({ id: last.id, px: total - region.h, side: 'tall' });
       }
     }
-    // A word or a marker wider than its column runs past it: that is overflow too.
-    for (const b of blocks)
+    // A word, a marker or a stat's value wider than its column runs past it: that is overflow too.
+    for (const b of blocks) {
       if (b.kind === 'text' && b.body.w + 2 * b.pad > b.w + 0.5)
         over.push({ id: b.id, px: b.body.w + 2 * b.pad - b.w, side: 'wide' });
+      if (b.kind === 'stat' && statInk(b) > b.w + 0.5)
+        over.push({ id: b.id, px: statInk(b) - b.w, side: 'wide' });
+    }
     const covered = blocks.map(inked).reduce((sum, b) => sum + b.w * b.h, 0);
     out.push({
       arrangement: mode,
@@ -1910,9 +2209,13 @@ async function arrange(
   return out;
 }
 
-/** What a block draws on: a text block's measured lines and padding, a diagram's frame. */
+/** What a block draws on: a text block's measured lines and padding, a stat's widest line. */
 const inked = (b: Placed): Rect =>
-  b.kind === 'text' ? { ...b, w: Math.min(b.w, b.body.w + 2 * b.pad) } : b;
+  b.kind === 'text'
+    ? { ...b, w: Math.min(b.w, b.body.w + 2 * b.pad) }
+    : b.kind === 'stat' && !b.center
+      ? { ...b, w: Math.min(b.w, statInk(b)) }
+      : b;
 
 /**
  * The share of the free area under the title that the blocks' bounding box covers: 0 for an
@@ -1958,6 +2261,8 @@ function referable(slide: Slide) {
   return new Set([
     ...(m?.objects.map(o => o.id) ?? []),
     ...(m?.objects.flatMap(o => o.code?.ranges?.map(r => `${o.id}.${r.name}`) ?? []) ?? []),
+    // A stat, quote, table or image takes its badge at its top-left corner.
+    ...slide.blocks.filter(b => b.kind !== 'text' && b.kind !== 'diagram').map(b => b.id),
   ]);
 }
 
@@ -2004,11 +2309,13 @@ function refMarks(slide: Slide, look: ResolvedAppearance) {
 
 /** Where each referenced object's badge sits: a box's top-left corner, a code range's left edge. */
 function objectMarks(layout: SlideLayout) {
-  const p = layout.blocks.find((b): b is PlacedDiagram => b.kind === 'diagram');
-  if (!p) return [];
-  const rects = new Map<string, Rect>(p.scene.objects.map(o => [o.id, o])),
-    at = (x: number, y: number) => ({ x: p.x + x - p.drawn.x, y: p.y + y - p.drawn.y });
+  const p = layout.blocks.find((b): b is PlacedDiagram => b.kind === 'diagram'),
+    rects = new Map<string, Rect>(p?.scene.objects.map(o => [o.id, o]) ?? []),
+    at = (x: number, y: number) => ({ x: p!.x + x - p!.drawn.x, y: p!.y + y - p!.drawn.y });
   return [...layout.refs.keys()].flatMap(id => {
+    const block = layout.blocks.find(b => b.id === id && b.kind !== 'text' && b.kind !== 'diagram');
+    if (block) return [{ id, x: block.x, y: block.y }];
+    if (!p) return [];
     const o = p.scene.byId.get(id);
     if (o) return [{ id, ...at(o.x, o.y) }];
     const r = rangeRect(p.drawn.doc!, p.scene.look, rects, id);
@@ -2145,6 +2452,7 @@ function stepsOf(slide: Slide): Step[] {
         hiddenBlocks: new Set(),
         focus: st.ids.filter(x => !lineOf(slide, x)),
         textFocus,
+        blockFocus: new Set(st.ids.filter(x => slide.blocks.some(b => b.id === x))),
         rest: st.rest,
       };
     });
@@ -2212,7 +2520,11 @@ interface Unit {
 
 function unitsOf(slide: Slide): Unit[] {
   return slide.blocks.flatMap((block): Unit[] => {
-    if (block.kind === 'diagram') return [];
+    // A picture stays on every part, as the diagram does; a stat and a quote are never split; a
+    // table continues by rows, its header repeated.
+    if (block.kind === 'diagram' || block.kind === 'image') return [];
+    if (block.kind === 'stat' || block.kind === 'quote') return [{ block, items: [0] }];
+    if (block.kind === 'table') return block.rows.map((_, i) => ({ block, items: [i] }));
     const { lead, points } = pointsOf(block.items);
     if (!points.length) return [{ block, items: block.items.map((_, i) => i) }];
     points[0].unshift(...lead);
@@ -2223,11 +2535,22 @@ function unitsOf(slide: Slide): Unit[] {
 /** Part `n` of a continued slide: its units, with "(continued)" after the title from part 2. */
 function partOf(slide: Slide, units: Unit[], n: number): Slide {
   const blocks = slide.blocks.flatMap((block): Block[] => {
-    if (block.kind === 'diagram') return [block];
+    if (block.kind === 'diagram' || block.kind === 'image') return [block];
     const mine = units.filter(u => u.block === block);
     if (!mine.length) return [];
-    const items = mine.flatMap(u => u.items).sort((a, b) => a - b),
-      first = items[0] === unitsOf({ ...slide, blocks: [block] })[0].items[0];
+    if (block.kind === 'stat' || block.kind === 'quote') return [block];
+    const items = mine.flatMap(u => u.items).sort((a, b) => a - b);
+    if (block.kind === 'table')
+      return [
+        {
+          ...block,
+          rows: items.map(i => block.rows[i]),
+          ...(items[0] === 0 && block.caption !== undefined
+            ? { caption: block.caption }
+            : { caption: undefined }),
+        },
+      ];
+    const first = items[0] === unitsOf({ ...slide, blocks: [block] })[0].items[0];
     return [
       {
         ...block,
@@ -2314,7 +2637,7 @@ export async function layoutDeck(deck: Deck): Promise<DeckLayout> {
   const diagnostics: Diagnostic[] = [],
     best: number[] = [];
   for (const slide of deck.slides) best.push(await largestBody(deck, slide));
-  const own = best.filter((_, i) => deck.slides[i].blocks.length).sort((a, b) => a - b),
+  const own = best.filter((_, i) => slotsOf(deck.slides[i]).length).sort((a, b) => a - b),
     // The lower median of an even count: the deck leans small rather than continue more slides.
     median = own.length ? own[Math.floor((own.length - 1) / 2)] : DECK_BODY.most,
     body = Math.max(DECK_BODY.least, Math.min(DECK_BODY.most, median));
@@ -2324,7 +2647,7 @@ export async function layoutDeck(deck: Deck): Promise<DeckLayout> {
   for (const [i, own] of deck.slides.entries()) {
     const slide = likes.slides.get(own) ?? own,
       fits = slide === own ? best[i] >= body : !!(await fitAt(deck, slide, body)).fit;
-    if (fits || !slide.blocks.length || deck.strict)
+    if (fits || !slotsOf(slide).length || deck.strict)
       parts.push({ part: slide, name: slide.id, source: own });
     else for (const p of await continueSlide(deck, slide, body)) parts.push({ ...p, source: own });
     if (parts.length > MAX_SLIDES)
@@ -2342,7 +2665,7 @@ export async function layoutDeck(deck: Deck): Promise<DeckLayout> {
   }
   const t = typeScale(deck.page, body);
   for (const [i, slide] of deck.slides.entries()) {
-    if (!deck.strict || !slide.blocks.length || best[i] >= body) continue;
+    if (!deck.strict || !slotsOf(slide).length || best[i] >= body) continue;
     diagnostics.push({
       level: 'error',
       code: 'overflow',
@@ -2756,8 +3079,43 @@ function pointNotes(l: SlideLayout): Diagnostic[] {
   return out;
 }
 
-/** `many-points` and `ref-missing` on a source slide. */
+/** `many-points`, `ref-missing` and the image notes on a source slide. */
 function slideNotes(slide: Slide): Diagnostic[] {
+  const out: Diagnostic[] = [];
+  for (const b of slide.blocks) {
+    if (b.kind !== 'image') continue;
+    const ids = [slide.id, b.id];
+    if (b.problem)
+      out.push({
+        level: b.problem.level,
+        code: 'image-src',
+        message: b.problem.message,
+        line: b.line,
+        ids,
+      });
+    if (b.alt === undefined)
+      out.push({
+        level: 'warning',
+        code: 'image-alt',
+        message: `Slide ${slide.id}: ${b.id} has no alt=. Say what the picture shows: alt="Workers loading a truck".`,
+        line: b.line,
+        ids,
+      });
+    // resvg, which draws PNG and PDF exports, has no WebP decoder.
+    if (b.img?.type === 'webp')
+      out.push({
+        level: 'warning',
+        code: 'image-format',
+        message: `Slide ${slide.id}: ${b.src} is WebP. SVG exports draw it, but PNG and PDF exports draw a placeholder. Convert it to PNG or JPEG.`,
+        line: b.line,
+        ids,
+      });
+  }
+  out.push(...pointNotesOf(slide));
+  return out;
+}
+
+function pointNotesOf(slide: Slide): Diagnostic[] {
   const out: Diagnostic[] = [],
     texts = textBlocks(slide),
     points = texts.reduce((n, b) => n + pointsOf(b.items).points.length, 0);
@@ -2818,6 +3176,16 @@ export function slideFaces(layout: SlideLayout): FaceId[] {
       b.kind === 'text' ? [b.body, ...(b.heading ? [b.heading] : [])] : [],
     ),
   ];
+  for (const b of layout.blocks)
+    if (b.kind === 'stat') {
+      faces.add(b.value.face);
+      all.push(b.label);
+    } else if (b.kind === 'quote') {
+      faces.add('serif-600');
+      all.push(b.text, ...(b.by ? [b.by] : []));
+    } else if (b.kind === 'table')
+      all.push(...(b.caption ? [b.caption] : []), ...b.rows.flatMap(r => r.cells));
+    else if (b.kind === 'image' && b.caption) all.push(b.caption);
   for (const l of all) for (const line of l.lines) for (const r of line.runs) faces.add(r.face);
   return [...faces];
 }
@@ -2827,29 +3195,65 @@ export function slideFaces(layout: SlideLayout): FaceId[] {
  * lines from text and the footer. With `step`, it draws that build step or state: hidden content
  * is left out where it stands and the diagram draws in the step's emphasis state, so nothing moves.
  */
-export function slideSvg(layout: SlideLayout, fontCss = '', step?: number): string {
+export function slideSvg(
+  layout: SlideLayout,
+  fontCss = '',
+  step?: number,
+  href: ImageHref = embedImage,
+): string {
   const { w, h } = layout.page,
     look = layout.look,
     at = step === undefined ? undefined : layout.steps[step],
+    sc = layout.scrim,
+    // On a bleed image's scrim every word draws in the scrim's ink, held to it at its lightest.
+    canvas = sc ? scrimBackdrop(sc) : look.canvas,
     refInk = (id: string) =>
       layout.refs.get(id) ?? { text: look.text, fill: look.muted, on: look.canvas },
-    ink = {
-      text: look.text,
-      muted: look.muted,
-      link: linkInk(look, look.canvas),
+    ink: Inks = {
+      text: sc?.ink ?? look.text,
+      muted: sc?.ink ?? look.muted,
+      link: linkInk(look, canvas),
       code: swatchFor(look, 'slate', look.dark ? 800 : 100, 'group').fill,
       ref: refInk,
+      canvas,
+      accent: swatchFor(look, 'secondary', look.dark ? 400 : 600).fill,
+      rule: swatchFor(look, 'slate', look.dark ? 700 : 200).fill,
     },
     out = [
       `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" data-slide="${esc(layout.name)}"${at ? ` data-step="${step! + 1}"` : ''} data-theme="${look.theme}">`,
       `<defs><style>${fontCss}text.code-text{font-variant-ligatures:none}</style></defs>`,
       `<rect width="${w}" height="${h}" fill="${look.canvas}"/>`,
     ];
+  const uid = (id: string) => `${layout.name}-${id}`.replace(/[^A-Za-z0-9_-]/g, '-');
+  // A bleed image fills the page behind everything, under its scrim.
+  const bleed = layout.blocks.find(
+    (b): b is PlacedImage => b.kind === 'image' && b.fit === 'bleed',
+  );
+  if (bleed && !at?.hiddenBlocks.has(bleed.id)) {
+    out.push(imageSvg(bleed, look, ink, href, uid(bleed.id)));
+    if (sc) {
+      const id = `scrim-${uid(bleed.id)}`,
+        y = Math.max(0, sc.top - sc.fade),
+        span = h - y;
+      out.push(
+        `<linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${sc.color}" stop-opacity="0"/><stop offset="${round(span ? (sc.top - y) / span : 0)}" stop-color="${sc.color}" stop-opacity="${sc.alpha}"/><stop offset="1" stop-color="${sc.color}" stop-opacity="${sc.alpha}"/></linearGradient>`,
+        `<rect x="0" y="${round(y)}" width="${w}" height="${round(span)}" fill="url(#${id})" data-scrim=""/>`,
+      );
+    }
+    // Its caption sits in the bottom margin, right, where a footer leaves room.
+    const caption = layout.slide.blocks.find(
+      (x): x is ImageBlock => x.kind === 'image' && x.id === bleed.id,
+    )?.caption;
+    if (caption)
+      out.push(
+        `<text x="${round(layout.frame.x + layout.frame.w)}" y="${round((layout.frame.y + layout.frame.h + h) / 2)}" dominant-baseline="central" text-anchor="end" ${fontAttrs('sans-400', layout.type.floor)} fill="${ink.muted}">${esc(caption)}</text>`,
+      );
+  }
   // A title slide carries a short bar in the theme's second color above its title.
-  if (layout.title && layout.arrangement === 'title') {
+  if (layout.title && layout.arrangement === 'title' && !bleed) {
     const s = pageScale(layout.page);
     out.push(
-      `<rect x="${round(layout.title.x)}" y="${round(layout.title.y - 44 * s)}" width="${round(80 * s)}" height="${round(8 * s)}" rx="${round(2 * s)}" fill="${swatchFor(look, 'secondary', look.dark ? 400 : 600).fill}"/>`,
+      `<rect x="${round(layout.title.x)}" y="${round(layout.title.y - 44 * s)}" width="${round(80 * s)}" height="${round(8 * s)}" rx="${round(2 * s)}" fill="${ink.accent}"/>`,
     );
   }
   if (layout.title) out.push(proseSvg(layout.title.layout, layout.title.x, layout.title.y, ink));
@@ -2857,7 +3261,7 @@ export function slideSvg(layout: SlideLayout, fontCss = '', step?: number): stri
     out.push(
       proseSvg(layout.subtitle.layout, layout.subtitle.x, layout.subtitle.y, {
         ...ink,
-        text: look.muted,
+        text: ink.muted,
       }),
     );
   // What this step shows: references in shown text draw their badges on the diagram.
@@ -2867,14 +3271,29 @@ export function slideSvg(layout: SlideLayout, fontCss = '', step?: number): stri
     at?.rest === 'dim' && !!at.textFocus && !at.textFocus.get(block)?.has(item);
   const visibleRefs = new Set<string>();
   for (const b of layout.blocks) {
+    if (b === bleed || at?.hiddenBlocks.has(b.id)) continue;
     if (b.kind === 'diagram') {
-      if (at?.hiddenBlocks.has(b.id)) continue;
       out.push(`<g data-block="${esc(b.id)}">${at ? stepDrawing(b, at) : b.svg}</g>`);
       if (b.locator && b.drawn.map)
         out.push(locatorSvg(b, mapSpot(layout, b), look, layout.slide.view));
       continue;
     }
-    if (at?.hiddenBlocks.has(b.id)) continue;
+    if (b.kind !== 'text') {
+      // A state that names blocks fades the rest, as it fades text lines.
+      const faded = at?.rest === 'dim' && !!at.textFocus && !at.blockFocus?.has(b.id);
+      out.push(
+        `<g data-block="${esc(b.id)}"${faded ? ` opacity="${CONTEXT_FADE}"` : ''}>`,
+        b.kind === 'stat'
+          ? statSvg(b, look, ink)
+          : b.kind === 'quote'
+            ? quoteSvg(b, ink)
+            : b.kind === 'table'
+              ? tableSvg(b, ink)
+              : imageSvg(b, look, ink, href, uid(b.id)),
+        '</g>',
+      );
+      continue;
+    }
     for (const line of b.body.lines)
       if (shown(b.id, line.item))
         for (const r of line.runs) if (r.mark === 'badge' && r.ref) visibleRefs.add(r.ref);
@@ -2885,14 +3304,20 @@ export function slideSvg(layout: SlideLayout, fontCss = '', step?: number): stri
       );
     if (b.heading)
       out.push(
-        proseSvg(b.heading, b.x + b.pad, b.y + b.pad, { ...ink, text: b.card?.ink ?? look.text }),
+        proseSvg(b.heading, b.x + b.pad, b.y + b.pad, { ...ink, text: b.card?.ink ?? ink.text }),
       );
     out.push(
-      proseSvg(b.body, b.x + b.pad, b.y + b.bodyY, ink, {
-        hidden: i => !shown(b.id, i),
-        faded: i => fadeText(b.id, i),
-        fade: CONTEXT_FADE,
-      }),
+      proseSvg(
+        b.body,
+        b.x + b.pad,
+        b.y + b.bodyY,
+        b.card ? { ...ink, text: look.text, muted: look.muted } : ink,
+        {
+          hidden: i => !shown(b.id, i),
+          faded: i => fadeText(b.id, i),
+          fade: CONTEXT_FADE,
+        },
+      ),
       '</g>',
     );
   }
@@ -2928,7 +3353,7 @@ export function slideSvg(layout: SlideLayout, fontCss = '', step?: number): stri
   }
   if (layout.footer)
     out.push(
-      `<text x="${round(layout.footer.x)}" y="${round(layout.footer.y)}" dominant-baseline="central" ${fontAttrs('sans-400', layout.footer.size)} fill="${look.muted}" data-footer="">${esc(layout.footer.text)}</text>`,
+      `<text x="${round(layout.footer.x)}" y="${round(layout.footer.y)}" dominant-baseline="central" ${fontAttrs('sans-400', layout.footer.size)} fill="${ink.muted}" data-footer="">${esc(layout.footer.text)}</text>`,
     );
   out.push('</svg>\n');
   return out.join('\n');
