@@ -434,7 +434,13 @@ export function normalize(input: unknown): Diagram {
     const phases = (list: SequencePhase[]) =>
       list
         .filter(p => typeof p?.id === 'string' && finite(p.y) && finite(p.h))
-        .map(p => ({ id: p.id, label: String(p.label ?? p.id), y: p.y, h: p.h }));
+        .map(p => ({
+          id: p.id,
+          label: String(p.label ?? p.id),
+          ids: Array.isArray(p.ids) ? p.ids.map(String) : [],
+          y: p.y,
+          h: p.h,
+        }));
     const bars = (list: unknown) =>
       Array.isArray(list)
         ? (list as Activation[])

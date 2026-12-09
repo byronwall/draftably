@@ -128,6 +128,12 @@ export const canvasCommands = {
     run: () => activeSession().moveEvent(1),
     blocked: sequenceFileOnly,
   },
+  'group-phase': {
+    label: 'Group as phase',
+    hint: 'Name a run of selected messages in a sequence as a phase, and start typing its label.',
+    run: () => activeSession().groupAsPhase(),
+    blocked: () => sequenceFileOnly() ?? activeSession().phaseBlocked(),
+  },
   'add-note': {
     hint: 'Put a note beside the selected shape, container or message and start typing it.',
     label: 'Add note',

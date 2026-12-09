@@ -648,7 +648,7 @@ function sequenced(scene: Scene): Scene {
     });
   // Phases top to bottom, so tinting alternates down the drawing.
   const phases = scene.model.phases
-    .map(p => ({ id: p.id, label: p.label, ...bands.get(p.id)! }))
+    .map(p => ({ id: p.id, label: p.label, ids: [...p.ids], ...bands.get(p.id)! }))
     .sort((a, b) => a.y - b.y);
   return {
     ...scene,

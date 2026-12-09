@@ -216,7 +216,8 @@ export function handleCanvasKey(e: KeyboardEvent, closeMenu?: () => boolean): bo
   if ((e.key === 'Delete' || e.key === 'Backspace') && activeSession().selectedText()) {
     const id = activeSession().selectedText()!;
     e.preventDefault();
-    if (parseTextId(id)?.kind === 'phase') return (toast('A phase needs its label.'), true);
+    if (parseTextId(id)?.kind === 'phase')
+      return (toast('A phase needs its label. Delete the phase in the Inspector.'), true);
     activeSession().transact(`Delete ${TEXT_NAMES[parseTextId(id)!.kind]}`, d => removeText(d, id));
     activeSession().clearSelection();
     return true;

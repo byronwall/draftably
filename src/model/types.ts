@@ -356,7 +356,8 @@ export interface SequenceLayout {
 /** One activation bar: its participant, the call that opened it, and its box. */
 export type Activation = Rect & { node: string; call: string };
 
-export type SequencePhase = { id: string; label: string; y: number; h: number };
+/** A `phase` row band: its label, the messages it runs over (`ids`) and where it is drawn. */
+export type SequencePhase = { id: string; label: string; ids: string[]; y: number; h: number };
 
 /** Any object that can be selected: a shape, a container, or a connection. */
 export type Entity = DiagramNode | DiagramGroup | DiagramEdge;

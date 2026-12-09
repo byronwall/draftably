@@ -373,12 +373,6 @@ export function translateEdit(input: EditInput): EditResult {
     const line = layoutStatement(source, 'root');
     if (line) setAttr(line, 'activations', bars ? bare('on') : undefined);
   }
-  // A phase's label is in its `phase` line; its messages never change on the canvas.
-  const phases = new Map(before.layout.sequence?.phases.map(p => [p.id, p.label]));
-  for (const p of after.layout.sequence?.phases ?? []) {
-    const st = statements(source).find(x => x.command === 'phase' && x.args[0]?.value === p.id);
-    if (st && phases.get(p.id) !== p.label) st.args[1] = quoted(p.label);
-  }
 
   // Title, frame width and subtitle.
   const head = before.appearance.heading ?? {},
@@ -622,18 +616,71 @@ export function translateEdit(input: EditInput): EditResult {
     }
   }
 
-  moveEvents(source, scene, before, after);
+  writePhases(source, before, after, sid);
+  moveEvents(source, before, after);
   const drops: Drop[] = [];
   placeSelection(input, sid, notes, drops);
   return { source, ids, notes, drops };
 }
 
 /**
+ * A sequence's `phase` lines: a new phase is added after the last one, a removed one goes with
+ * its line, and a phase whose label or events changed is written again. A rewritten list of
+ * events follows the file order.
+ */
+function writePhases(
+  source: SourceDoc,
+  before: Diagram,
+  after: Diagram,
+  sid: (id: string) => string,
+) {
+  const was = new Map(before.layout.sequence?.phases.map(p => [p.id, p])),
+    now = after.layout.sequence?.phases ?? [],
+    lineOf = (id: string) =>
+      statements(source).find(x => x.command === 'phase' && x.args[0]?.value === id);
+  for (const [id] of was)
+    if (!now.some(p => p.id === id)) {
+      const line = lineOf(id);
+      source.lines = source.lines.flatMap(l =>
+        l !== line ? [l] : line.comment ? [{ kind: 'comment' as const, text: line.comment }] : [],
+      );
+    }
+  const order = after.graph.edges.map(e => e.id);
+  for (const p of now) {
+    const old = was.get(p.id);
+    let line = lineOf(p.id);
+    // A phase whose events were all deleted lost its line with the last of them.
+    if (old && !line) continue;
+    if (!line) {
+      line = statement('phase', [bare(p.id), quoted(p.label)]);
+      if (statements(source).some(x => x.command === 'phase'))
+        insertAfter(source, line, x => x.command === 'phase');
+      else insertAfter(source, line, x => x.command === 'edge' || x.command === 'action');
+    } else if (old!.label !== p.label) line.args[1] = quoted(p.label);
+    const gone = old?.ids.filter(id => !p.ids.includes(id)) ?? [],
+      added = p.ids.filter(id => !old?.ids.includes(id));
+    if (old && line.args.length > 2 && !gone.length && !added.length) continue;
+    // The line already holds events the edit inserted beside its own, so they stay.
+    const ids = [
+      ...line.args
+        .slice(2)
+        .map(w => w.value)
+        .filter(id => !gone.map(sid).includes(id)),
+      ...added.map(sid),
+    ];
+    const rank = (id: string) => order.findIndex(x => sid(x) === id);
+    line.args = [line.args[0], line.args[1], ...ids.sort((a, b) => rank(a) - rank(b)).map(bare)];
+  }
+}
+
+/**
  * A sequence's events in a new order: their lines trade places, each with its own comment. A
  * move that would put a reply above the message it answers, or split a phase, is refused with
  * the reason, since neither the reply nor the phase can follow without the author's word.
+ * `moveEventTo` already moved an event into or out of a phase, so a split here is the only
+ * event of one phase dropped inside another.
  */
-function moveEvents(source: SourceDoc, scene: Scene, before: Diagram, after: Diagram) {
+function moveEvents(source: SourceDoc, before: Diagram, after: Diagram) {
   if (!after.layout.sequence) return;
   const kept = new Set(after.graph.edges.map(e => e.id)),
     was = before.graph.edges.filter(e => kept.has(e.id)).map(e => e.id),
@@ -645,7 +692,7 @@ function moveEvents(source: SourceDoc, scene: Scene, before: Diagram, after: Dia
       throw new UnsupportedEdit(
         `${e.id} answers ${e.replyTo}, so it stays below it. Move ${e.replyTo} first, or clear the reply's "Reply to".`,
       );
-  for (const p of scene.model.phases) {
+  for (const p of after.layout.sequence.phases) {
     const at = p.ids.map(id => all.indexOf(id)).filter(i => i >= 0);
     if (at.length && Math.max(...at) - Math.min(...at) + 1 !== at.length)
       throw new UnsupportedEdit(
