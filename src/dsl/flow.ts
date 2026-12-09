@@ -239,10 +239,16 @@ function plan(
 ) {
   const count = items.length,
     memo: Array<Plan | undefined> = [];
-  const better = (a: Plan, b: Plan | undefined) =>
-    !b ||
-    (holesFirst && a.holes !== b.holes ? a.holes < b.holes : a.h < b.h - 1e-6) ||
-    (!holesFirst && Math.abs(a.h - b.h) <= 1e-6 && a.holes < b.holes);
+  // Ties go to fewer bands, so panels read down whole columns rather than across in rows.
+  const keys = (p: Plan) =>
+      holesFirst ? [p.holes, p.h, p.bands.length] : [p.h, p.holes, p.bands.length],
+    better = (a: Plan, b: Plan | undefined) => {
+      if (!b) return true;
+      const x = keys(a),
+        y = keys(b),
+        k = x.findIndex((v, i) => Math.abs(v - y[i]) > 1e-6);
+      return k >= 0 && x[k] < y[k];
+    };
   const from = (i: number): Plan => {
     if (i >= count) return { h: 0, holes: 0, bands: [] };
     if (memo[i]) return memo[i]!;

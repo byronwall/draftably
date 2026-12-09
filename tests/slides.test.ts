@@ -13,7 +13,9 @@ import {
   readLabelFloor,
   slideSvg,
   STEPS,
+  type SlideLayout,
 } from '../src/dsl/slides';
+import { PDFDocument } from 'pdf-lib';
 import { formatSource, parseModel, readSource } from '../src/dsl/syntax';
 import { removeIds, renameId, setFields } from '../src/cli/edit';
 import { layoutProse, readProse, readSpans } from '../src/model/prose';
@@ -25,7 +27,7 @@ import { schemeNotes } from '../src/cli/links';
 import { buildPdf } from '../src/cli/pdf';
 import { budgetNotes } from '../src/cli/slide-images';
 import { readImageFiles } from '../src/server/code-files';
-import { readImage } from '../src/model/image-file';
+import { readImage, type ImageFiles } from '../src/model/image-file';
 import { contrast, CONTRAST } from '../src/model/appearance';
 import { scrimBackdrop } from '../src/dsl/slides';
 import { renderSlideSvg } from '../src/cli/svg';
@@ -1168,5 +1170,154 @@ describe('other blocks', () => {
       w: 1200,
       h: 630,
     });
+  });
+});
+
+// Milestone 5: print pages. Expected values come from design.md "Print" and task 8.
+describe('print pages', () => {
+  const posterOf = async (source: string, images = {}) => {
+    const laid = await layoutDeck(parseDeck(source, files, images)),
+      page = laid.slides[0];
+    return { laid, page, panels: page.panels! };
+  };
+  const words = (n: number) => Array.from({ length: n }, (_, i) => `word${i}`).join(' ');
+
+  it('prints the A1 poster on one page of 594 by 841 mm, in points', async () => {
+    const { bytes } = await buildPdf([
+        { name: 'poster.draft', source: read('poster'), images: imagesOf('poster') },
+      ]),
+      pdf = await PDFDocument.load(bytes),
+      mm = (pt: number) => (pt / 72) * 25.4;
+    expect(pdf.getPageCount()).toBe(1);
+    const { width, height } = pdf.getPage(0).getSize();
+    expect(mm(width)).toBeCloseTo(594, 1);
+    expect(mm(height)).toBeCloseTo(841, 1);
+  });
+
+  it('flows each panel whole into its columns, inside the page, at or above the floor', async () => {
+    const { laid, page, panels } = await posterOf(read('poster'), imagesOf('poster')),
+      deck = laid.deck,
+      n = deck.page.columns!;
+    expect(laid.diagnostics.filter(d => d.level === 'error')).toEqual([]);
+    expect(n).toBe(3);
+    // No panel splits: each panel of the file is placed once.
+    expect(panels.map(p => p.layout.id)).toEqual(deck.slides.map(x => x.id));
+    const one = panels.find(p => p.span === 1)!.w,
+      gutter = (page.frame.w - n * one) / (n - 1);
+    for (const p of panels) {
+      const column = {
+        x: page.frame.x + p.column * (one + gutter),
+        y: page.region.y,
+        w: p.span * one + (p.span - 1) * gutter,
+        h: page.region.h,
+      };
+      expect(inside(p, column), p.layout.id).toBe(true);
+      expect(inside(p, { x: 0, y: 0, w: page.page.w, h: page.page.h })).toBe(true);
+      for (const b of p.layout.blocks) expect(inside(b, column), b.id).toBe(true);
+      // The poster floor is 18 pt (24 px): no text under it.
+      expect(p.layout.type.body).toBeGreaterThanOrEqual(24 - 1e-9);
+      expect(p.layout.type.label).toBeGreaterThanOrEqual(24 - 1e-9);
+    }
+    for (const [i, p] of panels.entries())
+      for (const q of panels.slice(i + 1))
+        expect(overlap(p, q), `${p.layout.id} ${q.layout.id}`).toBe(false);
+    // span=2 crosses exactly two columns.
+    const design = panels.find(p => p.layout.id === 'design')!;
+    expect(design.span).toBe(2);
+    expect(design.w).toBeCloseTo(2 * one + gutter, 1);
+  });
+
+  it('balances equal panels into columns of equal height', async () => {
+    const source = [
+        'deck "Six"',
+        'page a2 portrait columns=3',
+        ...Array.from(
+          { length: 6 },
+          (_, i) => `panel p${i} "Panel ${i}"\ntext <<MD\n  ${words(12)}\nMD`,
+        ),
+      ].join('\n'),
+      { panels } = await posterOf(source),
+      bottoms = [0, 1, 2].map(c =>
+        Math.max(...panels.filter(p => p.column === c).map(p => p.y + p.h)),
+      );
+    expect(panels.map(p => p.column)).toEqual([0, 0, 1, 1, 2, 2]);
+    // Within 1 px: the columns hold the same content.
+    expect(Math.max(...bottoms) - Math.min(...bottoms)).toBeLessThan(1);
+  });
+
+  it('reports an overfull poster at its floor, naming the tallest panel, and never shrinks', async () => {
+    const source = [
+        'page a3 portrait columns=2',
+        ...Array.from(
+          { length: 8 },
+          (_, i) =>
+            `panel p${i} "Panel ${i}"\ntext <<MD\n${`  - ${words(10)}\n`.repeat(i === 5 ? 9 : 4)}MD`,
+        ),
+      ].join('\n'),
+      { laid, panels } = await posterOf(source),
+      over = laid.diagnostics.filter(d => d.code === 'overflow');
+    expect(over.map(d => d.level)).toEqual(['error']);
+    expect(over[0].ids[0]).toBe('p5');
+    for (const p of panels) expect(p.layout.type.body).toBeCloseTo(24, 5);
+  });
+
+  it('breaks a document between blocks, never inside one, with a stable page count', async () => {
+    const source = read('handout'),
+      images = imagesOf('handout'),
+      deck = parseDeck(source, files, images),
+      a = await layoutDeck(deck),
+      b = await layoutDeck(parseDeck(source, files, images));
+    expect(a.diagnostics.filter(d => d.level !== 'info')).toEqual([]);
+    expect(a.slides).toHaveLength(3);
+    expect(b.slides.map(l => l.panels!.map(p => p.layout.name))).toEqual(
+      a.slides.map(l => l.panels!.map(p => p.layout.name)),
+    );
+    const parts = a.slides.flatMap(l => l.panels!.map(p => p.layout)),
+      placed = (id: string) => parts.flatMap(l => l.slide.blocks.filter(x => x.id === id));
+    for (const slide of deck.slides) {
+      // A heading stays with its first block.
+      const first = parts.find(l => l.id === slide.id)!;
+      expect(first.slide.title).toBe(slide.title);
+      expect(first.blocks.length, slide.id).toBeGreaterThan(0);
+      for (const block of slide.blocks) {
+        const got = placed(block.id);
+        if (block.kind === 'table')
+          expect(got.reduce((n, x) => n + (x.kind === 'table' ? x.rows.length : 0), 0)).toBe(
+            block.rows.length,
+          );
+        else if (block.kind !== 'text') expect(got, block.id).toHaveLength(1);
+      }
+    }
+    // The runbook is too long for one page and breaks between its numbered steps.
+    expect(parts.filter(l => l.id === 'runbook').length).toBe(2);
+    for (const l of a.slides)
+      for (const p of l.panels!) expect(inside(p, l.frame), p.layout.name).toBe(true);
+  });
+
+  it('warns under 150 dpi for a small image across an A1 page, not for a large one', async () => {
+    const small = imagesOf('poster'),
+      img = small['img/failures.png'],
+      dpiOf = async (src: string, images: ImageFiles) => {
+        const source = `page a1 portrait columns=3\npanel p "P" span=all\nimage src="${src}" alt="Chart"`;
+        return (await layoutDeck(parseDeck(source, files, images))).diagnostics.filter(
+          d => d.code === 'image-dpi',
+        );
+      };
+    const notes = await dpiOf('img/failures.png', small);
+    expect(notes).toHaveLength(1);
+    expect(notes[0].message).toMatch(/\d+ dpi, under the 150 dpi/);
+    expect(notes[0].message).toMatch(/at least \d+×\d+ px/);
+    // The same file with a header 6 times larger: only the header is read for its size.
+    const big = new Uint8Array((img as { bytes: Uint8Array }).bytes),
+      head = new DataView(big.buffer);
+    head.setUint32(16, head.getUint32(16) * 6);
+    head.setUint32(20, head.getUint32(20) * 6);
+    expect(await dpiOf('img/big.png', { 'img/big.png': { bytes: big } })).toEqual([]);
+  });
+
+  it('fills the social card: its text and image cover at least half the free area', async () => {
+    const deck = parseDeck(read('card'), files, imagesOf('card')),
+      l: SlideLayout = (await layoutDeck(deck)).slides[0];
+    expect(coverage(l)).toBeGreaterThanOrEqual(0.5);
   });
 });
