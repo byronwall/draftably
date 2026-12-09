@@ -13,6 +13,7 @@ import {
 import { formatSource, parseModel, readSource } from '../src/dsl/syntax';
 import { removeIds, renameId, setFields } from '../src/cli/edit';
 import { layoutProse, readProse } from '../src/model/prose';
+import { measureText } from '../src/model/fonts';
 
 const dir = 'examples/slides';
 const read = (name: string) => fs.readFileSync(`${dir}/${name}.draft`, 'utf8');
@@ -146,7 +147,7 @@ describe('slides', () => {
 
 describe('prose wrapping', () => {
   // Widths from the metric table at 20 px: `aaaa` is 4 × 562 / 1000 × 20 = 44.96 in Inter 400
-  // and 46.48 in Inter 700; a space is 5.62. Two words and a space take 95.54, three 146.12.
+  // and 46.48 in Inter 700; a space is 5.62 (4.74 in bold). Two words and a space take 95.54.
   const lines = (body: string[], width: number) =>
     layoutProse(readProse(body), width, { size: 20, heading: 22, tight: false }).lines.length;
 
@@ -158,12 +159,35 @@ describe('prose wrapping', () => {
   });
 
   it('measures bold in its own face and hangs a bullet', () => {
-    // 46.48 + 5.62 + 44.96 = 97.06.
-    expect(lines(['**aaaa** aaaa'], 97)).toBe(2);
-    expect(lines(['**aaaa** aaaa'], 98)).toBe(1);
+    // 46.48 + 4.74 (the space after a bold word, in bold) + 44.96 = 96.18.
+    expect(lines(['**aaaa** aaaa'], 96)).toBe(2);
+    expect(lines(['**aaaa** aaaa'], 97)).toBe(1);
     // A bullet hangs by max(21, 11.26 + 9) = 21: 116 leaves 95 (one word a line), 121 leaves 100.
     expect(lines(['- aaaa aaaa aaaa'], 116)).toBe(3);
     expect(lines(['- aaaa aaaa aaaa'], 121)).toBe(2);
+  });
+
+  it('measures a line as the text draws: each run in its own face, its spaces included', () => {
+    // A mono space is 0.6 em, an Inter space 0.28: a heading measured with Inter spaces drew
+    // up to 121 px past its line (break-it C2).
+    const heading = layoutProse(
+      [
+        {
+          kind: 'heading',
+          level: 0,
+          spans: [{ text: 'stored order instead of the request that started them' }],
+          line: 0,
+        },
+      ],
+      700,
+      { size: 20, heading: 56, tight: true, headingFace: 'mono-500' },
+    );
+    expect(heading.lines.length).toBeGreaterThan(1);
+    for (const line of heading.lines)
+      for (const r of line.runs) {
+        expect(r.w).toBeCloseTo(measureText(r.text, r), 3);
+        expect(r.x + r.w).toBeLessThanOrEqual(700);
+      }
   });
 
   it('reads anchors, references and nesting', () => {

@@ -215,6 +215,15 @@ function words(spans: Span[], size: number, heading: FaceId | undefined) {
 
 const widthOf = (word: Piece[]) => word.reduce((sum, p) => sum + p.w, 0);
 
+/**
+ * The space after `word`, in the face and size of its last piece: a run glues the space into its
+ * own text, so SVG draws it in that face. A mono space is twice an Inter space.
+ */
+const spaceAfter = (word: Piece[]) => {
+  const p = word.at(-1)!;
+  return measureText(' ', { face: p.face, size: p.size });
+};
+
 /** A word wider than `width` cut into pieces that fit, by character. */
 function cut(word: Piece[], width: number): Piece[][] {
   const out: Piece[][] = [[]];
@@ -237,13 +246,14 @@ function cut(word: Piece[], width: number): Piece[][] {
   return out;
 }
 
-/** Greedy line breaks; spaces are measured in the body face. */
-function breakLines(ws: Piece[][], width: number, space: number): Piece[][][] {
+/** Greedy line breaks; each space is measured in the face of the word before it. */
+function breakLines(ws: Piece[][], width: number): Piece[][][] {
   const lines: Piece[][][] = [];
   let line: Piece[][] = [],
     used = 0;
   for (const word of ws.flatMap(w => (widthOf(w) > width ? cut(w, width) : [w]))) {
-    const w = widthOf(word);
+    const w = widthOf(word),
+      space = line.length ? spaceAfter(line.at(-1)!) : 0;
     if (line.length && used + space + w > width) {
       lines.push(line);
       line = [];
@@ -266,11 +276,11 @@ const sameRun = (a: ProseRun, p: Piece) =>
   a.ref === p.ref;
 
 /** One line's words as runs: a run never starts or ends on a space, so SVG keeps every gap. */
-function runsOf(line: Piece[][], x0: number, space: number): ProseRun[] {
+function runsOf(line: Piece[][], x0: number): ProseRun[] {
   const runs: ProseRun[] = [];
   let x = x0;
   line.forEach((word, i) => {
-    if (i) x += space;
+    if (i) x += spaceAfter(line[i - 1]);
     word.forEach((p, j) => {
       const last = runs.at(-1);
       // Within a word, or across a space between two words of one style, the run goes on.
@@ -302,7 +312,6 @@ function runsOf(line: Piece[][], x0: number, space: number): ProseRun[] {
 export function layoutProse(items: ProseItem[], width: number, type: ProseType): ProseLayout {
   const { size, tight } = type,
     lines: ProseLine[] = [],
-    space = measureText(' ', { face: 'sans-400', size }),
     step = size * 1.2;
   let y = 0,
     prev: ProseItem | undefined,
@@ -325,10 +334,9 @@ export function layoutProse(items: ProseItem[], width: number, type: ProseType):
       broken = breakLines(
         words(item.spans, at, heading ? (type.headingFace ?? 'sans-700') : undefined),
         Math.max(size * 4, width - x0),
-        space,
       );
     broken.forEach((line, i) => {
-      const runs = runsOf(line, x0, space);
+      const runs = runsOf(line, x0);
       right = Math.max(right, runs.at(-1) ? runs.at(-1)!.x + runs.at(-1)!.w : 0);
       lines.push({
         y,
