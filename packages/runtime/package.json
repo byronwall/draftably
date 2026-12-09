@@ -1,6 +1,6 @@
 {
   "name": "@draftably/runtime",
-  "version": "0.15.1",
+  "version": "0.16.0",
   "private": false,
   "description": "Portable native Draftably SVG rendering, validation, and optional viewer.",
   "type": "module",
