@@ -13,6 +13,12 @@ export interface Box {
   h: number;
 }
 
+/** `p` held inside the drawing: the service draws nothing past its edges. */
+export const within = (p: Point, box: Box): Point => ({
+  x: Math.min(box.x + box.w, Math.max(box.x, p.x)),
+  y: Math.min(box.y + box.h, Math.max(box.y, p.y)),
+});
+
 /** The space a mark takes. A text's width is estimated from its length. */
 export function markBox(m: Mark): Box {
   if (m.kind === 'rect')
@@ -30,6 +36,15 @@ export function markBox(m: Mark): Box {
       h: Math.abs(m.y2 - m.y1),
     };
   return { x: m.x, y: m.y - 15, w: m.text.length * 8.4, h: 20 };
+}
+
+/** Where a text typed at `p` goes: just under it, and as far inside the drawing as it fits. */
+export function textAt(p: Point, text: string, box: Box): Point {
+  const { w } = markBox({ kind: 'text', x: 0, y: 0, text });
+  return {
+    x: Math.max(box.x, Math.min(p.x, box.x + box.w - w)),
+    y: Math.max(box.y + 15, Math.min(p.y + 5, box.y + box.h - 5)),
+  };
 }
 
 function toSegment(p: Point, m: Extract<Mark, { kind: 'arrow' }>) {

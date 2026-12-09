@@ -4,7 +4,7 @@ import { runtimeVersion } from '../../src/runtime/version';
 import { draw, paperOf } from '../draw';
 import { highlightHtml } from '../highlight';
 import type { Copy } from '../../src/lib/report-words';
-import { markAt, markBox, type Point } from './marks';
+import { markAt, markBox, textAt, within, type Point } from './marks';
 import { sendReport } from './report';
 
 type Tool = Mark['kind'];
@@ -127,7 +127,7 @@ export function Review(props: {
   const pointOf = (e: PointerEvent): Point => {
     const svg = stage.querySelector('svg')!;
     const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(svg.getScreenCTM()!.inverse());
-    return { x: round(p.x), y: round(p.y) };
+    return within({ x: round(p.x), y: round(p.y) }, box());
   };
 
   let drag: { from: Point; x: number; y: number } | undefined;
@@ -173,7 +173,8 @@ export function Review(props: {
   const place = (text: string) => {
     const at = typing();
     setTyping(null);
-    if (at && text.trim()) add({ kind: 'text', x: at.x, y: at.y + 5, text: text.trim() });
+    const words = text.trim();
+    if (at && words) add({ kind: 'text', ...textAt(at, words, box()), text: words });
   };
 
   const onWheel = (e: WheelEvent) => {

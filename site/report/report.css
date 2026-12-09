@@ -162,9 +162,10 @@
   user-select: none;
 }
 
+/* Cut at the drawing's edge, where the service cuts the maintainer's picture. */
 .report-stage > svg {
   display: block;
-  overflow: visible;
+  overflow: hidden;
 }
 
 .report-picked {
