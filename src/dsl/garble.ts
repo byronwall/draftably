@@ -19,6 +19,8 @@ import {
   resolveAppearance,
   type ResolvedAppearance,
 } from '../model/appearance';
+import { renderSvg } from '../runtime/svg-renderer';
+import type { Diagram } from '../model/types';
 import { compile } from './compile';
 import { CURATED_WORDS, KEYWORDS, RESERVED, STOPWORDS } from './garble-words';
 import { canonicalGeometry, projectScene } from './project';
@@ -262,7 +264,10 @@ function slotValue(w: Word, slot: Slot | undefined, v: Visit, owner: string): st
 
 /** Body lines in their own grammar. A table row's name is an id: `group.name`. */
 function bodyLines(lines: string[], body: Body, owner: string, v: Visit): string[] {
-  if (body === 'code') return lines.map(l => v.text(l, 'code', 'code', owner));
+  if (body === 'code')
+    // A diff's hunk header (`@@ -3,6 +3,4 @@`) numbers the lines after it: its digits place
+    // things, so it keeps them as a pattern does.
+    return lines.map(l => v.text(l, 'code', /^\s*@@ .* @@/.test(l) ? 'regex' : 'code', owner));
   if (body === 'prose' || body === 'cells' || body === 'text')
     return lines.map(l => v.text(l, 'prose', 'label', owner));
   return lines.flatMap(raw => {
@@ -732,19 +737,25 @@ function rewrite(source: string, found: Found, pool: Pool, faces: Faces) {
         .map((line, i) => {
           const drawn = faces(lineRole(role, i), owner),
             acc = drawn.map(() => 0);
-          return letters(
+          // Digits first: few digits share a width (`1` is narrow), so the words after them, not
+          // the digits, close the width error the line builds up.
+          const numbered = letters(
             line,
             grammar,
-            (p, shown) =>
-              /^[0-9]/.test(p)
-                ? otherDigits(p, shown ? drawn : [], acc)
-                : !shown || !drawn.length
-                  ? hidden(p)
-                  : ascii(p)
-                    ? drawnWord(pool, p, drawn, acc)
-                    : otherLetter(p, drawn),
-            mapId,
+            (p, shown) => (/^[0-9]/.test(p) ? otherDigits(p, shown ? drawn : [], acc) : p),
+            x => x,
             true,
+          );
+          return letters(
+            numbered,
+            grammar,
+            (p, shown) =>
+              !shown || !drawn.length
+                ? hidden(p)
+                : ascii(p)
+                  ? drawnWord(pool, p, drawn, acc)
+                  : otherLetter(p, drawn),
+            mapId,
           );
         })
         .join('\n'),
@@ -771,10 +782,27 @@ interface Box {
 type Drawing = { boxes: Box[]; faces: Faces } | { error: string };
 
 /** The geometry of a diagram or a deck, and the faces its text is drawn in. */
+/**
+ * The drawing's SVG as its numbers only: positions, sizes, paths and the view box, in whole
+ * pixels (a leader 0.04px longer is not a different drawing).
+ */
+function shape(doc: Diagram) {
+  const svg = renderSvg(doc),
+    attr = / (?:x|y|x1|y1|x2|y2|cx|cy|r|rx|ry|width|height|d|points|transform|viewBox)="([^"]*)"/g;
+  return [...svg.matchAll(attr)]
+    .map(m => m[1].replace(/-?\d+(?:\.\d+)?(?:e-?\d+)?/g, n => String(Math.round(Number(n)))))
+    .join(' ');
+}
+
 async function drawing(source: string): Promise<Drawing> {
   try {
     const boxes: Box[] = [];
-    const add = (prefix: string[], geo: ReturnType<typeof canonicalGeometry>) => {
+    const add = (prefix: string[], doc: Diagram) => {
+      const geo = canonicalGeometry(doc);
+      // Notes, label boxes, a legend, footnotes, the heading and the canvas: every number the
+      // drawing holds, in order, with its words left out. A note that wraps to another line count
+      // changes it while every node stays put.
+      boxes.push({ kind: 'd', path: [...prefix, '(drawing)'], value: shape(doc), id: '(drawing)' });
       for (const n of geo.nodes)
         boxes.push({
           kind: 'n',
@@ -807,7 +835,7 @@ async function drawing(source: string): Promise<Drawing> {
             value: `${b.x},${b.y},${b.w},${b.h}`,
             id: b.id,
           });
-          if (b.kind === 'diagram') add([l.name, b.id], canonicalGeometry(projectScene(b.scene)));
+          if (b.kind === 'diagram') add([l.name, b.id], projectScene(b.scene));
         }
       }
       const look = laid.slides[0]?.look;
@@ -816,7 +844,7 @@ async function drawing(source: string): Promise<Drawing> {
     const scene = await compile(source),
       error = scene.diagnostics.find(d => d.level === 'error');
     if (error) return { error: error.message };
-    add([], canonicalGeometry(projectScene(scene)));
+    add([], projectScene(scene));
     // A timeline draws its rows' names in the detail face (`model/timeline.ts` timelineFont).
     const scopes = new Set(
         scene.model.layouts.filter(l => l.algorithm === 'timeline').map(l => l.scope),
