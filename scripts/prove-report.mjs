@@ -131,6 +131,38 @@ const seen = (page, text) =>
       () => false,
     );
 const drawn = page => page.locator('.report-stage > svg').waitFor();
+/** Paste a picture or text where `selector` is, as the keyboard would. */
+const paste = (page, selector, { png, text }) =>
+  page.locator(selector).evaluate(
+    (target, [png, text]) => {
+      const clipboardData = new DataTransfer();
+      if (png) {
+        const bytes = Uint8Array.from(atob(png), c => c.charCodeAt(0));
+        clipboardData.items.add(new File([bytes], 'screen.png', { type: 'image/png' }));
+      } else clipboardData.setData('text/plain', text);
+      target.dispatchEvent(
+        new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }),
+      );
+    },
+    [png?.toString('base64'), text],
+  );
+/** How far the marks reach past the drawing's own box, in its units. */
+const past = page =>
+  page.locator('.report-stage > svg').evaluate(svg => {
+    const view = svg.viewBox.baseVal;
+    return Math.max(
+      0,
+      ...[...svg.querySelectorAll('.report-marks > *')].map(m => {
+        const b = m.getBBox();
+        return Math.max(
+          view.x - b.x,
+          view.y - b.y,
+          b.x + b.width - view.x - view.width,
+          b.y + b.height - view.y - view.height,
+        );
+      }),
+    );
+  });
 
 /** Where a fraction of the drawing's box is on screen, and in the drawing's own units. */
 const spot = (page, fx, fy) =>
@@ -186,6 +218,41 @@ try {
   const before = await send.boundingBox();
   await page.getByRole('textbox', { name: 'What is wrong?' }).fill('The arrow runs past the box.');
   await shot(page, 'report-marked.png');
+
+  // A picture pasted into the note, or one with no diagram pasted elsewhere, deletes nothing.
+  const picture = stripOnly(await page.screenshot());
+  const kept = async () =>
+    (await markCount(page)) === marks &&
+    (await page.getByRole('textbox', { name: 'What is wrong?' }).inputValue()).length > 0;
+  await paste(page, '.report-note textarea', { png: picture });
+  await sleep(300);
+  check('a picture pasted into the note keeps the draft', await kept());
+  await paste(page, '.report-side h1', { png: picture });
+  check(
+    'one pasted elsewhere says why',
+    await seen(page, 'This image does not carry its diagram.'),
+  );
+  check('and keeps the draft', await kept());
+
+  // A drag and a text past the edge stay inside, where the maintainer's picture ends.
+  await page.getByRole('button', { name: 'Rectangle' }).click();
+  const edge = await spot(page, 1, 1);
+  await dragMark(page, await spot(page, 0.9, 0.8), { x: edge.x + 60, y: edge.y + 40 });
+  check('a drag past the edge stops at it', (await past(page)) < 2, `${await past(page)}`);
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await page.getByRole('button', { name: 'Text' }).click();
+  const corner = await spot(page, 0.97, 0.99);
+  await page.mouse.click(corner.x, corner.y);
+  await page.getByRole('textbox', { name: 'Mark text' }).fill('Too close to the edge');
+  await page.keyboard.press('Enter');
+  check('a text at the corner stays inside', (await past(page)) < 6, `${await past(page)}`);
+  check(
+    'the page cuts at the drawing’s edge',
+    (await page.locator('.report-stage > svg').evaluate(n => getComputedStyle(n).overflow)) ===
+      'hidden',
+  );
+  await page.getByRole('button', { name: 'Undo' }).click();
+
   await send.click();
   check('the page says Thanks, sent.', await seen(page, 'Thanks, sent.'));
   const after = await page.getByRole('button', { name: 'Report another' }).boundingBox();
@@ -246,6 +313,11 @@ try {
     'Cancel keeps nothing',
     await other.getByRole('button', { name: 'Choose a file' }).isVisible(),
   );
+  await paste(other, '.report-empty h1', { text: `# Pasted\n${SOURCE}` });
+  await drawn(other);
+  const pasted = await other.locator('.report-source').textContent();
+  check('pasted .draft text opens with its words hidden', !leaked(pasted).length, pasted);
+  await other.getByRole('button', { name: 'Start over' }).click();
   await drop(other, 'roadmap.draft', roadmap, '');
   await other.getByRole('button', { name: 'Send the original text' }).click();
   await drawn(other);
@@ -266,7 +338,22 @@ try {
   );
   const fromCli = await open(link);
   await drawn(fromCli);
+  // A slow service: nothing may change between the press on Send and the answer.
+  await fromCli.route('**/api/v1/reports', async route => {
+    await sleep(1500);
+    await route.continue();
+  });
   await fromCli.getByRole('button', { name: 'Send report' }).click();
+  const held = [
+    fromCli.locator('.report-note textarea'),
+    fromCli.getByRole('button', { name: 'Rectangle' }),
+  ];
+  check(
+    'the note and tools are locked while it sends',
+    (await Promise.all(held.map(l => l.isDisabled()))).every(Boolean),
+  );
+  await dragMark(fromCli, await spot(fromCli, 0.1, 0.1), await spot(fromCli, 0.4, 0.8));
+  check('and a drag draws nothing', (await markCount(fromCli)) === 0);
   await seen(fromCli, 'Thanks, sent.');
   check(
     'the CLI’s handoff posts only garbled text',
@@ -274,6 +361,19 @@ try {
     posts[1]?.source,
   );
   await fromCli.context().close();
+
+  // --- From the docs, inside the site --------------------------------------------------------------
+  const docs = await open(`${site}docs/report-a-diagram`);
+  const toReport = docs.locator('main a[href$="/report"], article a[href$="/report"]').first();
+  await toReport.waitFor();
+  await docs.evaluate(() => (window.sameDocument = true));
+  await toReport.click();
+  await docs.getByRole('button', { name: 'Choose a file' }).waitFor();
+  check(
+    'the docs link loads /report as a new page',
+    !(await docs.evaluate(() => window.sameDocument)),
+  );
+  await docs.context().close();
 
   // --- The editor --------------------------------------------------------------------------------
   const editor = await open(`${site}app/#${await encodeSource(SOURCE)}`);
