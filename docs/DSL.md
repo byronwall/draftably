@@ -1945,7 +1945,9 @@ The layout takes the largest type that fits. It starts with body text at 40 and 
 label at 32, and steps down: a smaller label, then tighter spacing, then a smaller body. At each
 step it tries the arrangements (text beside the diagram, text above it, or a row) and the
 diagram's directions and gap widths, and keeps the one that leaves the least empty area. The
-floor is 20 px at 1080 pixels high. Below that, `check` reports overflow.
+floor is 20 px at 1080 pixels high. Below that, `check` reports overflow. A diagram's node titles
+take the floor too; its annotations and connection labels run smaller, as its theme sets (about 15
+to 18 px).
 
 Text alone starts under the title, at the normal gap, so a text slide has no empty band
 between its title and its first line. Blocks with a diagram or a card sit as one band in the
@@ -2001,7 +2003,7 @@ draws step 2.
 info    line 3: Slide why: text left of the diagram, body 30 px. To stack them, write: layout why column
 warning line 6: Slide crowded: point 1 of points runs to 4 lines. Keep a point to two lines: cut words, or move detail to a nested bullet or a say line. [long-point]
 warning line 4: Slide crowded has 12 points. Keep six or fewer: merge points, or split the slide. [many-points]
-warning line 50: Slide all: show draws 13 boxes; at slide type (24 px labels) they need 2265×1555, and the space under the title is 1744×825. Show a part: collapse=ns_shop,ns_data,ns_ops, then show each of ns_shop, ns_data, ns_ops on its own slide. [crowded-view]
+warning line 50: Slide all: show draws 13 boxes; at slide type (20 px labels) they need 1940×1385, and the space under the title is 1744×825. Show a part: collapse=ns_shop,ns_data,ns_ops, then show each of ns_shop, ns_data, ns_ops on its own slide. [crowded-view]
 ```
 
 When the view has a group to collapse, the fix names it. When it has none (a long chain, a wide

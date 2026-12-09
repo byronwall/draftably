@@ -91,6 +91,9 @@ async function check(file: string, floor?: number) {
       crowded.set(slide, line.replace(/^warning\s+(line \d+: )?/, ''));
     else if (/^error|Error:/.test(line)) errors.push(line.replace(/^error\s+/, '').trim());
   }
+  // A check killed before its result line (out of memory, say) must not count as a fit.
+  if (!/^(OK|Warnings|Problems): /m.test(text))
+    errors.push(`check printed no result: ${text.trim().slice(-200)}`);
   return { crowded, errors };
 }
 

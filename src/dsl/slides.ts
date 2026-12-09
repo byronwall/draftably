@@ -641,7 +641,7 @@ const step = (px: (typeof STEPS)[number]) => STEPS.indexOf(px);
 export const pageScale = (page: Pick<Page, 'w' | 'h'>) => Math.min(page.w, page.h) / 1080;
 
 /** The sizes a slide draws in, at body step `b`. */
-export function typeScale(page: Pick<Page, 'w' | 'h'>, b: number, appearance: DiagramAppearance) {
+export function typeScale(page: Pick<Page, 'w' | 'h'>, b: number) {
   const s = pageScale(page),
     at = (i: number) => STEPS[Math.max(0, Math.min(STEPS.length - 1, i))] * s;
   return {
@@ -651,7 +651,7 @@ export function typeScale(page: Pick<Page, 'w' | 'h'>, b: number, appearance: Di
     subtitle: at(b),
     body: at(b),
     heading: at(b + 1),
-    label: labelStep(page, appearance),
+    label: labelStep(page),
     /** Title slide. */
     cover: at(step(72)),
     coverSub: at(step(36)),
@@ -663,21 +663,17 @@ export function typeScale(page: Pick<Page, 'w' | 'h'>, b: number, appearance: Di
 }
 
 /**
- * The diagram's label step: the smallest step at which every type the diagram draws, its
- * annotations included, is at or above the floor. The theme's annotation runs smaller than its
- * titles, so the step is about 24 px at 1080p.
+ * The diagram's least label: node titles at the floor, 20 px at 1080p (Byron's call, W11). A
+ * theme's annotations run smaller than its titles (0.73 to 0.88 of them), so they draw at about
+ * 15 to 18 px and still read under the titles.
  */
-export function labelStep(page: Pick<Page, 'w' | 'h'>, appearance: DiagramAppearance) {
-  const s = pageScale(page);
-  if (LABEL_FLOOR) return LABEL_FLOOR * s;
-  const base = resolveAppearance(appearance),
-    least = Math.min(base.annotation.size, base.detail.size, 12) / base.title.size;
-  return (STEPS.find(step => step * least >= STEPS[0] - 1e-9) ?? STEPS.at(-1)!) * s;
+export function labelStep(page: Pick<Page, 'w' | 'h'>) {
+  return (LABEL_FLOOR || STEPS[0]) * pageScale(page);
 }
 
 /**
  * A measurement knob, not part of the language: `DRAFTABLY_LABEL_FLOOR=18` sets the least diagram
- * label in px at 1080p, for `scripts/slide-views.ts` to measure how many examples a lower floor
+ * label in px at 1080p, for `scripts/slide-views.ts` to measure how many examples another floor
  * would fit. It takes an integer from 16 to 24; any other value is ignored, so `check` never
  * passes labels under 16 px. Unset, the floor is `labelStep`'s.
  */
@@ -1284,7 +1280,7 @@ function headerOf(deck: Deck, slide: Slide, b: number, tight: boolean) {
   const page = deck.page,
     look = resolveAppearance(deck.appearance),
     s = pageScale(page),
-    t = typeScale(page, b, deck.appearance),
+    t = typeScale(page, b),
     sp = spacing(s, tight),
     width = page.w - 2 * sp.margin,
     face = look.title.face as FaceId,
@@ -1339,7 +1335,7 @@ async function fitAt(deck: Deck, slide: Slide, b: number): Promise<{ fit?: Fit; 
     diagram = slide.blocks.find((x): x is DiagramBlock => x.kind === 'diagram'),
     search = diagram ? searchOf(diagram) : undefined;
   let worst: Fit | undefined;
-  if (search) search.unit = typeScale(deck.page, b, deck.appearance).label;
+  if (search) search.unit = typeScale(deck.page, b).label;
   for (const tight of [false, true]) {
     const h = headerOf(deck, slide, b, tight);
     // The diagram takes the largest label step that fits, from LABEL_TOP and one step under the
@@ -1718,7 +1714,7 @@ function splitNote(
 /** `crowded-view` for a view past `MAX_VIEW` boxes, which is never laid out: its size is estimated. */
 function crowdedEstimate(deck: Deck, slide: Slide): Diagnostic {
   const view = slide.view!,
-    label = labelStep(deck.page, deck.appearance),
+    label = labelStep(deck.page),
     m = deck.model!.model,
     drawn = new Set([...view.shown, ...view.stubs]),
     widths = m.objects
@@ -2344,7 +2340,7 @@ export async function layoutDeck(deck: Deck): Promise<DeckLayout> {
     if (shift && p.name === p.source.id) moveDiagram(l, shift.dx, shift.dy);
     slides.push(l);
   }
-  const t = typeScale(deck.page, body, deck.appearance);
+  const t = typeScale(deck.page, body);
   for (const [i, slide] of deck.slides.entries()) {
     if (!deck.strict || !slide.blocks.length || best[i] >= body) continue;
     diagnostics.push({
@@ -2445,7 +2441,7 @@ async function settleLikes(deck: Deck, body: number) {
       runs.get(r)!.push(x);
     }
   const s = pageScale(deck.page),
-    t = typeScale(deck.page, body, deck.appearance);
+    t = typeScale(deck.page, body);
   for (const run of runs.values()) {
     // Each slide's own label at the deck's body: the run starts at the smallest of them.
     // A run of diagrams alone on their slides grows as each of them does (see fitAt).

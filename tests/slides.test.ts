@@ -62,7 +62,7 @@ describe.each(['title', 'why', 'opts', 'slow'])('task fixture %s', name => {
       if (b.kind === 'diagram') {
         // The diagram is laid out at the slide's label step, never scaled after layout.
         expect(b.scene.look.title.size).toBeCloseTo(layout.type.label, 6);
-        expect(layout.type.label).toBeGreaterThanOrEqual(labelStep(deck.page, deck.appearance));
+        expect(layout.type.label).toBeGreaterThanOrEqual(labelStep(deck.page));
         expect(STEPS.map(x => x * pageScale(deck.page))).toContainEqual(layout.type.label);
       }
   });
@@ -181,9 +181,17 @@ describe('fit sweep', () => {
     for (const b of boxes) expect(inside(b, pageBox), b.id).toBe(true);
     for (const [i, a] of boxes.entries())
       for (const b of boxes.slice(i + 1)) expect(overlap(a, b), `${a.id} ${b.id}`).toBe(false);
-    // No text, the diagram's included, draws under the floor.
-    const sizes = [...slideSvg(l).matchAll(/font-size="([\d.]+)"/g)].map(m => Number(m[1]));
-    expect(Math.min(...sizes)).toBeGreaterThanOrEqual(l.type.floor - 0.01);
+    // Slide text and node titles draw at the floor or above (W11: 20 px at 1080p). A theme's
+    // annotations run under its titles, so they are the only text under the floor.
+    const sizes = [...slideSvg(l).matchAll(/font-size="([\d.]+)"/g)].map(m => Number(m[1])),
+      looks = l.blocks.flatMap(b => (b.kind === 'diagram' ? [b.scene.look] : []));
+    for (const look of looks) {
+      expect(look.title.size).toBeGreaterThanOrEqual(l.type.floor - 0.01);
+      expect(look.annotation.size).toBeLessThan(look.title.size);
+    }
+    expect(Math.min(...sizes)).toBeGreaterThanOrEqual(
+      Math.min(l.type.floor, ...looks.map(x => x.annotation.size)) - 0.01,
+    );
   });
 });
 

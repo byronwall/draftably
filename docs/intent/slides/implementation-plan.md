@@ -148,8 +148,9 @@ Whole only: bug-timeline, support-lanes.
 825 px under the title, and a box cannot be split.
 
 The label floor, measured with `node scripts/slide-views.ts --floors 24,20,18,16` (the floor is
-the node title size; annotations run about 5/6 of it, so the shipped 24 px floor draws 20 px
-annotations). The shipped floor stays 24 px.
+the node title size; annotations run about 5/6 of it). Byron picked 20 px (W11), so node titles
+ship at 20 px and annotations draw at about 15 to 18 px. At 20 px the sweep gives 21 / 17 / 2 / 0,
+and `webhook-delivery` passes as 2 views.
 
 | Label floor | Fit as one slide | As views | Whole only | Still fail          |
 | ----------- | ---------------- | -------- | ---------- | ------------------- |
