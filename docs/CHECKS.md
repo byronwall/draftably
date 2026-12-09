@@ -313,6 +313,12 @@ docs overlays, export blocking, reopening an exported image, and a failed module
 miss most of these failures, so a journey clicks what a visitor clicks. Pass a word from a journey's
 name to run one: `pnpm prove:site narrow`. Screenshots go to `tmp/proof-site/`.
 
+`pnpm site:build && pnpm prove:report` follows a diagram report from end to end against a local
+copy of the service (`wrangler dev`). It drops a PNG that has only its pixel strip on `/report`,
+marks it, sends it and reads it back as the admin. It also takes the CLI link and the editor button,
+and fails if a request holds the sender's words. `REPORT_API=<url>` uses a service that already runs
+and skips the admin checks. Screenshots go to `tmp/feedback/`.
+
 ## Themes in file mode
 
 `pnpm build && pnpm prove:themes` serves a temporary copy of `examples/theme-proof.draft` on a free
