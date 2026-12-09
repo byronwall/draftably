@@ -1833,9 +1833,13 @@ step it tries the arrangements (text beside the diagram, text above it, or a row
 diagram's directions and gap widths, and keeps the one that leaves the least empty area. The
 floor is 20 px at 1080 pixels high. Below that, `check` reports overflow.
 
-The blocks sit as one band in the space under the title. When the band is shorter than that
-space, 38% of the spare height goes above it and the rest below. A row of cards stands at
-least 60% of the space.
+Text alone starts under the title, at the normal gap, so a text slide has no empty band
+between its title and its first line. Blocks with a diagram or a card sit as one band in the
+space under the title: when the band is shorter than that space, 38% of the spare height goes
+above it and the rest below. A row of cards stands at least 60% of the space.
+
+A text column beside a diagram holds at least about 28 characters a line. When a larger diagram
+label leaves it narrower, the layout takes a smaller label or puts the text above.
 
 `check` prints the chosen arrangement and the layout line that changes it:
 

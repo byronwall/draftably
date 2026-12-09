@@ -1061,7 +1061,9 @@ async function arrange(
         [...placed.values()].reduce((sum, p) => sum + p.h, 0) +
         (d?.h ?? 0) +
         sp.stack * (slide.blocks.length - 1);
-      let y = region.y + Math.max(0, (region.h - band) * LIFT);
+      // Text alone starts under the title; a stack with a diagram or a card centres optically.
+      const plain = !d && !texts.some(b => b.card);
+      let y = region.y + (plain ? 0 : Math.max(0, (region.h - band) * LIFT));
       for (const b of slide.blocks) {
         if (b.kind === 'diagram') {
           placeDiagram(region.x + Math.max(0, (region.w - d!.w) / 2), y);
