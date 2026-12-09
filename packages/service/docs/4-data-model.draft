@@ -1,5 +1,5 @@
 diagram "What D1 stores" version=1
-subtitle "Accounts, keys, sign-ins, short links and every credit change"
+subtitle "Accounts, keys, sign-ins, short links, credit changes and diagram reports"
 config link-base="../../.."
 
 group accounts "accounts" color=blue <<T
@@ -58,6 +58,29 @@ group shares "shares" color=teal <<T
 T
 layout shares table
 
+group reports "reports" color=violet <<T
+  id       text  pk
+  created  text  nn
+  source   text  nn
+  marks    text  nn
+  note     text  nn
+  version  text  nn
+  layout   text  nn
+  ip_hash  text  nn
+  state    text  nn
+  cause    text  fk -> causes.id
+T
+layout reports table
+
+group causes "causes" color=violet <<T
+  id         text  pk
+  title      text  nn
+  issue_url  text
+  state      text  nn
+T
+layout causes table
+
+legend violet "Diagram reports: garbled source, grouped by cause"
 legend blue "Balance: monthly grant plus bought credits"
 legend amber "History: one row per render or purchase"
 legend slate "Sign-in: hashes only"
