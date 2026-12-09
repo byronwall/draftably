@@ -375,6 +375,9 @@ export function createLayout(s: DocumentPart & FileSessionPart & EditorPart & Sc
       held = state.preview()?.file,
       routing = held?.routing,
       shape: ShapeChange = { ...held?.shape, ...asked, ...change };
+    // A row or column says its direction by name, so a direction chosen before the type would
+    // turn the new type into the other one.
+    if (change.recipe && !change.direction) delete shape.direction;
     for (const key of Object.keys(shape) as Array<keyof LayoutShape & keyof ShapeChange>)
       if (shape[key] === file[key]) delete shape[key];
     const fresh = !Object.keys(change).length;
