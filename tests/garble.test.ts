@@ -1,0 +1,163 @@
+import fs from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { compile } from '../src/dsl/compile';
+import { garble } from '../src/dsl/garble';
+import { readSource, type Statement } from '../src/dsl/syntax';
+
+const statements = (source: string) =>
+  readSource(source).lines.filter((l): l is Statement => l.kind === 'statement');
+const words = (s: string) => new Set((s.match(/[A-Za-z]{4,}/g) ?? []).map(w => w.toLowerCase()));
+const compiles = async (source: string) =>
+  (await compile(source)).diagnostics.filter(d => d.level === 'error');
+
+describe('garble', () => {
+  it('keeps code keywords and punctuation, and renames identifiers in their case', async () => {
+    const g = await garble(`diagram "Charges" version=1
+node pay "Payment worker" shape=code lang=ts <<TS
+  async function chargeCard(userId: string) {
+    return await billing.select(userId);
+  }
+TS
+`);
+    const body = g.source.split('\n').slice(2, 5).join('\n');
+    expect(body).toMatch(
+      /^ {2}async function [a-z]{6}[A-Z][a-z]{3}\([a-z]{4}[A-Z][a-z]: string\) \{$/m,
+    );
+    expect(body).toMatch(/^ {4}return await [a-z]{7}\.select\([a-z]{4}[A-Z][a-z]\);$/m);
+    for (const w of ['charge', 'card', 'user', 'billing', 'payment', 'worker'])
+      expect(g.source.toLowerCase()).not.toContain(w);
+  });
+
+  it('keeps table key marks and follows a row reference to the renamed table', async () => {
+    const g = await garble(`diagram "Schema" version=1
+layout root flow direction=right
+group orgs "Organizations" <<ROWS
+  id  uuid  pk
+  name  text  nn
+ROWS
+group users "Members" <<ROWS
+  id  uuid  pk
+  org_id  uuid  fk  -> orgs.id
+ROWS
+layout orgs table
+layout users table
+`);
+    expect(await compiles(g.source)).toEqual([]);
+    const users = statements(g.source).find(s => s.args[0]?.value === g.ids.users)!;
+    const rows = users.body!.lines;
+    expect(rows[0]).toMatch(/^ {2}[a-z]{2} {2}uuid {2}pk$/);
+    expect(rows[1]).toBe(
+      `  ${g.ids['users.org_id'].split('.')[1]}  uuid  fk  -> ${g.ids['orgs.id']}`,
+    );
+    expect(g.layout).toEqual({ state: 'same' });
+  });
+
+  it('keeps timeline dates and options, and garbles the row text', async () => {
+    const g = await garble(`diagram "Launch plan" version=1
+layout root timeline today=2025-03-10 scale=ordinal headers="Workstream|Owner"
+group build "Build"
+node api "Ship the billing API" in=build from=2025-03-01 to=2025-03-20 tag=payments progress=40
+milestone beta "Public beta" at=2025-03-15
+`);
+    expect(await compiles(g.source)).toEqual([]);
+    const [, layout, , node, milestone] = statements(g.source);
+    expect(layout.attrs.map(([k, w]) => `${k}=${w.value}`).slice(0, 2)).toEqual([
+      'today=2025-03-10',
+      'scale=ordinal',
+    ]);
+    expect(Object.fromEntries(node.attrs.map(([k, w]) => [k, w.value]))).toMatchObject({
+      from: '2025-03-01',
+      to: '2025-03-20',
+      progress: '40',
+    });
+    expect(milestone.attrs[0][1].value).toBe('2025-03-15');
+    for (const w of ['workstream', 'owner', 'billing', 'payments', 'public', 'beta'])
+      expect(g.source.toLowerCase()).not.toContain(w);
+  });
+
+  it('keeps legend styles and colors, and garbles their meaning', async () => {
+    const g = await garble(`diagram "Flows" version=1
+node a "Checkout"
+node b "Ledger" color=blue
+edge e a -> b "settles" kind=async
+legend line dashed "Async settlement"
+legend blue "Money records"
+`);
+    const [l1, l2] = statements(g.source).filter(s => s.command === 'legend');
+    expect(l1.args.slice(0, 2).map(w => w.value)).toEqual(['line', 'dashed']);
+    expect(l1.args[2].value).toMatch(/^[A-Z][a-z]{4} [a-z]{10}$/);
+    expect(l2.args[0].value).toBe('blue');
+    expect(l2.args[1].value).toMatch(/^[A-Z][a-z]{4} [a-z]{7}$/);
+    expect(await compiles(g.source)).toEqual([]);
+  });
+
+  it('renames ids that are also keywords only where they are ids', async () => {
+    const g = await garble(`diagram "Sides" version=1
+node right "Right side"
+node left "Left side"
+node async "Queue"
+edge e1 right -> left "back" from=left to=right
+edge e2 left -> async kind=async
+near left right side=right
+`);
+    expect(await compiles(g.source)).toEqual([]);
+    const edges = statements(g.source).filter(s => s.command === 'edge');
+    expect(edges[0].args.map(w => w.value)).toEqual([
+      g.ids.e1,
+      g.ids.right,
+      '->',
+      g.ids.left,
+      edges[0].args[4].value,
+    ]);
+    expect(edges[0].attrs.map(([k, w]) => `${k}=${w.value}`)).toEqual(['from=left', 'to=right']);
+    expect(edges[1].attrs[0][1].value).toBe('async');
+    const near = statements(g.source).find(s => s.command === 'near')!;
+    expect(near.args.map(w => w.value)).toEqual([g.ids.left, g.ids.right]);
+    expect(near.attrs[0][1].value).toBe('right');
+    for (const x of ['right', 'left', 'async']) expect(g.ids[x]).not.toBe(x);
+  });
+
+  it('keeps each piece of a word in length and case, and stopwords as written', async () => {
+    const g = await garble(`diagram "Case" version=1
+node a "HTTPServer for getUserID and Billing"
+`);
+    const label = statements(g.source)[1].args[1].value;
+    expect(label).toMatch(
+      /^[A-Z]{4}[A-Z][a-z]{5} for [a-z]{3}[A-Z][a-z]{3}[A-Z]{2} and [A-Z][a-z]{6}$/,
+    );
+    expect(label).not.toMatch(/HTTP|Server|User|Billing/);
+  });
+
+  it('keeps the sort order of renamed ids', async () => {
+    const g = await garble(`diagram "Order" version=1
+node alpha "One"
+node beta "Two"
+node gamma "Three"
+node delta "Four"
+node epsilon "Five"
+node zeta "Six"
+`);
+    const before = Object.keys(g.ids).sort(),
+      after = Object.values(g.ids).sort();
+    expect(before.map(x => g.ids[x])).toEqual(after);
+  });
+
+  it('drops comments and is the same every time', async () => {
+    const source = `# Secret roadmap
+diagram "Roadmap" version=1 # internal
+node a "Quarterly planning"
+`;
+    const [a, b] = [await garble(source), await garble(source)];
+    expect(a).toEqual(b);
+    expect(a.source).not.toMatch(/#|secret|roadmap|internal|quarterly|planning/i);
+  });
+
+  it('keeps the layout of the checkout example', async () => {
+    const source = fs.readFileSync('examples/checkout.draft', 'utf8'),
+      g = await garble(source);
+    expect(g.layout).toEqual({ state: 'same' });
+    const leaked = [...words(g.source)].filter(w => words(source).has(w));
+    // Only the language's own words survive (diagram, node, edge, layout, …).
+    for (const w of leaked) expect(g.source).toMatch(new RegExp(`(^|\\s|=)${w}(\\s|=|$)`, 'im'));
+  });
+});
