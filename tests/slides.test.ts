@@ -23,9 +23,20 @@ import { projectScene } from '../src/dsl/project';
 import { renderSvg } from '../src/runtime/svg-renderer';
 import { schemeNotes } from '../src/cli/links';
 import { buildPdf } from '../src/cli/pdf';
+import { readImageFiles } from '../src/server/code-files';
+import { readImage } from '../src/model/image-file';
+import { contrast, CONTRAST } from '../src/model/appearance';
+import { scrimBackdrop } from '../src/dsl/slides';
+import { renderSlideSvg } from '../src/cli/svg';
+import { writePng } from '../src/cli/png';
+import os from 'node:os';
+import path from 'node:path';
 
 const dir = 'examples/slides';
 const read = (name: string) => fs.readFileSync(`${dir}/${name}.draft`, 'utf8');
+/** The files a fixture's `image` lines name, read as the CLI reads them. */
+const imagesOf = (name: string) =>
+  readImageFiles(read(name), path.resolve(`${dir}/${name}.draft`), process.cwd());
 const files = {
   'queries/orders_report.sql': {
     text: fs.readFileSync(`${dir}/queries/orders_report.sql`, 'utf8'),
@@ -519,10 +530,11 @@ describe('prose wrapping', () => {
 });
 
 describe('a deck', () => {
-  const source = read('deck');
+  const source = read('deck'),
+    images = imagesOf('deck');
 
   it('sets body text at one size on every slide, and continues the long slide in parts that fit', async () => {
-    const laid = await layoutDeck(parseDeck(source, files)),
+    const laid = await layoutDeck(parseDeck(source, files, images)),
       bodies = new Set(laid.slides.filter(l => l.arrangement !== 'title').map(l => l.type.body));
     // Design, "Fit": body text is one size on every slide, the median slide's, 30 to 40 px.
     expect([...bodies]).toEqual([STEPS[laid.body]]);
@@ -530,7 +542,7 @@ describe('a deck', () => {
     expect(STEPS[laid.body]).toBeLessThanOrEqual(40);
     // The dense slide fits alone only under the deck's body: it continues, and the deck keeps
     // its size.
-    const deck = parseDeck(source, files),
+    const deck = parseDeck(source, files, images),
       alone = await layoutSlide(
         deck,
         deck.slides.find(x => x.id === 'runbook')!,
@@ -558,7 +570,7 @@ describe('a deck', () => {
   });
 
   it('moves nothing between build steps: each step draws a subset of the slide in place', async () => {
-    const laid = await layoutDeck(parseDeck(source, files)),
+    const laid = await layoutDeck(parseDeck(source, files, images)),
       texts = (svg: string) =>
         // A line of text by place and words; a step may fade its paint, never move it.
         new Set(
@@ -676,7 +688,7 @@ describe('a deck', () => {
   });
 
   it('prints a PDF page per slide and per build step, and refuses more than 1000 pages', async () => {
-    const laid = await layoutDeck(parseDeck(source, files)),
+    const laid = await layoutDeck(parseDeck(source, files, images)),
       { pages } = await buildPdf([{ name: 'deck.draft', source, files }]);
     expect(pages).toBe(laid.slides.reduce((n, l) => n + Math.max(1, l.steps.length), 0));
     const big = Array.from(
@@ -928,5 +940,154 @@ describe('views of a model', () => {
     expect(removeIds(tour, ['lake'])).toMatch(
       /^show clients platform data collapse=platform,data$/m,
     );
+  });
+});
+
+// Milestone 4: stats, quotes, tables and images. Expected values come from design.md tasks 3, 5
+// and 9, and the brief's file rules.
+describe('other blocks', () => {
+  const laidOut = async (source: string, images = {}) => {
+    const laid = await layoutDeck(parseDeck(source, files, images));
+    return { laid, l: laid.slides[0] };
+  };
+
+  it('sets a run of stats side by side at equal widths inside the frame (task 3)', async () => {
+    const { l } = await laidOut(read('proof')),
+      stats = l.blocks.filter(b => b.kind === 'stat');
+    expect(stats).toHaveLength(2);
+    expect(stats[0].y).toBe(stats[1].y);
+    expect(stats[0].w).toBeCloseTo(stats[1].w, 6);
+    for (const b of l.blocks) expect(inside(b, l.frame), b.id).toBe(true);
+  });
+
+  it('never splits a quote: a continued slide draws it whole, once', async () => {
+    const points = Array.from({ length: 16 }, (_, i) => `  - Point ${i + 1} with a few words`);
+    const { laid } = await laidOut(
+      [
+        'slide long "A long slide"',
+        'text <<MD',
+        ...points,
+        'MD',
+        'quote q "I stopped getting paged at night, and so did the rest of the team." by="On-call engineer"',
+      ].join('\n'),
+    );
+    expect(laid.slides.length).toBeGreaterThan(1);
+    const quotes = laid.slides.flatMap(l => l.blocks.filter(b => b.kind === 'quote'));
+    expect(quotes).toHaveLength(1);
+    const part = laid.slides.find(l => l.blocks.includes(quotes[0]))!;
+    expect(inside(quotes[0], part.frame)).toBe(true);
+  });
+
+  it('keeps the aspect with fit=contain and fills the slot with fit=cover', async () => {
+    const images = imagesOf('deck'),
+      img = readImage((images['img/failures.png'] as { bytes: Uint8Array }).bytes, 'x');
+    if ('error' in img) throw Error(img.error);
+    for (const fit of ['contain', 'cover']) {
+      const { l } = await laidOut(
+          `slide s "A chart"\nimage c src="img/failures.png" fit=${fit} alt="A chart"`,
+          images,
+        ),
+        b = l.blocks.find(x => x.kind === 'image')!;
+      if (b.kind !== 'image') throw Error('no image');
+      expect(b.pic.w / b.pic.h, fit).toBeCloseTo(img.w / img.h, 2);
+      if (fit === 'contain') expect(inside(b.pic, b.clip)).toBe(true);
+      // Cover crops evenly: the picture covers its slot and overhangs both sides alike.
+      else {
+        expect(inside(b.clip, b.pic)).toBe(true);
+        expect(b.clip.x - b.pic.x).toBeCloseTo(b.pic.x + b.pic.w - (b.clip.x + b.clip.w), 3);
+        expect(b.clip.y - b.pic.y).toBeCloseTo(b.pic.y + b.pic.h - (b.clip.y + b.clip.h), 3);
+      }
+    }
+  });
+
+  it('holds a bleed title to the contrast target over the scrim (task 5)', async () => {
+    const { laid, l } = await laidOut(read('floor'), imagesOf('floor'));
+    expect(l.scrim).toBeDefined();
+    // At its lightest, over white parts of the picture, the scrim still meets 4.5:1.
+    expect(contrast(l.scrim!.ink, scrimBackdrop(l.scrim!))).toBeGreaterThanOrEqual(
+      CONTRAST.darkInk,
+    );
+    expect(laid.diagnostics.map(d => d.code)).not.toContain('image-contrast');
+    // The picture fills the page behind the title.
+    const pic = l.blocks.find(b => b.kind === 'image')!;
+    expect([pic.x, pic.y, pic.w, pic.h]).toEqual([0, 0, l.page.w, l.page.h]);
+  });
+
+  it('continues a long table with its header on every part, each row drawn once', async () => {
+    const rows = Array.from({ length: 40 }, (_, i) => `  | r${i} | Item ${i} | ${i * 10} |`);
+    const { laid } = await laidOut(
+      [
+        'slide t "A long table"',
+        'table <<T',
+        '  | Id | Name | Count |',
+        '  |--|--|--:|',
+        ...rows,
+        'T',
+      ].join('\n'),
+    );
+    const parts = laid.slides.flatMap(l => l.blocks.filter(b => b.kind === 'table'));
+    expect(parts.length).toBeGreaterThan(1);
+    const text = (c: { lines: { runs: { text: string }[] }[] }) =>
+      c.lines.flatMap(x => x.runs.map(r => r.text)).join('');
+    const seen = parts.flatMap(p => {
+      if (p.kind !== 'table') return [];
+      expect(text(p.rows[0].cells[0])).toBe('Id');
+      return p.rows.slice(1).map(r => text(r.cells[0]));
+    });
+    expect(seen).toEqual(rows.map((_, i) => `r${i}`));
+    expect(laid.diagnostics.map(d => d.code)).not.toContain('overflow');
+  });
+
+  it('refuses ../, an absolute path, a URL, a link out of the folder and a scripted SVG', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'draftably-img-')),
+      outside = fs.mkdtempSync(path.join(os.tmpdir(), 'draftably-out-'));
+    fs.writeFileSync(path.join(outside, 'a.png'), fs.readFileSync(`${dir}/img/failures.png`));
+    fs.symlinkSync(path.join(outside, 'a.png'), path.join(root, 'link.png'));
+    fs.writeFileSync(
+      path.join(root, 'bad.svg'),
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><script>alert(1)</script></svg>',
+    );
+    fs.writeFileSync(
+      path.join(root, 'click.svg'),
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10" onload="alert(1)"/>',
+    );
+    const srcs = [
+        '../a.png',
+        '/etc/hosts',
+        'https://example.com/a.png',
+        'link.png',
+        'bad.svg',
+        'click.svg',
+      ],
+      source = srcs.map((src, i) => `slide s${i} "S"\nimage src="${src}" alt="x"`).join('\n'),
+      got = readImageFiles(source, path.join(root, 'deck.draft'), root),
+      deck = parseDeck(source, files, got);
+    for (const [i, src] of srcs.entries()) {
+      const b = deck.slides[i].blocks[0];
+      expect(b.kind === 'image' && b.problem?.level, src).toBe('error');
+      expect(b.kind === 'image' && b.img, src).toBeFalsy();
+    }
+  });
+
+  it('draws a placeholder for a missing image, names the path, and the slide still fits', async () => {
+    const source =
+        'slide s "A slide"\ntext <<MD\n  - One point\nMD\nimage src="img/none.png" alt="The floor plan"',
+      images = readImageFiles(source, path.resolve(`${dir}/x.draft`), process.cwd()),
+      { laid, l } = await laidOut(source, images),
+      errors = laid.diagnostics.filter(d => d.level === 'error');
+    expect(errors.map(d => d.code)).toEqual(['image-src']);
+    expect(errors[0].message).toContain('img/none.png');
+    expect(laid.diagnostics.map(d => d.code)).not.toContain('overflow');
+    for (const b of l.blocks) expect(inside(b, l.frame), b.id).toBe(true);
+    expect(slideSvg(l)).toContain('The floor plan');
+  });
+
+  it('renders the social card at exactly 1200x630 (task 9)', async () => {
+    const { l } = await laidOut(read('card'), imagesOf('card')),
+      out = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'draftably-card-')), 'card.png');
+    expect(await writePng(renderSlideSvg(l), out, 1, undefined, false)).toEqual({
+      w: 1200,
+      h: 630,
+    });
   });
 });
