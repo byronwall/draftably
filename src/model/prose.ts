@@ -86,6 +86,31 @@ export function readProse(body: string[]): ProseItem[] {
 
 const LINK = /^\[([^\]\n]+)\]\(([^)\s]+)\)/;
 
+/**
+ * Whether a `*` or `**` at `i` opens a mark that `text` closes later: an unclosed one is a
+ * literal asterisk, so it never sets the rest of the line in bold or italic.
+ */
+function closes(text: string, i: number, mark: '*' | '**') {
+  if (!/\S/.test(text[i + mark.length] ?? '')) return false;
+  for (let j = i + mark.length + 1; j < text.length; j++) {
+    if (text[j] === '`') {
+      const end = text.indexOf('`', j + 1);
+      if (end > 0) j = end;
+      continue;
+    }
+    if (mark === '**' && text.startsWith('**', j) && /\S/.test(text[j - 1])) return true;
+    if (mark === '*' && text[j] === '*') {
+      // `**` inside an italic run is bold, not the italic's end.
+      if (text[j + 1] === '*') {
+        j++;
+        continue;
+      }
+      if (/\S/.test(text[j - 1])) return true;
+    }
+  }
+  return false;
+}
+
 /** Inline marks: `**bold**` and `*italic*` toggle; code and links are read whole. */
 export function readSpans(text: string): Span[] {
   const out: Span[] = [];
@@ -102,11 +127,14 @@ export function readSpans(text: string): Span[] {
   };
   for (let i = 0; i < text.length;) {
     const rest = text.slice(i);
-    if (rest.startsWith('**')) {
+    if (rest.startsWith('**') && (bold || closes(text, i, '**'))) {
       flush();
       bold = !bold;
       i += 2;
-    } else if (rest[0] === '*' && (italic || /^\*\S/.test(rest))) {
+    } else if (rest.startsWith('**')) {
+      buf += '**';
+      i += 2;
+    } else if (rest[0] === '*' && (italic || closes(text, i, '*'))) {
       flush();
       italic = !italic;
       i += 1;
@@ -202,16 +230,29 @@ function words(spans: Span[], size: number, heading: FaceId | undefined, floor =
   for (const s of spans) {
     const face = faceOf(s, heading),
       at = s.code ? Math.min(size, Math.max(size * CODE_SIZE, floor)) : size;
+    if (s.code) {
+      // A code span is one chip, glued to the text round it; `breakLines` splits it at its spaces
+      // only when it is wider than the line.
+      const text = s.text.trim().replace(/\s+/g, ' ');
+      if (text)
+        out.at(-1)!.push({
+          ...s,
+          text,
+          face,
+          size: at,
+          w: measureText(text, { face, size: at }) + 2 * CODE_PAD * at,
+        });
+      continue;
+    }
     for (const part of s.text.split(/(\s+)/)) {
       if (!part) continue;
       if (/^\s+$/.test(part)) {
         if (out.at(-1)!.length) out.push([]);
         continue;
       }
-      const pad = s.code ? 2 * CODE_PAD * at : 0;
       out
         .at(-1)!
-        .push({ ...s, text: part, face, size: at, w: measureText(part, { face, size: at }) + pad });
+        .push({ ...s, text: part, face, size: at, w: measureText(part, { face, size: at }) });
     }
   }
   return out.filter(w => w.length);
@@ -250,12 +291,38 @@ function cut(word: Piece[], width: number): Piece[][] {
   return out;
 }
 
+/**
+ * A word wider than the line with a code chip in it: the chip split at its spaces into chips that
+ * each fit, greedily. The text before the chip stays on its first piece, the text after on its last.
+ */
+function splitChips(word: Piece[], width: number): Piece[][] {
+  const at = word.findIndex(p => p.code && p.text.includes(' '));
+  if (at < 0) return [word];
+  const p = word[at],
+    pad = 2 * CODE_PAD * p.size,
+    chip = (text: string): Piece => ({ ...p, text, w: measureText(text, p) + pad }),
+    parts: string[] = [];
+  for (const w of p.text.split(' ')) {
+    const last = parts.at(-1);
+    if (last !== undefined && measureText(`${last} ${w}`, p) + pad <= width)
+      parts[parts.length - 1] = `${last} ${w}`;
+    else parts.push(w);
+  }
+  const out = parts.map(t => [chip(t)]);
+  out[0].unshift(...word.slice(0, at));
+  out.at(-1)!.push(...word.slice(at + 1));
+  return out.flatMap(w => (widthOf(w) > width ? splitChips(w, width) : [w]));
+}
+
 /** Greedy line breaks; each space is measured in the face of the word before it. */
 function breakLines(ws: Piece[][], width: number): Piece[][][] {
   const lines: Piece[][][] = [];
   let line: Piece[][] = [],
     used = 0;
-  for (const word of ws.flatMap(w => (widthOf(w) > width ? cut(w, width) : [w]))) {
+  const fitted = ws
+    .flatMap(w => (widthOf(w) > width ? splitChips(w, width) : [w]))
+    .flatMap(w => (widthOf(w) > width ? cut(w, width) : [w]));
+  for (const word of fitted) {
     const w = widthOf(word),
       space = line.length ? spaceAfter(line.at(-1)!) : 0;
     if (line.length && used + space + w > width) {

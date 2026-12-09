@@ -14,7 +14,7 @@ import {
 } from '../src/dsl/slides';
 import { formatSource, parseModel, readSource } from '../src/dsl/syntax';
 import { removeIds, renameId, setFields } from '../src/cli/edit';
-import { layoutProse, readProse } from '../src/model/prose';
+import { layoutProse, readProse, readSpans } from '../src/model/prose';
 import { measureText } from '../src/model/fonts';
 import { compile } from '../src/dsl/compile';
 import { projectScene } from '../src/dsl/project';
@@ -447,6 +447,26 @@ describe('prose wrapping', () => {
     const lefts = layout.lines.map(l => l.runs[0].x);
     expect(lefts.slice(3)).toEqual(lefts.slice(3).map(() => lefts[3]));
     expect(layout.w).toBeLessThanOrEqual(320);
+  });
+
+  it('draws an unclosed mark literally and a code span as one chip', () => {
+    expect(readSpans('a **b and c')).toEqual([{ text: 'a **b and c' }]);
+    expect(readSpans('2 * 3 and *x')).toEqual([{ text: '2 * 3 and *x' }]);
+    expect(readSpans('**b** *i*').map(s => [s.text, !!s.bold, !!s.italic])).toEqual([
+      ['b', true, false],
+      [' ', false, false],
+      ['i', false, true],
+    ]);
+    const code = (width: number) =>
+      layoutProse(readProse(['run `git push --force-with-lease` now']), width, {
+        size: 20,
+        heading: 22,
+        tight: false,
+      }).lines.map(l => l.runs.filter(r => r.mark === 'code').map(r => r.text));
+    expect(code(1000)).toEqual([['git push --force-with-lease']]);
+    // Narrower than the chip: it splits at its spaces, never inside a word.
+    expect(code(200).flat().join(' ')).toBe('git push --force-with-lease');
+    expect(code(200).flat().length).toBeGreaterThan(1);
   });
 
   it('reads anchors, references and nesting', () => {
