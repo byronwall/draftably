@@ -831,15 +831,25 @@ type Drawing = { boxes: Box[]; faces: Faces } | { error: string };
 
 /** The geometry of a diagram or a deck, and the faces its text is drawn in. */
 /**
- * The drawing's SVG as its numbers only: positions, sizes, paths and the view box, in whole
- * pixels (a leader 0.04px longer is not a different drawing).
+ * The drawing's shapes in whole pixels: every box, line, path and icon, and the view box, as a
+ * set. Text is left out: a word's glyphs and its colored runs move inside a box that stays put,
+ * and the order shapes are drawn in is not where they are.
  */
 function shape(doc: Diagram) {
-  const svg = renderSvg(doc),
-    attr = / (?:x|y|x1|y1|x2|y2|cx|cy|r|rx|ry|width|height|d|points|transform|viewBox)="([^"]*)"/g;
-  return [...svg.matchAll(attr)]
-    .map(m => m[1].replace(/-?\d+(?:\.\d+)?(?:e-?\d+)?/g, n => String(Math.round(Number(n)))))
-    .join(' ');
+  const attr =
+    / (?:x|y|x1|y1|x2|y2|cx|cy|r|rx|ry|width|height|d|points|transform|viewBox)="[^"]*"/g;
+  return [
+    ...renderSvg(doc).matchAll(
+      /<(svg|g|rect|path|line|polyline|polygon|circle|ellipse|image|use)\b[^>]*>/g,
+    ),
+  ]
+    .map(m =>
+      [m[1], ...(m[0].match(attr) ?? [])]
+        .join('')
+        .replace(/-?\d+(?:\.\d+)?(?:e-?\d+)?/g, n => String(Math.round(Number(n)))),
+    )
+    .sort()
+    .join('\n');
 }
 
 async function drawing(source: string, images?: ImageFiles): Promise<Drawing> {
@@ -847,9 +857,8 @@ async function drawing(source: string, images?: ImageFiles): Promise<Drawing> {
     const boxes: Box[] = [];
     const add = (prefix: string[], doc: Diagram) => {
       const geo = canonicalGeometry(doc);
-      // Notes, label boxes, a legend, footnotes, the heading and the canvas: every number the
-      // drawing holds, in order, with its words left out. A note that wraps to another line count
-      // changes it while every node stays put.
+      // Notes, label boxes, a legend, footnotes, the heading and the canvas: a note that wraps
+      // to another line count changes them while every node stays put.
       boxes.push({ kind: 'd', path: [...prefix, '(drawing)'], value: shape(doc), id: '(drawing)' });
       for (const n of geo.nodes)
         boxes.push({
