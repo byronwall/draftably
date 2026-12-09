@@ -359,6 +359,14 @@ const ROOMY = 1.4;
 /** A row of cards stands at least this share of the free height, so a short row still fills. */
 const ROW_FILL = 0.6;
 
+/**
+ * The narrowest comfortable text column: about 28 characters of body text a line, at the 0.49 em
+ * an average character of running text takes in Inter. A larger diagram label that leaves the text
+ * narrower than this loses to a smaller label that does not.
+ */
+const MEASURE_CHARS = 28,
+  EM_PER_CHAR = 0.49;
+
 /** Where a band of blocks shorter than its region sits: this share of the room goes above it. */
 const LIFT = 0.38;
 
@@ -692,6 +700,8 @@ interface Candidate {
   over: Array<{ id: string; px: number; side: 'tall' | 'wide' }>;
   /** Share of the content area no block covers. */
   white: number;
+  /** A text column beside the diagram holds fewer than `MEASURE_CHARS` characters a line. */
+  cramped?: boolean;
   variant?: string;
   /** The drawing the diagram block uses. */
   drawn?: Drawn;
@@ -801,6 +811,8 @@ export async function layoutSlide(deck: Deck, slide: Slide): Promise<SlideLayout
             .filter(x => x >= h.t.label - 1e-9 && x < h.t.body - 1e-9)
             .reverse()
         : [];
+      // A fit with a cramped text column waits for a smaller label with a comfortable one.
+      let cramped: Pick | undefined;
       for (const label of labels.length ? labels : [h.t.label]) {
         let cands = await rung(b, tight, label);
         // Each rung tries every reading direction and fold until half the compiles are spent;
@@ -812,8 +824,13 @@ export async function layoutSlide(deck: Deck, slide: Slide): Promise<SlideLayout
         // A fit on estimated sizes holds once its drawing is routed, or the rung is tried again.
         // A near miss is routed too: the estimate can run a little large.
         for (;;) {
-          const fits = cands.filter(c => !c.over.length);
-          if (!fits.length) {
+          const fits = cands.filter(c => !c.over.length),
+            roomy = fits.filter(c => !c.cramped);
+          if (!roomy.length) {
+            if (fits.length) {
+              cramped ??= { c: best(fits), b, tight, label };
+              break;
+            }
             const near = least(cands),
               d = near.drawn;
             if (
@@ -827,7 +844,7 @@ export async function layoutSlide(deck: Deck, slide: Slide): Promise<SlideLayout
             cands = await rung(b, tight, label);
             continue;
           }
-          const top = best(fits);
+          const top = best(roomy);
           if (!top.drawn || top.drawn.svg || search.routed >= MAX_ROUTED) {
             chosen = { c: top, b, tight, label };
             break ladder;
@@ -836,7 +853,14 @@ export async function layoutSlide(deck: Deck, slide: Slide): Promise<SlideLayout
           cands = await rung(b, tight, label);
         }
         worst = { c: least(cands), b, tight, label };
-        if (search.compiles >= MAX_COMPILES) break ladder;
+        if (search.compiles >= MAX_COMPILES) {
+          chosen = cramped;
+          break ladder;
+        }
+      }
+      if (cramped) {
+        chosen = cramped;
+        break ladder;
       }
     }
   let pick = chosen ?? worst!;
@@ -955,6 +979,7 @@ async function arrange(
   for (const d of drawings) {
     const over: Candidate['over'] = [],
       blocks: Placed[] = [];
+    let cramped = false;
     const place = (p: Omit<PlacedText, 'x' | 'y'>, x: number, y: number) =>
       blocks.push({ ...p, x, y });
     const placeDiagram = (x: number, y: number) =>
@@ -982,6 +1007,7 @@ async function arrange(
       const dw = d!.w,
         tw = Math.min(region.w - sp.column - dw, t.body * 40);
       if (tw < minText) over.push({ id: diagram!.id, px: minText - tw, side: 'wide' });
+      cramped = tw < t.body * EM_PER_CHAR * MEASURE_CHARS;
       const stack = textStack(Math.max(tw, minText)),
         band = Math.max(stack.h, d!.h),
         y0 = region.y + Math.max(0, (region.h - band) * LIFT),
@@ -1061,6 +1087,7 @@ async function arrange(
       blocks,
       over: dedupe(over),
       white: 1 - covered / (region.w * region.h),
+      ...(cramped ? { cramped } : {}),
       ...(d && d.variant !== 'as written' ? { variant: d.variant } : {}),
       ...(d ? { drawn: d } : {}),
     });
