@@ -24,6 +24,8 @@ export interface ConfirmRequest {
   message: string;
   confirmLabel: string;
   onConfirm: () => void;
+  /** A second way to go on, between Cancel and the main button. */
+  other?: { label: string; run: () => void };
 }
 
 export interface SessionOptions {

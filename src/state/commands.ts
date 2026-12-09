@@ -24,6 +24,7 @@ import {
   startUrl,
   workspace,
 } from './launch';
+import { reportProblem, reportsOn } from './report-problem';
 import { toast } from './toast';
 import {
   filesShown,
@@ -507,6 +508,15 @@ export const commands = {
         confirmLabel: 'Open Playground',
         onConfirm: () => void openInPlayground(),
       }),
+  },
+  // Last: the palette and the Help menu show it once the site says reports are on.
+  'report-problem': {
+    hint: 'Send this diagram as badly drawn, with its words hidden.',
+    label: 'Report a problem…',
+    icon: 'mail',
+    enabled: () => reportsOn() && activeSession().asOpened(),
+    run: () => reportProblem(),
+    duringTimeline: true,
   },
 } satisfies Record<string, Command>;
 

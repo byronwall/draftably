@@ -1,25 +1,5 @@
-/**
- * What the /report page will send. A diagram's words are hidden here, in the browser, before
- * anything leaves it; the original text goes only when the sender picks it.
- */
-import { garble } from '../../src/dsl/garble';
+/** The /report page's one request: send the report the sender sees. */
 import { checkReport, type ReportBody } from '../../src/model/report';
-
-/** The source a report holds, and what was done to its words. */
-export type Copy = Pick<ReportBody, 'source' | 'layout'>;
-
-/**
- * `source` with its words hidden. When that changed the layout, `original` is the sender's own
- * text, to offer in its place. Throws when `source` does not compile.
- */
-export async function hideWords(source: string): Promise<{ hidden: Copy; original?: Copy }> {
-  const g = await garble(source);
-  if (g.layout.state === 'same') return { hidden: { source: g.source, layout: 'same' } };
-  return {
-    hidden: { source: g.source, layout: 'changed' },
-    original: { source, layout: 'original' },
-  };
-}
 
 /** Send the report. Resolves null when it is stored, or what to tell the sender. */
 export async function sendReport(

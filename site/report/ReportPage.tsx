@@ -1,10 +1,10 @@
 import { A } from '@solidjs/router';
 import { createEffect, createResource, createSignal, onCleanup, onMount, Show } from 'solid-js';
 import { readReportLink, reportsEnabled } from '../../src/lib/report-link';
+import { hideWords, type Copy } from '../../src/lib/report-words';
 import { Logo } from '../Logo';
 import { ImportCancelled, readDiagramFile, setIntake, unreadableFile } from '../reopen';
 import { SiteNav } from '../SiteNav';
-import { hideWords, type Copy } from './report';
 import { Review } from './Review';
 import './report.css';
 

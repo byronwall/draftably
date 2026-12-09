@@ -3,8 +3,9 @@ import { marksSvg, REPORT_LIMITS, type Mark } from '../../src/model/report';
 import { runtimeVersion } from '../../src/runtime/version';
 import { draw, paperOf } from '../draw';
 import { highlightHtml } from '../highlight';
+import type { Copy } from '../../src/lib/report-words';
 import { markAt, markBox, type Point } from './marks';
-import { sendReport, type Copy } from './report';
+import { sendReport } from './report';
 
 type Tool = Mark['kind'];
 const TOOLS: [Tool, string, string][] = [
