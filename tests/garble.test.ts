@@ -182,6 +182,16 @@ note "Ticket 4471 opened" near=desk width=201
     );
   });
 
+  it('prints a body with a neutral tag', async () => {
+    const g = await garble(`diagram "Tags" version=1
+node a "Notes" shape=code <<PEMBERTON
+END
+PEMBERTON
+`);
+    expect(g.source).not.toMatch(/pemberton/i);
+    expect(g.source).toMatch(/<<END2\nEND\nEND2\n/);
+  });
+
   it('keeps the layout of the checkout example', async () => {
     const source = fs.readFileSync('examples/checkout.draft', 'utf8'),
       g = await garble(source);

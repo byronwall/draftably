@@ -191,11 +191,14 @@ function walk(doc: SourceDoc, v: Visit) {
       });
     s.args = s.args.map((w, i) => visit(w, rule.args[i] ?? rule.rest));
     s.attrs = s.attrs.map(([k, w]) => [k, visit(w, rule.attrs?.[k] ?? rule.other)]);
-    if (s.body)
-      s.body = {
-        ...s.body,
-        lines: bodyLines(s.body.lines, rule.body ?? 'text', owner, v),
-      };
+    if (s.body) {
+      const lines = bodyLines(s.body.lines, rule.body ?? 'text', owner, v);
+      // The writer's tag can be a word of their own (`<<PEMBERTON`): print a neutral one that no
+      // body line closes early.
+      let tag = 'END';
+      for (let n = 2; lines.some(l => l.trim() === tag); n++) tag = `END${n}`;
+      s.body = { tag, lines, close: tag };
+    }
   }
 }
 
