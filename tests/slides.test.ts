@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
+  coverage,
   hasSlides,
   labelStep,
   layoutSlide,
@@ -55,6 +56,13 @@ describe.each(['title', 'why', 'opts', 'slow'])('task fixture %s', name => {
         expect(STEPS.map(x => x * pageScale(deck.page))).toContainEqual(layout.type.label);
       }
   });
+});
+
+// A sparse slide takes larger type and a roomier diagram until its content fills the space under
+// the title. Before the fit search went up, why, slow and opts covered 46%, 51% and 20%.
+it.each(['why', 'slow', 'opts'])('%s fills at least half the space under its title', async name => {
+  const deck = parseDeck(read(name), files);
+  expect(coverage(await layoutSlide(deck, deck.slides[0]))).toBeGreaterThanOrEqual(0.5);
 });
 
 describe('slides', () => {

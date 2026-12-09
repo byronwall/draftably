@@ -1816,18 +1816,25 @@ version draws a reference as colored text.
 ### Type and fit
 
 The type scale comes from the page height. At 1080 pixels high the steps are 20, 22, 24, 27, 30,
-34, 40, 48, 56 and 72 px. Body text starts at 30, slide titles are 56 and a title slide's title
-is 72. The diagram's node titles use a label step from the same scale, set through the theme's
-type and padding, so the diagram is laid out at that size and not scaled after layout.
+32, 36, 40, 48, 56 and 72 px. Slide titles are 56 and a title slide's title is 72. The diagram's
+node titles use a label step from the same scale, at most 32 and always under the body, set
+through the theme's type and padding. Icons and line widths grow with it. The diagram is laid
+out at that size and not scaled after layout.
 
-When the blocks do not fit, the layout tries, in turn, a smaller body step, tighter spacing, and
-the other arrangements: text beside the diagram, text above it, or a row. The floor is 20 px at
-1080 pixels high. Below that, `check` reports overflow.
+The layout takes the largest type that fits. It starts with body text at 40 and the diagram's
+label at 32, and steps down: a smaller label, then tighter spacing, then a smaller body. At each
+step it tries the arrangements (text beside the diagram, text above it, or a row) and the
+diagram's directions and gap widths, and keeps the one that leaves the least empty area. The
+floor is 20 px at 1080 pixels high. Below that, `check` reports overflow.
+
+The blocks sit as one band in the space under the title. When the band is shorter than that
+space, 38% of the spare height goes above it and the rest below. A row of cards stands at
+least 60% of the space.
 
 `check` prints the chosen arrangement and the layout line that changes it:
 
 ```text
-info    line 3: Slide why: text left of the diagram, body 30 px. To stack them, write: layout why column
+info    line 3: Slide why: text left of the diagram, body 40 px. To stack them, write: layout why column
 warning line 5: Slide crowded: points is 414 px too tall at the floor size. Remove a bullet or split the slide. [overflow]
 ```
 

@@ -206,9 +206,10 @@ A file with a `slide` line is a deck. `slides.ts` reads it with `parseDeck`; `sy
   `compileParsed` in `compile.ts`, the same pipeline as `compile`. The slide sets the look's
   `scale` override (`model/appearance.ts`), so titles, padding, code type and line ends are laid
   out at the slide's label size. A drawing is never scaled after layout.
-- **Fit.** `layoutSlide` tries body steps from 30 px down to the 20 px floor (at 1080 high), then
-  tight spacing, then each arrangement, and keeps the fit with the least empty area. It tries the
-  root's direction and fold variants as well. Past the floor it reports `overflow` with the block
+- **Fit.** `layoutSlide` takes the largest type that fits: body steps from 40 px down to the
+  20 px floor (at 1080 high), and at each body the diagram label from 32 px down, normal then
+  tight spacing. At each step it tries every arrangement, the root's direction and fold
+  variants, and normal or roomy diagram gaps, and keeps the fit with the least empty area. Past the floor it reports `overflow` with the block
   id and pixels.
 - **Draw.** `slideSvg` draws the layout. `inspect` (SVG and PNG) and the viewer's start-page
   picture all call it. The Editor shows a deck as read-only.

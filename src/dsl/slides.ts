@@ -313,9 +313,13 @@ function readText(s: Statement, auto: string): TextBlock {
 // --- Type scale and spacing --------------------------------------------------------------------
 
 /** Steps of the type scale at a 1080 px page; each role takes one. */
-export const STEPS = [20, 22, 24, 27, 30, 34, 40, 48, 56, 72] as const;
-/** Body text starts here and steps down to the floor (`STEPS[0]`) when a slide does not fit. */
-const BODY = 4;
+export const STEPS = [20, 22, 24, 27, 30, 32, 36, 40, 48, 56, 72] as const;
+/** The largest body step. A slide takes the largest body that fits, down to the floor (20). */
+const BODY = STEPS.indexOf(40);
+/** The largest diagram label step; the label also stays at least one step under the body. */
+const LABEL_TOP = 32;
+/** The step of a fixed role. */
+const step = (px: (typeof STEPS)[number]) => STEPS.indexOf(px);
 
 /** Pixels per 1080 px of the page's short side: a 16:9 slide is 1, a 1200×630 card 0.58. */
 export const pageScale = (page: Pick<Page, 'w' | 'h'>) => Math.min(page.w, page.h) / 1080;
@@ -326,14 +330,15 @@ export function typeScale(page: Pick<Page, 'w' | 'h'>, b: number, appearance: Di
     at = (i: number) => STEPS[Math.max(0, Math.min(STEPS.length - 1, i))] * s;
   return {
     floor: STEPS[0] * s,
-    title: at(8),
-    subtitle: at(4),
+    title: at(step(56)),
+    /** The line under a slide title reads at the body size, in the muted ink. */
+    subtitle: at(b),
     body: at(b),
     heading: at(b + 1),
     label: labelStep(page, appearance),
     /** Title slide. */
-    cover: at(9),
-    coverSub: at(5),
+    cover: at(step(72)),
+    coverSub: at(step(36)),
   };
 }
 
@@ -348,6 +353,11 @@ export function labelStep(page: Pick<Page, 'w' | 'h'>, appearance: DiagramAppear
     least = Math.min(base.annotation.size, base.detail.size, 12) / base.title.size;
   return (STEPS.find(step => step * least >= STEPS[0] - 1e-9) ?? STEPS.at(-1)!) * s;
 }
+
+/** The widest a diagram's gaps grow on a slide with room to spare. */
+const ROOMY = 1.4;
+/** A row of cards stands at least this share of the free height, so a short row still fills. */
+const ROW_FILL = 0.6;
 
 /** Where a band of blocks shorter than its region sits: this share of the room goes above it. */
 const LIFT = 0.38;
@@ -395,6 +405,8 @@ export interface SlideLayout {
   type: ReturnType<typeof typeScale>;
   /** The area inside the margins, where every block must lie. */
   frame: Rect;
+  /** The frame under the title and subtitle: the room the blocks share. */
+  region: Rect;
   title?: { layout: ProseLayout; x: number; y: number };
   subtitle?: { layout: ProseLayout; x: number; y: number };
   blocks: Placed[];
@@ -465,10 +477,17 @@ function atSlideType(
       .filter(([id]) => !sized.has(id))
       .map(([id, w]) => ({ type: 'size' as const, id, width: Math.round(w * k), line: 0 })),
   ];
-  return { ...m, appearance: { ...m.appearance, overrides }, layouts, hints };
+  // A code listing keeps the columns it has at normal type: its width cap grows with the type.
+  const objects = m.objects.map(x =>
+    x.code ? { ...x, code: { ...x.code, maxWidth: Math.round(x.code.maxWidth * k) } } : x,
+  );
+  return { ...m, objects, appearance: { ...m.appearance, overrides }, layouts, hints };
 }
 
-/** Draw a diagram block at `label` type; `tight` closes its gaps a step. */
+/**
+ * Draw a diagram block at `label` type, at each root variant. `tight` closes its gaps a step;
+ * otherwise it is drawn at its gaps and at `ROOMY` times them, so a sparse slide can spread it.
+ */
 async function drawDiagram(
   block: DiagramBlock,
   label: number,
@@ -493,10 +512,11 @@ async function drawDiagram(
               .map(o => [o.id, o.w]),
           );
         const out: Drawn[] = [];
-        for (const v of rootVariants(m)) {
-          const scene = await compileParsed(atSlideType(m, k, tight ? 0.75 : 1, widths, v.layout));
-          out.push({ ...frameOf(scene, block.id), label, variant: v.label });
-        }
+        for (const gaps of tight ? [0.75] : [1, ROOMY])
+          for (const v of rootVariants(m)) {
+            const scene = await compileParsed(atSlideType(m, k, gaps, widths, v.layout));
+            out.push({ ...frameOf(scene, block.id), label, variant: v.label });
+          }
         return out;
       })(),
     );
@@ -659,6 +679,12 @@ export async function layoutSlide(deck: Deck, slide: Slide): Promise<SlideLayout
     h: page.h - sp.top - sp.margin * 0.85,
   });
 
+  const regionOf = (h: ReturnType<typeof header>) => {
+    const f = frame(h.sp),
+      top = f.y + (h.h ? h.h + h.sp.belowHeader : 0);
+    return { x: f.x, y: top, w: f.w, h: f.y + f.h - top };
+  };
+
   const modes: Arrangement[] = slide.arrange ? [slide.arrange.mode] : arrangementsFor(slide.blocks);
   type Pick = { c: Candidate; b: number; tight: boolean; label: number };
   let chosen: Pick | undefined, worst: Pick | undefined;
@@ -666,12 +692,12 @@ export async function layoutSlide(deck: Deck, slide: Slide): Promise<SlideLayout
   ladder: for (let b = BODY; b >= 0; b--)
     for (const tight of [false, true]) {
       const h = header(b, tight),
-        f = frame(h.sp),
-        top = f.y + (h.h ? h.h + h.sp.belowHeader : 0),
-        region = { x: f.x, y: top, w: f.w, h: f.y + f.h - top };
-      // The diagram takes the largest label step that fits, up to one step under the body.
+        region = regionOf(h);
+      // The diagram takes the largest label step that fits, from LABEL_TOP and one step under
+      // the body down to the least step its annotations allow.
       const labels = diagram
-        ? STEPS.map(x => x * s)
+        ? STEPS.filter(x => x <= LABEL_TOP)
+            .map(x => x * s)
             .filter(x => x >= h.t.label - 1e-9 && x < h.t.body - 1e-9)
             .reverse()
         : [];
@@ -729,6 +755,7 @@ export async function layoutSlide(deck: Deck, slide: Slide): Promise<SlideLayout
     look,
     type: { ...h.t, label: pick.label },
     frame: f,
+    region: regionOf(h),
     ...(h.title ? { title: { layout: h.title, x: f.x, y: headY } } : {}),
     ...(h.sub ? { subtitle: { layout: h.sub, x: f.x, y: headY + h.titleH + h.subGap } } : {}),
     blocks: pick.c.blocks,
@@ -838,7 +865,7 @@ async function arrange(
         dw = d ? Math.min(d.w, region.w * 0.6) : 0,
         tw = (region.w - dw - sp.column * (n - 1)) / Math.max(1, texts.length),
         placed = texts.map(b => measureText(b, tw, t, tight, rowCards, look)),
-        band = Math.max(d?.h ?? 0, ...placed.map(p => p.h)),
+        band = Math.max(d?.h ?? 0, ...placed.map(p => p.h), rowCards ? region.h * ROW_FILL : 0),
         y0 = region.y + Math.max(0, (region.h - band) * LIFT);
       let x = region.x,
         i = 0;
@@ -882,10 +909,7 @@ async function arrange(
         over.push({ id: last.id, px: band - region.h, side: 'tall' });
       }
     }
-    const covered = blocks.reduce(
-      (sum, b) => sum + (b.kind === 'text' ? Math.min(b.w, b.body.w + 2 * b.pad) * b.h : b.w * b.h),
-      0,
-    );
+    const covered = blocks.map(inked).reduce((sum, b) => sum + b.w * b.h, 0);
     out.push({
       arrangement: mode,
       blocks,
@@ -895,6 +919,25 @@ async function arrange(
     });
   }
   return out;
+}
+
+/** What a block draws on: a text block's measured lines and padding, a diagram's frame. */
+const inked = (b: Placed): Rect =>
+  b.kind === 'text' ? { ...b, w: Math.min(b.w, b.body.w + 2 * b.pad) } : b;
+
+/**
+ * The share of the free area under the title that the blocks' bounding box covers: 0 for an
+ * empty slide, 1 for blocks that reach every side of it.
+ */
+export function coverage(layout: SlideLayout) {
+  const r = layout.region,
+    boxes = layout.blocks.map(inked);
+  if (!boxes.length || !r.h) return 0;
+  const x0 = Math.min(...boxes.map(b => b.x)),
+    y0 = Math.min(...boxes.map(b => b.y)),
+    x1 = Math.max(...boxes.map(b => b.x + b.w)),
+    y1 = Math.max(...boxes.map(b => b.y + b.h));
+  return ((x1 - x0) * (y1 - y0)) / (r.w * r.h);
 }
 
 /** One entry per block: the largest shortfall on each side. */
