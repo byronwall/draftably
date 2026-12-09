@@ -53,22 +53,42 @@ function server(onPut: (url: string, body: { source: string; base: string }) => 
       close() {}
     },
   );
-  const puts: { url: string; source: string }[] = [];
+  const puts: { url: string; source: string; base: string }[] = [];
+  /** Runs after a GET of a file is read and before it is answered, as a slow response would. */
+  const hooks = { onGet: async (_file: string) => {} };
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     if (init?.method === 'PUT') {
       const body = JSON.parse(String(init.body));
-      puts.push({ url, source: body.source });
+      puts.push({ url, source: body.source, base: body.base });
       return onPut(url, body);
     }
     const file = decodeURIComponent(url.split('file=')[1] ?? '');
-    return Response.json({ name: file, path: `/${file}`, ...disk[file] });
+    if (url.includes('file=') && !disk[file])
+      return Response.json({ error: 'No such file.' }, { status: 404 });
+    const answer = { name: file, path: `/${file}`, ...disk[file] };
+    if (disk[file]) await hooks.onGet(file);
+    return Response.json(answer);
   });
   const push = (source: string, revision: string) =>
     streams
       .at(-1)!
       .dispatchEvent(new MessageEvent('source', { data: JSON.stringify({ source, revision }) }));
-  return { streams, puts, push };
+  return { streams, puts, push, disk, hooks };
 }
+
+/** Open a.draft and leave it with a held edit: the save of "My edit to A" met a newer file. */
+async function heldEditInA(s: DiagramSession) {
+  await s.openFileSession('a.draft');
+  await settle(s);
+  await s.typeSource(src('My edit to A'), 1);
+  await s.settleSave();
+  await settle(s);
+  expect(s.conflictProposal()).toBe(src('My edit to A'));
+}
+const conflictInA = async (url: string) =>
+  url.includes('a.draft')
+    ? Response.json({ source: src('A changed'), revision: 'a2' }, { status: 409 })
+    : Response.json({ revision: 'b2' });
 
 it('D1: a second outside change keeps a conflict a conflict', async () => {
   const fs = server(async () =>
@@ -150,4 +170,36 @@ it('a disk event buffered during a save that meets a 409 does not roll back the 
   await settle(s);
   expect(s.fileStatus()).toBe('conflict');
   expect(s.currentSource()).toBe(src('A newest'));
+});
+
+it('#739: a file closed for the start page takes its held edit with it', async () => {
+  const fs = server(conflictInA);
+  const s = await session();
+  await heldEditInA(s);
+  s.closeFileSession();
+  // No file is open, so nothing can be held: the next open is not refused and never offers A's text.
+  expect(s.conflictProposal()).toBeNull();
+  expect(s.pendingEdit()).toBe(false);
+  expect(await s.openFileSession('b.draft')).toBe(true);
+  await settle(s);
+  s.saveProposalOverDisk();
+  await s.settleSave();
+  expect(fs.puts.filter(p => p.url.includes('b.draft'))).toEqual([]);
+});
+
+it('#739: Source text typed in one file is never saved to the file opened after it', async () => {
+  const fs = server(async () => Response.json({ revision: 'x2' }));
+  const s = await session();
+  await s.openFileSession('a.draft');
+  await settle(s);
+  const typedIn = s.fileSession();
+  await s.openFileSession('b.draft');
+  await settle(s);
+  // The Source panel sends its keys after a pause, which can end after the next file opened.
+  await s.typeSource(src('Typed in A'), 1, typedIn);
+  await s.settleSave();
+  await settle(s);
+  expect(fs.puts).toEqual([]);
+  expect(s.currentSource()).toBe(src('B on disk'));
+  expect(s.sourceDraft()).toBeNull();
 });

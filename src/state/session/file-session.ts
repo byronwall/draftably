@@ -645,9 +645,12 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
   /**
    * Show and save text typed in the Source panel. A valid text is drawn, recorded and saved as is;
    * an invalid one keeps the last valid drawing and reports its line. Texts typed in one `burst`
-   * (one focus of the panel) undo as one step.
+   * (one focus of the panel) undo as one step. `file` is the session the text was typed in: the
+   * panel sends its keys after a pause, and text typed in one file is never saved to another.
    */
-  async function typeSource(next: string, burst: number) {
+  async function typeSource(next: string, burst: number, file = state.info()) {
+    if (file !== state.info())
+      return toast('Another file is open now, so your edit was not saved.');
     const ticket = ++typing;
     setDraft(next);
     if (state.proposal()) return;
@@ -1029,10 +1032,31 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
     while (saving) await new Promise(resolve => setTimeout(resolve, 20));
   }
 
-  /** Leave the open file for the start page: stop following it on disk. */
+  /**
+   * Drop what belongs to the file being left, so none of it reaches the next one. Every way out
+   * of a file runs this: opening another (`begin`) and closing for the start page.
+   */
+  function forgetLastFile() {
+    // An edit queued in the last file is not the next file's. Commands stay: each one checks
+    // which file it was opened in, and says why it was not saved.
+    queued = null;
+    // A disk change buffered during the last file's save belongs to that file.
+    externalDuringSave = null;
+    // So do a held edit, a failed save, a dropped stream and a Source draft.
+    state.setProposal(null);
+    state.setSave(saving ? 'saving' : 'idle');
+    state.setOffline(false);
+    setDraft(null);
+  }
+
+  /**
+   * Leave the open file for the start page: stop following it on disk. A held or failed edit is
+   * dropped with the file, so a caller that can still show the file asks `leaveBlocked` first.
+   */
   function closeFileSession() {
     hostSave = null;
     stopListening();
+    forgetLastFile();
     s.setCommitHandler(null);
     s.setHistoryHandler(null);
     state.setInfo(null);
@@ -1127,17 +1151,8 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
     if (info.revision !== 'host') hostSave = null;
     // The save URL changes with the session, in the same step: never before it.
     fileQuery = query;
-    // An edit queued in the last file is not this file's. Commands stay: each one checks which
-    // file it was opened in, and says why it was not saved.
-    queued = null;
-    // A disk change buffered during the last file's save belongs to that file.
-    externalDuringSave = null;
     stopListening();
-    // A held edit, a failed save and a dropped stream belong to the last file, never this one.
-    state.setProposal(null);
-    state.setSave(saving ? 'saving' : 'idle');
-    state.setOffline(false);
-    setDraft(null);
+    forgetLastFile();
     if (!info.example) scratchKey = '';
     state.setRestored(false);
     exampleOriginal = info.example ? info.source : '';
