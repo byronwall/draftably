@@ -13,7 +13,7 @@
  */
 import { PROSE_FACES } from '../model/font-faces';
 import { measureText, type FaceId } from '../model/fonts';
-import type { ResolvedAppearance } from '../model/appearance';
+import { DEFAULT_THEME, resolveAppearance, type ResolvedAppearance } from '../model/appearance';
 import { compile } from './compile';
 import { CURATED_WORDS, KEYWORDS, RESERVED, STOPWORDS } from './garble-words';
 import { canonicalGeometry, projectScene } from './project';
@@ -318,6 +318,8 @@ interface Found {
   /** Pieces of declared ids: one replacement each, so `orders` is the same id everywhere. */
   ids: Map<string, Piece>;
   declared: Set<string>;
+  /** Pieces of declared ids that stay as they are (`c` in `c1`): renamed pieces keep their place among them. */
+  fixed: Set<string>;
   /** Every word the source holds, lowercase: never a replacement. */
   own: Set<string>;
 }
@@ -333,10 +335,12 @@ function collect(source: string, faces: Faces): Found {
   const found: Found = {
     ids: new Map(),
     declared: new Set(),
+    fixed: new Set(),
     own: new Set((source.match(PIECE) ?? []).map(p => p.toLowerCase())),
   };
   const declare = (part: string, role: Role) => {
     found.declared.add(part);
+    for (const p of part.match(PIECE) ?? []) if (kept(p, false)) found.fixed.add(p.toLowerCase());
     letters(
       part,
       'label',
@@ -529,7 +533,16 @@ function assignIds(found: Found, pool: Pool): Map<string, string> {
   const pieces = [...found.ids.values()]
     .filter(p => ascii(p.lower))
     .sort((a, b) => (a.lower < b.lower ? -1 : 1));
-  const picks = ordered(pieces.map(p => ({ cands: fit(p), uses: p.uses })));
+  // Engines break ties by raw id order (`c1` before `pr`), so a renamed piece stays between the
+  // kept pieces it sat between.
+  const fixed = [...found.fixed].sort();
+  const between = (p: Piece, cands: string[]) => {
+    const lo = fixed.findLast(f => f < p.lower),
+      hi = fixed.find(f => f > p.lower),
+      inside = cands.filter(w => (lo === undefined || w > lo) && (hi === undefined || w < hi));
+    return inside.length ? inside : cands;
+  };
+  const picks = ordered(pieces.map(p => ({ cands: between(p, fit(p)), uses: p.uses })));
   pieces.forEach((p, i) => {
     let w = picks[i];
     if (!w || used.has(w)) w = nearest(p, fit(p), used);
@@ -740,16 +753,27 @@ async function drawing(source: string): Promise<Drawing> {
         return up !== undefined && (scopes.has(up) || inTimeline(up));
       };
     const rows = new Set(scene.model.objects.filter(o => inTimeline(o.id)).map(o => o.id));
-    return { boxes, faces: facesOf(scene.look, false, rows) };
+    // A themed diagram is also sized in the default theme, and each box takes the larger size
+    // (`ref` in compile's layout), so words must match in both looks.
+    const ref =
+      scene.look.theme === DEFAULT_THEME
+        ? undefined
+        : resolveAppearance({ ...scene.model.appearance, theme: DEFAULT_THEME });
+    return { boxes, faces: facesOf(scene.look, false, rows, ref) };
   } catch (e) {
     return { error: e instanceof Error ? e.message : String(e) };
   }
 }
 
-function facesOf(look: ResolvedAppearance | undefined, deck: boolean, rows: Set<string>): Faces {
+function facesOf(
+  look: ResolvedAppearance | undefined,
+  deck: boolean,
+  rows: Set<string>,
+  ref?: ResolvedAppearance,
+): Faces {
   const title = look?.title.face ?? 'sans-600',
     note = look?.annotation.face ?? 'sans-500';
-  const by: Record<Role, FaceId[]> = {
+  const own: Record<Role, FaceId[]> = {
     node: [title],
     group: [look?.groupTitle.face ?? title],
     note: [note],
@@ -759,6 +783,13 @@ function facesOf(look: ResolvedAppearance | undefined, deck: boolean, rows: Set<
     code: [],
     hidden: [],
   };
+  const other = ref && facesOf(ref, deck, rows);
+  const by = Object.fromEntries(
+    Object.entries(own).map(([role, faces]) => [
+      role,
+      [...new Set([...faces, ...(other?.(role as Role, '') ?? [])])],
+    ]),
+  ) as Record<Role, FaceId[]>;
   return (role, owner) => by[role === 'node' && rows.has(owner) ? 'detail' : role];
 }
 
