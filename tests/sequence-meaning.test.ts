@@ -723,4 +723,19 @@ describe('moving each event of the checkout sequence to each place', () => {
     expect([tried, refused + saved]).toEqual([90, 90]);
     console.log(`checkout-sequence moves: ${tried} tried, ${refused} refused, ${saved} saved`);
   });
+
+  it('returns a message to the phase it left when a move steps back', () => {
+    const login = readFileSync(path.join(__dirname, '../examples/login-sequence.draft'), 'utf8'),
+      doc = projectScene(checkSource(login)),
+      phaseOf = (id: string) => doc.layout.sequence!.phases.find(p => p.ids.includes(id))?.id;
+    // Down, Down: m1 stays in Submit at its edge, then lands inside Verify.
+    moveEvent(doc, 'm1', 1);
+    expect(phaseOf('m1')).toBe('submit');
+    moveEvent(doc, 'm1', 1);
+    expect(phaseOf('m1')).toBe('verify');
+    // Up with the phase it left: m1 is back in Submit, as before the second Down.
+    moveEvent(doc, 'm1', -1, 'submit');
+    expect(phaseOf('m1')).toBe('submit');
+    expect(doc.layout.sequence!.phases.find(p => p.id === 'verify')!.ids).not.toContain('m1');
+  });
 });

@@ -792,17 +792,18 @@ export function insertEvent(doc: Diagram, id: string, where: 'before' | 'after')
 }
 
 /** Move a sequence event one place up or down among the events. False at either end. */
-export function moveEvent(doc: Diagram, id: string, by: -1 | 1) {
-  return moveEventTo(doc, id, doc.graph.edges.findIndex(e => e.id === id) + by);
+export function moveEvent(doc: Diagram, id: string, by: -1 | 1, home?: string) {
+  return moveEventTo(doc, id, doc.graph.edges.findIndex(e => e.id === id) + by, home);
 }
 
 /**
  * Move a sequence event to place `to` among the events, and keep each phase a run. An event
  * that lands between two events of a phase joins that phase. One that leaves its phase's run
- * leaves the phase, except the only event of a phase, which takes its phase along. False when
- * it is not an event, `to` is out of range or is its own place.
+ * leaves the phase, except the only event of a phase, which takes its phase along. A move that
+ * puts the event beside the run of `home`, the phase it just left, returns it there: one step
+ * back undoes one step. False when it is not an event, `to` is out of range or is its own place.
  */
-export function moveEventTo(doc: Diagram, id: string, to: number) {
+export function moveEventTo(doc: Diagram, id: string, to: number, home?: string) {
   const edges = doc.graph.edges,
     at = edges.findIndex(e => e.id === id);
   if (at < 0 || to === at || to < 0 || to >= edges.length) return false;
@@ -812,7 +813,13 @@ export function moveEventTo(doc: Diagram, id: string, to: number) {
     prev = edges[to - 1]?.id,
     next = edges[to + 1]?.id,
     own = phases.find(p => p.ids.includes(id)),
-    host = phases.find(p => p.ids.includes(prev!) && p.ids.includes(next!));
+    host = phases.find(p => p.ids.includes(prev!) && p.ids.includes(next!)),
+    back = phases.find(p => p.id === home && (p.ids.includes(prev!) || p.ids.includes(next!)));
+  if (back && back !== own) {
+    if (own) own.ids = own.ids.filter(x => x !== id);
+    back.ids.push(id);
+    return true;
+  }
   if (own && (own.ids.length === 1 || own.ids.includes(prev!) || own.ids.includes(next!)))
     return true;
   if (own) own.ids = own.ids.filter(x => x !== id);

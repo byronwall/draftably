@@ -767,7 +767,7 @@ down arrow moves a message one place, and it stays selected. Drag a message or a
 down to move it further: a line across the lifelines shows where it goes. A move writes the same
 lines either way. A new message joins the phase of the message above it. A message moved between
 two messages of a phase joins that phase, and a message moved out of its phase's run leaves it.
-The only message of a phase takes its phase along. The editor refuses a move that puts a reply
+The only message of a phase takes its phase along. A move that steps back to the phase a message just left returns it there. The editor refuses a move that puts a reply
 above the message it answers, or that drops a one-message phase inside another phase, and says
 why. A selected call shows its replies in the accent color, and a selected reply shows its call,
 with their activation bar.

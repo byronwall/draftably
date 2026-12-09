@@ -770,13 +770,31 @@ export function createActions(
     });
   }
 
+  /**
+   * The phase a moved event just left, while the order and phases are as that move left them.
+   * A move back to that phase's edge returns the event there; any other edit forgets it.
+   */
+  let left: { id: string; home: string; sig: string } | undefined;
+  const eventSig = (d: Diagram) =>
+    d.graph.edges.map(e => e.id).join() +
+    (d.layout.sequence?.phases ?? []).map(p => `|${p.id}:${p.ids.join()}`).join('');
+  const phaseOf = (d: Diagram, id: string) =>
+    d.layout.sequence?.phases.find(p => p.ids.includes(id))?.id;
+
+  function moveEventBy(label: string, id: string, run: (d: Diagram, home?: string) => unknown) {
+    const was = phaseOf(s.doc, id),
+      home = left && left.id === id && left.sig === eventSig(s.doc) ? left.home : undefined;
+    s.transact(label, d => void run(d, home));
+    const now = phaseOf(s.doc, id);
+    left = was && now !== was ? { id, home: was, sig: eventSig(s.doc) } : undefined;
+  }
+
   /** Move the selected event one place up or down. The file refuses a move it can't keep. */
   function moveEvent(by: -1 | 1) {
     const id = selectedEvent();
     if (!id) return;
-    s.transact(
-      by < 0 ? 'Move message up' : 'Move message down',
-      d => void edits.moveEvent(d, id, by),
+    moveEventBy(by < 0 ? 'Move message up' : 'Move message down', id, (d, home) =>
+      edits.moveEvent(d, id, by, home),
     );
     // The message is drawn again, so the canvas takes the keys for the next move.
     s.focusCanvas();
@@ -784,7 +802,7 @@ export function createActions(
 
   /** Move an event to place `to` among the events, as a drag drops it. */
   function moveEventTo(id: string, to: number) {
-    s.transact('Move message', d => void edits.moveEventTo(d, id, to));
+    moveEventBy('Move message', id, (d, home) => edits.moveEventTo(d, id, to, home));
   }
 
   const phaseBlocked = () => edits.phaseBlocked(s.doc, s.selectedIds());
