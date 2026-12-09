@@ -468,6 +468,12 @@ const SIDE_OPTIONS = (['auto', 'left', 'right', 'top', 'bottom'] as PortSide[]).
   side => [side, capitalize(side)] as const,
 );
 
+/** Auto names the side the layout picked, so the choice reads without a note. */
+const sideOptions = (picked?: string) =>
+  SIDE_OPTIONS.map(([side, text]) =>
+    side === 'auto' && picked ? ([side, `Auto (${picked})`] as const) : ([side, text] as const),
+  );
+
 const MARKER_OPTIONS = MARKERS.map(m => [m, capitalize(m.replace('-', ' '))] as const);
 
 /** What a sequence message can be. An action is work one participant does, so it has one end. */
@@ -486,6 +492,7 @@ function EdgeInspector(props: { id: string }) {
   const edge = () => findEdge(s.doc, props.id)!;
   const cfg = () => s.doc.layout.edges[props.id] || {};
   const route = () => s.routesById().get(props.id);
+  const [changeOpen, setChangeOpen] = createSignal(false);
   // A message just added is named next: the caret goes to its label, with the label selected.
   // The file draws again a moment later and sets the field once more, so select it then too.
   let label: HTMLInputElement | undefined;
@@ -579,7 +586,16 @@ function EdgeInspector(props: { id: string }) {
               }
             />
           </Show>
-          <ChangeFields id={props.id} />
+          <Show when={edge().message !== 'action' && !edge().inferred}>
+            <Disclosure
+              title="Change"
+              summary={capitalize(edge().status ?? 'none')}
+              open={changeOpen()}
+              onToggle={setChangeOpen}
+            >
+              <ChangeFields id={props.id} />
+            </Disclosure>
+          </Show>
         </Show>
       </Section>
       <Show when={!edge().message}>
@@ -607,19 +623,17 @@ function EdgeInspector(props: { id: string }) {
           {/* Auto says which side the layout picked, so the choice reads without a note. */}
           <div class="fields-2">
             <SelectField
-              label="Leaves the source"
-              hint={cfg().fromSide ? undefined : `auto: ${route()?.fromSide ?? '…'}`}
+              label="Leaves from"
               value={cfg().fromSide || 'auto'}
-              options={SIDE_OPTIONS}
+              options={sideOptions(route()?.fromSide)}
               onChange={v =>
                 s.transact('Edit fromSide', d => edits.setEdgeLayout(d, props.id, { fromSide: v }))
               }
             />
             <SelectField
-              label="Enters the target"
-              hint={cfg().toSide ? undefined : `auto: ${route()?.toSide ?? '…'}`}
+              label="Enters at"
               value={cfg().toSide || 'auto'}
-              options={SIDE_OPTIONS}
+              options={sideOptions(route()?.toSide)}
               onChange={v =>
                 s.transact('Edit toSide', d => edits.setEdgeLayout(d, props.id, { toSide: v }))
               }
@@ -628,7 +642,9 @@ function EdgeInspector(props: { id: string }) {
         </Show>
         <div class="fields-2">
           <CommandButton command="reverse-edge">Reverse</CommandButton>
-          <CommandButton command="auto-ports">Use auto ports</CommandButton>
+          <Show when={cfg().row === undefined}>
+            <CommandButton command="auto-ports">Use auto ports</CommandButton>
+          </Show>
           <Show
             when={cfg().row !== undefined}
             fallback={<CommandButton command="insert-step">Insert step · Tab</CommandButton>}
@@ -919,11 +935,10 @@ function ObjectInspector(props: { id: string }) {
 function NoteButton() {
   const s = useDiagramSession();
   return (
-    <Show when={s.fileMode()}>
+    <Show when={s.fileMode() && commandEnabled('add-note')}>
       <button
         type="button"
         class="button"
-        disabled={!commandEnabled('add-note')}
         {...tip('Add note', undefined, (commands['add-note'] as Command).hint)}
         onClick={() => runCommand('add-note')}
       >
