@@ -207,6 +207,15 @@ legend pembertonblue "Customers"
     expect(g.layout.state).toBe('same');
   });
 
+  it('sees a label that wraps to another line count in a box that keeps its size', async () => {
+    const source = `diagram "Fixed boxes"\nnode n4 "Itacist hoppet"\nsize n4 width=110 height=90\n`;
+    // The curated words fit this label on one line where the original takes two; the box is
+    // fixed, so only the text's lines show it.
+    const curated = await garble(source, { words: 'curated' });
+    expect(curated.layout).toEqual({ state: 'changed', moved: ['(drawing)'] });
+    expect((await garble(source)).layout.state).toBe('same');
+  });
+
   it('keeps the layout of the checkout example', async () => {
     const source = fs.readFileSync('examples/checkout.draft', 'utf8'),
       g = await garble(source);

@@ -843,25 +843,25 @@ type Drawing = { boxes: Box[]; faces: Faces } | { error: string };
 
 /** The geometry of a diagram or a deck, and the faces its text is drawn in. */
 /**
- * The drawing's shapes in whole pixels: every box, line, path and icon, and the view box, as a
- * set. Text is left out: a word's glyphs and its colored runs move inside a box that stays put,
- * and the order shapes are drawn in is not where they are.
+ * The drawing's shapes in whole pixels: every box, line, path and icon, the view box, and each
+ * text's lines (the y of each, so a label that wraps to another line count differs), as a set.
+ * A text's x and its colored runs are left out: glyphs move inside a box that stays put, and the
+ * order shapes are drawn in is not where they are.
  */
 function shape(doc: Diagram) {
-  const attr =
-    / (?:x|y|x1|y1|x2|y2|cx|cy|r|rx|ry|width|height|d|points|transform|viewBox)="[^"]*"/g;
-  return [
-    ...renderSvg(doc).matchAll(
-      /<(svg|g|rect|path|line|polyline|polygon|circle|ellipse|image|use)\b[^>]*>/g,
-    ),
-  ]
-    .map(m =>
-      [m[1], ...(m[0].match(attr) ?? [])]
-        .join('')
-        .replace(/-?\d+(?:\.\d+)?(?:e-?\d+)?/g, n => String(Math.round(Number(n)))),
-    )
-    .sort()
-    .join('\n');
+  const svg = renderSvg(doc),
+    round = (s: string) =>
+      s.replace(/-?\d+(?:\.\d+)?(?:e-?\d+)?/g, n => String(Math.round(Number(n)))),
+    attr = / (?:x|y|x1|y1|x2|y2|cx|cy|r|rx|ry|width|height|d|points|transform|viewBox)="[^"]*"/g;
+  const shapes = [
+    ...svg.matchAll(/<(svg|g|rect|path|line|polyline|polygon|circle|ellipse|image|use)\b[^>]*>/g),
+  ].map(m => round([m[1], ...(m[0].match(attr) ?? [])].join('')));
+  const lines = [...svg.matchAll(/<text\b([^>]*)>([\s\S]*?)<\/text>/g)].map(m => {
+    const ys = [...m[2].matchAll(/<tspan\b[^>]* y="([^"]*)"/g)].map(t => t[1]);
+    if (!ys.length) ys.push(/ y="([^"]*)"/.exec(m[1])?.[1] ?? '');
+    return 'text ' + [...new Set(ys.map(round))].join(' ');
+  });
+  return [...shapes, ...lines].sort().join('\n');
 }
 
 async function drawing(source: string, images?: ImageFiles): Promise<Drawing> {
