@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /* global document, FontFace -- page.evaluate callbacks run in the browser. */
 /**
- * Generate `src/model/font-metrics.json`: advance widths for the bundled diagram fonts.
+ * Generate `src/model/font-metrics.json` (diagram faces) and `src/model/prose-font-metrics.json`
+ * (slide prose faces): advance widths for the bundled fonts. Run Prettier on both afterwards.
  *
  * Loads each font file in Chromium and measures every character of the supported set with canvas
  * text metrics at 1000px. The compiler, the viewer and the CLI wrap text with this table, so a run
@@ -53,5 +54,11 @@ for (const [id, file] of Object.entries(FACES)) {
   );
 }
 await browser.close();
-fs.writeFileSync(path.join(root, 'src/model/font-metrics.json'), JSON.stringify(out) + '\n');
+const PROSE = ['sans-400', 'sans-700', 'sans-400-italic'];
+const pick = prose =>
+  JSON.stringify(
+    Object.fromEntries(Object.entries(out).filter(([id]) => PROSE.includes(id) === prose)),
+  ) + '\n';
+fs.writeFileSync(path.join(root, 'src/model/font-metrics.json'), pick(false));
+fs.writeFileSync(path.join(root, 'src/model/prose-font-metrics.json'), pick(true));
 console.log(`Wrote metrics for ${Object.keys(out).length} faces, ${[...chars].length} characters.`);
