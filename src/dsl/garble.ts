@@ -442,13 +442,25 @@ const near = (lower: string, w: string) => {
 };
 
 /** A word made up of syllables, when no candidate is left. */
-function madeUp(lower: string, taken: (w: string) => boolean) {
+function madeUp(lower: string, used: ReadonlySet<string>) {
   const h = hash(lower);
-  for (let n = 0; ; n++) {
-    const w = [...lower]
-      .map((_, i) => (i % 2 ? 'aeiou' : 'bdfgklmnprstvz')[(h + n * 7 + i * 3) % (i % 2 ? 5 : 14)])
-      .join('');
-    if (!taken(w) && !near(lower, w)) return w;
+  // Each `n` spells a different word: letter i is digit i of `n` in a mixed radix of 14
+  // consonants and 5 vowels. When a length runs out, the word grows a letter. Two letters longer
+  // it cannot be a near copy, and trying `used.size + 1` words must find an untaken one.
+  for (let len = lower.length; ; len++) {
+    let cap = 1;
+    for (let i = 0; i < len; i++) cap *= i % 2 ? 5 : 14;
+    const tries = Math.min(cap, used.size + 1 + (len < lower.length + 2 ? 64 : 0));
+    for (let n = 0; n < tries; n++) {
+      let rest = n,
+        w = '';
+      for (let i = 0; i < len; i++) {
+        const r = i % 2 ? 5 : 14;
+        w += (i % 2 ? 'aeiou' : 'bdfgklmnprstvz')[(h + i * 3 + (rest % r)) % r];
+        rest = Math.floor(rest / r);
+      }
+      if (!used.has(w) && (len >= lower.length + 2 || !near(lower, w))) return w;
+    }
   }
 }
 
@@ -492,11 +504,7 @@ function drawnWord(pool: Pool, piece: string, faces: FaceId[], acc: number[]): s
     if (c < score && !near(lower, cands[k])) [best, score] = [k, c];
     if (score === 0) break;
   }
-  if (best < 0)
-    return applyCase(
-      piece,
-      madeUp(lower, () => false),
-    );
+  if (best < 0) return applyCase(piece, madeUp(lower, new Set()));
   faces.forEach((_, f) => (acc[f] += table[f][best] - own[f]));
   return applyCase(piece, cands[best]);
 }
@@ -566,7 +574,7 @@ function nearest(p: Piece, cands: string[], used: Set<string>) {
     if (c < score) [best, score] = [w, c];
     if (c === 0) break;
   }
-  return best || madeUp(p.lower, w => used.has(w));
+  return best || madeUp(p.lower, used);
 }
 
 /**
@@ -633,9 +641,7 @@ function rewrite(source: string, found: Found, pool: Pool, faces: Faces) {
         if (!used.has(c) && !near(lower, c)) w = c;
       }
       w ??=
-        lower.length > CHUNK
-          ? drawnWord(pool, lower, [], []).toLowerCase()
-          : madeUp(lower, x => used.has(x));
+        lower.length > CHUNK ? drawnWord(pool, lower, [], []).toLowerCase() : madeUp(lower, used);
       words.set(lower, w);
       used.add(w);
     }

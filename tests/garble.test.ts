@@ -152,6 +152,20 @@ node a "Quarterly planning"
     expect(a.source).not.toMatch(/#|secret|roadmap|internal|quarterly|planning/i);
   });
 
+  it('finishes when a code body holds more identifiers than the word lists have', async () => {
+    const parts = 'alpha bravo delta gamma kappa lemon mango north omega pixel'.split(' ');
+    const names = parts.flatMap(a => parts.map(b => a + b));
+    const started = Date.now();
+    const g = await garble(`diagram "Many names" version=1
+node code "Code" shape=code <<END
+${names.map(n => `const ${n} = 1;`).join('\n')}
+END
+`);
+    expect(Date.now() - started).toBeLessThan(5000);
+    const renamed = g.source.match(/const ([a-z]+) =/g) ?? [];
+    expect(new Set(renamed).size).toBe(100);
+  });
+
   it('keeps the layout of the checkout example', async () => {
     const source = fs.readFileSync('examples/checkout.draft', 'utf8'),
       g = await garble(source);
