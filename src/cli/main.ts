@@ -323,8 +323,8 @@ async function checkFile(
   metrics?: MetricsOption,
 ) {
   const source = await read(file);
-  if (/\.draft$/i.test(file) && hasSlides(readSource(source)))
-    return checkDeck(file, source, tag, quiet);
+  // Decided from the source, so a slide exported as SVG or PNG reads back as a deck.
+  if (hasSlides(readSource(source))) return checkDeck(file, source, tag, quiet);
   const scene = await compile(source, codeFiles(file, source));
   const diagnostics = checkNotes(scene, linkNotes(scene, file));
   // Measure only a file that compiles cleanly; errors come first.
@@ -526,10 +526,7 @@ export async function main(argv: string[]): Promise<number> {
       }
       case 'inspect': {
         const target = slideTarget(file);
-        if (
-          target.slide ||
-          (/\.draft$/i.test(file ?? '') && hasSlides(readSource(await read(file))))
-        ) {
+        if (target.slide || (file && hasSlides(readSource(await read(file))))) {
           const source = await read(target.path),
             path = target.path!;
           if (!hasSlides(readSource(source)))
