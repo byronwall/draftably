@@ -14,6 +14,7 @@ import {
   type CommandId,
 } from '../state/commands';
 import { ROUTE_PRESETS, type RoutePreset } from '../state/session/routing';
+import { runCanvasCommand } from '../state/canvas-commands';
 import { Checkbox, NumberField, RangeField, SelectField, tip } from './controls';
 import { IntentSummary } from './Inspector';
 import { useDiagramSession } from './session-context';
@@ -154,7 +155,10 @@ export function ArrangePanel() {
       </Show>
 
       <Show when={canReshape() && !s.rebuildBlocked()}>
-        <ActionButton command="layout-rebuild" label="Lay out again" primary />
+        <div class="arrange-actions">
+          <ActionButton command="layout-rebuild" label="Lay out again" primary />
+          <ActionButton command="compare-layouts" label="Alternatives" />
+        </div>
       </Show>
 
       <Show when={!s.movesBlocked()} fallback={<p class="hint">{s.movesBlocked()}</p>}>
@@ -167,56 +171,58 @@ export function ArrangePanel() {
             </p>
           }
         >
-          {/* An org chart always reads down. */}
-          <Show when={shape()?.recipe !== 'orgchart'}>
+          <div class="arrange-row">
+            {/* An org chart always reads down. */}
+            <Show when={shape()?.recipe !== 'orgchart'}>
+              <section class="arrange-field">
+                <h3>Direction</h3>
+                <Choices<Direction>
+                  label="Direction"
+                  value={direction()}
+                  options={[
+                    ...(s.fileMode() && !axisOnly() ? [['auto', 'Auto'] as const] : []),
+                    ['right', 'Right'],
+                    ['down', 'Down'],
+                  ]}
+                  onChange={setDirection}
+                  hints={{ auto: 'Reads whichever way fits best.' }}
+                />
+              </section>
+            </Show>
+            <Show when={fileGap() && shape()}>
+              {current => (
+                <div class="arrange-gap">
+                  <NumberField
+                    label="Gap"
+                    value={current().gap ?? (scope() === 'root' ? 48 : 24)}
+                    min={8}
+                    max={300}
+                    onChange={v => void s.previewShape({ gap: Math.round(v) })}
+                  />
+                </div>
+              )}
+            </Show>
+          </div>
+          <Show when={fileGap() && shape()?.recipe === 'flow'}>
             <section class="arrange-field">
-              <h3>Direction</h3>
-              <Choices<Direction>
-                label="Direction"
-                value={direction()}
+              <h3>Long runs</h3>
+              <Choices<LayoutShape['fold']>
+                label="Long runs"
+                value={shape()!.fold}
                 options={[
-                  ...(s.fileMode() && !axisOnly() ? [['auto', 'Auto'] as const] : []),
-                  ['right', 'Right'],
-                  ['down', 'Down'],
+                  ['auto', 'Fold to fit'],
+                  ['never', 'Keep straight'],
                 ]}
-                onChange={setDirection}
-                hints={{ auto: 'Reads whichever way fits best.' }}
+                onChange={fold => void s.previewShape({ fold })}
+                hints={{ never: 'Keeps a long run on one line, however wide it gets.' }}
               />
             </section>
-          </Show>
-          <Show when={fileGap() && shape()}>
-            {current => (
-              <section class="arrange-field">
-                <NumberField
-                  label="Gap"
-                  value={current().gap ?? (scope() === 'root' ? 48 : 24)}
-                  min={8}
-                  max={300}
-                  onChange={v => void s.previewShape({ gap: Math.round(v) })}
-                />
-                <Show when={current().recipe === 'flow'}>
-                  <Choices<LayoutShape['fold']>
-                    label="Long runs"
-                    value={current().fold}
-                    options={[
-                      ['auto', 'Fold to fit'],
-                      ['never', 'Keep straight'],
-                    ]}
-                    onChange={fold => void s.previewShape({ fold })}
-                    hints={{ never: 'Keeps a long run on one line, however wide it gets.' }}
-                  />
-                </Show>
-              </section>
-            )}
           </Show>
           <Show when={hasFormat()}>
             <section class="arrange-field">
               <h3>Format</h3>
               <FormatPicker value={fit()} onChange={setFit} />
             </section>
-          </Show>
-          <Show when={!s.rebuildBlocked()}>
-            <ActionButton command="compare-layouts" label="Compare alternatives" />
           </Show>
         </Show>
       </Show>
@@ -268,9 +274,38 @@ function Subject(props: { line: string | null }) {
   };
   return (
     <header class="arrange-subject">
-      <strong>{name()}</strong>
+      <div class="arrange-subject-head">
+        <strong>{name()}</strong>
+        {/* Reserved when empty, so a preview starting moves nothing. */}
+        <span class="arrange-keep" classList={{ off: !s.layoutPreview() }}>
+          <button
+            type="button"
+            class="button"
+            tabIndex={s.layoutPreview() ? 0 : -1}
+            onClick={() => runCanvasCommand('layout-discard')}
+          >
+            Discard
+          </button>
+          <button
+            type="button"
+            class="button primary"
+            tabIndex={s.layoutPreview() ? 0 : -1}
+            onClick={() => runCanvasCommand('layout-accept')}
+          >
+            Keep <kbd>⏎</kbd>
+          </button>
+        </span>
+      </div>
       <Show when={props.line}>
-        {line => <code classList={{ unsaved: !!s.layoutPreview() }}>{line()}</code>}
+        {line => (
+          <code
+            classList={{ unsaved: !!s.layoutPreview() }}
+            {...tip('Saves to the file', undefined, line())}
+          >
+            {s.layoutPreview() ? 'Saves ' : ''}
+            {line()}
+          </code>
+        )}
       </Show>
     </header>
   );
@@ -404,17 +439,37 @@ const TYPE_GLYPHS: Record<string, Array<[number, number, number, number]>> = {
 /** Types that hold only in a file written for them, so the picker stays out of their way. */
 const FIXED_TYPES = ['sequence', 'timeline', 'table'];
 
+const messageOf = (error: unknown) =>
+  (error instanceof Error ? error.message : String(error)).replace(/^Line \d+: /, '');
+
 /**
  * The scope's layout type. A choice previews at once, like a direction, and Keep saves the
- * `layout` line. Cells get their column count, and a mind map or org chart its first box.
+ * `layout` line. The picker is a radio group: arrows and number keys switch, Enter keeps. Cells get
+ * their settings, and a mind map or org chart its first box.
  */
 function LayoutType(props: { scope: string; shape: LayoutShape }) {
   const s = useDiagramSession();
   const { asked, setAsked, shown } = useAsked(() => props.shape.recipe);
+  // What the parser said about the last change, shown where the type hint is.
+  const [fault, setFault] = createSignal<string | null>(null);
+  // The type under the pointer or focus, whose reason or hint the note shows.
+  const [peek, setPeek] = createSignal<string | null>(null);
+  // Bumped on a rejected change, so a control shows the file's value again.
+  const [rejected, setRejected] = createSignal(0);
+  let group!: HTMLDivElement;
+  const shape = async (change: Parameters<typeof s.previewShape>[0]) => {
+    try {
+      const outcome = await s.previewShape(change);
+      setFault(outcome.status === 'error' ? outcome.message : null);
+    } catch (error) {
+      setFault(messageOf(error));
+      setRejected(n => n + 1);
+    }
+  };
   const choose = (recipe: string) => {
     if (shown(recipe)) return;
     setAsked(() => recipe);
-    void s.previewShape(props.shape.engine ? { recipe, builtin: true } : { recipe });
+    void shape(props.shape.engine ? { recipe, builtin: true } : { recipe });
   };
   const members = () =>
     s.doc.graph.nodes.filter(n => props.scope === 'root' || n.parentId === props.scope);
@@ -429,24 +484,76 @@ function LayoutType(props: { scope: string; shape: LayoutShape }) {
       ]),
     );
   });
+  const types = () => recipesFor(props.scope);
+  const open = (recipe: string) => !problems().get(recipe) || shown(recipe);
+  const current = () => types().find(shown) ?? props.shape.recipe;
+  const pick = (recipe: string) => {
+    if (!open(recipe)) return setPeek(recipe);
+    choose(recipe);
+    group.querySelector<HTMLElement>(`[data-type="${recipe}"]`)?.focus();
+  };
+  const onKey = (e: KeyboardEvent) => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    const list = types().filter(open),
+      at = list.indexOf(current());
+    let next: string | undefined;
+    if (e.key === 'ArrowRight' || e.key === 'ArrowDown') next = list[(at + 1) % list.length];
+    else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp')
+      next = list[(at + list.length - 1) % list.length];
+    else if (e.key === 'Home') next = list[0];
+    else if (e.key === 'End') next = list[list.length - 1];
+    else if (/^[1-9]$/.test(e.key)) next = types()[Number(e.key) - 1] ?? '';
+    else if (e.key === 'Enter' && s.layoutPreview()) {
+      e.preventDefault();
+      e.stopPropagation();
+      return runCanvasCommand('layout-accept');
+    } else return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (next) pick(next);
+  };
+  const note = () => {
+    const bad = fault(),
+      r = peek();
+    if (bad) return { text: bad, bad: true };
+    if (r && problems().get(r) && !shown(r))
+      return { text: `${TYPE_NAMES[r]} is unavailable. ${problems().get(r)}`, bad: true };
+    if (r) return { text: TYPE_HINTS[r], bad: false };
+    if (props.shape.engine)
+      return { text: 'An engine arranges this now. A type replaces it.', bad: false };
+    // Nothing else holds here: say why, so the dimmed types are not a mystery.
+    const rest = types().filter(r => !shown(r));
+    if (rest.length && rest.every(r => problems().get(r)))
+      return { text: problems().get(rest[0])!, bad: false };
+    return { text: TYPE_HINTS[current()] ?? '', bad: false };
+  };
   return (
     <Show when={!FIXED_TYPES.includes(props.shape.recipe)}>
       <section class="arrange-field">
         <h3>Layout</h3>
-        <div class="format-picker layout-types" role="group" aria-label="Layout type">
-          <For each={recipesFor(props.scope)}>
-            {recipe => (
+        <div
+          ref={group}
+          class="format-picker layout-types"
+          role="radiogroup"
+          aria-label="Layout type"
+          onKeyDown={onKey}
+          onMouseLeave={() => setPeek(null)}
+          onFocusOut={() => setPeek(null)}
+        >
+          <For each={types()}>
+            {(recipe, i) => (
               <button
                 type="button"
-                aria-pressed={shown(recipe)}
-                classList={{ pending: asked() === recipe }}
-                disabled={!!problems().get(recipe) && !shown(recipe)}
-                {...tip(
-                  TYPE_NAMES[recipe],
-                  undefined,
-                  problems().get(recipe) ?? TYPE_HINTS[recipe],
-                )}
-                onClick={() => choose(recipe)}
+                role="radio"
+                data-type={recipe}
+                aria-checked={shown(recipe)}
+                aria-disabled={!open(recipe)}
+                tabIndex={shown(recipe) ? 0 : -1}
+                classList={{ pending: asked() === recipe, unavailable: !open(recipe) }}
+                {...tip(TYPE_NAMES[recipe], String(i() + 1))}
+                onMouseEnter={() => setPeek(recipe)}
+                onFocus={() => setPeek(recipe)}
+                onClick={() => (open(recipe) ? choose(recipe) : setPeek(recipe))}
               >
                 <svg class="type-glyph" viewBox="0 0 24 18" aria-hidden="true">
                   <For each={TYPE_GLYPHS[recipe]}>
@@ -458,52 +565,57 @@ function LayoutType(props: { scope: string; shape: LayoutShape }) {
             )}
           </For>
         </div>
-        <Show when={props.shape.engine}>
-          <p class="hint">An engine arranges this now. A type replaces it.</p>
-        </Show>
-        <Show when={props.shape.recipe === 'cells'}>
-          <NumberField
-            label="Columns"
-            value={props.shape.columns ?? (props.shape.unit ? UNIT_COLUMNS[props.shape.unit] : 1)}
-            min={1}
-            max={512}
-            onChange={v => void s.previewShape({ columns: Math.max(1, Math.round(v)) })}
-          />
-          <SelectField<'' | 'byte' | 'bit'>
-            label="Unit"
-            value={props.shape.unit ?? ''}
-            options={[
-              ['', 'None'],
-              ['byte', 'Byte'],
-              ['bit', 'Bit'],
-            ]}
-            onChange={unit => void s.previewShape({ unit: unit || null })}
-          />
-          <Show when={props.shape.unit}>
-            {unit => (
-              <>
-                <NumberField
-                  label="Unit width"
-                  value={props.shape.unitWidth ?? UNIT_WIDTH[unit()]}
-                  min={8}
-                  max={200}
-                  onChange={v => void s.previewShape({ unitWidth: Math.round(v) })}
-                />
+        <p class="type-note" classList={{ bad: note().bad }} role="status">
+          {note().text}
+        </p>
+        <Show when={props.shape.recipe === 'cells' ? { rejected: rejected() } : null} keyed>
+          {_ => (
+            <div class="fields-2">
+              <NumberField
+                label="Columns"
+                value={
+                  props.shape.columns ?? (props.shape.unit ? UNIT_COLUMNS[props.shape.unit] : 1)
+                }
+                min={1}
+                max={512}
+                onChange={v => void shape({ columns: Math.max(1, Math.round(v)) })}
+              />
+              <SelectField<'' | 'byte' | 'bit'>
+                label="Unit"
+                value={props.shape.unit ?? ''}
+                options={[
+                  ['', 'None'],
+                  ['byte', 'Byte'],
+                  ['bit', 'Bit'],
+                ]}
+                onChange={unit => void shape({ unit: unit || null })}
+              />
+              <NumberField
+                label="Unit width"
+                disabled={!props.shape.unit}
+                value={props.shape.unitWidth ?? UNIT_WIDTH[props.shape.unit ?? 'byte']}
+                min={8}
+                max={200}
+                onChange={v => void shape({ unitWidth: Math.round(v) })}
+              />
+              <div class="field">
+                <span class="field-label">Ruler</span>
                 <Checkbox
-                  label="Ruler"
+                  label="Show"
                   checked={props.shape.ruler}
-                  onChange={ruler => void s.previewShape({ ruler })}
+                  disabled={!props.shape.unit}
+                  onChange={ruler => void shape({ ruler })}
                 />
-              </>
-            )}
-          </Show>
+              </div>
+            </div>
+          )}
         </Show>
         <Show when={['mindmap', 'orgchart'].includes(props.shape.recipe)}>
           <SelectField
             label={props.shape.recipe === 'mindmap' ? 'Center' : 'Top'}
             value={props.shape.root ?? ''}
             options={members().map(n => [n.id, n.title] as const)}
-            onChange={root => void s.previewShape({ root })}
+            onChange={root => void shape({ root })}
           />
         </Show>
       </section>
