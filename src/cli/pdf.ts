@@ -185,7 +185,7 @@ async function deckSheets(input: PdfInput, fail: (lines: string[]) => never) {
       h,
     })),
   );
-  return { input, title, pages: sheets };
+  return { input, title, pages: sheets, slides: laid.slides.length };
 }
 
 /** A page's size: the diagram's own, or the fixed size turned to the diagram's orientation. */
@@ -355,7 +355,10 @@ export async function buildPdf(inputs: PdfInput[], opts: PdfOptions = {}) {
       );
     }
   }
-  return { bytes: await pdf.save(), pages: pdf.getPageCount() };
+  // What the PDF holds, for the CLI to say: slides from decks, and diagram files.
+  const slides = drawn.reduce((n, d) => n + ('slides' in d ? (d.slides as number) : 0), 0),
+    diagrams = drawn.filter(d => !('slides' in d)).length;
+  return { bytes: await pdf.save(), pages: pdf.getPageCount(), slides, diagrams };
 }
 
 /** The `.draft` sources attached to a PDF, in order; empty when it has none. */

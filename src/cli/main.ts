@@ -806,7 +806,7 @@ export async function main(argv: string[]): Promise<number> {
         if (!targets.length) throw new UsageError('pdf needs .draft files or a folder.');
         const inputs = pdfInputs(targets);
         if (!inputs.length) throw new UsageError(`No .draft files in ${targets.join(', ')}.`);
-        const { bytes, pages } = await buildPdf(inputs, {
+        const { bytes, pages, slides, diagrams } = await buildPdf(inputs, {
           order: order as 'given',
           page: page as 'fit',
           title: option(args, '--title'),
@@ -815,7 +815,11 @@ export async function main(argv: string[]): Promise<number> {
         });
         fs.writeFileSync(path.resolve(out), bytes);
         const n = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`;
-        console.log(`Wrote ${out} (${n(pages, 'page')}, ${n(inputs.length, 'diagram')}).`);
+        const held = [
+          ...(slides ? [n(slides, 'slide')] : []),
+          ...(diagrams ? [n(diagrams, 'diagram')] : []),
+        ];
+        console.log(`Wrote ${out} (${[n(pages, 'page'), ...held].join(', ')}).`);
         return 0;
       }
       case 'url': {
