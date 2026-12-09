@@ -320,3 +320,13 @@ describe('arrangements', () => {
     expect(compiled.byId.get('db')!).toMatchObject({ x: 900, y: 40 });
   });
 });
+
+describe('a swim lane', () => {
+  const lanes = readFileSync(path.join(__dirname, '../examples/support-lanes.draft'), 'utf8');
+  it('takes no layout type', () => {
+    for (const recipe of recipesFor('customer'))
+      expect(recipeProblem(lanes, checkSource(lanes), 'customer', recipe)).toBe(
+        'A swim lane follows the lanes of the whole diagram.',
+      );
+  });
+});
