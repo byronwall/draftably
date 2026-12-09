@@ -179,7 +179,11 @@ export function recipeProblem(text: string, scene: Scene, scope: string, recipe:
     parseModel(printSource(source));
     return null;
   } catch (error) {
-    return (error instanceof Error ? error.message : String(error)).replace(/^Line \d+: /, '');
+    return (error instanceof Error ? error.message : String(error))
+      .replace(/^Line \d+: /, '')
+      .replace(/\bA orgchart\b/g, 'An org chart')
+      .replace(/\ba orgchart\b/g, 'an org chart')
+      .replace(/\b(a|A) mindmap\b/g, '$1 mind map');
   }
 }
 
@@ -203,6 +207,14 @@ function treeRoot(scene: Scene, scope: string): string | undefined {
 function setRecipe(source: SourceDoc, scene: Scene, scope: string, recipe: string) {
   if (!RECIPE_ATTRS[recipe] || !recipesFor(scope).includes(recipe))
     throw new UnstorableLayout(`A ${recipe} layout cannot arrange ${scope}.`);
+  // A lane's contents follow the diagram's lanes, so a line for the lane would draw nothing.
+  const lane = scene.objects.find(o => o.id === scope);
+  if (
+    scope !== 'root' &&
+    lane?.parent === 'root' &&
+    layoutStatement(source, 'root')?.args[1]?.value === 'lanes'
+  )
+    throw new UnstorableLayout('A swim lane follows the lanes of the whole diagram.');
   const line = layoutLine(source, scope),
     keys = [
       ...RECIPE_ATTRS[recipe],
@@ -216,7 +228,10 @@ function setRecipe(source: SourceDoc, scene: Scene, scope: string, recipe: strin
     });
   if (['mindmap', 'orgchart'].includes(recipe) && !kept.some(([key]) => key === 'root')) {
     const root = treeRoot(scene, scope);
-    if (!root) throw new UnstorableLayout(`A ${recipe} needs a box to start from.`);
+    if (!root)
+      throw new UnstorableLayout(
+        `${recipe === 'orgchart' ? 'An org chart' : 'A mind map'} needs a box to start from.`,
+      );
     kept.unshift(['root', bare(root)]);
   }
   const next = statement('layout', [bare(scope), bare(recipe)], kept);
