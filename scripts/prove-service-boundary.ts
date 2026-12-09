@@ -544,6 +544,30 @@ const text = JSON.stringify(history);
 for (const words of ['quillnote', 'quillmark', 'quillsource', 'Boxes overlap'])
   assert.ok(!text.includes(words), `mcp_calls holds ${words}`);
 console.log(`History: ${history.length} MCP calls kept, none with a report's text.`);
+
+// Triage re-lists a state after each group. Grouping takes a page out of `new`, so an offset would
+// skip the rest: the tool takes none.
+const many = Array.from({ length: 51 }, (_, i) => {
+  const id = i.toString(16).padStart(12, '0');
+  return `('${id}', '2026-01-01T00:00:${String(i).padStart(2, '0')}', 'node a', '[]', '', 'v', 'same', 'x')`;
+});
+svc.sql(`DELETE FROM reports`);
+svc.sql(
+  `INSERT INTO reports (id, created, source, marks, note, version, layout, ip_hash) VALUES ${many.join()}`,
+);
+const newest = await said('list_reports', { state: 'new' });
+assert.deepEqual([newest.reports.length, newest.total], [50, 51]);
+await said('group_reports', {
+  report_ids: newest.reports.map((r: { id: string }) => r.id),
+  title: 'first page',
+});
+const rest = await said('list_reports', { state: 'new', offset: 50 });
+assert.deepEqual(
+  rest.reports.map((r: { id: string }) => r.id),
+  ['000000000000'],
+  'listing new again gives the rest, whatever offset is sent',
+);
+console.log('Paging: 51 new reports; after the first 50 are grouped, listing new gives the last.');
 svc.stop();
 
 const off = await startService('.wrangler/proof-boundary-off', { REPORTS: 'off' });

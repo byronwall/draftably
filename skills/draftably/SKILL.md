@@ -811,7 +811,8 @@ Only for Draftably maintainers: the hosted `/mcp` lists these tools for an admin
 other. People report badly drawn diagrams with their words replaced. Group the reports by cause,
 and keep one GitHub issue per cause.
 
-1. `list_reports` with `state: "new"`. It also lists every cause that already exists.
+1. `list_reports` with `state: "new"`. It also lists every cause that already exists. It gives the
+   newest 50 and has no offset: when you have handled those, list `new` again, until it is empty.
 2. `get_report` each one: a PNG with the sender's marks in red, the source, the note, the version
    it was sent from and the version drawing it now. If it draws well now, `set_state` it `fixed`.
 3. `group_reports`: into an existing cause when the defect is the same, else with a `title` that

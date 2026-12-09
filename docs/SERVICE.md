@@ -128,7 +128,7 @@ report tools only for an admin, and answers 403 when anyone else calls one by na
 
 | Tool            | Does                                                                             |
 | --------------- | -------------------------------------------------------------------------------- |
-| `list_reports`  | Reports newest first by state or cause, 50 a page, with state counts and causes. |
+| `list_reports`  | The newest 50 by state or cause, with counts and causes. No offset: list again.  |
 | `get_report`    | A PNG with the marks drawn, the source, marks, note, both versions and layout.   |
 | `group_reports` | Puts up to 100 reports into a new cause (`title`) or an existing one.            |
 | `link_issue`    | Records a cause's issue URL (`https` only). The service never creates an issue.  |

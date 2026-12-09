@@ -200,17 +200,17 @@ function reportTools(mcp: McpServer, env: ReportEnv) {
   mcp.registerTool(
     'list_reports',
     {
-      description: `List diagram reports, newest first, with the count in each state and every cause. get_report shows one. ${UNTRUSTED}`,
+      description: `List diagram reports, newest first, with the count in each state and every cause. get_report shows one. There is no offset: after you group or set the state of the ones listed, list the same state again for the rest. ${UNTRUSTED}`,
       inputSchema: {
         state: state.optional().describe('Only reports in this state.'),
         cause: id.optional().describe('Only reports in this cause.'),
         limit: z.number().int().min(1).max(200).default(50),
-        offset: z.number().int().min(0).default(0),
       },
     },
     async args =>
       tool('list_reports', async () => {
-        const list = await listReports(env.DB, args);
+        // No offset: grouping takes reports out of a state, so a later page would skip some.
+        const list = await listReports(env.DB, { ...args, offset: 0 });
         return json({
           ...list,
           reports: list.reports.map(r => ({
