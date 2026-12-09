@@ -1,0 +1,267 @@
+{
+  "schema_version": "0.5.0",
+  "initiative": {
+    "title": "Diagram feedback pipeline",
+    "slug": "diagram-feedback",
+    "scale": "capability",
+    "current_phase": "intent",
+    "last_updated": "2026-12-09",
+    "summary": "People send badly rendered diagrams, with text garbled but layout kept, plus annotations and a wanted layout; Byron reviews them in an admin view and agents drain them into issues and fixes.",
+    "status": "planned",
+    "next_action": "Byron answers the product-flow questions; then shape."
+  },
+  "artifacts": {
+    "intent_brief": {
+      "path": "intent-brief.md",
+      "status": "draft",
+      "updated_at": "2026-12-09"
+    },
+    "brainstorm": {
+      "path": "brainstorm.md",
+      "status": "not-requested",
+      "updated_at": null
+    },
+    "shape_brief": {
+      "path": "shape-brief.md",
+      "status": "not-created",
+      "updated_at": null
+    },
+    "implementation_plan": {
+      "path": "implementation-plan.md",
+      "status": "not-created",
+      "updated_at": null
+    }
+  },
+  "sources": [
+    {
+      "id": "dictation",
+      "type": "transcript",
+      "location": "Byron dictation in Claude Code session, 2026-12-09 (TASK-0133)",
+      "anchor": "accept diagrams that are not quite right ... privacy-preserved ... CLI can send ... admin can see ... agent can drain ... rectangles, arrows, text ... move things around ... edge routing tricky",
+      "authority": "user"
+    },
+    {
+      "id": "arch",
+      "type": "doc",
+      "location": "docs/ARCHITECTURE.md",
+      "anchor": "All state lives in the browser; server/workspace.ts; file-session",
+      "authority": "repo"
+    },
+    {
+      "id": "deploy",
+      "type": "repo",
+      "location": ".github/workflows/deploy.yml",
+      "anchor": "actions/deploy-pages",
+      "authority": "repo"
+    },
+    {
+      "id": "fonts",
+      "type": "repo",
+      "location": "src/model/fonts.ts; src/model/font-metrics.json",
+      "anchor": "measureText sums advances, no kerning; sans-500 has 48 width classes for 62 alphanumerics",
+      "authority": "repo"
+    },
+    {
+      "id": "viewer-feedback",
+      "type": "doc",
+      "location": "docs/intent/viewer-feedback-2026-10-23/README.md",
+      "anchor": "hand-built table of requests from a recording",
+      "authority": "repo"
+    }
+  ],
+  "intent": {
+    "claims": [
+      {
+        "id": "C1",
+        "statement": "Turning a badly rendered real diagram into a tracked, fixable item must take seconds, not a manual process.",
+        "kind": "outcome",
+        "commitment": "explicit",
+        "importance": "core",
+        "status": "active",
+        "time_horizon": "first release",
+        "sources": ["dictation"],
+        "confidence": "high",
+        "notes": ""
+      },
+      {
+        "id": "C2",
+        "statement": "Uploads keep layout, sizes and structure but garble the text so people can share freely.",
+        "kind": "constraint",
+        "commitment": "explicit",
+        "importance": "core",
+        "status": "active",
+        "time_horizon": "first release",
+        "sources": ["dictation"],
+        "confidence": "high",
+        "notes": ""
+      },
+      {
+        "id": "C3",
+        "statement": "Garbled text keeps the same character count.",
+        "kind": "implementation hypothesis",
+        "commitment": "tentative",
+        "importance": "supporting",
+        "status": "active",
+        "time_horizon": "proof",
+        "sources": ["dictation", "fonts"],
+        "confidence": "high",
+        "notes": "Layout depends on width, not count; same-width replacement is the likely real rule."
+      },
+      {
+        "id": "C4",
+        "statement": "The garbled diagram must still reproduce the reported bug (same geometry).",
+        "kind": "derived implication",
+        "commitment": "derived",
+        "importance": "core",
+        "status": "active",
+        "time_horizon": "proof",
+        "sources": ["dictation", "fonts"],
+        "confidence": "medium",
+        "notes": ""
+      },
+      {
+        "id": "C5",
+        "statement": "The CLI can send complaints.",
+        "kind": "required behavior",
+        "commitment": "explicit",
+        "importance": "core",
+        "status": "active",
+        "time_horizon": "first release",
+        "sources": ["dictation"],
+        "confidence": "high",
+        "notes": ""
+      },
+      {
+        "id": "C6",
+        "statement": "The main web page accepts diagrams for feedback.",
+        "kind": "required behavior",
+        "commitment": "explicit",
+        "importance": "core",
+        "status": "active",
+        "time_horizon": "first release",
+        "sources": ["dictation"],
+        "confidence": "high",
+        "notes": ""
+      },
+      {
+        "id": "C7",
+        "statement": "Byron as admin sees all complaints in the web interface.",
+        "kind": "required behavior",
+        "commitment": "explicit",
+        "importance": "core",
+        "status": "active",
+        "time_horizon": "first release",
+        "sources": ["dictation"],
+        "confidence": "high",
+        "notes": ""
+      },
+      {
+        "id": "C8",
+        "statement": "Agents drain complaints through auth or MCP: create issues, resolve them.",
+        "kind": "required behavior",
+        "commitment": "explicit",
+        "importance": "core",
+        "status": "active",
+        "time_horizon": "first release",
+        "sources": ["dictation"],
+        "confidence": "high",
+        "notes": ""
+      },
+      {
+        "id": "C9",
+        "statement": "Simple annotation: rectangles, arrows, text.",
+        "kind": "desired experience",
+        "commitment": "explicit",
+        "importance": "supporting",
+        "status": "active",
+        "time_horizon": "first release",
+        "sources": ["dictation"],
+        "confidence": "high",
+        "notes": ""
+      },
+      {
+        "id": "C10",
+        "statement": "The person can move things to show the layout they wanted (got vs wanted).",
+        "kind": "desired experience",
+        "commitment": "explicit",
+        "importance": "supporting",
+        "status": "active",
+        "time_horizon": "first release",
+        "sources": ["dictation"],
+        "confidence": "high",
+        "notes": "Edge routing is hard to express; close is enough."
+      },
+      {
+        "id": "C11",
+        "statement": "draftably.dev is a static GitHub Pages app with no backend.",
+        "kind": "current repository reality",
+        "commitment": "explicit",
+        "importance": "core",
+        "status": "active",
+        "time_horizon": "proof",
+        "sources": ["arch", "deploy"],
+        "confidence": "high",
+        "notes": ""
+      },
+      {
+        "id": "C12",
+        "statement": "IDs in .draft sources carry meaning and must be garbled with one consistent mapping.",
+        "kind": "derived implication",
+        "commitment": "derived",
+        "importance": "supporting",
+        "status": "active",
+        "time_horizon": "first release",
+        "sources": ["dictation"],
+        "confidence": "medium",
+        "notes": ""
+      }
+    ],
+    "themes": ["capture", "anonymize", "annotate", "admin review", "agent drain"],
+    "conflicts": [],
+    "human_questions": [
+      "Who can submit reports?",
+      "Where does a report start: CLI, viewer, or the home page?",
+      "What is the wanted version stored as?"
+    ]
+  },
+  "brainstorm": {
+    "status": "not-requested",
+    "requested_count": 7,
+    "options": [],
+    "selected_option": null
+  },
+  "shape": {
+    "status": "not-started",
+    "appetite": null,
+    "problem": null,
+    "recommended_shape": null,
+    "success_moves": [],
+    "first_proof": null,
+    "rabbit_holes": [],
+    "open_decisions": []
+  },
+  "implementation": {
+    "status": "not-started",
+    "repository_snapshot": {
+      "root": null,
+      "revision": null,
+      "worktree_status": null,
+      "subsystems": [],
+      "test_commands": [],
+      "deployment_surfaces": []
+    },
+    "dependencies": [],
+    "fast_local_loop": null,
+    "milestones": [],
+    "cut_line": [],
+    "open_decisions": []
+  },
+  "history": [
+    {
+      "date": "2026-12-09",
+      "event": "Created intent brief and map from the dictation and a code read; planning only.",
+      "status": "planned"
+    }
+  ],
+  "closure": null
+}
