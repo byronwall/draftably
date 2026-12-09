@@ -643,6 +643,7 @@ function measureText(
           heading: t.heading,
           tight,
           headingFace: face,
+          floor: t.floor,
         })
       : undefined,
     body = layoutProse(b.items, inner, {
@@ -650,6 +651,7 @@ function measureText(
       heading: t.heading,
       tight,
       headingFace: face,
+      floor: t.floor,
     }),
     gap = heading ? t.body * (tight ? 0.35 : 0.55) : 0,
     card = asCard

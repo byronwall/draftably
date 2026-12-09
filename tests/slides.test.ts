@@ -289,6 +289,23 @@ describe('prose wrapping', () => {
       }
   });
 
+  it('draws code a little smaller than body, never under the floor', () => {
+    // Break-it C5: at body 22, code drew at 19.36 px, under the 20 px floor.
+    const sizes = (size: number) =>
+      layoutProse(readProse(['  - ship `release` now']), 1000, {
+        size,
+        heading: size,
+        tight: false,
+        floor: 20,
+      })
+        .lines.flatMap(l => l.runs)
+        .filter(r => r.mark === 'code')
+        .map(r => r.size);
+    expect(sizes(22)).toEqual([20]);
+    expect(sizes(20)).toEqual([20]);
+    expect(sizes(40)).toEqual([40 * 0.88]);
+  });
+
   it('reads anchors, references and nesting', () => {
     const items = readProse([
       '  ## Why now',

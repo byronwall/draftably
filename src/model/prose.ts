@@ -140,6 +140,8 @@ export interface ProseType {
   tight: boolean;
   /** The face headings draw in: the theme's title face. Bold Inter when not given. */
   headingFace?: FaceId;
+  /** The least size any text draws at; code, which reads a little smaller, stops here. */
+  floor?: number;
 }
 
 export interface ProseRun {
@@ -193,11 +195,11 @@ interface Piece extends Style {
 }
 
 /** A span's words: each a list of pieces with no space between them (`**3**,`). */
-function words(spans: Span[], size: number, heading: FaceId | undefined) {
+function words(spans: Span[], size: number, heading: FaceId | undefined, floor = 0) {
   const out: Piece[][] = [[]];
   for (const s of spans) {
     const face = faceOf(s, heading),
-      at = s.code ? size * CODE_SIZE : size;
+      at = s.code ? Math.min(size, Math.max(size * CODE_SIZE, floor)) : size;
     for (const part of s.text.split(/(\s+)/)) {
       if (!part) continue;
       if (/^\s+$/.test(part)) {
@@ -332,7 +334,7 @@ export function layoutProse(items: ProseItem[], width: number, type: ProseType):
       hang = list ? Math.max(size * 1.05, markW + size * 0.45) : 0,
       x0 = indent + hang,
       broken = breakLines(
-        words(item.spans, at, heading ? (type.headingFace ?? 'sans-700') : undefined),
+        words(item.spans, at, heading ? (type.headingFace ?? 'sans-700') : undefined, type.floor),
         Math.max(size * 4, width - x0),
       );
     broken.forEach((line, i) => {
