@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { main } from '../src/cli/main';
 import { report, type ReportIO, type ReportOptions } from '../src/cli/report';
 import { STOPWORDS } from '../src/dsl/garble-words';
+import { REPORT_LIMITS } from '../src/model/report';
 
 // One switch lets a test see a garbled copy whose layout changed, which no small file gives on
 // purpose.
@@ -115,6 +116,10 @@ describe('draftably report', () => {
     expect((await run({}, { status: 404 })).out).toBe('Reports are turned off right now.');
     const big = await run({}, { status: 413 });
     expect([big.code, big.out]).toEqual([1, 'Not sent (413): Too big.']);
+    // What the server would refuse is refused before anything is sent.
+    const long = await run({ note: 'x'.repeat(REPORT_LIMITS.note + 1) });
+    expect([long.code, long.sent]).toEqual([1, []]);
+    expect(long.out).toBe(`Not sent: The note holds at most ${REPORT_LIMITS.note} characters.`);
   });
 
   it('prints the hidden copy with --dry, and usage with neither flag', async () => {

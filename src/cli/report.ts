@@ -5,21 +5,8 @@
  */
 import { createInterface } from 'node:readline/promises';
 import { garble } from '../dsl/garble';
+import { checkReport, type ReportBody } from '../model/report';
 import { cliVersion } from './skill';
-
-// TODO(report.ts): import Mark and ReportBody from src/model/report.ts once this layer sits on
-// the service layer.
-type Mark =
-  | { kind: 'rect'; x: number; y: number; w: number; h: number }
-  | { kind: 'arrow'; x1: number; y1: number; x2: number; y2: number }
-  | { kind: 'text'; x: number; y: number; text: string };
-interface ReportBody {
-  source: string;
-  marks: Mark[];
-  note: string;
-  version: string;
-  layout: 'same' | 'changed' | 'original';
-}
 
 export interface ReportOptions {
   dry: boolean;
@@ -87,14 +74,19 @@ export async function report(source: string, opts: ReportOptions, io: ReportIO):
       return 1;
     }
   }
-  const body: ReportBody = {
+  const body = checkReport({
     source: pick === 'original' ? source : g.source,
     marks: [],
     note: opts.note ?? '',
     // The CLI build defines no __DRAFTABLY_BUILD__; the package version is the same number.
     version: cliVersion(),
     layout: pick === 'original' ? 'original' : changed ? 'changed' : 'same',
-  };
+  } satisfies ReportBody);
+  // Refuse here what the server would refuse, before anything leaves the machine.
+  if (typeof body === 'string') {
+    io.print(`Not sent: ${body}`);
+    return 1;
+  }
   const base = (io.env.DRAFTABLY_API ?? 'https://draftably.dev').replace(/\/+$/, '');
   let res: Response;
   try {
