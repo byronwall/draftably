@@ -229,3 +229,27 @@ test('labels outside the node frame do not create empty area outside it', () => 
   }
   assert.equal(empty.length, 0);
 });
+
+test('the standalone audit refuses an --only slug its folder lacks', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'audit-only-test-'));
+  try {
+    fs.mkdirSync(path.join(dir, 'input', 'case'), { recursive: true });
+    const run = spawnSync(
+      process.execPath,
+      [
+        path.join(root, 'scripts/diagram-audit.mjs'),
+        path.join(dir, 'input'),
+        path.join(dir, 'out'),
+        '--no-shots',
+        '--only',
+        'case,cse',
+      ],
+      { encoding: 'utf8' },
+    );
+    assert.equal(run.status, 1);
+    assert.match(run.stderr, /--only names no drawing in .*: cse/);
+    assert.equal(fs.existsSync(path.join(dir, 'out')), false);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

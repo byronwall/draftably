@@ -145,14 +145,18 @@ test('each compare run writes its own folder and publishes it whole (#771)', () 
       fs.writeFileSync(path.join(run, 'base/corpus/metrics.json'), sha);
       fs.writeFileSync(path.join(run, 'compare.md'), sha);
     }
-    fs.writeFileSync(path.join(second, 'only-second.md'), 'x');
+    fs.writeFileSync(path.join(second, 'review.html'), 'bbb');
+    fs.mkdirSync(out);
+    fs.writeFileSync(path.join(out, 'notes.md'), 'kept');
     publishRun(second, out);
     publishRun(first, out);
-    // The last run to finish wins whole: its report and its base results, nothing of the other.
+    // The last run to finish wins: its report and its base results, no report of the other.
     assert.equal(fs.readFileSync(path.join(out, 'compare.md'), 'utf8'), 'aaa');
     assert.equal(fs.readFileSync(path.join(out, 'base/corpus/metrics.json'), 'utf8'), 'aaa');
-    assert.equal(fs.existsSync(path.join(out, 'only-second.md')), false);
+    assert.equal(fs.existsSync(path.join(out, 'review.html')), false);
     assert.equal(fs.existsSync(first), false);
+    // A file the runs don't write stays.
+    assert.equal(fs.readFileSync(path.join(out, 'notes.md'), 'utf8'), 'kept');
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

@@ -1,9 +1,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
+/** Report files a compare run writes; a run that doesn't write one removes the stale copy. */
+const REPORTS = ['compare.md', 'coverage.md', 'review.html', 'review.pdf'];
+
 export function clearReports(outDir) {
-  for (const name of ['compare.md', 'coverage.md', 'review.html', 'review.pdf'])
-    fs.rmSync(path.join(outDir, name), { force: true });
+  for (const name of REPORTS) fs.rmSync(path.join(outDir, name), { force: true });
 }
 
 export async function baselineCache(dir, render, load) {
@@ -83,10 +85,21 @@ export function runDir(outDir) {
   return fs.mkdtempSync(`${outDir}.run-`);
 }
 
-/** Replace the output folder with a finished run's folder, whole. */
+/**
+ * Move a finished run's files into the output folder, each replacing the one of the same name,
+ * and drop reports the run did not write. Other files in the output folder stay.
+ */
 export function publishRun(run, outDir) {
-  const old = `${run}.old`;
-  if (fs.existsSync(outDir)) fs.renameSync(outDir, old);
-  fs.renameSync(run, outDir);
-  fs.rmSync(old, { recursive: true, force: true });
+  fs.mkdirSync(outDir, { recursive: true });
+  const written = fs.readdirSync(run);
+  for (const name of [...written, ...REPORTS.filter(r => !written.includes(r))]) {
+    const at = path.join(outDir, name),
+      old = `${run}.old-${name}`;
+    if (fs.existsSync(at)) {
+      fs.renameSync(at, old);
+      fs.rmSync(old, { recursive: true, force: true });
+    }
+    if (written.includes(name)) fs.renameSync(path.join(run, name), at);
+  }
+  fs.rmSync(run, { recursive: true, force: true });
 }

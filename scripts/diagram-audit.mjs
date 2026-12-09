@@ -1741,12 +1741,16 @@ function checkExpectations(r, prev) {
 }
 
 // ---------- run ----------
-fs.mkdirSync(outDir, { recursive: true });
-const slugs = fs
+const folders = fs
   .readdirSync(corpusDir)
-  .filter(s => fs.statSync(path.join(corpusDir, s)).isDirectory())
-  .filter(s => !only || only.includes(s))
-  .sort();
+  .filter(s => fs.statSync(path.join(corpusDir, s)).isDirectory());
+const missing = (only ?? []).filter(s => !folders.includes(s));
+if (missing.length) {
+  console.error(`--only names no drawing in ${corpusDir}: ${missing.join(', ')}`);
+  process.exit(1);
+}
+fs.mkdirSync(outDir, { recursive: true });
+const slugs = folders.filter(s => !only || only.includes(s)).sort();
 
 const rows = [];
 /**

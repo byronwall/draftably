@@ -76,8 +76,12 @@ if (args.length) {
 
 clearReports(publishDir);
 const outDir = runDir(publishDir);
-// Publish what this run wrote even when it fails, so its logs sit where its messages point.
-process.on('exit', () => publishRun(outDir, publishDir));
+// A run that gets past its arguments publishes what it wrote even when it fails, so its logs
+// sit where its messages point; one that stops on its arguments leaves the last results alone.
+let started = false;
+process.on('exit', () =>
+  started ? publishRun(outDir, publishDir) : fs.rmSync(outDir, { recursive: true, force: true }),
+);
 /** Where a path inside this run's folder will be once the run is published. */
 const shown = file => path.relative(root, path.join(publishDir, path.relative(outDir, file)));
 
@@ -137,6 +141,12 @@ const sets = setNames.map(name => {
   }
   return { name, dir: path.join(root, SET_DIRS[name]) };
 });
+for (const set of sets)
+  set.only = only
+    ?.split(',')
+    .filter(slug =>
+      fs.statSync(path.join(set.dir, slug), { throwIfNoEntry: false })?.isDirectory(),
+    );
 const unknown = unknownSlugs(
   sets.map(set => set.dir),
   only?.split(','),
@@ -145,6 +155,7 @@ if (unknown.length) {
   console.error(`--only names no drawing in ${setNames.join(', ')}: ${unknown.join(', ')}`);
   process.exit(1);
 }
+started = true;
 
 // ---------- base checkout ----------
 // The audit measures text with this checkout's font table, so both sides measure alike.
@@ -212,10 +223,17 @@ execFileSync(process.execPath, [path.join(root, 'scripts/draftably.mjs'), '--hel
 
 fs.mkdirSync(path.join(outDir, 'logs'), { recursive: true });
 function audit(side, cwd, set, out, extra = []) {
+  // A set none of whose drawings is selected has no results to write.
+  if (set.only && !set.only.length) {
+    fs.mkdirSync(out, { recursive: true });
+    fs.writeFileSync(path.join(out, 'summary.md'), 'No drawings selected.\n');
+    return Promise.resolve();
+  }
   const log = path.join(outDir, 'logs', `${side}-${set.name}.log`);
   const argv = [path.join(cwd, 'scripts/diagram-audit.mjs'), set.dir, out, ...extra];
   if (!shots) argv.push('--no-shots');
-  if (only) argv.push('--only', only);
+  // Each set's audit gets the slugs it holds; the audit refuses a slug its folder lacks.
+  if (only) argv.push('--only', set.only.join(','));
   const started = Date.now();
   return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, argv, { cwd, stdio: ['ignore', 'pipe', 'pipe'] });
