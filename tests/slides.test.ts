@@ -1,5 +1,5 @@
 import fs from 'node:fs';
-import { describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it } from 'vitest';
 import {
   coverage,
   hasSlides,
@@ -66,6 +66,108 @@ describe.each(['title', 'why', 'opts', 'slow'])('task fixture %s', name => {
 it.each(['why', 'slow', 'opts'])('%s fills at least half the space under its title', async name => {
   const deck = parseDeck(read(name), files);
   expect(coverage(await layoutSlide(deck, deck.slides[0]))).toBeGreaterThanOrEqual(0.5);
+});
+
+// The fit rules, swept: when check reports no overflow, the slide keeps them (break-it claim 2).
+describe('fit sweep', () => {
+  const diagram = [
+    'node api "API gateway"',
+    'node orders "Orders"',
+    'node payments "Payments" shape=pill',
+    'edge e1 api -> orders "create"',
+    'edge e2 orders -> payments "authorize"',
+  ];
+  const shapes: Record<string, string[]> = {
+    bullets: [
+      'text <<MD',
+      ...[
+        'Orders write first',
+        'One queue replaces two cron jobs',
+        'Retries read the stored order',
+        'A double click makes one order',
+        'Alerts page on trends',
+      ].map(t => `  - ${t}`),
+      'MD',
+    ],
+    beside: [
+      'text <<MD',
+      '  - Orders write first, so a failed charge loses nothing',
+      '  - `retry` reads the stored order',
+      'MD',
+      ...diagram,
+    ],
+    cards: [
+      'text "Before" <<MD',
+      '  - Two cron jobs',
+      'MD',
+      'text "After" color=green <<MD',
+      '  - One queue',
+      'MD',
+      'text "Next" <<MD',
+      '  - Refunds move too',
+      'MD',
+    ],
+    keyed: [
+      'text <<MD',
+      '  - Orders write first',
+      'MD',
+      ...diagram,
+      'legend line solid "a call that waits"',
+      'footnote "Numbers from the March rollout."',
+    ],
+    dense: [
+      'text <<MD',
+      ...Array.from(
+        { length: 11 },
+        (_, i) =>
+          `  - step ${i} runs \`release --check\` on the stored order, then waits for the queue`,
+      ),
+      'MD',
+      ...diagram,
+    ],
+    long: [
+      'text <<MD',
+      ...Array.from(
+        { length: 9 },
+        (_, i) => `  - point ${i} says a little more than it needs to, as points do`,
+      ),
+      'MD',
+    ],
+  };
+  // Bodies of the slides that fit, at 1080 high: the sweep must reach the floor to test it.
+  const bodies: number[] = [];
+  afterAll(() => expect(Math.min(...bodies)).toBeLessThanOrEqual(22));
+  const pages = ['16:9', '4:3', '1:1', '9:16', '1200x630'],
+    themes = ['default', 'blueprint'];
+  const cases = Object.keys(shapes).flatMap(shape =>
+    pages.flatMap(page => themes.map(theme => [shape, page, theme] as const)),
+  );
+  it.each(cases)('%s on %s, %s theme', async (shape, page, theme) => {
+    const source = [
+        `page ${page}`,
+        theme === 'blueprint' ? 'theme blueprint' : '',
+        'slide s "Orders persist before payment, so a failed charge loses nothing"',
+        ...shapes[shape],
+      ].join('\n'),
+      deck = parseDeck(source),
+      l = await layoutSlide(deck, deck.slides[0]);
+    if (l.diagnostics.some(d => d.code === 'overflow')) return;
+    bodies.push(l.type.body / pageScale(l.page));
+    const pageBox = { x: 0, y: 0, ...l.page },
+      title = l.title!;
+    expect(inside({ x: title.x, y: title.y, w: title.layout.w, h: title.layout.h }, l.frame)).toBe(
+      true,
+    );
+    const boxes = l.blocks.map(b =>
+      b.kind === 'text' ? { ...b, w: Math.min(b.w, b.body.w + 2 * b.pad) } : b,
+    );
+    for (const b of boxes) expect(inside(b, pageBox), b.id).toBe(true);
+    for (const [i, a] of boxes.entries())
+      for (const b of boxes.slice(i + 1)) expect(overlap(a, b), `${a.id} ${b.id}`).toBe(false);
+    // No text, the diagram's included, draws under the floor.
+    const sizes = [...slideSvg(l).matchAll(/font-size="([\d.]+)"/g)].map(m => Number(m[1]));
+    expect(Math.min(...sizes)).toBeGreaterThanOrEqual(l.type.floor - 0.01);
+  });
 });
 
 describe('slides', () => {
