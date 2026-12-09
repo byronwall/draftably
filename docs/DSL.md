@@ -1790,7 +1790,7 @@ edge e2 orders -> payments "authorize"
 | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `page 16:9`                       | The slide frame: `16:9` (the default, 1920×1080), `4:3`, `1:1`, `9:16`, pixels such as `1200x630` (320–8000 on each side), or a print size such as `a4` or `a1`. See [Posters and documents](#posters-and-documents).                                               |
 | `deck "title"`                    | Names the deck. Optional. `{title}` in the footer is this name.                                                                                                                                                                                                     |
-| `page ... footer="…"`             | A footer on every slide but a title slide, at the floor size. `{title}`, `{n}` and `{total}` are the deck name, the slide number and the slide count. At most 120 characters.                                                                                       |
+| `page ... footer="…"`             | A footer on every slide but a title slide, at the floor size. `{title}`, `{n}` and `{total}` are the deck name, the slide number and the slide count. At most 120 characters. A footer wider than the content ends in an ellipsis, and `check` warns `footer-long`. |
 | `config fit=strict`               | The deck must fit at body 30 px or more, with no continued slide. Anything else is an error. The default is `fit=auto`.                                                                                                                                             |
 | `say "text"`                      | Speaker notes. Kept, and printed by `outline`; never drawn.                                                                                                                                                                                                         |
 | `build [by=bullet\|block]`        | Shows the slide in steps. See [Build steps](#build-steps).                                                                                                                                                                                                          |
@@ -1865,7 +1865,8 @@ Image files follow the rules of `src=` on code:
   or the git root for the CLI. A `..` that leaves it, an absolute path, a URL and a symlink that
   points outside are refused.
 - An image is at most 10 MB, 16,384 px on a side and 50 megapixels. A deck takes at most 100
-  images and 50 MB of them in all.
+  images and 50 MB of them in all. One export decodes at most 200 megapixels of distinct files
+  in all; past that, it stops before it decodes any, with an `[image-src]` error.
 - The size comes from the file header. Pixels are never decoded.
 - One export decodes at most 200 megapixels of images, each distinct file once. It counts the
   images it draws: a slide's PNG or SVG its own, a PDF and `inspect --sheet` every slide's. A PDF
@@ -1879,7 +1880,8 @@ Image files follow the rules of `src=` on code:
   PDF, an SVG image is a raster: a PNG 2048 px on its long side, because PDFKit draws PNG and
   JPEG only. A WebP
   draws in SVG only; PNG and PDF exports draw a placeholder, and `check` warns `[image-format]`.
-- A source embedded in an exported image never reads `src=` files.
+- Only a `.draft` file on disk reads `src=` files. A source embedded in an exported SVG, PNG or
+  PDF never does.
 
 `check` also warns `[image-alt]` for an image with no `alt=`, and `[image-dpi]` for a picture
 drawn at more than twice its pixel size. On a print page, `[image-dpi]` warns under 150 pixels
@@ -1902,7 +1904,8 @@ and `check` warns `[ref-missing]`.
 `{#id}` at the end of an item gives that line an anchor, `<text id>.<anchor>`. An anchor works in
 `edge` (from a text line to an object), in `note "text" near=<text id>.<anchor>` (the note sits
 under that line and its nested lines) and in `state`. An edge from a text line routes around the
-text block.
+text block. On a continued slide, an edge or state that names an anchor draws only on the part
+that holds that line. Two lines with the same anchor in one text block are an error.
 
 ```text
 slide dupes "A double click now makes one order"
@@ -2060,6 +2063,8 @@ draws step 2.
 | `ref-missing`  | `[words](@id)` names an id the slide's diagram does not have.                             |
 | `crowded-view` | A view does not fit at the floor. It names the boxes, the size they need, and a fix.      |
 | `unshown`      | A model object that no slide shows. A collapsed group's members count as shown.           |
+| `edge-unshown` | Model edges whose two ends the deck shows, which no slide draws. Once, with a count.      |
+| `footer-long`  | The footer, with `{title}` filled in, is wider than the content. It ends in an ellipsis.  |
 
 `check` prints the chosen arrangement and the layout line that changes it:
 
@@ -2073,7 +2078,10 @@ warning line 50: Slide all: show draws 13 boxes; at slide type (20 px labels) th
 When the view has a group to collapse, the fix names it. When it has none (a long chain, a wide
 row, or one group with no groups inside), the fix cuts the boxes in order along their edges into
 as many parts as the drawing is too large for, and prints the lines to write. Each part starts
-with the box the one before it ended on, so the reader keeps their place:
+with the box the one before it ended on, so the reader keeps their place. When the view is not a
+simple chain, each line also has `context=1`, so an edge between two parts draws on each as a
+stub. `check` warns `edge-unshown` when an edge of the model joins boxes the deck shows and no
+slide draws it:
 
 ```text
 warning line 30: Slide all: show draws 10 boxes; ... Show a part: show it on 2 slides: `show intake classify outage link billing vip` then `show vip priority general resolved finance`. [crowded-view]

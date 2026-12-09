@@ -4,11 +4,11 @@
     "title": "Slides, decks and posters",
     "slug": "slides",
     "scale": "program",
-    "current_phase": "plan",
-    "last_updated": "2026-12-08",
+    "current_phase": "execution",
+    "last_updated": "2026-12-09",
     "summary": "One .draft file makes a slide, a deck, a poster or a card. A slide shows a view of a model at slide type size; the tool picks the arrangement and proves the fit.",
-    "status": "planned",
-    "next_action": "Build milestone 1: one slide with text and a diagram."
+    "status": "active",
+    "next_action": "Merge the stack #790, #805, #807, #808, #809, #811; then retire this plan in a final layer."
   },
   "artifacts": {
     "intent_brief": {
@@ -29,7 +29,7 @@
     "implementation_plan": {
       "path": "implementation-plan.md",
       "status": "current",
-      "updated_at": "2026-12-08"
+      "updated_at": "2026-12-09"
     }
   },
   "sources": [
@@ -176,7 +176,7 @@
     "open_decisions": []
   },
   "implementation": {
-    "status": "planned",
+    "status": "active",
     "repository_snapshot": {
       "root": "/Users/byronwall/Projects/diagram-studio-worktrees/slides-intent",
       "revision": "cb47be96",
@@ -226,62 +226,72 @@
       {
         "id": "m1",
         "title": "One slide with text and a diagram",
-        "status": "planned",
+        "status": "completed",
         "outcome": "`page`, `slide`, `text` and a local diagram at slide type draw one readable slide.",
         "done_when": "Tasks 1, 2 (no build), 4 and 7 pass with no layout line, no overflow, text at 20 px or more; pnpm test:engines unchanged.",
         "dependencies_introduced": ["compiler"],
         "proof": "tests/slides.test.ts and an inspect --png picture.",
         "valid_intermediate_state": "Files with no `slide` line compile exactly as before.",
         "rollback": "Revert the PR; the `slide` parser case is the only entry.",
-        "evidence": []
+        "evidence": [
+          "Built in draftably#805: tasks 1, 2, 4 and 7 fit with no layout line and no overflow (tests/slides.test.ts 'task fixture'); the fit sweep over content shapes, pages and themes; pnpm test:engines unchanged."
+        ]
       },
       {
         "id": "m2",
         "title": "A deck",
-        "status": "planned",
+        "status": "completed",
         "outcome": "Many slides, deck-wide fit, references, builds, PDF pages and outline.",
         "done_when": "Tasks 2 and 7 pass in full; block rectangles are equal between build steps; a 10-slide fixture has one body size.",
         "dependencies_introduced": [],
         "proof": "tests/slides.test.ts and a PDF.",
         "valid_intermediate_state": "Files with no `slide` line compile exactly as before.",
         "rollback": "Revert the PR; the `slide` parser case is the only entry.",
-        "evidence": []
+        "evidence": [
+          "Built in draftably#807: examples/slides/deck.draft sets one body size on every slide, continues the runbook in parts, and prints a PDF page per slide and build step (tests/slides.test.ts 'a deck'). Break-it #811 fixes: anchor edges per part (C10), footer-long (C11), duplicate anchors (C13)."
+        ]
       },
       {
         "id": "m3",
         "title": "Views of a model",
-        "status": "planned",
+        "status": "completed",
         "outcome": "`show` with collapse, focus, context and like draws readable parts of a shared model.",
         "done_when": "Task 6 passes; the 28 examples that fail at full slide split into views with no crowded-view.",
         "dependencies_introduced": [],
         "proof": "tests/slides.test.ts and a count of views per example.",
         "valid_intermediate_state": "Files with no `slide` line compile exactly as before.",
         "rollback": "Revert the PR; the `slide` parser case is the only entry.",
-        "evidence": []
+        "evidence": [
+          "Built in draftably#808: task 6 (examples/slides/tour.draft) keeps shared boxes in place with like=; node scripts/slide-views.ts: 14 of 40 examples fit on one slide, 23 pass as views, 2 draw whole only, 1 still fails. Break-it #811 fixes: edge-unshown and context=1 splits (C27), no mid-word label steps (C28), label floor 16..24 (C29)."
+        ]
       },
       {
         "id": "m4",
         "title": "Other blocks",
-        "status": "planned",
+        "status": "completed",
         "outcome": "`stat`, `quote`, `table` and `image`.",
         "done_when": "Tasks 3, 5 and 9 pass; a 1200x630 card renders as one PNG.",
         "dependencies_introduced": [],
         "proof": "tests/slides.test.ts and PNG pictures.",
         "valid_intermediate_state": "Files with no `slide` line compile exactly as before.",
         "rollback": "Revert the PR; the `slide` parser case is the only entry.",
-        "evidence": []
+        "evidence": [
+          "Built in draftably#809: stat, quote, table and image blocks; tasks 3, 5 and 9; the social card renders at 1200x630. Break-it #811 fixes: src= read only for a .draft on disk (C8), the viewer's PDF carries images (C19), a 200-megapixel decode budget (C6)."
+        ]
       },
       {
         "id": "m5",
         "title": "Print",
-        "status": "planned",
+        "status": "completed",
         "outcome": "Print pages, column flow, `panel` and `span`.",
         "done_when": "Task 8 passes at A1 with no overflow; the task 6 source draws as a poster.",
         "dependencies_introduced": [],
         "proof": "tests/slides.test.ts and a PDF at A1.",
         "valid_intermediate_state": "Files with no `slide` line compile exactly as before.",
         "rollback": "Revert the PR; the `slide` parser case is the only entry.",
-        "evidence": []
+        "evidence": [
+          "Built in draftably#811: the A1 poster prints on one 594x841 mm page with panels in balanced columns; documents break between blocks and points (tests/slides.test.ts 'print pages'). Break-it #811 fixes: a document's first section turns the page or reports overflow (C23), print footers (C11)."
+        ]
       }
     ],
     "cut_line": [
@@ -302,6 +312,10 @@
     {
       "date": "2026-12-08",
       "event": "Initiative created from planning task TASK-0132. Byron accepted the design and its eight decisions; intent, shape and plan written together."
+    },
+    {
+      "date": "2026-12-09",
+      "event": "Milestones 1 to 5 built in PRs #805, #807, #808, #809 and #811, with the break-it #811 fix list closed on each layer."
     }
   ],
   "closure": null

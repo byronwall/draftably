@@ -357,7 +357,7 @@ edge e1 api -> sql.join "runs"
   file's own line numbers.
 - `draftably open` and the CLI read the file; exports inline the code. The Playground and static
   app draw a placeholder. Files must sit inside the served folder (the git root for the CLI) and
-  be 200 KB or less. The CLI never reads `src=` from a source embedded in an image.
+  be 200 KB or less. The CLI never reads `src=` from a source embedded in an SVG, PNG or PDF.
 - `check` reports `code-src` for a missing or refused file and for `#L0`, backwards or
   past-the-end ranges.
 
@@ -510,7 +510,8 @@ next slide with "(continued)" after its title. Nested points draw one step small
 
 Run `draftably check deck.draft`. It prints the arrangement as `info` with the line that changes
 it, and warnings with a code: `many-points` (more than 6), `long-point` (more than 2 lines),
-`title-wraps`, `ref-missing`, and `overflow` when continuation cannot help. Draw with
+`title-wraps`, `ref-missing`, `footer-long` (the footer, with `{title}` filled in, ends in an
+ellipsis), and `overflow` when continuation cannot help. Draw with
 `draftably inspect deck.draft#why --png why.png` (`#why@2` for build step 2,
 `--sheet sheet.png` for every slide), print with `draftably pdf deck.draft -o deck.pdf`, and list
 the slides and notes with `draftably outline deck.draft`.
@@ -599,7 +600,9 @@ show platform data like=plat focus=api,orders,db
   never implied; `check` suggests it when two slides in a row share boxes.
 - `map=on` adds a small locator of the whole model with this view filled in.
 - `check` warns `unshown` for a model object no slide shows, and `crowded-view` when a view does
-  not fit at the floor, with a fix: `collapse=` a group, or the exact `show` lines of each part.
+  not fit at the floor, with a fix: `collapse=` a group, or the exact `show` lines of each part
+  (with `context=1` when the view is not a chain). It warns `edge-unshown` once when model edges
+  join boxes the deck shows and no slide draws them: show both ends together, or add `context=1`.
   A `timeline` or `lanes` model draws whole: use `show all`. An unknown id is an
   error that names the nearest one. `set`, `rm` and `mv` on a model object change every slide;
   `rm` says which slides showed it. `outline` lists what each slide shows.
