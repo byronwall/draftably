@@ -115,6 +115,71 @@ describe('a swimlane skip past another card', () => {
     expect(first(fixed, 'ac').at(-1)).not.toEqual(first(fixed, 'xc').at(-1));
   });
 
+  it('plans skips past an authored port on another side of their cards', () => {
+    const scene = checkSource(
+      [
+        'group review "Review"',
+        'group ops "Operations"',
+        'node a "Accepted?" in=ops shape=diamond',
+        'node b "Validate" in=ops',
+        'node c "Inspect" in=ops',
+        'node d "Release" in=ops',
+        'node e "Confirm" in=review',
+        'node f "Exception?" in=ops shape=diamond',
+        'edge ab a -> b',
+        'edge bc b -> c',
+        'edge cd c -> d',
+        'edge de d -> e from=bottom',
+        'edge ac a -> c',
+        'edge ad a -> d',
+        'edge af a -> f',
+        'layout root lanes direction=down',
+      ].join('\n'),
+    );
+    const { routes } = canonicalGeometry(projectScene(scene));
+    // No line runs through a card that is not one of its ends.
+    for (const r of routes) {
+      const e = scene.edges.find(x => x.id === r.id)!;
+      for (const n of scene.objects.filter(o => o.type === 'node')) {
+        if (n.id === e.source || n.id === e.target) continue;
+        const through = r.points.slice(1).some((q, i) => {
+          const p = r.points[i];
+          return (
+            Math.max(p.x, q.x) > n.x + 1 &&
+            Math.min(p.x, q.x) < n.x + n.w - 1 &&
+            Math.max(p.y, q.y) > n.y + 1 &&
+            Math.min(p.y, q.y) < n.y + n.h - 1
+          );
+        });
+        expect(through, `${r.id} through ${n.id}`).toBe(false);
+      }
+    }
+    // Two skips into one short side each keep their own arrowhead.
+    const two = canonicalGeometry(
+      projectScene(
+        checkSource(
+          [
+            'group l1 "Support"',
+            'node n0 "Validate" in=l1',
+            'node n1 "Receive" in=l1 shape=diamond',
+            'node n2 "Receive" in=l1',
+            'node n3 "Review" in=l1 shape=diamond',
+            'node n4 "Intake" in=l1',
+            'edge e0 n0 -> n1 from=bottom',
+            'edge e1 n1 -> n2',
+            'edge e2 n2 -> n3',
+            'edge e3 n3 -> n4',
+            'edge e4 n2 -> n4',
+            'edge e5 n0 -> n4',
+            'layout root lanes direction=down',
+          ].join('\n'),
+        ),
+      ),
+    ).routes;
+    const tip = (id: string) => two.find(r => r.id === id)!.points.at(-1);
+    expect(tip('e4')).not.toEqual(tip('e5'));
+  });
+
   it('keeps the label gap when a feeder slides past a lane title', () => {
     const scene = checkSource(
       [
@@ -168,7 +233,11 @@ describe('a swimlane skip past another card', () => {
     expect(Math.abs(track('s1')[across] - track('s2')[across])).toBeGreaterThanOrEqual(16);
   });
 
-  it('gives a long skip label room beside its track in vertical lanes', async () => {
+  // The second case pins the inner skip's port on the track side of a card the outer one passes.
+  it.each([
+    ['down', ''],
+    ['right', ' from=top'],
+  ])('gives a long skip label room beside its track (direction=%s%s)', async (dir, port) => {
     const out = await renderSvg(
       [
         'diagram "Skip label" version=1',
@@ -180,9 +249,9 @@ describe('a swimlane skip past another card', () => {
         'edge bc b -> c',
         'edge cd c -> d',
         'edge s1 a -> c "Confirm before processing the order and sending it to collections"',
-        'edge s2 b -> d',
+        `edge s2 b -> d${port}`,
         'edge h d -> z',
-        'layout root lanes direction=down',
+        `layout root lanes direction=${dir}`,
       ].join('\n'),
     );
     expect(out.ok).toBe(true);

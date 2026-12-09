@@ -4565,10 +4565,10 @@ function layoutPass(
   for (const [id, plan] of orgPlans(m, objects, arranged && orgStacked.get(arranged)))
     plans.set(id, plan);
   const swimBoxes = new Map(objects.map(o => [o.id, o]));
-  const authored = (id: string) =>
-    m.edges.some(
-      o => (o.source === id && o.from !== 'auto') || (o.target === id && o.to !== 'auto'),
-    );
+  // Whether an authored end holds side `side` of `id`. A skip plan leaves and enters by the track
+  // side, so only an authored port on that side is in its way.
+  const held = (id: string, side: string) =>
+    m.edges.some(o => (o.source === id && o.from === side) || (o.target === id && o.to === side));
   // How many outer skips share this end, so each skip leaves and arrives on its own line.
   const inside = (e: Model['edges'][number], end: 'source' | 'target') =>
     m.edges.filter(o => {
@@ -4577,31 +4577,59 @@ function layoutPass(
     }).length;
   for (const e of m.edges) {
     const skip = swimSkips.get(e.id);
-    // An authored port at either end keeps its approach: the router takes this skip.
-    if (!skip || authored(e.source) || authored(e.target)) continue;
-    const { right } = skip;
+    if (!skip) continue;
+    const { right } = skip,
+      side = right ? 'top' : 'left';
     const a = swimBoxes.get(e.source)!,
       b = swimBoxes.get(e.target)!;
     const [u, v, width] = right ? (['x', 'y', 'w'] as const) : (['y', 'x', 'h'] as const);
     const begin = a[u] + a[width] / 2,
       end = b[u] + b[width] / 2,
       dir = Math.sign(end - begin);
-    const out = inside(e, 'source'),
+    const mid = (id: string) => {
+      const c = swimBoxes.get(id)!;
+      return c[u] + c[width] / 2;
+    };
+    const passed = skip.lane.filter(id => (mid(id) - begin) * (mid(id) - end) < 0);
+    // An authored port on the track side of either end keeps its approach: the router takes this
+    // skip. So does one on a card it passes when that line ends inside the skip's span, under
+    // the track. A line that leaves the span crosses the track once, as any line out of it does.
+    const trapped = (id: string) =>
+      m.edges.some(o => {
+        const other =
+          o.source === id && o.from === side
+            ? o.target
+            : o.target === id && o.to === side
+              ? o.source
+              : undefined;
+        return (
+          other !== undefined &&
+          swimBoxes.has(other) &&
+          (mid(other) - begin) * (mid(other) - end) <= 0
+        );
+      });
+    if (held(e.source, side) || held(e.target, side) || passed.some(trapped)) continue;
+    // A diamond has one tip on the track side. Skips leaving it fork from that tip, each out to
+    // its own track; skips arriving there would share one arrowhead, so the router takes the
+    // inner ones.
+    const out = a.shape === 'diamond' ? 0 : inside(e, 'source'),
       into = inside(e, 'target');
-    // A diamond has one tip on the track side.
-    if ((out && a.shape === 'diamond') || (into && b.shape === 'diamond')) continue;
+    if (into && b.shape === 'diamond') continue;
     // Tracks count up from the lane's topmost card, so overlapping skips never share one.
     const top = Math.min(...skip.lane.map(id => swimBoxes.get(id)?.[v] ?? Infinity));
     const track = top - skip.offset;
     const point = (along: number, across: number) =>
       right ? { x: along, y: across } : { x: across, y: along };
-    const fromOffset = dir * Math.min(spacing.port * out, a[width] / 2 - 12);
-    // Approach the target on the side facing the source when another edge shares it.
-    const toOffset =
-      b.shape === 'diamond' ||
-      !m.edges.some(other => other !== e && (other.source === b.id || other.target === b.id))
-        ? 0
-        : -dir * Math.min(spacing.port * (into + 1), b[width] / 2 - 12);
+    // Approach the target on the side facing the source when another edge shares it. Each skip
+    // takes its own port slot; one that does not fit on the side goes to the router rather than
+    // onto another skip's port.
+    const shared =
+        b.shape !== 'diamond' &&
+        m.edges.some(other => other !== e && (other.source === b.id || other.target === b.id)),
+      fits = (r: SceneObject, slots: number) => spacing.port * slots <= r[width] / 2 - 12;
+    if (!fits(a, out) || (shared && !fits(b, into + 1))) continue;
+    const fromOffset = dir * spacing.port * out,
+      toOffset = shared ? -dir * spacing.port * (into + 1) : 0;
     plans.set(e.id, {
       fromOffset,
       toOffset,
