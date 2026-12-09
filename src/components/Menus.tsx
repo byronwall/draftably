@@ -204,8 +204,8 @@ function MenuItem(props: {
   label?: string;
   note?: string;
   checked?: boolean;
-  /** A tooltip, such as why the item is greyed. */
-  tip?: string;
+  /** Why the item is greyed, as a tooltip under its name. */
+  why?: string;
 }) {
   const command = () => commands[props.command] as { label: string; keys?: string; icon?: string };
   return (
@@ -213,7 +213,8 @@ function MenuItem(props: {
       type="button"
       class="menu-item"
       classList={{ 'has-note': !!props.note }}
-      data-tip={props.tip}
+      data-tip={props.why && command().label}
+      data-tip-hint={props.why}
       role={props.checked === undefined ? 'menuitem' : 'menuitemcheckbox'}
       aria-checked={props.checked}
       disabled={!commandEnabled(props.command)}
@@ -554,7 +555,7 @@ function ReportItem() {
       <hr />
       <MenuItem
         command="report-problem"
-        tip={s.asOpened() ? undefined : 'Reporting is only for the diagram as it was opened.'}
+        why={s.asOpened() ? undefined : 'Reporting is only for the diagram as it was opened.'}
       />
     </Show>
   );

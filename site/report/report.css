@@ -242,6 +242,12 @@
   gap: 8px;
 }
 
+/* "Send report" turns into "Report another" in the same box. */
+.report-send > :first-child {
+  min-width: 132px;
+  justify-content: center;
+}
+
 /* Two lines are held, so an answer from the service moves nothing. */
 .report-side .report-answer {
   height: 3.1em;
@@ -324,6 +330,21 @@
     flex: none;
   }
 
+  /* All five tools fit a phone's width. */
+  .report-bar {
+    gap: 2px;
+    padding: 0 6px;
+  }
+
+  .report-tool {
+    gap: 4px;
+    padding: 0 7px;
+  }
+
+  .report-sep {
+    margin: 0 2px;
+  }
+
   .report-side {
     border-left: 0;
     border-top: 1px solid var(--line);
@@ -332,5 +353,11 @@
   .report-source {
     flex: none;
     max-height: 50vh;
+  }
+}
+
+@media (max-width: 420px) {
+  .report-tool svg {
+    display: none;
   }
 }
