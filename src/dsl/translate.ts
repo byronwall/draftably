@@ -10,9 +10,10 @@
 import { DEFAULT_THEME, type ColorDefinition, type DiagramAppearance } from '../model/appearance';
 import { findNode, isCell, onTimeline, selectionRoots } from '../model/graph';
 import { groupHeaderFor } from '../model/labels';
+import { lineInsertion } from '../model/edits';
 import { CODE_MAX_WIDTH, type CodeBlock } from '../model/code';
 import type { ColorKey, Diagram, DiagramEdge, DiagramNode, PortSide, Rect } from '../model/types';
-import { contentOrigin, layoutView, type Scene, type SceneObject } from './compile';
+import { contentOrigin, layoutView, type Scene } from './compile';
 import {
   addRefinement,
   bare,
@@ -837,28 +838,14 @@ function reorderLine(
   me: Rect,
   along: 'x' | 'y',
 ): boolean | null {
-  const kids = scene.objects.filter(o => o.parent === scope && o.id !== id);
+  const kids = scene.objects
+    .filter(o => o.parent === scope && o.id !== id)
+    .map(o => ({ id: o.id, x: o.localX, y: o.localY, w: o.w, h: o.h }));
   if (!kids.length) return false;
-  const across = along === 'x' ? 'y' : 'x',
-    size = (r: { w: number; h: number }, axis: 'x' | 'y') => (axis === 'x' ? r.w : r.h),
-    at = (o: SceneObject, axis: 'x' | 'y') => (axis === 'x' ? o.localX : o.localY),
-    // The band the line occupies across its direction; a drop mostly outside it left the line.
-    lo = Math.min(...kids.map(o => at(o, across))),
-    hi = Math.max(...kids.map(o => at(o, across) + size(o, across))),
-    inBand = Math.min(hi, me[across] + size(me, across)) - Math.max(lo, me[across]);
-  if (inBand < size(me, across) / 2) return null;
-  const line = [...kids].sort((a, b) => at(a, along) - at(b, along));
-  // Hand placements can stand the children in more than one line; then a drop is a position.
-  if (
-    line.some(
-      (o, i) => i > 0 && at(o, along) < at(line[i - 1], along) + size(line[i - 1], along) - 0.5,
-    )
-  )
-    return null;
-  const middle = me[along] + size(me, along) / 2,
-    next = line.findIndex(o => middle < at(o, along) + size(o, along) / 2),
-    order = line.map(o => o.id);
-  order.splice(next < 0 ? order.length : next, 0, id);
+  const place = lineInsertion(kids, me, along);
+  if (!place) return null;
+  const order = place.line.map(o => o.id);
+  order.splice(place.index, 0, id);
   // What the file draws without a new line: its `order` line, or the declarations as written.
   const written = statements(source).find(s => s.command === 'order' && s.args[0]?.value === scope),
     members = new Set(order),

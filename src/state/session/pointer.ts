@@ -31,11 +31,13 @@ import {
 import type { NodeLayout, Point, Rect, Side } from '../../model/types';
 import { isDrawTool, MAX_ZOOM, MIN_ZOOM, type DrawTool, type Guide } from './editor';
 import { noteAnchor, noteSide } from '../../model/note';
+import { layoutShape } from '../../dsl/layout-edits';
 import { parseTextId } from './canvas-text';
 import { rootOf } from '../dom-root';
 import { toast } from '../toast';
 import type { EditorPart } from './editor';
 import type { DocumentPart } from './document';
+import type { FileSessionPart } from './file-session';
 import type { ScenePart } from './scene';
 import type { SculptPart } from './sculpt';
 import type { ActionsPart } from './actions';
@@ -94,7 +96,13 @@ const targetData = (t: Element, selector: string) =>
   (t.closest(selector) as SVGElement | null)?.dataset;
 
 export function createPointer(
-  s: EditorPart & DocumentPart & ScenePart & SculptPart & ActionsPart & LayoutPart,
+  s: EditorPart &
+    DocumentPart &
+    FileSessionPart &
+    ScenePart &
+    SculptPart &
+    ActionsPart &
+    LayoutPart,
 ) {
   let gesture: Gesture | null = null;
   let lastClick: { id: string; index?: number; time: number; x: number; y: number } | null = null;
@@ -592,7 +600,59 @@ export function createPointer(
       g.roots!.length === 1
         ? edits.dropTarget(s.doc, g.id!, s.doc.layout.nodes[g.id!], frames)?.id
         : null;
-    s.setDrag({ kind: 'objects', guides, dropTargetId: g.keepParent ? null : g.dropId });
+    s.setDrag({
+      kind: 'objects',
+      guides,
+      dropTargetId: g.keepParent ? null : g.dropId,
+      insertion: insertionMark(g),
+    });
+  }
+
+  /**
+   * The mark between two siblings where the dragged box would land, when the scope under it keeps
+   * its children in one line: a `row`, a `column`, or the lanes of a swim-lane diagram.
+   */
+  function insertionMark(g: Gesture) {
+    if (!s.editsGoToFile() || g.roots!.length !== 1 || s.doc.layout.sequence) return undefined;
+    const id = g.id!,
+      object = findObject(s.doc, id)!,
+      scope = (g.keepParent ? object.parentId : g.dropId) ?? 'root';
+    if (isCell(s.doc, id) || s.doc.graph.groups.find(x => x.id === scope)?.frame) return undefined;
+    const source = s.currentSource(),
+      root = layoutShape(source, 'root'),
+      recipe = layoutShape(source, scope).recipe,
+      along =
+        root.recipe === 'lanes'
+          ? scope === 'root'
+            ? root.direction === 'down'
+              ? 'x'
+              : 'y'
+            : null
+          : recipe === 'row'
+            ? 'x'
+            : recipe === 'column'
+              ? 'y'
+              : null;
+    if (!along) return undefined;
+    const rect = (o: string): Rect =>
+        isGroup(s.doc, o) ? g.frames!.get(o)! : s.doc.layout.nodes[o],
+      kids = [...s.doc.graph.groups, ...s.doc.graph.nodes]
+        .filter(o => (o.parentId ?? 'root') === scope && !g.moving!.has(o.id))
+        .flatMap(o => (rect(o.id) ? [{ ...rect(o.id), id: o.id }] : [])),
+      place = edits.lineInsertion(kids, rect(id), along);
+    if (!place) return undefined;
+    const size = (r: Rect) => (along === 'x' ? r.w : r.h),
+      before = place.line[place.index - 1],
+      after = place.line[place.index],
+      // Midway between the two neighbours, or just past the line's end.
+      at =
+        before && after
+          ? (before[along] + size(before) + after[along]) / 2
+          : before
+            ? before[along] + size(before) + 12
+            : after[along] - 12,
+      { lo, hi } = place.band;
+    return along === 'x' ? { x1: at, y1: lo, x2: at, y2: hi } : { x1: lo, y1: at, x2: hi, y2: at };
   }
 
   /** Where a dragged note would go: its box under the pointer and the object it would sit by. */

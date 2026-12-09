@@ -92,6 +92,28 @@ export function ensureParentsFit(doc: Diagram, id: string) {
 }
 
 /** The deepest, smallest visible container under the center of `rect`. */
+/**
+ * Where a box at `me` goes in a line of siblings that runs along `along`: the siblings in line
+ * order and the index it takes among them, before the first sibling whose middle it precedes.
+ * Null when the box sits beside the line (less than half of it is in the line's band) or the
+ * siblings do not stand in one line. The saved order and the drag's insertion mark both read this.
+ */
+export function lineInsertion<T extends Rect>(kids: T[], me: Rect, along: 'x' | 'y') {
+  if (!kids.length) return null;
+  const across = along === 'x' ? 'y' : 'x',
+    size = (r: Rect, axis: 'x' | 'y') => (axis === 'x' ? r.w : r.h),
+    lo = Math.min(...kids.map(k => k[across])),
+    hi = Math.max(...kids.map(k => k[across] + size(k, across))),
+    inBand = Math.min(hi, me[across] + size(me, across)) - Math.max(lo, me[across]);
+  if (inBand < size(me, across) / 2) return null;
+  const line = [...kids].sort((a, b) => a[along] - b[along]);
+  if (line.some((k, i) => i > 0 && k[along] < line[i - 1][along] + size(line[i - 1], along) - 0.5))
+    return null;
+  const middle = me[along] + size(me, along) / 2,
+    next = line.findIndex(k => middle < k[along] + size(k, along) / 2);
+  return { line, index: next < 0 ? line.length : next, band: { lo, hi } };
+}
+
 export function dropTarget(
   doc: Diagram,
   id: string,

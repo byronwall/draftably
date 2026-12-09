@@ -32,6 +32,8 @@ export interface DragFeedback {
   draw?: Rect;
   guides?: Guide[];
   dropTargetId?: string | null;
+  /** Where a dragged box would land in a row, column or lane order: a mark between siblings. */
+  insertion?: { x1: number; y1: number; x2: number; y2: number };
   resizingContainer?: boolean;
   /** A note being dragged: its box, and the object it would sit beside if dropped. */
   text?: { rect: Rect; near?: string };
