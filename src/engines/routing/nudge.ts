@@ -1,5 +1,5 @@
 import { conflicts, crossesItself, parallelConflicts, parallelNear } from './conflicts.ts';
-import type { Point } from './types.ts';
+import type { Point, Route } from './types.ts';
 import type { Context } from './context.ts';
 import { cost, costOf, standoffCost } from './cost.ts';
 import { clone, compress, distance, EPS, round, segments } from './geometry.ts';
@@ -123,6 +123,8 @@ export function centre(ctx: Context) {
         lo = Math.min(a[along], b[along]),
         hi = Math.max(a[along], b[along]);
       if (hi - lo <= ALONGSIDE) continue;
+      // A fan's turn that a sibling shares stays on the line tidy gave the fan.
+      if (fanTurn(state.routes, ri, i, axis, at)) continue;
       const facing = sides[upright ? 1 : 0].filter(
         f => Math.min(hi, f.hi) - Math.max(lo, f.lo) > ALONGSIDE,
       );
@@ -212,4 +214,23 @@ export function centre(ctx: Context) {
     }
   }
   return moved;
+}
+
+/**
+ * Whether run `i` of route `ri` is the first (or last) run of a fan out of (or into) one side,
+ * and another route of that fan turns on the same line.
+ */
+function fanTurn(routes: Route[], ri: number, i: number, axis: 'x' | 'y', at: number) {
+  const r = routes[ri],
+    n = r.points.length;
+  const shares = (end: 'from' | 'to') =>
+    routes.some(
+      (o, j) =>
+        j !== ri &&
+        o.points.length >= 4 &&
+        o[end] === r[end] &&
+        o[end === 'from' ? 'fromSide' : 'toSide'] === r[end === 'from' ? 'fromSide' : 'toSide'] &&
+        Math.abs((end === 'from' ? o.points[1] : o.points[o.points.length - 2])[axis] - at) < EPS,
+    );
+  return (i === 1 && shares('from')) || (i === n - 3 && shares('to'));
 }

@@ -132,37 +132,88 @@ export function tidy(ctx: Context) {
   swapPorts(ctx, attempt, true);
   swapPorts(ctx, attempt);
 
-  // Fans: edges leaving (or entering) one side turn on a shared line.
-  const fans = new Map<string, number[]>();
-  state.routes.forEach((r, i) => {
-    if (r.points.length < 4) return;
-    for (const end of ends) {
-      const key = r[end] + '|' + end + '|' + r[sideKey(end)];
-      if (!fans.has(key)) fans.set(key, []);
-      fans.get(key)!.push(i);
-    }
-  });
-  for (const [key, list] of fans) {
-    if (list.length < 2) continue;
-    const [, end, side] = key.split('|') as [string, End, Side],
-      axis = side === 'left' || side === 'right' ? 'x' : 'y',
-      turn = (i: number) => round(tip(state.routes[i].points, end, 1)[axis]),
-      values = [...new Set(list.map(turn))];
-    if (values.length < 2) continue;
-    const spread = (t: number) => list.reduce((n, i) => n + Math.abs(turn(i) - t), 0);
-    values.sort((a, b) => spread(a) - spread(b) || a - b);
-    for (const t of values) {
-      const changes = new Map<number, Point[]>();
-      for (const i of list) {
-        if (turn(i) === t) continue;
-        const ps = clone(state.routes[i].points);
-        tip(ps, end, 1)[axis] = t;
-        tip(ps, end, 2)[axis] = t;
-        changes.set(i, ps);
+  // The nearest sides (boxes or group borders) below and above a run at `at` from `lo` to `hi`.
+  const sidesAcross = (h: boolean, at: number, lo: number, hi: number) => {
+    let below = -Infinity,
+      above = Infinity;
+    for (const r of near) {
+      const run = Math.min(hi, h ? r.x + r.w : r.y + r.h) - Math.max(lo, h ? r.x : r.y);
+      if (run <= 1) continue;
+      for (const v of h ? [r.y, r.y + r.h] : [r.x, r.x + r.w]) {
+        // A box's inside is never a corridor: only borders count from both sides.
+        if (!r.border && v === (h ? r.y + r.h : r.x + r.w) && at < v - EPS) continue;
+        if (!r.border && v === (h ? r.y : r.x) && at > v + EPS) continue;
+        if (v <= at + EPS) below = Math.max(below, v);
+        if (v >= at - EPS) above = Math.min(above, v);
       }
-      if (attempt(changes)) break;
     }
-  }
+    return [below, above];
+  };
+
+  // Fans: edges leaving (or entering) one side turn on a shared line. The line tried first is
+  // the members' mean, so a fan whose members each sat centred in its own gap stays near the
+  // middle of every one of them; then each member's own line, least total move first.
+  const pitch = Math.max(s.portGap, s.edgeGap);
+  const alignFans = () => {
+    const fans = new Map<string, number[]>();
+    state.routes.forEach((r, i) => {
+      if (r.points.length < 4) return;
+      for (const end of ends) {
+        const key = r[end] + '|' + end + '|' + r[sideKey(end)];
+        if (!fans.has(key)) fans.set(key, []);
+        fans.get(key)!.push(i);
+      }
+    });
+    for (const [key, list] of fans) {
+      if (list.length < 2) continue;
+      const [, end, side] = key.split('|') as [string, End, Side],
+        axis = side === 'left' || side === 'right' ? 'x' : 'y',
+        turn = (i: number) => round(tip(state.routes[i].points, end, 1)[axis]),
+        values = [...new Set(list.map(turn))];
+      if (values.length < 2) continue;
+      const spread = (t: number) => list.reduce((n, i) => n + Math.abs(turn(i) - t), 0);
+      values.sort((a, b) => spread(a) - spread(b) || a - b);
+      const mean = round(list.reduce((n, i) => n + turn(i), 0) / list.length);
+      // Each member alone in a narrow gap would sit at its middle (the centre passes): the line
+      // within 2px of every such middle keeps each one reading as centred.
+      let low = -Infinity,
+        high = Infinity;
+      for (const i of list) {
+        const [p, q] = [tip(state.routes[i].points, end, 1), tip(state.routes[i].points, end, 2)],
+          along = axis === 'x' ? 'y' : 'x',
+          [below, above] = sidesAcross(
+            axis === 'y',
+            turn(i),
+            Math.min(p[along], q[along]),
+            Math.max(p[along], q[along]),
+          );
+        if (above - below > 80) continue;
+        low = Math.max(low, (below + above) / 2 - 2);
+        high = Math.min(high, (below + above) / 2 + 2);
+      }
+      const centred = low <= high && Number.isFinite(low) ? [round((low + high) / 2)] : [];
+      const move = (to: (i: number) => number) => {
+        const changes = new Map<number, Point[]>();
+        for (const i of list) {
+          if (turn(i) === to(i)) continue;
+          const ps = clone(state.routes[i].points);
+          tip(ps, end, 1)[axis] = to(i);
+          tip(ps, end, 2)[axis] = to(i);
+          changes.set(i, ps);
+        }
+        return attempt(changes);
+      };
+      if ([...new Set([...centred, mean, ...values])].some(t => move(() => t))) continue;
+      // Lines that run on the same way can't share a turn: they turn one gap apart instead, in
+      // the order they turn now (a drafted stagger), kept at one member's turn.
+      const order = [...list].sort((p, q) => turn(p) - turn(q) || p - q),
+        rank = new Map(order.map((i, k) => [i, k]));
+      if (new Set(order.map(turn)).size < order.length) continue;
+      for (const anchor of [...order].sort((p, q) => spread(turn(p)) - spread(turn(q))))
+        if (move(i => turn(anchor) + (rank.get(i)! - rank.get(anchor)!) * pitch)) break;
+    }
+  };
+  alignFans();
 
   // Jogs: a short step between two parallel runs straightens by sliding one run onto
   // the other's line. A run that ends at a port slides the port too, when its side has room
@@ -221,22 +272,6 @@ export function tidy(ctx: Context) {
 
   // Centre: an inner run between two sides (boxes or group borders) slides to the middle
   // of that corridor, so it never hugs one side. Wide-open space leaves a run where it is.
-  const sidesAcross = (h: boolean, at: number, lo: number, hi: number) => {
-    let below = -Infinity,
-      above = Infinity;
-    for (const r of near) {
-      const run = Math.min(hi, h ? r.x + r.w : r.y + r.h) - Math.max(lo, h ? r.x : r.y);
-      if (run <= 1) continue;
-      for (const v of h ? [r.y, r.y + r.h] : [r.x, r.x + r.w]) {
-        // A box's inside is never a corridor: only borders count from both sides.
-        if (!r.border && v === (h ? r.y + r.h : r.x + r.w) && at < v - EPS) continue;
-        if (!r.border && v === (h ? r.y : r.x) && at > v + EPS) continue;
-        if (v <= at + EPS) below = Math.max(below, v);
-        if (v >= at - EPS) above = Math.min(above, v);
-      }
-    }
-    return [below, above];
-  };
   for (let i = 0; i < state.routes.length; i++)
     for (let k = 1; k < state.routes[i].points.length - 2; k++) {
       const ps = state.routes[i].points,
@@ -263,7 +298,7 @@ export function tidy(ctx: Context) {
     }
 
   // Corridors: parallel inner runs close together keep one pitch.
-  const pitch = s.edgeGap;
+  const corridorPitch = s.edgeGap;
   for (const h of [true, false]) {
     const axis = h ? 'y' : 'x',
       along = h ? 'x' : 'y',
@@ -293,8 +328,8 @@ export function tidy(ctx: Context) {
           .at(-1);
       if (!prev) continue;
       const gap = run.at - prev.at;
-      if (Math.abs(gap - pitch) <= 1 || gap > 2.5 * pitch) continue;
-      const target = round(prev.at + pitch),
+      if (Math.abs(gap - corridorPitch) <= 1 || gap > 2.5 * corridorPitch) continue;
+      const target = round(prev.at + corridorPitch),
         ps = clone(state.routes[run.i].points);
       // An earlier move in this pass may have reshaped the route: a stale run is skipped.
       if (run.k + 2 >= ps.length) continue;
@@ -305,5 +340,7 @@ export function tidy(ctx: Context) {
       if (attempt(new Map([[run.i, ps]]))) run.at = target;
     }
   }
+  // Centring and the corridor pitch move runs one at a time, which can pull a fan's turns apart.
+  alignFans();
   return tidied;
 }
