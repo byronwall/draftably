@@ -10,6 +10,9 @@ import { Shell } from './Shell';
 import { SiteNav } from './SiteNav';
 import './site.css';
 
+// The report page brings the garbler.
+const ReportPage = lazy(() => import('./report/ReportPage').then(m => ({ default: m.ReportPage })));
+
 // The playground brings the code editor; the landing page never loads it.
 const Playground = lazy(() => import('./play/Playground').then(m => ({ default: m.Playground })));
 
@@ -52,6 +55,7 @@ render(
   () => (
     <Router base={import.meta.env.BASE_URL.replace(/\/$/, '')} root={Shell}>
       <Route path="/play" component={PlaygroundPage} />
+      <Route path="/report" component={ReportPage} />
       <Route path="/docs/:slug?" component={Docs} />
       <Route path="/terms" component={() => <Legal page="terms" />} />
       <Route path="/privacy" component={() => <Legal page="privacy" />} />

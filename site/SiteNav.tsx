@@ -7,7 +7,7 @@ const GITHUB = 'https://github.com/byronwall/draftably';
  * The links every page's header carries, in one order, with the current section marked. Site
  * pages move with the router; the editor and GitHub are other sites, so their links skip it.
  */
-export function SiteNav(props: { current: 'home' | 'play' | 'docs'; class?: string }) {
+export function SiteNav(props: { current: 'home' | 'play' | 'docs' | 'report'; class?: string }) {
   // Already on the home page: scroll to the section, even when the hash already names it.
   const jump = (id: string) => (e: MouseEvent) => {
     const section = document.getElementById(id);

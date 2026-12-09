@@ -1,10 +1,12 @@
 /**
  * Getting back to a diagram: a `.draft` file, or a PNG or SVG that draftably exported (they carry
- * their source), dropped or pasted anywhere on the site opens in the playground.
+ * their source), dropped or pasted anywhere on the site opens in the playground, or on the page
+ * that registered itself as the intake (/report).
  */
 import { createSignal } from 'solid-js';
 import { readImageSource } from '../src/model/embed';
 import { detectSource } from '../src/import/detect';
+import { readStripSource } from '../src/state/strip-source';
 
 export const REOPEN_HINT = 'Drop a draftably, DOT, Mermaid or D2 file to open it';
 
@@ -39,7 +41,9 @@ export async function readDiagramFile(file: File): Promise<string | null> {
     return convert(await file.text(), file.name);
   }
   const bytes = new Uint8Array(await file.arrayBuffer());
-  const image = await readImageSource(bytes);
+  // A PNG whose host dropped the metadata chunk may still hold the source as a strip of pixels.
+  const png = bytes[0] === 0x89 && bytes[1] === 0x50;
+  const image = (await readImageSource(bytes)) ?? (png ? await readStripSource(file) : null);
   if (image != null) return image;
   // Only `.draft` text is source. A NUL byte means a binary file with that name.
   if (!/\.draft$/i.test(file.name) || bytes.includes(0)) return null;
@@ -69,3 +73,13 @@ export async function readPastedText(text: string): Promise<string | null> {
 const [incoming, setIncoming] = createSignal<{ source: string; at: number } | null>(null);
 export { incoming };
 export const deliver = (source: string) => setIncoming({ source, at: Date.now() });
+
+/** A page that takes dropped and pasted diagrams itself, in place of the playground. */
+export interface Intake {
+  /** What the drop veil says. */
+  hint: string;
+  file: (file: File) => void;
+  source: (source: string) => void;
+}
+const [intake, setIntake] = createSignal<Intake | null>(null);
+export { intake, setIntake };
