@@ -7,6 +7,8 @@ import { checkSource, compile } from '../src/dsl/compile';
 import {
   currentRecipe,
   layoutShape,
+  recipeProblem,
+  recipesFor,
   recipeText,
   setLayoutRecipe,
   setLayoutShape,
@@ -92,6 +94,45 @@ describe('layout recipes', () => {
       fit: 'slide',
       gap: 48,
     });
+  });
+
+  it('switches a scope between layout types with a line each type accepts', () => {
+    const lines: string[] = [];
+    for (const scope of ['services', 'root'])
+      for (const recipe of recipesFor(scope)) {
+        // From a line that holds words only some types take.
+        const text = checkout
+          .replace('layout services row gap=56', 'layout services cells columns=2 min-width=300')
+          .replace('layout root flow gap=48', 'layout root flow gap=48 fold=never fit=slide');
+        const source = readSource(text),
+          problem = recipeProblem(text, checkSource(text), scope, recipe);
+        // The checkout drawing has a box outside every group, which lanes do not take.
+        expect(problem).toBe(
+          recipe === 'lanes'
+            ? 'In a lanes diagram every node sits in a lane; put db in= one of the top-level groups.'
+            : null,
+        );
+        if (problem) continue;
+        setLayoutShape(source, checkSource(text), scope, { recipe });
+        const after = printSource(source),
+          scene = checkSource(after);
+        expect(scene.diagnostics.filter(d => d.code === 'layout-attribute')).toEqual([]);
+        expect(layoutShape(after, scope).recipe).toBe(recipe);
+        lines.push(after.split('\n').find(l => l.startsWith(`layout ${scope} `))!);
+      }
+    expect(lines).toEqual([
+      'layout services flow min-width=300',
+      'layout services row min-width=300',
+      'layout services column min-width=300',
+      'layout services cells columns=2 min-width=300',
+      'layout services mindmap root=orders min-width=300',
+      'layout services orgchart root=orders min-width=300',
+      'layout root flow gap=48 fold=never fit=slide',
+      'layout root row gap=48 fit=slide',
+      'layout root column gap=48 fit=slide',
+      'layout root mindmap root=db fit=slide',
+      'layout root orgchart root=db fit=slide',
+    ]);
   });
 
   it('clears a direction and swaps a row for a column', () => {
