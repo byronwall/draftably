@@ -229,6 +229,86 @@ export function holdTimelines(before: Diagram, after: Diagram): string | undefin
 }
 
 /**
+ * Draw each timeline as an edited source plans it, before that source is compiled. A timeline is
+ * a display list the compiler makes, so an edit that renames or removes a row leaves the old
+ * marks and links in `doc` until then. `planned` is the checked source as a document, under
+ * source ids; `toDoc` gives the id `doc` uses for an object the edit just made. A timeline in a
+ * group stays beside that group's box, and the root timeline stays at its origin: where the
+ * layout engines then put the group is known only after the compile. `before` is the document
+ * before the edit. Mutates `doc`.
+ */
+export function adoptTimelines(
+  doc: Diagram,
+  planned: Diagram,
+  before: Diagram,
+  toDoc: (id: string) => string = id => id,
+) {
+  const plans = planned.layout.timelines ?? [];
+  if (!plans.length && !doc.layout.timelines?.length) return;
+  const here = new Set([...doc.graph.nodes, ...doc.graph.groups].map(o => o.id));
+  const adopted = plans.flatMap(plan => {
+    const scope = plan.scope === 'root' ? 'root' : toDoc(plan.scope),
+      size = planned.layout.nodes[plan.scope];
+    let box = scope === 'root' ? undefined : doc.layout.nodes[scope];
+    // The edit removed the group, or the plan is of a group the drawing does not have yet.
+    if (scope !== 'root' && (!box || !here.has(scope))) return [];
+    // An edit to a row fits the group round its rows again (a rename does), which the file does
+    // not keep: the box goes back. A move keeps its size, and a resize the file took is the
+    // plan's size, so both stay.
+    const held = before.layout.nodes[scope];
+    if (box && size && held && (box.w !== held.w || box.h !== held.h))
+      if (box.w !== size.w || box.h !== size.h) box = { ...box, x: held.x, y: held.y };
+    if (box && size) doc.layout.nodes[scope] = box = { ...box, w: size.w, h: size.h };
+    // The checked source is not laid out by the engines, so its own origin is not the drawing's.
+    const was = doc.layout.timelines?.find(t => t.scope === scope);
+    const origin = box
+        ? { x: box.x + plan.dx, y: box.y + plan.dy }
+        : { x: was?.x ?? plan.x, y: was?.y ?? plan.y },
+      dx = origin.x - plan.x,
+      dy = origin.y - plan.y;
+    // Rows, milestones and bands take the plan's boxes, so a click lands on the mark it shows.
+    const bands = planned.graph.groups
+      .filter(g => (g.parentId ?? 'root') === plan.scope && g.id !== plan.scope)
+      .map(g => g.id);
+    for (const id of [...plan.ids, ...bands]) {
+      const r = planned.layout.nodes[id];
+      if (r && here.has(toDoc(id)))
+        doc.layout.nodes[toDoc(id)] = { ...r, x: r.x + dx, y: r.y + dy };
+    }
+    // A band that lost its last row leaves the source with it, so it leaves the drawing too.
+    const kept = new Set(bands.map(toDoc)),
+      parents = new Set([...doc.graph.nodes, ...doc.graph.groups].map(o => o.parentId));
+    for (const g of [...doc.graph.groups]) {
+      if ((g.parentId ?? 'root') !== scope || g.id === scope || kept.has(g.id)) continue;
+      if (parents.has(g.id)) continue;
+      doc.graph.groups.splice(doc.graph.groups.indexOf(g), 1);
+      delete doc.layout.nodes[g.id];
+      delete doc.styles[g.id];
+    }
+    const mark = <M extends { id?: string }>(m: M): M => (m.id ? { ...m, id: toDoc(m.id) } : m),
+      keyed = <V>(record: Record<string, V> | undefined, value: (v: V) => V = v => v) =>
+        record && Object.fromEntries(Object.entries(record).map(([k, v]) => [toDoc(k), value(v)]));
+    const links = keyed(plan.links, l => ({ ...l, from: toDoc(l.from), to: toDoc(l.to) })),
+      titles = keyed(plan.titles);
+    return [
+      {
+        ...plan,
+        scope,
+        ...origin,
+        ids: plan.ids.map(toDoc),
+        edges: plan.edges.map(toDoc),
+        ...(links ? { links } : {}),
+        ...(titles ? { titles } : {}),
+        under: plan.under.map(mark),
+        over: plan.over.map(mark),
+      },
+    ];
+  });
+  if (adopted.length) doc.layout.timelines = adopted;
+  else delete doc.layout.timelines;
+}
+
+/**
  * Every line a timeline draws between its rows, in world coordinates: the one source that public
  * geometry, `inspect`, metrics and exports read, since these lines never reach the router.
  */

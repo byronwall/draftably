@@ -52,6 +52,7 @@ import type { CodeFiles } from '../../model/code-src';
 import { normalize, routingFingerprint } from '../../model/document';
 import type { Diagram, LayoutSettings, RoutingSettings } from '../../model/types';
 import { clone } from '../../model/geometry';
+import { adoptTimelines } from '../../model/graph';
 import { type EditKind } from './document';
 import { toast, type ToastAction } from '../toast';
 import type { DocumentPart } from './document';
@@ -251,6 +252,18 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
    * window still names the editor's temporary id, so it is translated through these first.
    */
   const pendingIds = new Map<string, string>();
+  /**
+   * The source those objects were created in, or a local edit of it. The ids hold only there: a
+   * source someone else wrote (a host, the disk) can use the same id for another object.
+   */
+  let pendingFor = '';
+  const pendingId = (id: string, source: string) =>
+    source === pendingFor ? pendingIds.get(id) : undefined;
+  /** A local edit turns the current source into `next`: objects created in it are still there. */
+  function carryPending(next: string) {
+    if (pendingFor !== localSource) pendingIds.clear();
+    pendingFor = next;
+  }
   /** An edit made while the file was compiling, saved once the compile finishes. */
   let queued: { before: string; after: string; label: string } | null = null;
   /**
@@ -299,7 +312,7 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
     }
   }
   const renamePending = <T>(value: T): T =>
-    pendingIds.size
+    pendingIds.size && pendingFor === localSource
       ? JSON.parse(JSON.stringify(value), function (key, v) {
           if (pendingIds.has(key) && this && typeof this === 'object' && !Array.isArray(this)) {
             this[pendingIds.get(key)!] = v;
@@ -468,7 +481,7 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
       // A projection that a newer one superseded never mapped its new ids: the saved ones still do.
       s.mapSourceIds(id => {
         const mapped = mapId(id);
-        return mapped !== id ? mapped : (pendingIds.get(id) ?? id);
+        return mapped !== id ? mapped : (pendingId(id, source) ?? id);
       });
       s.restoreDocument(projectScene(scene, viewState()), { keepCamera: true });
       shownSource = source;
@@ -840,6 +853,14 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
     // Which lines are a mind map's branches or an org chart's reporting lines depends on the whole
     // file, so take each line's head from the checked source.
     const ends = new Map(checked.edges.map(e => [e.id, edgeEnds(e)]));
+    // A timeline's rows, titles and links are marks the compiler made. The checked source has
+    // the edited ones, so the drawing shows them now and not the old ones until the compile.
+    const planned =
+      checked.timelines?.length || s.doc.layout.timelines?.length
+        ? projectScene(checked, viewState())
+        : null;
+    const editorIds = new Map([...result.ids].map(([id, sourceId]) => [sourceId, id])),
+      was = planned && (JSON.parse(before) as Diagram);
     s.setDoc(
       produce(d => {
         for (const e of d.graph.edges) {
@@ -849,6 +870,7 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
           delete e.branch;
           Object.assign(e, end);
         }
+        if (planned) adoptTimelines(d, planned, was!, id => editorIds.get(id) ?? id);
       }),
     );
     batch(() => {
@@ -857,6 +879,7 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
       );
       state.setRedoStack([]);
     });
+    carryPending(next);
     setLocal(next);
     for (const [id, sourceId] of result.ids) pendingIds.set(id, sourceId);
     void showSource(next, () => s.selectedIds().map(mapId), mapId).then(
@@ -896,6 +919,7 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
     if (!off.length) return;
     const next = exactSource(off);
     state.setUndoStack(stack => [...stack.slice(0, -1), { ...stack.at(-1)!, after: next }]);
+    carryPending(next);
     setLocal(next);
     savedMessage = `${keptLabel()} · kept ${off.map(d => d.id).join(', ')} where dropped`;
     savedAction = undefined;
@@ -928,6 +952,7 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
       );
       state.setRedoStack([]);
     });
+    carryPending(next);
     setLocal(next);
     savedMessage = `${keptLabel()} · ${message}`;
     savedAction = undefined;
@@ -1042,8 +1067,8 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
 
   /**
    * Ask the local server for the session of `file` (a path relative to the served folder).
-   * Resolves false when the server has no such file, and null when a later open superseded this
-   * one before it began.
+   * Resolves false when the server has no such file, and null when a later open or `cancelOpen`
+   * superseded this one, whatever the server answered.
    */
   async function openFileSession(file: string): Promise<boolean | null> {
     // Saves keep going to the open file until this one's session is begun.
@@ -1054,10 +1079,11 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
       const res = await fetch(`./api/session${query}`, {
         headers: { accept: 'application/json' },
       });
-      if (!res.ok || !res.headers.get('content-type')?.includes('application/json')) return false;
+      if (!res.ok || !res.headers.get('content-type')?.includes('application/json'))
+        return ticket === opening ? false : null;
       info = { ...(await res.json()), file };
     } catch {
-      return false;
+      return ticket === opening ? false : null;
     }
     await useServedIconSets();
     // Edits made in the open file while this one was asked for are saved to it first.
@@ -1068,9 +1094,10 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
     if (ticket !== opening) return null;
     document.title = `${file} · draftably`;
     await begin(info, query);
-    if (ticket !== opening) return null;
-    listen();
-    return true;
+    // A newer navigation can land while the file draws. If it kept this file open (a second
+    // click on it), this file still follows the disk; the newer one owns the view and the URL.
+    if (state.info() === info) listen();
+    return ticket === opening ? true : null;
   }
 
   /**
@@ -1088,6 +1115,8 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
 
   /** Counts file opens, so only the newest one begins its session. */
   let opening = 0;
+  /** A newer navigation took over: an open still on its way must not begin its session. */
+  const cancelOpen = () => void ++opening;
 
   /** Wait for a save in flight, so leaving the file never drops an edit. */
   async function settleSave() {
@@ -1243,6 +1272,13 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
   }
 
   let fileEvents: EventSource | null = null;
+  /**
+   * Counts the stream's opens and drops. A catch-up read belongs to the open that sent it: once
+   * the stream drops or opens again, that read's answer says nothing about the stream now.
+   */
+  let streamTurn = 0;
+  /** Counts the changes the stream reported, each one newer than a catch-up read sent before it. */
+  let streamHeard = 0;
 
   function stopListening() {
     fileEvents?.close();
@@ -1263,6 +1299,7 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
     window.addEventListener('pageshow', resumeListening);
     events.addEventListener('source', event => {
       if (fileEvents !== events) return;
+      streamHeard++;
       const { source, revision, files } = JSON.parse((event as MessageEvent).data);
       if (takeFiles(files) && revision === diskRevision) void showSource(localSource);
       onExternalChange(source, revision);
@@ -1270,22 +1307,38 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
     // A file a `src=` code node names changed on disk: draw the current source with it.
     events.addEventListener('files', event => {
       if (fileEvents !== events) return;
+      streamHeard++;
       const { files } = JSON.parse((event as MessageEvent).data);
       if (takeFiles(files) && !state.sourceError()) void showSource(localSource);
     });
     events.addEventListener('error', () => {
-      if (fileEvents === events) state.setOffline(true);
+      if (fileEvents !== events) return;
+      streamTurn++;
+      state.setOffline(true);
     });
     events.addEventListener('open', async () => {
-      // Catch up on anything missed while disconnected.
+      if (fileEvents !== events) return;
+      // Catch up on anything missed while disconnected. Only this open's own read may say the
+      // stream is up, and only while it is still the newest open with no drop after it.
+      const turn = ++streamTurn,
+        current = () => fileEvents === events && turn === streamTurn;
       try {
-        const info: FileSessionInfo = await (await fetch(`./api/session${query}`)).json();
-        if (fileEvents !== events) return;
-        if (takeFiles(info.files) && info.revision === diskRevision) void showSource(localSource);
-        state.setOffline(false);
-        if (info.revision !== diskRevision) onExternalChange(info.source, info.revision);
+        for (;;) {
+          const revision = diskRevision,
+            heardThen = streamHeard;
+          const info: FileSessionInfo = await (await fetch(`./api/session${query}`)).json();
+          if (!current()) return;
+          state.setOffline(false);
+          // A change the stream sent, or a save that landed, since the read was sent is newer
+          // than what it read: showing the read would put an older file on screen as the current
+          // one. Read again, so a change from before the reopen is still caught.
+          if (streamHeard !== heardThen || diskRevision !== revision) continue;
+          if (takeFiles(info.files) && info.revision === diskRevision) void showSource(localSource);
+          if (info.revision !== diskRevision) onExternalChange(info.source, info.revision);
+          return;
+        }
       } catch {
-        if (fileEvents === events) state.setOffline(true);
+        if (current()) state.setOffline(true);
       }
     });
   }
@@ -1360,6 +1413,7 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
     reflowSelectedGroup,
     removeStaleLines,
     openFileSession,
+    cancelOpen,
     prefetchFile,
     settleSave,
     closeFileSession,
