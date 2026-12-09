@@ -143,12 +143,7 @@ its id, sizes and counts are logged. Nothing deletes reports. To delete one, run
 pnpm exec wrangler d1 execute draftably-service --remote --command "DELETE FROM reports WHERE id = '<id>'"
 ```
 
-A report tool's call in `mcp_calls` holds only ids and sizes. Rows that an older build stored can
-hold a report's text, so remove the report tools' rows too:
-
-```sh
-pnpm exec wrangler d1 execute draftably-service --remote --command "DELETE FROM mcp_calls WHERE tool IN ('list_reports', 'get_report', 'group_reports', 'link_issue', 'set_state')"
-```
+A report tool's call in `mcp_calls` holds only ids and sizes, never the report's text.
 
 ## Limits
 
