@@ -275,6 +275,14 @@
   opacity: 0.6;
 }
 
+.insertion-mark {
+  stroke: var(--accent);
+  stroke-width: 3;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+  pointer-events: none;
+}
+
 .connection-preview {
   fill: none;
   stroke: var(--accent);

@@ -35,6 +35,9 @@ function GestureFeedback() {
           <rect class="drawing-preview" x={r().x} y={r().y} width={r().w} height={r().h} rx={8} />
         )}
       </Show>
+      <Show when={s.drag()?.insertion}>
+        {m => <path class="insertion-mark" d={`M${m().x1} ${m().y1}L${m().x2} ${m().y2}`} />}
+      </Show>
       <For each={s.drag()?.guides ?? []}>
         {g => (
           <path
