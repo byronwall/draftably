@@ -62,7 +62,7 @@ function server({
     'a.draft': { source: src('A on disk'), revision: 'a1' },
     'b.draft': { source: src('B on disk'), revision: 'b1' },
   };
-  const streams: (EventTarget & { url: string })[] = [];
+  const streams: (EventTarget & { url: string; closed?: boolean })[] = [];
   vi.stubGlobal(
     'EventSource',
     class extends EventTarget {
@@ -70,7 +70,10 @@ function server({
         super();
         streams.push(this);
       }
-      close() {}
+      closed = false;
+      close() {
+        this.closed = true;
+      }
     },
   );
   const held: Held[] = [];
@@ -471,7 +474,9 @@ it('follows the disk when the same file is clicked again while it is still drawi
   const second = go(fileUrl('b.draft'));
   await Promise.all([first, second]);
   await settle(s);
-  expect(fs.streams.at(-1)?.url).toContain('b.draft');
+  // Exactly one stream stays open, and it follows the file on screen.
+  const live = fs.streams.filter(stream => !stream.closed);
+  expect(live.map(stream => stream.url)).toEqual(['./api/events?file=b.draft']);
   fs.push(src('B from outside'), 'b2');
   await settle(s);
   expect(s.currentSource()).toBe(src('B from outside'));
