@@ -45,6 +45,8 @@ export interface NodeViewProps {
   focused?: boolean;
   /** Its title is being edited in place, so the drawn title hides. */
   editing?: boolean;
+  /** A dragged connection end would land here. */
+  dropTarget?: boolean;
   /** Comparison candidates: focusable so a keyboard user can choose the anchor. */
   focusable?: boolean;
   idPrefix?: string;
@@ -147,7 +149,12 @@ export function NodeView(props: NodeViewProps) {
   return (
     <g
       class="node"
-      classList={{ selected: props.selected, focused: props.focused, editing: props.editing }}
+      classList={{
+        selected: props.selected,
+        focused: props.focused,
+        editing: props.editing,
+        'drop-target': props.dropTarget,
+      }}
       data-kind="node"
       data-id={props.id}
       data-href={node().href}

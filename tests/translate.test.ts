@@ -236,6 +236,24 @@ describe('translating editor edits', () => {
     expect(text).toContain('edge persist orders -> db "persist"\n');
   });
 
+  it('moves one end of a connection in place', () => {
+    const line = (src: string, id: string) =>
+      src.split('\n').findIndex(l => l.startsWith(`edge ${id} `));
+    for (const [end, to, want] of [
+      ['to', 'payments', 'edge persist orders -> payments "persist" kind=async'],
+      ['from', 'payments', 'edge persist payments -> db "persist" kind=async'],
+    ] as const) {
+      const { text } = edit(checkout, 'Reconnect', ['persist'], d =>
+        edits.reconnectEdge(d, 'persist', end, to),
+      );
+      const was = checkout.split('\n'),
+        now = text.split('\n'),
+        at = line(checkout, 'persist');
+      expect(now[at]).toBe(want);
+      expect(now.filter((_, i) => i !== at)).toEqual(was.filter((_, i) => i !== at));
+    }
+  });
+
   it('rejects edits the file cannot express', () => {
     expect(() =>
       edit(checkout, 'Add waypoint', [], d => edits.addWaypoint(d, 'charge', { x: 10, y: 10 })),

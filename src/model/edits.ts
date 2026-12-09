@@ -848,6 +848,17 @@ export function reverseEdge(doc: Diagram, id: string) {
   cfg.waypoints?.reverse();
 }
 
+/** Move one end of a connection to another shape; the line keeps its id, label and style. */
+export function reconnectEdge(doc: Diagram, id: string, end: 'from' | 'to', target: string) {
+  const e = findEdge(doc, id);
+  if (!e || !findNode(doc, target)) return;
+  e[end] = target;
+  delete e[end === 'from' ? 'fromRange' : 'toRange'];
+  const cfg = (doc.layout.edges[id] ||= {});
+  cfg[end === 'from' ? 'fromSide' : 'toSide'] = 'auto';
+  delete cfg.waypoints;
+}
+
 export function useAutomaticPorts(doc: Diagram, edgeIds: string[]) {
   for (const id of edgeIds) setEdgeLayout(doc, id, { fromSide: 'auto', toSide: 'auto' });
 }

@@ -292,3 +292,38 @@ export function CrossingView(props: { doc: Diagram; route: DrawnRoute; selected?
     </Show>
   );
 }
+
+/** The end handles of a selected connection. Drawn above the shapes, whose ports sit at the same points. */
+export function ReconnectHandles(props: { route: DrawnRoute; zoom: number }) {
+  return (
+    <g data-kind="edge" data-id={props.route.id}>
+      <Show when={props.zoom}>
+        {k => (
+          <For each={[0, props.route.points.length - 1]}>
+            {(at, i) => (
+              <>
+                <circle
+                  class="reconnect-hit"
+                  data-reconnect={i() ? 'to' : 'from'}
+                  cx={props.route.points[at].x}
+                  cy={props.route.points[at].y}
+                  r={7 / k()}
+                />
+                <circle
+                  class="reconnect-handle"
+                  data-reconnect={i() ? 'to' : 'from'}
+                  cx={props.route.points[at].x}
+                  cy={props.route.points[at].y}
+                  r={4 / k()}
+                  aria-label={
+                    i() ? 'Move the end of this connection' : 'Move the start of this connection'
+                  }
+                />
+              </>
+            )}
+          </For>
+        )}
+      </Show>
+    </g>
+  );
+}
