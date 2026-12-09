@@ -8,6 +8,7 @@
  * line anchor `{#id}` at the end of a line.
  */
 import { FACES, FALLBACK, measureText, type FaceId, type FontRole } from './fonts';
+import { safeHref } from './rich-text';
 
 export interface Style {
   bold?: true;
@@ -117,7 +118,8 @@ export function readSpans(text: string): Span[] {
     } else if (LINK.test(rest)) {
       flush();
       const m = LINK.exec(rest)!;
-      const target = m[2].startsWith('@') ? { ref: m[2].slice(1) } : { href: m[2] };
+      const href = safeHref(m[2]),
+        target = m[2].startsWith('@') ? { ref: m[2].slice(1) } : href ? { href } : {};
       out.push({ text: m[1], ...style(), ...target });
       i += m[0].length;
     } else {

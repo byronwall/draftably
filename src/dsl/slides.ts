@@ -32,6 +32,7 @@ import {
 import type { FaceId } from '../model/fonts';
 import { FRAME_PAD } from '../model/frame';
 import { layoutProse, proseSvg, readProse, type ProseItem, type ProseLayout } from '../model/prose';
+import { unsafeLinks } from '../model/rich-text';
 import type { Rect } from '../model/types';
 import { renderSvg } from '../runtime/svg-renderer';
 
@@ -55,6 +56,8 @@ export interface TextBlock {
   /** `color=`: a card in that family. `frame=box` alone: a card on the node surface. */
   color?: string;
   card: boolean;
+  /** Link targets in the body that draw as plain text (`safeHref`), for `check`. */
+  unsafe: string[];
   line: number;
 }
 
@@ -306,6 +309,7 @@ function readText(s: Statement, auto: string): TextBlock {
     items: readProse(body),
     ...(color && color !== 'auto' ? { color } : {}),
     card: frame === 'box' || (frame !== 'none' && !!color && color !== 'auto'),
+    unsafe: unsafeLinks(body.join('\n')),
     line: s.line,
   };
 }

@@ -25,7 +25,7 @@ import { renderSlideSvg, renderSvg } from './svg';
 import { draw, FITS, qualityNotes, type Fit, type Metrics } from './variants';
 import { cliVersion, staleSkills } from './skill';
 import { svgSize } from './png';
-import { linkNotes, svgHref } from './links';
+import { linkNotes, schemeNote, schemeNotes, svgHref } from './links';
 import { updateNotice } from './update';
 import { printIcons, useInstalledIconSets } from './icon-sets';
 
@@ -355,6 +355,12 @@ async function checkDeck(file: string, source: string, tag: string, quiet: boole
   for (const slide of deck.slides) {
     const layout = await layoutSlide(deck, slide);
     diagnostics.push(...layout.diagnostics);
+    for (const b of slide.blocks)
+      diagnostics.push(
+        ...(b.kind === 'text'
+          ? b.unsafe.map(href => schemeNote(href, b.line, [slide.id, b.id]))
+          : schemeNotes(b.model)),
+      );
     for (const b of layout.blocks)
       if (b.kind === 'diagram') diagnostics.push(...sceneConflicts(b.scene));
   }

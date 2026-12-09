@@ -16,6 +16,10 @@ import { formatSource, parseModel, readSource } from '../src/dsl/syntax';
 import { removeIds, renameId, setFields } from '../src/cli/edit';
 import { layoutProse, readProse } from '../src/model/prose';
 import { measureText } from '../src/model/fonts';
+import { compile } from '../src/dsl/compile';
+import { projectScene } from '../src/dsl/project';
+import { renderSvg } from '../src/runtime/svg-renderer';
+import { schemeNotes } from '../src/cli/links';
 
 const dir = 'examples/slides';
 const read = (name: string) => fs.readFileSync(`${dir}/${name}.draft`, 'utf8');
@@ -350,6 +354,22 @@ describe('slides', () => {
       layout = await layoutSlide(deck, deck.slides[0]);
     expect(layout.diagnostics.filter(d => d.code === 'overflow').map(d => d.ids)).toEqual([['c']]);
     expect(layout.title!.y).toBeGreaterThanOrEqual(layout.frame.y);
+  });
+
+  // A note on any diagram and a slide's text read links through one filter (`safeHref`).
+  it('draws a javascript: link as plain text in a note and in slide text, and check warns', async () => {
+    const bad = '[run](javascript:alert(1)) and [docs](https://example.com)';
+    const scene = await compile(`node a "A"\nnote "${bad}" near=a`),
+      noteSvg = renderSvg(projectScene(scene));
+    const deck = parseDeck(`slide x "X"\ntext <<MD\n  - ${bad}\nMD`),
+      slide = slideSvg(await layoutSlide(deck, deck.slides[0]));
+    for (const svg of [noteSvg, slide]) {
+      expect(svg).not.toMatch(/javascript:/);
+      expect(svg).toMatch(/href="https:\/\/example.com"/);
+      expect(svg).toMatch(/>run[ )<]/);
+    }
+    expect(schemeNotes(scene.model).map(d => [d.code, d.line])).toEqual([['link-scheme', 2]]);
+    expect(deck.slides[0].blocks[0]).toMatchObject({ unsafe: ['javascript:alert(1'] });
   });
 
   it('refuses a text body past its limit instead of laying it out', () => {
