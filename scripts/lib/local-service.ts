@@ -2,7 +2,8 @@
  * The render service in local workerd (`wrangler dev --env proof`) on a fresh local D1, for the
  * service proofs. Two fixture accounts: `poor` holds 20 credits, `rich` 100,000. Their keys are
  * fixtures for the proofs only. `state` is the folder for D1 and the cache, so a run never touches
- * the database `pnpm service:dev` uses, and two proofs can run at once.
+ * the database `pnpm service:dev` uses, and two proofs can run at once. `vars` override the proof
+ * env's Worker vars.
  */
 import { execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -14,7 +15,7 @@ export const KEYS = {
   rich: 'dft_bbbbbbbbbbbb.proof-secret-rich-0123456789',
 };
 
-export async function startService(state: string) {
+export async function startService(state: string, vars: Record<string, string> = {}) {
   const port = 8787 + Math.floor(Math.random() * 1000);
   const base = `http://127.0.0.1:${port}`;
   const d1 = (...args: string[]) =>
@@ -56,6 +57,7 @@ export async function startService(state: string) {
       String(port),
       '--ip',
       '127.0.0.1',
+      ...Object.entries(vars).flatMap(([k, v]) => ['--var', `${k}:${v}`]),
     ],
     { cwd: 'packages/service', stdio: ['ignore', 'pipe', 'pipe'] },
   );
