@@ -2,6 +2,7 @@ import { createEffect, createMemo, createSignal, For, Show, type JSX } from 'sol
 import { LayoutLab as Engine, type LayoutSettingKey } from '../engines/layout-engine';
 import { layoutShape, recipeProblem, recipesFor, type LayoutShape } from '../dsl/layout-edits';
 import { ENGINES, FITS, type Fit } from '../dsl/syntax';
+import { UNIT_COLUMNS, UNIT_WIDTH } from '../dsl/cells';
 import { count } from '../model/candidates';
 import { selectionRoots } from '../model/graph';
 import type { AspectSetting, Diagram, LayoutAlgorithmId, RoutingSettings } from '../model/types';
@@ -135,6 +136,11 @@ export function ArrangePanel() {
     void s.previewSettings({ aspect: next ? ASPECTS[next] : 'canvas' });
   };
 
+  // A flow, row, column or lanes line takes `gap=`; an engine has its own spacing.
+  const fileGap = () =>
+    s.fileMode() &&
+    !shape()?.engine &&
+    ['flow', 'row', 'column', 'lanes'].includes(shape()?.recipe ?? '');
   const canReshape = () => !!scope() && !loose();
   const axisOnly = () => ['row', 'column'].includes(shape()?.recipe ?? '');
   const hasFormat = () => (!s.fileMode() || scope() === 'root') && !s.rebuildBlocked();
@@ -177,6 +183,31 @@ export function ArrangePanel() {
                 hints={{ auto: 'Reads whichever way fits best.' }}
               />
             </section>
+          </Show>
+          <Show when={fileGap() && shape()}>
+            {current => (
+              <section class="arrange-field">
+                <NumberField
+                  label="Gap"
+                  value={current().gap ?? (scope() === 'root' ? 48 : 24)}
+                  min={8}
+                  max={300}
+                  onChange={v => void s.previewShape({ gap: Math.round(v) })}
+                />
+                <Show when={current().recipe === 'flow'}>
+                  <Choices<LayoutShape['fold']>
+                    label="Long runs"
+                    value={current().fold}
+                    options={[
+                      ['auto', 'Fold to fit'],
+                      ['never', 'Keep straight'],
+                    ]}
+                    onChange={fold => void s.previewShape({ fold })}
+                    hints={{ never: 'Keeps a long run on one line, however wide it gets.' }}
+                  />
+                </Show>
+              </section>
+            )}
           </Show>
           <Show when={hasFormat()}>
             <section class="arrange-field">
@@ -433,11 +464,39 @@ function LayoutType(props: { scope: string; shape: LayoutShape }) {
         <Show when={props.shape.recipe === 'cells'}>
           <NumberField
             label="Columns"
-            value={props.shape.columns ?? 1}
+            value={props.shape.columns ?? (props.shape.unit ? UNIT_COLUMNS[props.shape.unit] : 1)}
             min={1}
             max={512}
             onChange={v => void s.previewShape({ columns: Math.max(1, Math.round(v)) })}
           />
+          <SelectField<'' | 'byte' | 'bit'>
+            label="Unit"
+            value={props.shape.unit ?? ''}
+            options={[
+              ['', 'None'],
+              ['byte', 'Byte'],
+              ['bit', 'Bit'],
+            ]}
+            onChange={unit => void s.previewShape({ unit: unit || null })}
+          />
+          <Show when={props.shape.unit}>
+            {unit => (
+              <>
+                <NumberField
+                  label="Unit width"
+                  value={props.shape.unitWidth ?? UNIT_WIDTH[unit()]}
+                  min={8}
+                  max={200}
+                  onChange={v => void s.previewShape({ unitWidth: Math.round(v) })}
+                />
+                <Checkbox
+                  label="Ruler"
+                  checked={props.shape.ruler}
+                  onChange={ruler => void s.previewShape({ ruler })}
+                />
+              </>
+            )}
+          </Show>
         </Show>
         <Show when={['mindmap', 'orgchart'].includes(props.shape.recipe)}>
           <SelectField

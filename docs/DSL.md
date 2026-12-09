@@ -2122,13 +2122,16 @@ Edits made in the Editor are written back to the file as readable statements:
 | Add, rename, connect, delete, recolor                      | `node`, `group` and `edge` declarations, with IDs from the label.                |
 | Make a connection, then type                               | The `edge` line; the text you type becomes its label.                            |
 | Drag a selected connection's end handle onto another shape | The `source` or `target` of that `edge` line; its id, label and options stay.    |
+| **Shape** in Inspector, **Marker** for a cell              | `shape=`; `shape=marker` for a cell of a cells group.                            |
 | Color family or shade in Inspector                         | `color=` and `shade=` on the declaration.                                        |
 | **Link** or **Count** in Inspector                         | `href=` or `count=` on the node or group; empty removes it.                      |
 | **Frame** or **Keep on one line**                          | `frame=soft\|none` or `fold=never` on the group; the defaults remove it.         |
 | **Ranks the layout** off, on a line                        | `constraint=false` on the `edge`; on again removes it.                           |
 | **Change** in Inspector                                    | A `+`, `-`, `~` or `.` mark; **Was** writes `was=` on a `~` line.                |
 | Theme or padding in **Appearance**                         | The `theme` line; preset changes drop built-in `theme-color` lines.              |
-| Double-click the title or subtitle                         | The `diagram` title and the `subtitle` line.                                     |
+| Theme, padding, radius, fonts or colors in **Appearance**  | The `theme` line, with `radius=`, `title-font=`, `canvas=` and so on.            |
+| **Clear** on an Appearance color                           | Drops that word. A preset change drops built-in `theme-color` lines.             |
+| Double-click the title or subtitle, or **Diagram** fields  | The `diagram` title and the `subtitle` line.                                     |
 | **Add note** on a selected object                          | `note "Note" near=id`, after the other notes or the object.                      |
 | **Add footnote**                                           | `footnote "Footnote"`, after the other footnotes.                                |
 | **Add legend row**, or in layout notes                     | `legend color "Meaning"` or `legend line dashed "Meaning"`.                      |
@@ -2140,6 +2143,8 @@ Edits made in the Editor are written back to the file as readable statements:
 | Clear manual markers                                       | Removes the object's soft position refinements.                                  |
 | Direction or Format in **Arrange**                         | `direction=` or `fit=` on the scope's `layout` line.                             |
 | A **Layout** type in **Arrange**                           | The scope's `layout` line: `flow`, `row`, `column`, `cells` and so on.           |
+| **Columns**, **Unit**, **Unit width**, **Ruler** for cells | `columns=`, `unit=byte\|bit`, `unit-width=` and `ruler=off` on the line.         |
+| **Gap** or **Long runs** in **Arrange**                    | `gap=` or `fold=never` on the scope's `layout` line.                             |
 | Rebuild, or Apply in Compare                               | `layout scope engine=…` for the diagram or the selected container.               |
 | Tidy, a timeline step, the brush                           | `stay` for each object that moved, plus anchors around them.                     |
 | Connections in **Arrange**, or Compare                     | The `routing` line.                                                              |
@@ -2216,8 +2221,10 @@ line. The preview shows the line, and how many hand placements it removes: soft 
 inside the scope go, so the new arrangement shows. Pins, sizes and the nested groups' own `layout`
 lines stay. **Layout** at the top of the panel switches the scope's type: Flow, Row, Column, Cells, Mind map
 or Org chart for a group, and Lanes in place of Cells for the whole diagram. A type the content
-cannot take is unavailable and says why. Cells show their **Columns**, and a mind map or org chart
-the box it starts from. **Exact layout** has every engine and spacing setting, and **Exact routing** has every
+cannot take is unavailable and says why. Cells show their **Columns** and **Unit** (none, byte or bit); a unit adds
+**Unit width** and **Ruler**. A mind map or org chart shows the box it starts from. A flow, row, column or lanes type shows its
+**Gap**, and a flow also **Long runs**: **Fold to fit**, or **Keep straight** for `fold=never`. A choice that equals the default
+leaves its word off the line. **Exact layout** has every engine and spacing setting, and **Exact routing** has every
 `routing` value. Corner rounding is in **Appearance**, because it changes how lines look and not
 where they go.
 

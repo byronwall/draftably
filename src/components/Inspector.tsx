@@ -55,6 +55,7 @@ import { Checkbox, Field, IconButton, NumberField, SelectField, tip } from './co
 import { CommandButton as IconCommand } from './CommandButton';
 import { describeLink } from '../state/links';
 import { openLink } from '../state/open-link';
+import { openFrom } from './Menus';
 import { useDiagramSession } from './session-context';
 
 /** Properties of the selection, or diagram-wide preferences when nothing is selected. */
@@ -275,10 +276,47 @@ const ADD_TEXT_COMMANDS: Array<[CommandId, string]> = [
   ['add-legend-row', 'Legend row'],
 ];
 
+const DIAGRAM_TEXTS = [
+  ['@title', 'Title'],
+  ['@subtitle', 'Subtitle'],
+] as const;
+
 function NothingSelected() {
   const s = useDiagramSession();
   return (
     <>
+      {/* The title and subtitle are lines of the file, edited as the canvas does. */}
+      <Show when={s.fileMode()}>
+        <Section title="Diagram">
+          <For each={DIAGRAM_TEXTS}>
+            {([id, label]) => (
+              <TextField
+                label={label}
+                value={textValue(s.doc, id) ?? ''}
+                onCommit={v =>
+                  s.transact(`Edit ${TEXT_NAMES[parseTextId(id)!.kind]}`, d =>
+                    setTextValue(d, id, v.trim()),
+                  )
+                }
+              />
+            )}
+          </For>
+        </Section>
+        <Section title="Layout and theme">
+          <div class="fields-2">
+            <button type="button" class="button" onClick={openArrange}>
+              Arrange…
+            </button>
+            <button
+              type="button"
+              class="button"
+              onClick={openFrom('appearance', '[aria-label="Appearance"]')}
+            >
+              Appearance…
+            </button>
+          </div>
+        </Section>
+      </Show>
       <p class="hint">Select a shape, connection or container to edit it.</p>
       <Show when={s.doc.layout.intent.start || s.doc.layout.intent.end}>
         <IntentSummary />
@@ -639,8 +677,14 @@ function ObjectInspector(props: { id: string }) {
   const container = () => isGroup(s.doc, props.id);
   const object = () => findNode(s.doc, props.id) ?? findGroup(s.doc, props.id)!;
   const style = () => styleOf(s.doc, props.id);
-  const shapes = () =>
-    s.fileMode() ? SHAPES.filter(s => DSL_SHAPES.includes(s as never)) : SHAPES;
+  // A cell can become a marker, the seam between two cells.
+  const shapes = (): ShapeKind[] =>
+    s.fileMode()
+      ? [
+          ...SHAPES.filter(s => DSL_SHAPES.includes(s as never)),
+          ...(isCell(s.doc, props.id) || style().shape === 'marker' ? (['marker'] as const) : []),
+        ]
+      : SHAPES;
   // A file's `icon=`: on boxes, pills, circles and text, and on framed groups.
   const iconable = () =>
     s.fileMode() &&

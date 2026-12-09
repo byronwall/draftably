@@ -19,7 +19,7 @@ import {
 import { projectScene } from '../src/dsl/project';
 import type { Diagram } from '../src/model/types';
 import { parseModel, printSource, readSource } from '../src/dsl/syntax';
-import { UnsupportedEdit } from '../src/dsl/translate';
+import { UnsupportedEdit, writeAppearance } from '../src/dsl/translate';
 
 const checkout = readFileSync(path.join(__dirname, '../examples/checkout.draft'), 'utf8');
 const settings = (patch: object) => LayoutLab.settings({ ...patch, mode: 'rebuild' });
@@ -133,6 +133,59 @@ describe('layout recipes', () => {
       'layout root mindmap root=db fit=slide',
       'layout root orgchart root=db fit=slide',
     ]);
+  });
+
+  it('writes the cells, gap and fold words, and removes each at its default', () => {
+    // The PNG chunk figure of docs/DSL.md "Byte and bit layouts", with the units off.
+    const chunk = [
+      'group chunk "PNG chunk" color=teal',
+      'layout chunk cells columns=8',
+      'node chunk.length "Length" in=chunk span=4',
+      'node chunk.type "Chunk type" in=chunk span=4',
+      '',
+    ].join('\n');
+    const steps: Array<[string, Parameters<typeof setLayoutShape>[3], string]> = [
+      ['chunk', { unit: 'byte' }, 'layout chunk cells columns=8 unit=byte'],
+      ['chunk', { unitWidth: 64 }, 'layout chunk cells columns=8 unit=byte unit-width=64'],
+      ['chunk', { ruler: false }, 'layout chunk cells columns=8 unit=byte unit-width=64 ruler=off'],
+      ['chunk', { unitWidth: 48, ruler: true }, 'layout chunk cells columns=8 unit=byte'],
+      ['chunk', { unit: 'bit', unitWidth: 24 }, 'layout chunk cells columns=8 unit=bit'],
+      ['chunk', { unit: null }, 'layout chunk cells columns=8'],
+      ['root', { gap: 40 }, 'layout root flow fold=never gap=40'],
+      ['root', { fold: 'auto' }, 'layout root flow gap=40'],
+    ];
+    let text = chunk + 'layout root flow fold=never\n';
+    for (const [scope, change, line] of steps) {
+      const source = readSource(text);
+      setLayoutShape(source, checkSource(text), scope, change);
+      text = printSource(source);
+      expect(text.split('\n')).toContain(line);
+      expect(checkSource(text).diagnostics.filter(d => d.code === 'layout-attribute')).toEqual([]);
+    }
+  });
+
+  it('writes the theme words of docs/DSL.md "Themes and colors" and drops them when cleared', () => {
+    const source = readSource('diagram "Orders"\nnode a "A"\n'),
+      appearance = {
+        theme: 'drafting' as const,
+        colors: [],
+        overrides: {
+          radius: 8,
+          titleFont: 'serif' as const,
+          annotationFont: 'mono' as const,
+          canvas: '#102030',
+          text: '#EEEEEE',
+          connection: '#FF0000',
+        },
+      };
+    writeAppearance(source, appearance);
+    const text = printSource(source);
+    expect(text).toContain(
+      'theme drafting radius=8 title-font=serif annotation-font=mono canvas="#102030" text="#EEEEEE" connection="#FF0000"\n',
+    );
+    expect(checkSource(text).diagnostics.filter(d => d.level !== 'info')).toEqual([]);
+    writeAppearance(source, { ...appearance, overrides: { radius: 8 } });
+    expect(printSource(source)).toContain('theme drafting radius=8\n');
   });
 
   it('clears a direction and swaps a row for a column', () => {
