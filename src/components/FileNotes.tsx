@@ -15,12 +15,14 @@ export function FileNotes() {
     return scene ? findConflicts(scene, s.doc, s.sceneRects(), s.routes()) : [];
   });
   // A note may carry a button for the edit it asks for.
-  const fix = (d: { code: string; message: string }) =>
+  const fix = (d: { code: string; message: string; ids?: string[] }) =>
     d.code === 'legend-lines'
       ? { label: 'Add legend rows', run: s.addLegendLines }
-      : d.message.includes('format --drop-stale')
-        ? { label: 'Remove stale lines', run: s.removeStaleLines }
-        : undefined;
+      : d.code === 'legend-missing'
+        ? { label: 'Add legend rows', run: () => s.addLegendFamilies(d.ids ?? []) }
+        : d.message.includes('format --drop-stale')
+          ? { label: 'Remove stale lines', run: s.removeStaleLines }
+          : undefined;
   const notes = (): Array<{ level: string; text: string; fix?: ReturnType<typeof fix> }> => [
     ...[...s.fileDiagnostics(), ...conflicts()].map(d => ({
       level: d.level,

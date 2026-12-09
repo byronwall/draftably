@@ -770,6 +770,19 @@ export function createActions(
     });
   }
 
+  /** Add a row for each color the given objects use that the legend does not name. */
+  function addLegendFamilies(ids: string[]) {
+    const legend = s.doc.appearance.legend ?? [],
+      families = [...new Set(ids.map(id => s.doc.styles[id]?.color))].filter(
+        (f): f is string => !!f && f !== 'auto' && !legend.some(e => e.family === f),
+      );
+    if (!families.length) return;
+    addText('Add legend rows', d => {
+      const rows = families.map(family => pushLegendRow(d, { family }));
+      return rows[0];
+    });
+  }
+
   /**
    * The phase a moved event just left, while the order and phases are as that move left them.
    * A move back to that phase's edge returns the event there; any other edit forgets it.
@@ -1022,6 +1035,7 @@ export function createActions(
     legendRowBlocked,
     addLegendRow: addLegendRowForSelection,
     addLegendLines,
+    addLegendFamilies,
     moveEvent,
     moveEventTo,
     phaseBlocked,

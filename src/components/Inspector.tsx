@@ -1,4 +1,4 @@
-import { createEffect, For, Match, on, Show, Switch, type JSX } from 'solid-js';
+import { createEffect, createSignal, For, Match, on, Show, Switch, type JSX } from 'solid-js';
 import * as edits from '../model/edits';
 import {
   ancestors,
@@ -51,7 +51,16 @@ import {
 } from '../state/session/canvas-text';
 import { NOTE_SIDES, noteSide, type Note } from '../model/note';
 import { labelFocus, setRightTab } from '../state/ui';
-import { Checkbox, Field, IconButton, NumberField, SelectField, tip } from './controls';
+import {
+  Checkbox,
+  Disclosure,
+  Field,
+  fieldKeys,
+  IconButton,
+  NumberField,
+  SelectField,
+  tip,
+} from './controls';
 import { CommandButton as IconCommand } from './CommandButton';
 import { describeLink } from '../state/links';
 import { openLink } from '../state/open-link';
@@ -114,11 +123,19 @@ function CommandButton(props: { command: CommandId; children: JSX.Element; class
 }
 
 /** Color families in the diagram's theme, plus `auto` for the theme's default surface. */
-function Swatches(props: { selected?: ColorKey; shade?: Shade; group?: boolean }) {
+function Swatches(props: {
+  selected?: ColorKey;
+  shade?: Shade;
+  group?: boolean;
+  /** The color is the theme's or the container's, not the object's own. */
+  inherited?: boolean;
+}) {
   const s = useDiagramSession();
   const look = () => resolveAppearance(s.doc.appearance);
   const families = () =>
     ['auto', ...look().families.keys()].filter(f => f === 'auto' || shadesOf(look(), f).length);
+  // An object that takes its container's color shows Auto as chosen, not the family it inherits.
+  const chosen = () => (props.inherited ? 'auto' : props.selected);
   const preview = (family: string) =>
     family === 'auto'
       ? swatchFor(look(), 'auto', undefined, props.group ? 'group' : 'node')
@@ -136,19 +153,29 @@ function Swatches(props: { selected?: ColorKey; shade?: Shade; group?: boolean }
           {key => (
             <button
               type="button"
-              classList={{ selected: props.selected === key, auto: key === 'auto' }}
-              aria-label={key === 'auto' ? 'Theme default' : key}
-              aria-pressed={props.selected === key}
-              {...tip(key === 'auto' ? 'Theme default' : capitalize(key))}
+              classList={{ selected: chosen() === key, auto: key === 'auto' }}
+              aria-label={key === 'auto' ? 'Auto' : key}
+              aria-pressed={chosen() === key}
+              {...tip(
+                key === 'auto' ? 'Auto' : capitalize(key),
+                undefined,
+                key === 'auto' ? 'Follows the container, or the theme' : undefined,
+              )}
               style={{ background: preview(key).fill, 'border-color': preview(key).stroke }}
               onClick={() => s.setColor(key)}
             />
           )}
         </For>
       </div>
-      <Show when={props.selected && props.selected !== 'auto'}>
-        <ShadePicker family={props.selected!} shade={props.shade} group={props.group} />
-      </Show>
+      {/* The shade row keeps its room, so picking a family moves nothing below it. */}
+      <div class="shades-slot">
+        <Show
+          when={chosen() && chosen() !== 'auto'}
+          fallback={<p class="hint">Auto follows the container, or the theme.</p>}
+        >
+          <ShadePicker family={props.selected!} shade={props.shade} group={props.group} />
+        </Show>
+      </div>
     </div>
   );
 }
@@ -194,6 +221,8 @@ function TextField(props: {
   ref?: (el: HTMLInputElement) => void;
   /** Runs after Enter saves the field, to hand the keys on. */
   onEnter?: () => void;
+  disabled?: boolean;
+  placeholder?: string;
 }) {
   return (
     <Field label={props.label}>
@@ -202,11 +231,14 @@ function TextField(props: {
         value={props.value}
         onChange={e => props.onCommit(e.currentTarget.value)}
         onKeyDown={e => {
+          fieldKeys(() => props.value)(e);
           if (e.key !== 'Enter' || !props.onEnter) return;
           // Leaving the field saves it, as Enter does; then the keys go on.
           e.currentTarget.blur();
           props.onEnter();
         }}
+        disabled={props.disabled}
+        placeholder={props.placeholder}
       />
     </Field>
   );
@@ -287,7 +319,6 @@ function TextInspector(props: { id: string }) {
 }
 
 const ADD_TEXT_COMMANDS: Array<[CommandId, string]> = [
-  ['add-note', 'Note'],
   ['add-footnote', 'Footnote'],
   ['add-legend-row', 'Legend row'],
 ];
@@ -333,7 +364,7 @@ function NothingSelected() {
           </div>
         </Section>
       </Show>
-      <p class="hint">Select a shape, connection or container to edit it.</p>
+      <p class="hint">Select a shape, connection or container to edit it or add a note.</p>
       <Show when={s.doc.layout.intent.start || s.doc.layout.intent.end}>
         <IntentSummary />
       </Show>
@@ -369,7 +400,6 @@ function NothingSelected() {
               )}
             </For>
           </div>
-          <p class="hint">A note sits beside the shape, container or message you select first.</p>
         </Section>
       </Show>
       <Section>
@@ -438,6 +468,12 @@ const SIDE_OPTIONS = (['auto', 'left', 'right', 'top', 'bottom'] as PortSide[]).
   side => [side, capitalize(side)] as const,
 );
 
+/** Auto names the side the layout picked, so the choice reads without a note. */
+const sideOptions = (picked?: string) =>
+  SIDE_OPTIONS.map(([side, text]) =>
+    side === 'auto' && picked ? ([side, `Auto (${picked})`] as const) : ([side, text] as const),
+  );
+
 const MARKER_OPTIONS = MARKERS.map(m => [m, capitalize(m.replace('-', ' '))] as const);
 
 /** What a sequence message can be. An action is work one participant does, so it has one end. */
@@ -456,6 +492,7 @@ function EdgeInspector(props: { id: string }) {
   const edge = () => findEdge(s.doc, props.id)!;
   const cfg = () => s.doc.layout.edges[props.id] || {};
   const route = () => s.routesById().get(props.id);
+  const [changeOpen, setChangeOpen] = createSignal(false);
   // A message just added is named next: the caret goes to its label, with the label selected.
   // The file draws again a moment later and sets the field once more, so select it then too.
   let label: HTMLInputElement | undefined;
@@ -549,7 +586,16 @@ function EdgeInspector(props: { id: string }) {
               }
             />
           </Show>
-          <ChangeFields id={props.id} />
+          <Show when={edge().message !== 'action' && !edge().inferred}>
+            <Disclosure
+              title="Change"
+              summary={capitalize(edge().status ?? 'none')}
+              open={changeOpen()}
+              onToggle={setChangeOpen}
+            >
+              <ChangeFields id={props.id} />
+            </Disclosure>
+          </Show>
         </Show>
       </Section>
       <Show when={!edge().message}>
@@ -572,33 +618,33 @@ function EdgeInspector(props: { id: string }) {
           </div>
         </Section>
       </Show>
-      <Section title={cfg().row === undefined ? 'Ports' : undefined}>
+      <Section title={cfg().row === undefined ? 'Where it attaches' : undefined}>
         <Show when={cfg().row === undefined}>
+          {/* Auto says which side the layout picked, so the choice reads without a note. */}
           <div class="fields-2">
             <SelectField
-              label="From"
+              label="Leaves from"
               value={cfg().fromSide || 'auto'}
-              options={SIDE_OPTIONS}
+              options={sideOptions(route()?.fromSide)}
               onChange={v =>
                 s.transact('Edit fromSide', d => edits.setEdgeLayout(d, props.id, { fromSide: v }))
               }
             />
             <SelectField
-              label="To"
+              label="Enters at"
               value={cfg().toSide || 'auto'}
-              options={SIDE_OPTIONS}
+              options={sideOptions(route()?.toSide)}
               onChange={v =>
                 s.transact('Edit toSide', d => edits.setEdgeLayout(d, props.id, { toSide: v }))
               }
             />
           </div>
-          <p class="hint">
-            Drawn {route()?.fromSide ?? '—'} → {route()?.toSide ?? '—'}
-          </p>
         </Show>
         <div class="fields-2">
           <CommandButton command="reverse-edge">Reverse</CommandButton>
-          <CommandButton command="auto-ports">Use auto ports</CommandButton>
+          <Show when={cfg().row === undefined}>
+            <CommandButton command="auto-ports">Use auto ports</CommandButton>
+          </Show>
           <Show
             when={cfg().row !== undefined}
             fallback={<CommandButton command="insert-step">Insert step · Tab</CommandButton>}
@@ -612,6 +658,7 @@ function EdgeInspector(props: { id: string }) {
           <Show when={!s.fileMode()}>
             <CommandButton command="reset-route">Reset bends</CommandButton>
           </Show>
+          <NoteButton />
         </div>
         <Show when={cfg().row !== undefined}>
           <p class="hint">
@@ -649,6 +696,7 @@ function CountField(props: { id: string }) {
     <Field label="Count">
       <input
         value={value() ?? ''}
+        onKeyDown={fieldKeys(value)}
         onChange={e => {
           const raw = e.currentTarget.value.trim(),
             count = /^\d+$/.test(raw) ? Number(raw) : raw;
@@ -674,23 +722,26 @@ function ChangeFields(props: { id: string }) {
   return (
     // An action takes no mark, and a table's line comes from its body.
     <Show when={target() && !(edge()?.message === 'action') && !edge()?.inferred}>
-      <SelectField
-        label="Change"
-        value={status()}
-        options={STATUS_OPTIONS}
-        onChange={v => s.transact('Edit change', d => edits.setStatus(d, props.id, v))}
-      />
-      <Show when={status() === 'changed'}>
+      {/* Was takes its place beside Change at once, so choosing Changed moves nothing. */}
+      <div class="fields-2">
+        <SelectField
+          label="Change"
+          value={status()}
+          options={STATUS_OPTIONS}
+          onChange={v => s.transact('Edit change', d => edits.setStatus(d, props.id, v))}
+        />
         <TextField
           label="Was"
           value={target()!.was ?? ''}
+          disabled={status() !== 'changed'}
+          placeholder={status() === 'changed' ? 'Old label' : ''}
           onCommit={v =>
             s.transact('Edit was', d =>
               edits.setObjectField(d, props.id, { was: v.trim() || undefined }),
             )
           }
         />
-      </Show>
+      </div>
     </Show>
   );
 }
@@ -716,6 +767,19 @@ function ObjectInspector(props: { id: string }) {
       : ['box', 'pill', 'circle', 'text'].includes(style().shape));
   // A sequence places everything in lanes, so only a participant's size is the file's to set.
   const lanes = () => !!s.doc.layout.sequence;
+  const own = () => s.fileScene()?.byId.get(props.id)?.color;
+  const node = () => findNode(s.doc, props.id);
+  // What the Link, Count and Change fields hold, as one line for the closed section.
+  const extras = () =>
+    [
+      object().href && 'Link',
+      node()?.count && `Count ${node()!.count}`,
+      style().status && style().status !== 'same' && capitalize(style().status!),
+    ]
+      .filter(Boolean)
+      .join(' · ') || 'None set';
+  const [moreOpen, setMoreOpen] = createSignal(false);
+  const [iconOpen, setIconOpen] = createSignal(false);
   return (
     <>
       <Heading title={container() ? 'Container' : 'Shape'} />
@@ -728,59 +792,19 @@ function ObjectInspector(props: { id: string }) {
           value={object().title}
           onCommit={v => s.transact('Edit title', d => edits.setTitle(d, props.id, v))}
         />
-        <Show when={s.fileMode()}>
-          <TextField
-            label="Link"
-            value={object().href ?? ''}
-            onCommit={v =>
-              s.transact('Edit link', d =>
-                edits.setObjectField(d, props.id, { href: v.trim() || undefined }),
-              )
-            }
-          />
-          <Show when={object().href}>
-            {href => (
-              <button
-                type="button"
-                class="button small"
-                {...tip(href(), undefined, describeLink(s, href()))}
-                onClick={() => openLink(s, href())}
-              >
-                Open link
-              </button>
-            )}
-          </Show>
+        <div class="fields-2">
           <Show when={!container()}>
-            <CountField id={props.id} />
-          </Show>
-          <ChangeFields id={props.id} />
-        </Show>
-        <Field label="Color">
-          <Swatches selected={style().color} shade={style().shade} group={container()} />
-        </Field>
-        <Show when={iconable()}>
-          <Field label="Icon">
-            <IconPicker
-              icon={object().icon}
-              pos={(object() as DiagramNode).iconPos}
-              node={!container()}
-              label={object().title}
-              onChange={(icon, pos) =>
-                s.transact('Edit icon', d => edits.setIcon(d, props.id, icon, pos))
+            <SelectField<ShapeKind>
+              label="Shape"
+              value={style().shape}
+              options={shapes().map(s => [s, SHAPE_LABELS[s]] as const)}
+              onChange={shape =>
+                s.transact('Edit shape', d => edits.setStyle(d, props.id, { shape }))
               }
             />
-          </Field>
-        </Show>
-        <Show when={!container()}>
-          <SelectField<ShapeKind>
-            label="Shape"
-            value={style().shape}
-            options={shapes().map(s => [s, SHAPE_LABELS[s]] as const)}
-            onChange={shape =>
-              s.transact('Edit shape', d => edits.setStyle(d, props.id, { shape }))
-            }
-          />
-        </Show>
+          </Show>
+          <ParentSelect id={props.id} />
+        </div>
         <Show
           when={isCell(s.doc, props.id) && style().shape !== 'marker' && findNode(s.doc, props.id)}
         >
@@ -805,6 +829,70 @@ function ObjectInspector(props: { id: string }) {
             </Show>
           )}
         </Show>
+        <Field label="Color">
+          <Swatches
+            selected={style().color}
+            shade={style().shade}
+            group={container()}
+            inherited={s.fileMode() && own() === 'auto'}
+          />
+        </Field>
+        <Show when={iconable()}>
+          <Disclosure
+            title="Icon"
+            summary={object().icon ?? 'None'}
+            open={iconOpen()}
+            onToggle={setIconOpen}
+          >
+            <IconPicker
+              icon={object().icon}
+              pos={(object() as DiagramNode).iconPos}
+              node={!container()}
+              label={object().title}
+              onChange={(icon, pos) =>
+                s.transact('Edit icon', d => edits.setIcon(d, props.id, icon, pos))
+              }
+            />
+          </Disclosure>
+        </Show>
+        {/* Rare fields stay folded until used; the summary says what is set. */}
+        <Show when={s.fileMode()}>
+          <Disclosure
+            title={container() ? 'Link and change' : 'Link, count and change'}
+            summary={extras()}
+            open={moreOpen()}
+            onToggle={setMoreOpen}
+          >
+            <div class="link-field">
+              <TextField
+                label="Link"
+                value={object().href ?? ''}
+                onCommit={v =>
+                  s.transact('Edit link', d =>
+                    edits.setObjectField(d, props.id, { href: v.trim() || undefined }),
+                  )
+                }
+              />
+              <button
+                type="button"
+                class="button small"
+                disabled={!object().href}
+                {...tip(
+                  object().href ?? 'Open the link',
+                  undefined,
+                  object().href ? describeLink(s, object().href!) : undefined,
+                )}
+                onClick={() => openLink(s, object().href!)}
+              >
+                Open
+              </button>
+            </div>
+            <Show when={!container()}>
+              <CountField id={props.id} />
+            </Show>
+            <ChangeFields id={props.id} />
+          </Disclosure>
+        </Show>
       </Section>
       <Show
         when={!lanes()}
@@ -812,19 +900,19 @@ function ObjectInspector(props: { id: string }) {
           <Show when={!container()}>
             <Section title="Size">
               <div class="fields-2">
-                <GeometryField id={props.id} label="Width" field="w" />
-                <GeometryField id={props.id} label="Height" field="h" />
+                <GeometryField id={props.id} label="W" field="w" />
+                <GeometryField id={props.id} label="H" field="h" />
               </div>
             </Section>
           </Show>
         }
       >
         <Section title="Position">
-          <div class="fields-2">
+          <div class="fields-4">
             <GeometryField id={props.id} label="X" field="x" />
             <GeometryField id={props.id} label="Y" field="y" />
-            <GeometryField id={props.id} label="Width" field="w" />
-            <GeometryField id={props.id} label="Height" field="h" />
+            <GeometryField id={props.id} label="W" field="w" />
+            <GeometryField id={props.id} label="H" field="h" />
           </div>
           <PinControl id={props.id} />
         </Section>
@@ -832,13 +920,31 @@ function ObjectInspector(props: { id: string }) {
       <Show when={container()} fallback={<ShapeSections id={props.id} />}>
         <ContainerSections id={props.id} />
       </Show>
-      <div class="fields-2">
+      <div class="fields-3">
         <CommandButton command="duplicate">Duplicate</CommandButton>
+        <NoteButton />
         <CommandButton command="delete" class="danger ghost">
           Delete
         </CommandButton>
       </div>
     </>
+  );
+}
+
+/** Add a note beside the selection; only a diagram file has notes. */
+function NoteButton() {
+  const s = useDiagramSession();
+  return (
+    <Show when={s.fileMode() && commandEnabled('add-note')}>
+      <button
+        type="button"
+        class="button"
+        {...tip('Add note', undefined, (commands['add-note'] as Command).hint)}
+        onClick={() => runCommand('add-note')}
+      >
+        Add note
+      </button>
+    </Show>
   );
 }
 
@@ -993,7 +1099,6 @@ function ShapeSections(props: { id: string }) {
         </details>
       </Show>
       <Section>
-        <ParentSelect id={props.id} />
         <CommandButton command="add-connected" class="full">
           Add connected box <kbd>⇧ Enter</kbd>
         </CommandButton>
@@ -1078,7 +1183,6 @@ function ContainerSections(props: { id: string }) {
         </Section>
       </Show>
       <Section>
-        <ParentSelect id={props.id} />
         <div class="fields-2">
           <CommandButton command="collapse-selected">
             {s.doc.collapsed.includes(props.id) ? 'Expand' : 'Collapse'}
