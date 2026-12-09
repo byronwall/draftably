@@ -679,3 +679,153 @@ describe('a deck', () => {
     );
   });
 });
+
+// Milestone 3: views of a model. Expected values come from design.md task 6 and "Views of a model".
+describe('views of a model', () => {
+  const tour = read('tour'),
+    diagramOf = (l: { blocks: Array<{ kind: string }> }) =>
+      l.blocks.find(b => b.kind === 'diagram') as Extract<
+        Awaited<ReturnType<typeof layoutSlide>>['blocks'][number],
+        { kind: 'diagram' }
+      >,
+    /** Each object's rectangle on the page. */
+    rects = (l: Awaited<ReturnType<typeof layoutSlide>>) => {
+      const p = diagramOf(l);
+      return new Map(
+        p.scene.objects.map(o => [
+          o.id,
+          { x: p.x + o.x - p.drawn.x, y: p.y + o.y - p.drawn.y, w: o.w, h: o.h, o },
+        ]),
+      );
+    },
+    nodes = (l: Awaited<ReturnType<typeof layoutSlide>>) =>
+      diagramOf(l)
+        .scene.objects.filter(o => o.type === 'node')
+        .map(o => o.id)
+        .sort();
+
+  it('keeps every box slides plat and write share at the same page coordinates (like=)', async () => {
+    const laid = await layoutDeck(parseDeck(tour)),
+      [plat, write] = ['plat', 'write'].map(id => laid.slides.find(l => l.name === id)!),
+      a = rects(plat),
+      b = rects(write),
+      shared = [...a.keys()].filter(id => b.has(id) && a.get(id)!.o.parent === b.get(id)!.o.parent);
+    expect(shared.sort()).toEqual(['api', 'orders', 'payments', 'platform']);
+    for (const id of shared) {
+      expect(b.get(id)!.x, id).toBeCloseTo(a.get(id)!.x, 0);
+      expect(b.get(id)!.y, id).toBeCloseTo(a.get(id)!.y, 0);
+    }
+    // Neither diagram leaves its frame to get there.
+    for (const l of [plat, write]) expect(inside(diagramOf(l), l.frame), l.name).toBe(true);
+  });
+
+  it('moves nothing with focus=: the rectangles are the same with and without it', async () => {
+    const plain = tour.replace(' focus=api,orders,db', '');
+    expect(plain).not.toBe(tour);
+    const [a, b] = await Promise.all(
+      [tour, plain].map(async s =>
+        rects((await layoutDeck(parseDeck(s))).slides.find(l => l.name === 'write')!),
+      ),
+    );
+    for (const [id, r] of a) expect({ ...b.get(id)!, o: 0 }, id).toEqual({ ...r, o: 0 });
+    // The faded boxes draw faded; nothing else changes.
+    const svg = slideSvg((await layoutDeck(parseDeck(tour))).slides.find(l => l.name === 'write')!);
+    expect(svg).toMatch(/opacity="0\.45"/);
+  });
+
+  it('draws a collapsed group as one box with its member count, and its members not at all', async () => {
+    const all = (await layoutDeck(parseDeck(tour))).slides.find(l => l.name === 'all')!,
+      scene = diagramOf(all).scene;
+    expect(nodes(all)).toEqual(['data', 'mobile', 'platform', 'web']);
+    expect(scene.byId.get('platform')!.count).toBe(3);
+    expect(scene.byId.get('data')!.count).toBe(2);
+    // web -> api and mobile -> api end on the platform box; orders -> db is one platform -> data.
+    expect(scene.edges.map(e => `${e.source}->${e.target}`).sort()).toEqual([
+      'mobile->platform',
+      'platform->data',
+      'web->platform',
+    ]);
+  });
+
+  it('adds exactly the objects one edge away as stubs with context=1', async () => {
+    const deck = parseDeck(tour),
+      plat = deck.slides.find(x => x.id === 'plat')!;
+    expect([...plat.view!.stubs].sort()).toEqual(['db', 'mobile', 'web']);
+    const l = (await layoutDeck(deck)).slides.find(x => x.name === 'plat')!;
+    expect(nodes(l)).toEqual(['api', 'db', 'mobile', 'orders', 'payments', 'web']);
+    // A stub never counts as shown: drop the slides that show clients and data, and both warn.
+    const only = parseDeck(
+        tour.replace(/\nslide all[^]*?(?=\nslide plat)/, '').replace(/\nslide write[^]*$/, ''),
+      ),
+      unshown = (await layoutDeck(only)).diagnostics.filter(d => d.code === 'unshown');
+    expect(unshown.map(d => d.ids[0]).sort()).toEqual([
+      'clients',
+      'data',
+      'db',
+      'lake',
+      'mobile',
+      'web',
+    ]);
+  });
+
+  it('warns unshown, crowded-view and an unknown id on bad decks, and none of them on tour.draft', async () => {
+    const tourNotes = (await layoutDeck(parseDeck(tour))).diagnostics;
+    expect(tourNotes.filter(d => ['unshown', 'crowded-view'].includes(d.code))).toEqual([]);
+    expect(tourNotes.filter(d => d.level !== 'info')).toEqual([]);
+    // A model node no slide shows.
+    const orphan = await layoutDeck(
+      parseDeck(tour.replace('group data', 'node orphan "Orphan"\ngroup data')),
+    );
+    expect(orphan.diagnostics.filter(d => d.code === 'unshown').map(d => d.ids)).toEqual([
+      ['orphan'],
+    ]);
+    // The whole cluster on one slide: the warning names the boxes, the size and a fix.
+    const cluster = fs
+      .readFileSync('examples/kubernetes-cluster.draft', 'utf8')
+      .replace(/^diagram .*$/m, '');
+    const crowded = await layoutDeck(parseDeck(`${cluster}\nslide all "Everything"\nshow all\n`));
+    const note = crowded.diagnostics.find(d => d.code === 'crowded-view')!;
+    expect(note.message).toMatch(
+      /show draws 13 boxes; at slide type \(\d+ px labels\) they need \d+×\d+/,
+    );
+    expect(note.message).toMatch(/collapse=/);
+    // An unknown id names the nearest one.
+    expect(() =>
+      parseDeck(tour.replace('show platform context=1', 'show platfrom context=1')),
+    ).toThrow(/Unknown id platfrom in show\. The nearest model id is platform\./);
+    expect(() => parseDeck(tour.replace('like=plat', 'like=plt'))).toThrow(
+      /plt.*nearest slide above this one is plat/,
+    );
+    expect(() => parseDeck(tour.replace('focus=api,orders,db', 'focus=api,order'))).toThrow(
+      /order.*nearest model id is orders/,
+    );
+    expect(() =>
+      parseDeck(tour.replace('collapse=platform,data', 'collapse=platform,dta')),
+    ).toThrow(/dta.*nearest model id is data/);
+  });
+
+  it('ends a large model in a diagnostic within seconds', async () => {
+    const lines = ['group big "Big"'];
+    for (let i = 0; i < 499; i++) lines.push(`node n${i} "Node ${i}" in=big`);
+    for (let i = 1; i < 499; i++) lines.push(`edge e${i} n${i - 1} -> n${i}`);
+    const start = Date.now(),
+      laid = await layoutDeck(parseDeck(`${lines.join('\n')}\nslide all "All"\nshow all\n`));
+    expect(laid.diagnostics.map(d => d.code)).toContain('crowded-view');
+    expect(Date.now() - start).toBeLessThan(5000);
+    // Thousands of nodes stop at the parser's limit, as a diagram file does.
+    const more = Array.from({ length: 3000 }, (_, i) => `node m${i} "M"`).join('\n');
+    expect(() => parseDeck(`${more}\nslide all "All"\nshow all\n`)).toThrow(/Limit: 500 nodes/);
+  });
+
+  it('removes a model node from every show list, and renames it in every list', () => {
+    const source = `node api "API"\nnode orders "Orders"\nnode db "DB"\nedge e1 api -> orders\nedge e2 orders -> db\n\nslide a "A"\nshow api orders focus=api\n\nslide b "B"\nshow api db orders\n`;
+    const removed = removeIds(source, ['api']);
+    expect(removed).not.toMatch(/\bapi\b/);
+    expect(removed).toMatch(/^show orders$/m);
+    expect(removed).toMatch(/^show db orders$/m);
+    const renamed = renameId(source, 'orders', 'order_svc');
+    expect(renamed).toMatch(/^show api order_svc focus=api$/m);
+    expect(renamed).toMatch(/^edge e1 api -> order_svc$/m);
+    expect(setFields(source, 'db', ['label=Postgres'])).toMatch(/^node db "Postgres"$/m);
+  });
+});
