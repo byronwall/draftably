@@ -526,7 +526,12 @@ async function drawDiagram(
 /** The drawing of a compiled diagram as markup, cropped to its content (no frame padding). */
 function frameOf(scene: Scene, id: string) {
   const doc = projectScene(scene),
-    svg = renderSvg(doc, { idPrefix: `slide-${id.replace(/[^A-Za-z0-9_-]/g, '-')}` }),
+    // The slide paints the page; the drawing's own canvas rect reaches FRAME_PAD past the crop
+    // and would cover the text next to it (break-it C3), so it goes.
+    svg = renderSvg(doc, { idPrefix: `slide-${id.replace(/[^A-Za-z0-9_-]/g, '-')}` }).replace(
+      /(<\/defs>\s*)<rect x="[-\d.]+" y="[-\d.]+" width="[\d.]+" height="[\d.]+" fill="[^"]+"\/>/,
+      '$1',
+    ),
     box = /viewBox="([-\d.]+) ([-\d.]+) ([\d.]+) ([\d.]+)"/.exec(svg)!.slice(1).map(Number),
     keyed = !!doc.appearance.legend?.length || !!doc.appearance.footnotes?.length,
     bottom = keyed ? 0 : FRAME_PAD;

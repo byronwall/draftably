@@ -75,6 +75,22 @@ describe('slides', () => {
     expect(over[0].message).toMatch(/points is \d+ px too tall at the floor size/);
   });
 
+  it('paints the page once: a diagram under text draws no canvas of its own over it', async () => {
+    // Break-it C3: on a 1200x630 page the stack gap is under the drawing's 40 px pad, and its
+    // canvas rect covered the last line of text above it.
+    const deck = parseDeck(
+        read('why').replace('page 16:9', 'page 1200x630') + '\nlayout why column',
+      ),
+      layout = await layoutSlide(deck, deck.slides[0]),
+      diagram = layout.blocks.find(b => b.kind === 'diagram')!,
+      // Edge labels sit on small canvas-colored rects; a canvas is as wide as the drawing.
+      canvases = [
+        ...slideSvg(layout).matchAll(/<rect [^>]*width="([\d.]+)"[^>]*fill="([^"]+)"/g),
+      ].filter(m => m[2] === layout.look.canvas && Number(m[1]) >= diagram.w);
+    expect(layout.arrangement).toBe('column');
+    expect(canvases.length).toBe(1);
+  });
+
   it('gives each slide the lines after it, and names text blocks with no id', () => {
     const deck = parseDeck(
       [
