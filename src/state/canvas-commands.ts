@@ -42,6 +42,12 @@ function sequenceFileOnly() {
     : 'Open the diagram as a file to add or move its messages.';
 }
 
+/** Notes, footnotes and legend rows are lines of a file, so they are added in a file only. */
+const textFileOnly = () =>
+  activeSession().fileMode()
+    ? null
+    : 'Open the diagram as a file to add notes, footnotes and legend rows.';
+
 let nameInPanel: (() => boolean) | null = null;
 /**
  * Set by the app shell, which owns the Inspector: put the caret in its Label field and return
@@ -121,6 +127,28 @@ export const canvasCommands = {
     hint: 'Move the selected message one place down in a sequence.',
     run: () => activeSession().moveEvent(1),
     blocked: sequenceFileOnly,
+  },
+  'add-note': {
+    hint: 'Put a note beside the selected shape, container or message and start typing it.',
+    label: 'Add note',
+    run: () => activeSession().addNote(),
+    blocked: () =>
+      textFileOnly() ??
+      (activeSession().noteAnchor()
+        ? null
+        : 'Select one shape, container or message to put the note beside.'),
+  },
+  'add-footnote': {
+    hint: 'Add a footnote under the drawing and start typing it.',
+    label: 'Add footnote',
+    run: () => activeSession().addFootnote(),
+    blocked: textFileOnly,
+  },
+  'add-legend-row': {
+    hint: "Add a legend row for the selected shape's color, or for a line style, and start typing it.",
+    label: 'Add legend row',
+    run: () => activeSession().addLegendRow(),
+    blocked: () => textFileOnly() ?? activeSession().legendRowBlocked(),
   },
   duplicate: {
     hint: 'Copy the selection beside itself.',

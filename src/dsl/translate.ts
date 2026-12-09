@@ -272,11 +272,30 @@ export function translateEdit(input: EditInput): EditResult {
     legend: undefined,
   });
   if (!same(look(before), look(after))) writeAppearance(source, after.appearance);
-  writeRows(source, 'note', before.appearance.notes, after.appearance.notes, (st, n) => {
-    st.args[0] = quoted(n.text);
-    setAttr(st, 'near', n.near ? bare(n.near) : undefined);
-    setAttr(st, 'side', n.near && n.side ? bare(n.side) : undefined);
-  });
+  // A new row goes with the rows of its kind, or else after `anchor`, or else at the end.
+  const addRow = (st: Statement, anchor?: Statement) => {
+    const kin = statements(source).some(x => x.command === st.command);
+    insertAfter(source, st, x => (kin ? x.command === st.command : x === anchor));
+  };
+  writeRows(
+    source,
+    'note',
+    before.appearance.notes,
+    after.appearance.notes,
+    (st, n) => {
+      st.args[0] = quoted(n.text);
+      setAttr(st, 'near', n.near ? bare(sid(n.near)) : undefined);
+      setAttr(st, 'side', n.near && n.side ? bare(n.side) : undefined);
+    },
+    n => {
+      const st = statement('note', [quoted(n.text)]),
+        near = n.near && sid(n.near);
+      if (near) setAttr(st, 'near', bare(near));
+      if (near && n.side) setAttr(st, 'side', bare(n.side));
+      if (n.width) setAttr(st, 'width', bare(n.width));
+      addRow(st, near ? (declaration(source, near) ?? edgeStatement(source, near)) : undefined);
+    },
+  );
   writeRows(
     source,
     'footnote',
@@ -285,10 +304,26 @@ export function translateEdit(input: EditInput): EditResult {
     (st, n) => {
       st.args = [...(n.mark ? [bare(n.mark)] : []), quoted(n.text)];
     },
+    n => addRow(statement('footnote', [...(n.mark ? [bare(n.mark)] : []), quoted(n.text)])),
   );
-  writeRows(source, 'legend', before.appearance.legend, after.appearance.legend, (st, e) => {
-    st.args[st.args.length - 1] = quoted(e.label);
-  });
+  writeRows(
+    source,
+    'legend',
+    before.appearance.legend,
+    after.appearance.legend,
+    (st, e) => {
+      st.args[st.args.length - 1] = quoted(e.label);
+    },
+    e => {
+      const st = e.line
+        ? statement('legend', [bare('line'), bare(e.line), quoted(e.label)])
+        : statement('legend', [bare(e.family!), quoted(e.label)]);
+      if (e.line && e.head) setAttr(st, 'head', bare(e.head));
+      if (e.line && e.tail) setAttr(st, 'tail', bare(e.tail));
+      if (!e.line && e.shade !== undefined) setAttr(st, 'shade', bare(e.shade));
+      addRow(st);
+    },
+  );
   // A sequence's activation bars are a word on its layout line.
   const bars = !!after.layout.sequence?.bars;
   if (bars !== !!before.layout.sequence?.bars) {
@@ -591,7 +626,8 @@ function writeShade(s: Statement, shade: number | undefined) {
 
 /**
  * Rewrite the `command` statements (`note`, `legend`) whose rows changed, matched by order. Rows
- * an edit removes are taken from where the lists first differ; this never adds rows.
+ * an edit removes are taken from where the lists first differ. Rows an edit adds come last in
+ * `after`, and `add` writes each one.
  */
 function writeRows<T>(
   source: SourceDoc,
@@ -599,6 +635,7 @@ function writeRows<T>(
   before: readonly T[] = [],
   after: readonly T[] = [],
   write: (s: Statement, row: T) => void,
+  add: (row: T) => void,
 ) {
   const rows = statements(source).filter(s => s.command === command);
   let old = [...before];
@@ -612,6 +649,7 @@ function writeRows<T>(
   after.forEach((row, i) => {
     if (rows[i] && !same(old[i], row)) write(rows[i], row);
   });
+  after.slice(old.length).forEach(add);
 }
 
 const colorKey = (s: Statement) => `${s.args[0]?.value}:${getAttr(s, 'shade')?.value ?? 500}`;

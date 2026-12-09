@@ -5,6 +5,7 @@
  * valid object id, so it never enters the object selection.
  */
 import { createSignal } from 'solid-js';
+import type { LegendLine } from '../../model/appearance';
 import type { Diagram } from '../../model/types';
 
 export type TextKind = 'title' | 'subtitle' | 'note' | 'footnote' | 'legend' | 'phase';
@@ -72,6 +73,26 @@ export function setTextValue(d: Diagram, id: string, value: string) {
 /** Remove the text: a note, footnote or legend row goes, a title or subtitle empties; a phase stays. */
 export function removeText(d: Diagram, id: string) {
   if (parseTextId(id)?.kind !== 'phase') setTextValue(d, id, '');
+}
+
+/** Add a note, beside `near` when given, and return its text id. */
+export function addNote(d: Diagram, near?: string) {
+  const notes = (d.appearance.notes ??= []);
+  notes.push({ text: 'Note', ...(near ? { near } : {}) });
+  return textId('note', notes.length - 1);
+}
+
+export function addFootnote(d: Diagram) {
+  const notes = (d.appearance.footnotes ??= []);
+  notes.push({ text: 'Footnote' });
+  return textId('footnote', notes.length - 1);
+}
+
+/** Add a legend row for a color family or a line style, and return its text id. */
+export function addLegendRow(d: Diagram, row: { family: string } | { line: LegendLine }) {
+  const legend = (d.appearance.legend ??= []);
+  legend.push({ ...row, label: 'Meaning' });
+  return textId('legend', legend.length - 1);
 }
 
 export function createCanvasText() {
