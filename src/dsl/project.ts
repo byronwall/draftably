@@ -13,6 +13,7 @@ import type { ColorKey, Diagram, Rect } from '../model/types';
 import type { Scene, SceneObject } from './compile';
 import { cellsBandFor } from './cells';
 import { GROUP_INSET } from './frame';
+import { layoutParent } from './syntax';
 
 /** Editor state that is not part of the source and survives a reprojection. */
 export type ViewState = Partial<Pick<Diagram, 'settings' | 'camera' | 'theme' | 'collapsed'>>;
@@ -105,6 +106,14 @@ export function projectScene(scene: Scene, view: ViewState = {}): Diagram {
     });
   }
   const flow = readingDirections(scene);
+  // A mind map and an org chart set `constraint=false` on their cross-links and reporting lines
+  // themselves, so a line inside one says nothing about what the file wrote.
+  const objects = new Map(scene.model.objects.map(o => [o.id, o])),
+    maps = scene.model.layouts.filter(l => l.mindmap || l.orgchart).map(l => l.scope),
+    inMap = (e: { source: string; target: string }) =>
+      maps.some(
+        m => layoutParent(objects, e.source) === m && layoutParent(objects, e.target) === m,
+      );
   for (const e of scene.edges) {
     doc.graph.edges.push({
       id: e.id,
@@ -120,7 +129,7 @@ export function projectScene(scene: Scene, view: ViewState = {}): Diagram {
       ...(e.message ? { message: e.message } : {}),
       ...(e.replyTo ? { replyTo: e.replyTo } : {}),
       ...(e.status ? { status: e.status } : {}),
-      ...(e.constraint === false ? { constraint: false as const } : {}),
+      ...(e.constraint === false && !inMap(e) ? { constraint: false as const } : {}),
       ...(e.fromRange ? { fromRange: e.fromRange } : {}),
       ...(e.toRange ? { toRange: e.toRange } : {}),
       ...(e.inferred ? { inferred: true as const } : {}),

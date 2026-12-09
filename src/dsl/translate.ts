@@ -531,7 +531,8 @@ export function translateEdit(input: EditInput): EditResult {
     if (!old || old.status !== e.status) setMark(s, e.status);
     if (!old || old.was !== e.was)
       setAttr(s, 'was', e.was !== undefined ? quoted(e.was) : undefined);
-    setAttr(s, 'constraint', e.constraint === false ? bare('false') : undefined);
+    if (!old || old.constraint !== e.constraint)
+      setAttr(s, 'constraint', e.constraint === false ? bare('false') : undefined);
     // An end on a code range keeps its range name, while that node still has the range.
     const has = (id: string, range: string) =>
         after.graph.nodes.some(n => n.id === id && n.code?.ranges?.some(r => r.name === range)),
