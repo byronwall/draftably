@@ -8,3 +8,4 @@ text <<MD
   - [The first subquery](@sql.scan1) reads every order row
   - [The second](@sql.scan2) reads them again
 MD
+build

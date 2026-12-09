@@ -13,3 +13,4 @@ node q "Retry queue" icon=inbox
 edge e1 api -> orders "create"
 edge e2 orders -> payments "authorize"
 edge e3 payments -> q "retry" kind=async
+build

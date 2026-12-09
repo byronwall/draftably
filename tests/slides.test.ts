@@ -4,6 +4,7 @@ import {
   coverage,
   hasSlides,
   labelStep,
+  layoutDeck,
   layoutSlide,
   MAX_COMPILES,
   MAX_ROUTED,
@@ -20,6 +21,7 @@ import { compile } from '../src/dsl/compile';
 import { projectScene } from '../src/dsl/project';
 import { renderSvg } from '../src/runtime/svg-renderer';
 import { schemeNotes } from '../src/cli/links';
+import { buildPdf } from '../src/cli/pdf';
 
 const dir = 'examples/slides';
 const read = (name: string) => fs.readFileSync(`${dir}/${name}.draft`, 'utf8');
@@ -494,5 +496,96 @@ describe('prose wrapping', () => {
       'code',
       'link',
     ]);
+  });
+});
+
+describe('a deck', () => {
+  const source = read('deck');
+
+  it('sets body text at one size on every slide, and continues the long slide in parts that fit', async () => {
+    const laid = await layoutDeck(parseDeck(source, files)),
+      bodies = new Set(laid.slides.filter(l => l.arrangement !== 'title').map(l => l.type.body));
+    // Design, "Fit": body text is one size on every slide.
+    expect([...bodies]).toEqual([STEPS[laid.body]]);
+    const runbook = laid.slides.filter(l => l.slide.id === 'runbook');
+    expect(runbook.length).toBeGreaterThan(1);
+    expect(runbook.map(l => l.name)).toEqual(runbook.map((_, i) => (i ? `runbook~${i + 1}` : 'runbook')));
+    expect(runbook.slice(1).map(l => l.slide.title)).toEqual(
+      runbook.slice(1).map(() => 'The on-call runbook for a stuck retry (continued)'),
+    );
+    // Every part fits: no overflow, and each block lies inside the frame.
+    expect(laid.diagnostics.filter(d => d.level !== 'info')).toEqual([]);
+    for (const l of runbook) for (const b of l.blocks) expect(inside(b, l.frame), l.name).toBe(true);
+    // The parts hold the six points between them, each once and in order.
+    const markers = runbook.flatMap(l =>
+      l.blocks.flatMap(b => (b.kind === 'text' ? b.body.lines.flatMap(x => x.marker?.text ?? []) : [])),
+    );
+    expect(markers.filter(m => /^\d/.test(m))).toEqual(['1.', '2.', '3.', '4.', '5.', '6.']);
+  });
+
+  it('moves nothing between build steps: each step draws a subset of the slide in place', async () => {
+    const laid = await layoutDeck(parseDeck(source, files)),
+      texts = (svg: string) =>
+        // A line of text by place and words; a step may fade its paint, never move it.
+        new Set([...svg.matchAll(/<text x="([^"]+)" y="([^"]+)"[^>]*>([^<]*)</g)].map(m => `${m[1]},${m[2]}:${m[3]}`)),
+      nested = (svg: string) => [...svg.matchAll(/<svg x="[^"]+" y="[^"]+" width="[^"]+" height="[^"]+"/g)].map(m => m[0]);
+    const built = laid.slides.filter(l => l.steps.length);
+    // Design tasks 2 and 7 in full: a step per bullet; states and by=block make steps too.
+    expect(Object.fromEntries(built.map(l => [l.name, l.steps.length]))).toEqual({
+      why: 3,
+      slow: 2,
+      dupes: 2,
+      refunds: 2,
+    });
+    for (const l of built) {
+      const whole = slideSvg(l),
+        all = texts(whole);
+      for (const [k] of l.steps.entries()) {
+        const step = slideSvg(l, '', k);
+        // The diagram sits in the same box, and every line of text drawn is where it is on the
+        // whole slide: a step only leaves things out.
+        expect(nested(step), `${l.name}@${k + 1}`).toEqual(nested(whole).slice(0, nested(step).length));
+        for (const t of texts(step)) expect(all.has(t), `${l.name}@${k + 1}: ${t}`).toBe(true);
+      }
+    }
+  });
+
+  it('reports ref-missing, many-points, long-point and title-wraps on a bad slide, none on deck.draft', async () => {
+    const bad = [
+      'slide bad "A title that goes on and on about every single thing the team changed in the checkout this year, one by one, from the order form to the receipt email and the nightly report"',
+      'text points <<MD',
+      '  - [Orders](@orderz) write first',
+      ...['two', 'three', 'four', 'five', 'six'].map(w => `  - point ${w}`),
+      '  - a seventh point that keeps going with many more words than any slide should ever hold on one line, and then still more words after that so that it wraps to a third line',
+      'MD',
+      'node orders "Orders"',
+    ].join('\n');
+    const codes = async (src: string) =>
+      new Set((await layoutDeck(parseDeck(src, files))).diagnostics.map(d => d.code));
+    const found = await codes(bad);
+    for (const code of ['ref-missing', 'many-points', 'long-point', 'title-wraps'])
+      expect(found, code).toContain(code);
+    const clean = await codes(source);
+    for (const code of ['ref-missing', 'many-points', 'long-point', 'title-wraps', 'overflow'])
+      expect(clean, code).not.toContain(code);
+  });
+
+  it('makes a continued slide an error under config fit=strict', async () => {
+    const laid = await layoutDeck(parseDeck(`config fit=strict\n${source}`, files));
+    expect(laid.slides.some(l => l.name.includes('~'))).toBe(false);
+    expect(
+      laid.diagnostics.filter(d => d.level === 'error').map(d => [d.code, d.ids]),
+    ).toContainEqual(['overflow', ['runbook']]);
+  });
+
+  it('prints a PDF page per slide and per build step, and refuses more than 1000 pages', async () => {
+    const laid = await layoutDeck(parseDeck(source, files)),
+      { pages } = await buildPdf([{ name: 'deck.draft', source, files }]);
+    expect(pages).toBe(laid.slides.reduce((n, l) => n + Math.max(1, l.steps.length), 0));
+    const big = Array.from(
+      { length: 200 },
+      (_, i) => `slide s${i} "Slide ${i}"\ntext <<MD\n${'  - a point\n'.repeat(6)}MD\nbuild`,
+    ).join('\n');
+    await expect(buildPdf([{ name: 'big.draft', source: big }])).rejects.toThrow(/Limit: 1000 pages/);
   });
 });
