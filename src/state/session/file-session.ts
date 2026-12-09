@@ -1243,6 +1243,13 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
   }
 
   let fileEvents: EventSource | null = null;
+  /**
+   * Counts the stream's opens and drops. A catch-up read belongs to the open that sent it: once
+   * the stream drops or opens again, that read's answer says nothing about the stream now.
+   */
+  let streamTurn = 0;
+  /** Counts the changes the stream reported, each one newer than a catch-up read sent before it. */
+  let heard = 0;
 
   function stopListening() {
     fileEvents?.close();
@@ -1263,6 +1270,7 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
     window.addEventListener('pageshow', resumeListening);
     events.addEventListener('source', event => {
       if (fileEvents !== events) return;
+      heard++;
       const { source, revision, files } = JSON.parse((event as MessageEvent).data);
       if (takeFiles(files) && revision === diskRevision) void showSource(localSource);
       onExternalChange(source, revision);
@@ -1270,22 +1278,38 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
     // A file a `src=` code node names changed on disk: draw the current source with it.
     events.addEventListener('files', event => {
       if (fileEvents !== events) return;
+      heard++;
       const { files } = JSON.parse((event as MessageEvent).data);
       if (takeFiles(files) && !state.sourceError()) void showSource(localSource);
     });
     events.addEventListener('error', () => {
-      if (fileEvents === events) state.setOffline(true);
+      if (fileEvents !== events) return;
+      streamTurn++;
+      state.setOffline(true);
     });
     events.addEventListener('open', async () => {
-      // Catch up on anything missed while disconnected.
+      if (fileEvents !== events) return;
+      // Catch up on anything missed while disconnected. Only this open's own read may say the
+      // stream is up, and only while it is still the newest open with no drop after it.
+      const turn = ++streamTurn,
+        current = () => fileEvents === events && turn === streamTurn;
       try {
-        const info: FileSessionInfo = await (await fetch(`./api/session${query}`)).json();
-        if (fileEvents !== events) return;
-        if (takeFiles(info.files) && info.revision === diskRevision) void showSource(localSource);
-        state.setOffline(false);
-        if (info.revision !== diskRevision) onExternalChange(info.source, info.revision);
+        for (;;) {
+          const revision = diskRevision,
+            heardThen = heard;
+          const info: FileSessionInfo = await (await fetch(`./api/session${query}`)).json();
+          if (!current()) return;
+          state.setOffline(false);
+          // A change the stream sent, or a save that landed, since the read was sent is newer
+          // than what it read: showing the read would put an older file on screen as the current
+          // one. Read again, so a change from before the reopen is still caught.
+          if (heard !== heardThen || diskRevision !== revision) continue;
+          if (takeFiles(info.files) && info.revision === diskRevision) void showSource(localSource);
+          if (info.revision !== diskRevision) onExternalChange(info.source, info.revision);
+          return;
+        }
       } catch {
-        if (fileEvents === events) state.setOffline(true);
+        if (current()) state.setOffline(true);
       }
     });
   }
