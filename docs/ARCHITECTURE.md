@@ -194,6 +194,7 @@ TypeScript shared by the browser and the command line.
 | `project.ts`        | A compiled scene as an editor `Diagram`, and the canonical geometry the CLI prints.             |
 | `inline-sources.ts` | Exports: each `src=` on a code node becomes an inline `<<TAG` body, so the export stands alone. |
 | `slides.ts`         | Decks: reads `page`/`slide`/`text`, lays out the deck and draws each slide as SVG (see below).  |
+| `slide-blocks.ts`   | Slide stats, quotes, tables and images: read, measure and draw (see below).                     |
 | `views.ts`          | Views of a deck's model: turns a slide's `show` lines into the statements of its diagram.       |
 
 ### The slide layer
@@ -203,6 +204,14 @@ A file with a `slide` line is a deck. `slides.ts` reads it with `parseDeck`; `sy
 
 - **Text.** `model/prose.ts` reads a text body (a Markdown subset). `layoutProse` is the one
   function that breaks lines with the font metrics; measuring and drawing both use its result.
+- **Other blocks.** `slide-blocks.ts` reads, measures and draws `stat`, `quote`, `table` and
+  `image`; `slides.ts` arranges them with text and the diagram. A table reuses the code-table
+  reader (`readTable`, `alignOf`). `model/image-file.ts` reads an image's size from its header
+  and checks an SVG with an XML scanner, in pure code the browser can run; the CLI and
+  `draftably open` read the files through `readImageFiles` in `server/code-files.ts`, by the same
+  path rules as code `src=`. `slideSvg` takes an `ImageHref`: SVG output embeds each file as a
+  data URI, and `cli/slide-images.ts` turns a GIF, and for PDF an SVG, into a PNG through resvg.
+  A bleed image's scrim is held to `CONTRAST.darkInk` against white, so no pixel is read.
 - **Diagram.** The slide's node, group and edge lines become a `Model` that goes through
   `compileParsed` in `compile.ts`, the same pipeline as `compile`. The slide sets the look's
   `scale` override (`model/appearance.ts`), so titles, padding, code type and line ends are laid

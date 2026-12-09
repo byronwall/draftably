@@ -489,6 +489,10 @@ edge e1 api -> orders "create"
 | `state id ["label"] ids...`   | One step with these objects and text lines (`text.anchor`) in focus. States are the steps, in file order.   |
 | `slide id "title"`            | Starts a slide. No blocks makes a title slide; `subtitle "..."` adds the line under the title.              |
 | `text [id] ["heading"] <<TAG` | Markdown-subset body, kept verbatim. Default id `<slide>.text<N>`. `color=` or `frame=box` draws a card.    |
+| `stat [id] "68%" "label"`     | A large value and its label. `delta="+12%"` (green +, red -), `color=`. 2–4 in a run make a row.            |
+| `quote [id] "text" by="who"`  | A quotation. Alone on a slide it centres, larger.                                                           |
+| `table [id] ["caption"] <<T`  | A Markdown table at body size; `--:` aligns right. Long tables continue with the header repeated.           |
+| `image [id] ["caption"] src=` | PNG, JPEG, WebP, GIF or SVG next to the .draft. `fit=contain\|cover\|bleed`, `alt=` (always write it).      |
 | `node`, `edge`, ... in slide  | The slide's diagram block, `<slide>.diagram`. Ids are local to the slide.                                   |
 | `layout <slide> row\|column`  | Force side by side or stacked. `order <slide> id...` orders blocks. `layout <slide>.diagram ...` = diagram. |
 | `show ids...` in slide        | Draw objects of the model (the lines above the first slide). See Views below.                               |
@@ -510,7 +514,12 @@ it, and warnings with a code: `many-points` (more than 6), `long-point` (more th
 `draftably inspect deck.draft#why --png why.png` (`#why@2` for build step 2,
 `--sheet sheet.png` for every slide), print with `draftably pdf deck.draft -o deck.pdf`, and list
 the slides and notes with `draftably outline deck.draft`.
-`page`, `deck`, `text` or `show` in a file with no `slide` line is an error. The viewer shows a
+Image `src=` stays inside the folder (no `..`, absolute path or URL), at most 10 MB. An SVG with
+a script or event attribute is refused. `check` warns `image-alt`, `image-dpi` and
+`image-contrast` (a `fit=bleed` title under 4.5:1). A missing file is an error and draws a
+placeholder.
+`page`, `deck`, `text`, `show`, `stat`, `quote`, `image` or `table` in a file with no `slide` line
+is an error. The viewer shows a
 deck read-only. Ids written in a slide are local to it: `set`, `rm` and `mv` change one slide,
 and an id two slides share is named with its slide (`retry.e1`).
 
