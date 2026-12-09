@@ -62,3 +62,31 @@ export function assertResults(results, expected) {
     throw new Error('Audit results do not match selected inputs');
   return results;
 }
+
+/** `--only` slugs that name no drawing folder in any of the given set folders (#768). */
+export function unknownSlugs(dirs, only) {
+  if (!only) return [];
+  const known = new Set(
+    dirs.flatMap(dir =>
+      fs.readdirSync(dir).filter(slug => fs.statSync(path.join(dir, slug)).isDirectory()),
+    ),
+  );
+  return only.filter(slug => !known.has(slug));
+}
+
+/**
+ * A folder of its own for one compare run, beside the output folder, so two runs that share an
+ * output folder never read each other's base results or reports (#771).
+ */
+export function runDir(outDir) {
+  fs.mkdirSync(path.dirname(outDir), { recursive: true });
+  return fs.mkdtempSync(`${outDir}.run-`);
+}
+
+/** Replace the output folder with a finished run's folder, whole. */
+export function publishRun(run, outDir) {
+  const old = `${run}.old`;
+  if (fs.existsSync(outDir)) fs.renameSync(outDir, old);
+  fs.renameSync(run, outDir);
+  fs.rmSync(old, { recursive: true, force: true });
+}

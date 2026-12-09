@@ -7,7 +7,10 @@ import {
   assertResults,
   baselineCache,
   clearReports,
+  publishRun,
+  runDir,
   selectedInputs,
+  unknownSlugs,
 } from '../scripts/lib/audit-cache.mjs';
 
 test('failed base removes stale reports and invalid cache; retry rerenders', async () => {
@@ -109,6 +112,47 @@ test('rejects missing, duplicated, and partial results on either side', async ()
       false,
     );
     assert.equal(renders, 1);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('names --only slugs that match no drawing in any selected set (#768)', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'audit-only-test-'));
+  try {
+    for (const slug of ['corpus/alpha', 'heldout/beta'])
+      fs.mkdirSync(path.join(dir, slug), { recursive: true });
+    const dirs = [path.join(dir, 'corpus'), path.join(dir, 'heldout')];
+    assert.deepEqual(unknownSlugs(dirs, ['alpha', 'beta']), []);
+    assert.deepEqual(unknownSlugs(dirs, ['alpha', 'btea']), ['btea']);
+    assert.deepEqual(unknownSlugs(dirs, undefined), []);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('each compare run writes its own folder and publishes it whole (#771)', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'audit-run-test-'));
+  const out = path.join(dir, 'compare');
+  try {
+    const [first, second] = [runDir(out), runDir(out)];
+    assert.notEqual(first, second);
+    for (const [run, sha] of [
+      [first, 'aaa'],
+      [second, 'bbb'],
+    ]) {
+      fs.mkdirSync(path.join(run, 'base/corpus'), { recursive: true });
+      fs.writeFileSync(path.join(run, 'base/corpus/metrics.json'), sha);
+      fs.writeFileSync(path.join(run, 'compare.md'), sha);
+    }
+    fs.writeFileSync(path.join(second, 'only-second.md'), 'x');
+    publishRun(second, out);
+    publishRun(first, out);
+    // The last run to finish wins whole: its report and its base results, nothing of the other.
+    assert.equal(fs.readFileSync(path.join(out, 'compare.md'), 'utf8'), 'aaa');
+    assert.equal(fs.readFileSync(path.join(out, 'base/corpus/metrics.json'), 'utf8'), 'aaa');
+    assert.equal(fs.existsSync(path.join(out, 'only-second.md')), false);
+    assert.equal(fs.existsSync(first), false);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
