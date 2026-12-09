@@ -177,6 +177,8 @@ export interface ProseType {
   badges?: ReadonlyMap<string, number>;
   /** Type size of a badge's number. */
   badgeSize?: number;
+  /** Nested list items and notes read a step under the body: a plain type hierarchy. */
+  nested?: number;
 }
 
 /** A badge's circle against its number's size, and the gap before it. */
@@ -427,7 +429,7 @@ export function layoutProse(items: ProseItem[], width: number, type: ProseType):
   for (const [index, item] of items.entries()) {
     const heading = item.kind === 'heading',
       note = item.kind === 'note',
-      at = heading ? type.heading : size,
+      at = heading ? type.heading : item.level && type.nested ? type.nested : size,
       lh = Math.round(at * (heading ? 1.2 : 1.32)),
       list = item.kind === 'bullet' || item.kind === 'number';
     if (prev) {
@@ -440,8 +442,8 @@ export function layoutProse(items: ProseItem[], width: number, type: ProseType):
     // Nesting past MAX_DEPTH draws at that depth, so deep lists keep to their column.
     const indent = list ? Math.min(item.level, MAX_DEPTH) * step : 0,
       marker = list ? (item.kind === 'bullet' ? (item.level ? '–' : '•') : `${item.n}.`) : '',
-      markW = marker ? measureText(marker, { face: 'sans-400', size }) : 0,
-      hang = list ? Math.max(size * 1.05, markW + size * 0.45) : 0,
+      markW = marker ? measureText(marker, { face: 'sans-400', size: at }) : 0,
+      hang = list ? Math.max(at * 1.05, markW + at * 0.45) : 0,
       // A note hangs under the text of the item it is anchored to, after a bar.
       bar = note ? Math.max(0, item.level - 1) * step + (item.level ? size * 1.05 : 0) : 0,
       x0 = note ? bar + size * 0.6 : indent + hang,
@@ -462,12 +464,10 @@ export function layoutProse(items: ProseItem[], width: number, type: ProseType):
                 text: marker,
                 // A bullet centres in its hang; a number sits flush against the text.
                 x:
-                  item.kind === 'bullet'
-                    ? indent + (size * 0.9 - markW) / 2
-                    : x0 - size * 0.45 - markW,
+                  item.kind === 'bullet' ? indent + (at * 0.9 - markW) / 2 : x0 - at * 0.45 - markW,
                 w: markW,
                 face: 'sans-400' as FaceId,
-                size,
+                size: at,
               },
             }
           : {}),

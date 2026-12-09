@@ -483,7 +483,7 @@ edge e1 api -> orders "create"
 | `page 16:9`                   | Frame: `16:9` (default), `4:3`, `1:1`, `9:16` or pixels (`1200x630`). Above the first slide.                |
 | `deck "title"`                | Optional deck name. Above the first slide.                                                                  |
 | `page ... footer="…"`         | Footer on each slide: `{title}`, `{n}`, `{total}`.                                                          |
-| `config fit=strict`           | Body must stay at 30 px or more with no continued slide; otherwise an error.                                |
+| `config fit=strict`           | A slide that would continue is an error instead.                                                            |
 | `say "text"`                  | Speaker notes: kept, printed by `outline`, never drawn.                                                     |
 | `build [by=bullet\|block]`    | Show the slide in steps: point by point (default) or block by block. Nothing moves between steps.           |
 | `state id ["label"] ids...`   | One step with these objects and text lines (`text.anchor`) in focus. States are the steps, in file order.   |
@@ -499,9 +499,9 @@ a line as `<text id>.<anchor>` for `edge k1 flow.key -> api`, `note "Why" near=f
 `state`. A slide's diagram takes `legend`, `note near=` and `footnote` lines.
 
 Write a slide as one claim in the title and at most six short points. Put detail in a nested
-bullet or a `say` line. Body text is one size on every slide: the deck takes the largest size at
-which every slide fits. A slide too long for the 20 px floor continues on the next slide with
-"(continued)" after its title.
+bullet or a `say` line. Body text is one size on every slide: the median of the sizes at which
+each slide fits, 30 to 40 px at 1080 high. A slide that does not fit at that size continues on the
+next slide with "(continued)" after its title. Nested points draw one step smaller.
 
 Run `draftably check deck.draft`. It prints the arrangement as `info` with the line that changes
 it, and warnings with a code: `many-points` (more than 6), `long-point` (more than 2 lines),

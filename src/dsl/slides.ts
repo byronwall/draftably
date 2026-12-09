@@ -556,6 +556,8 @@ export function typeScale(page: Pick<Page, 'w' | 'h'>, b: number, appearance: Di
     coverSub: at(step(36)),
     /** A reference badge's number, and the footer: the floor, or a little under the body. */
     badge: Math.max(STEPS[0] * s, at(b) * 0.55),
+    /** Nested points and notes: a step under the body, never under the floor. */
+    nested: at(b - 1),
   };
 }
 
@@ -573,8 +575,6 @@ export function labelStep(page: Pick<Page, 'w' | 'h'>, appearance: DiagramAppear
 
 /** The widest a diagram's gaps grow on a slide with room to spare. */
 const ROOMY = 1.4;
-/** A row of cards stands at least this share of the free height, so a short row still fills. */
-const ROW_FILL = 0.6;
 
 /**
  * The narrowest comfortable text column: about 28 characters of body text a line, at the 0.49 em
@@ -938,6 +938,7 @@ function measureText(
           tight,
           headingFace: face,
           floor: t.floor,
+          nested: t.nested,
         })
       : undefined,
     body = layoutProse(b.items, inner, {
@@ -946,6 +947,7 @@ function measureText(
       tight,
       headingFace: face,
       floor: t.floor,
+      nested: t.nested,
       ...(badges?.size ? { badges, badgeSize: t.badge } : {}),
     }),
     gap = heading ? t.body * (tight ? 0.35 : 0.55) : 0,
@@ -1376,7 +1378,8 @@ async function arrange(
         dw = d ? Math.min(d.w, region.w * 0.6) : 0,
         tw = (region.w - dw - sp.column * (n - 1)) / Math.max(1, texts.length),
         placed = texts.map(b => measureText(b, tw, t, tight, rowCards, look, badges)),
-        band = Math.max(d?.h ?? 0, ...placed.map(p => p.h), rowCards ? region.h * ROW_FILL : 0),
+        // Cards hug their text: as tall as the tallest card's content, equal across the row.
+        band = Math.max(d?.h ?? 0, ...placed.map(p => p.h)),
         y0 = region.y + Math.max(0, (region.h - band) * LIFT);
       let x = region.x,
         i = 0;
@@ -1719,10 +1722,10 @@ function stepsOf(slide: Slide): Step[] {
 // --- The deck ----------------------------------------------------------------------------------
 
 /**
- * The body size a deck keeps when it can: below it, `config fit=strict` reports an error. A slide
- * that does not fit at the floor continues at this size or the deck's, whichever is smaller.
+ * The deck's body stays between these steps (30 and 40 px at 1080 high): the median slide sets
+ * it, and a slide that needs less continues instead of pulling the deck down.
  */
-export const PREFERRED_BODY = STEPS.indexOf(30);
+export const DECK_BODY = { least: STEPS.indexOf(30), most: STEPS.indexOf(40) };
 
 export interface DeckLayout {
   deck: Deck;
@@ -1831,22 +1834,24 @@ function balanced(units: Unit[], n: number): Unit[][] {
 }
 
 /**
- * Lay out a deck with one body size for every slide: the largest step at which each slide fits by
- * the ladder. A slide that does not fit at the floor continues on further slides. Title slides and
- * slide titles keep their fixed roles. With `config fit=strict`, a slide that needs a smaller body
- * than `PREFERRED_BODY`, or that would continue, is an error instead.
+ * Lay out a deck with one body size for every slide. Each slide with blocks finds the largest
+ * step at which it fits by the ladder; the deck takes the median of those, kept between
+ * `DECK_BODY.least` and `.most`. A slide that does not fit at the deck's body continues on
+ * further slides, so one dense slide does not shrink the rest. Title slides and slide titles keep
+ * their fixed roles. With `config fit=strict`, a slide that would continue is an error instead.
  */
 export async function layoutDeck(deck: Deck): Promise<DeckLayout> {
   const diagnostics: Diagnostic[] = [],
     best: number[] = [];
   for (const slide of deck.slides) best.push(await largestBody(deck, slide));
-  const fitting = best.filter((b, i) => b >= 0 && deck.slides[i].blocks.length),
-    long = best.some(b => b < 0) && !deck.strict;
-  let body = fitting.length ? Math.min(...fitting) : PREFERRED_BODY;
-  if (long) body = Math.min(body, PREFERRED_BODY);
+  const own = best.filter((_, i) => deck.slides[i].blocks.length).sort((a, b) => a - b),
+    // The lower median of an even count: the deck leans small rather than continue more slides.
+    median = own.length ? own[Math.floor((own.length - 1) / 2)] : DECK_BODY.most,
+    body = Math.max(DECK_BODY.least, Math.min(DECK_BODY.most, median));
   const parts: Array<{ part: Slide; name: string; source: Slide }> = [];
   for (const [i, slide] of deck.slides.entries()) {
-    if (best[i] >= 0 || deck.strict) parts.push({ part: slide, name: slide.id, source: slide });
+    if (best[i] >= body || !slide.blocks.length || deck.strict)
+      parts.push({ part: slide, name: slide.id, source: slide });
     else
       for (const p of await continueSlide(deck, slide, body)) parts.push({ ...p, source: slide });
     if (parts.length > MAX_SLIDES)
@@ -1859,14 +1864,14 @@ export async function layoutDeck(deck: Deck): Promise<DeckLayout> {
   for (const p of parts) slides.push(await layoutSlide(deck, p.part, body, p.name));
   const t = typeScale(deck.page, body, deck.appearance);
   for (const [i, slide] of deck.slides.entries()) {
-    if (!deck.strict || !slide.blocks.length || best[i] >= PREFERRED_BODY) continue;
+    if (!deck.strict || !slide.blocks.length || best[i] >= body) continue;
     diagnostics.push({
       level: 'error',
       code: 'overflow',
       message:
         best[i] < 0
           ? `Slide ${slide.id} does not fit at the ${STEPS[0]} px floor, and fit=strict does not continue a slide. Remove a bullet or split the slide.`
-          : `Slide ${slide.id} fits only at body ${STEPS[best[i]]} px, under the deck's ${STEPS[PREFERRED_BODY]} px; fit=strict keeps the deck at ${STEPS[PREFERRED_BODY]} px. Remove a bullet or split the slide.`,
+          : `Slide ${slide.id} fits only at body ${STEPS[best[i]]} px, under the deck's ${STEPS[body]} px, and fit=strict does not continue a slide. Remove a bullet or split the slide.`,
       line: slide.line,
       ids: [slide.id],
     });

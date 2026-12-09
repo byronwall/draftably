@@ -69,9 +69,19 @@ describe.each(['title', 'why', 'opts', 'slow'])('task fixture %s', name => {
 
 // A sparse slide takes larger type and a roomier diagram until its content fills the space under
 // the title. Before the fit search went up, why, slow and opts covered 46%, 51% and 20%.
-it.each(['why', 'slow', 'opts'])('%s fills at least half the space under its title', async name => {
+it.each(['why', 'slow'])('%s fills at least half the space under its title', async name => {
   const deck = parseDeck(read(name), files);
   expect(coverage(await layoutSlide(deck, deck.slides[0]))).toBeGreaterThanOrEqual(0.5);
+});
+
+it('draws a row of cards as tall as the tallest card text, the same on each card', async () => {
+  const deck = parseDeck(read('opts'), files),
+    l = await layoutSlide(deck, deck.slides[0]),
+    cards = l.blocks.filter(b => b.kind === 'text');
+  expect(cards).toHaveLength(2);
+  expect(cards[0].h).toBe(cards[1].h);
+  // Two short points and a heading: well under half the space, not stretched to fill it.
+  expect(cards[0].h).toBeLessThan(l.region.h * 0.4);
 });
 
 // The fit rules, swept: when check reports no overflow, the slide keeps them (break-it claim 2).
@@ -505,8 +515,15 @@ describe('a deck', () => {
   it('sets body text at one size on every slide, and continues the long slide in parts that fit', async () => {
     const laid = await layoutDeck(parseDeck(source, files)),
       bodies = new Set(laid.slides.filter(l => l.arrangement !== 'title').map(l => l.type.body));
-    // Design, "Fit": body text is one size on every slide.
+    // Design, "Fit": body text is one size on every slide, the median slide's, 30 to 40 px.
     expect([...bodies]).toEqual([STEPS[laid.body]]);
+    expect(STEPS[laid.body]).toBeGreaterThanOrEqual(30);
+    expect(STEPS[laid.body]).toBeLessThanOrEqual(40);
+    // The dense slide fits alone only under the deck's body: it continues, and the deck keeps
+    // its size.
+    const deck = parseDeck(source, files),
+      alone = await layoutSlide(deck, deck.slides.find(x => x.id === 'runbook')!);
+    expect(alone.type.body).toBeLessThan(STEPS[laid.body]);
     const runbook = laid.slides.filter(l => l.slide.id === 'runbook');
     expect(runbook.length).toBeGreaterThan(1);
     expect(runbook.map(l => l.name)).toEqual(

@@ -159,14 +159,21 @@ column`, `layout why.diagram flow direction=down`, `order why points why.diagram
 
 Fit is decided for the whole deck, not per slide, so body text is one size on every slide.
 
-The ladder, in order:
+The ladder, for one slide, in order:
 
 1. Try the arrangements.
 2. Tighten spacing one step.
-3. Take the deck's body type down one scale step, to a floor (proposed: 20 px at 1080p; 18 pt on a poster).
-4. On a deck, continue the slide at a block or bullet boundary, with "(continued)" in the title. On a poster or card, report an error.
+3. Take the body type down one scale step, to a floor (20 px at 1080p).
 
-`config fit=strict` makes steps 3 and 4 errors, for CI.
+Each slide with blocks finds the largest body step at which it fits. The deck takes the median of
+those steps (the lower one of an even count), kept between 30 and 40 px at 1080p. Title slides and
+slides with no blocks do not count. A slide that does not fit at the deck's body continues at a
+block or bullet boundary, with "(continued)" in the title. One dense slide does not shrink the
+others. Nested points draw one step under the body.
+
+The floor matters for a card or poster, which has one slide and cannot continue: below the floor,
+`check` reports an error. `config fit=strict` makes continuation an error, for CI: a slide that
+fits only under the deck's body is reported instead of continued.
 
 New `check` codes, each with the ids and a fix:
 

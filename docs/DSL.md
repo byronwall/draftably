@@ -1871,23 +1871,26 @@ floor is 20 px at 1080 pixels high. Below that, `check` reports overflow.
 Text alone starts under the title, at the normal gap, so a text slide has no empty band
 between its title and its first line. Blocks with a diagram or a card sit as one band in the
 space under the title: when the band is shorter than that space, 38% of the spare height goes
-above it and the rest below. A row of cards stands at least 60% of the space.
+above it and the rest below. A row of cards is as tall as the tallest card's text, and each card in
+the row has that height.
 
 A text column beside a diagram holds at least about 28 characters a line. When a larger diagram
 label leaves it narrower, the layout takes a smaller label or puts the text above.
 
 ### One size for the deck
 
-Body text is one size on every slide, and so is the diagram label policy. The deck takes the
-largest body step at which every slide fits. A slide that does not fit at the floor does not pull
-the deck down: it continues on the next slide, and the deck stays at 30 px or less.
+Body text is one size on every slide, and so is the diagram label policy. Each slide with blocks
+finds the largest body step at which it fits. The deck takes the median of those steps, the lower
+one of an even count, and keeps it between 30 and 40 px. Title slides do not count. A slide that
+does not fit at the deck's body does not pull the deck down: it continues on the next slide.
+Nested points draw one step under the body.
 
 A continued slide breaks between blocks or between top-level points, never inside a point. Each
 part takes " (continued)" after the title, and the parts hold about the same number of points.
 Every part shows the slide's diagram. The parts are named `<slide>~2`, `<slide>~3`, and so on.
 
-With `config fit=strict`, a slide that fits only under 30 px, or does not fit at all, is an
-`[overflow]` error. Nothing continues.
+With `config fit=strict`, a slide that fits only under the deck's body, or does not fit at all,
+is an `[overflow]` error. Nothing continues.
 
 ### Build steps
 
