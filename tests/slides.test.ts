@@ -958,6 +958,26 @@ describe('other blocks', () => {
     expect(stats[0].y).toBe(stats[1].y);
     expect(stats[0].w).toBeCloseTo(stats[1].w, 6);
     for (const b of l.blocks) expect(inside(b, l.frame), b.id).toBe(true);
+    // The stats are the headline: their values are the largest type on the slide, and the
+    // blocks fill the free area as on any other slide.
+    for (const b of stats)
+      if (b.kind === 'stat') expect(b.value.size).toBeGreaterThan(l.type.title);
+    expect(coverage(l)).toBeGreaterThanOrEqual(0.5);
+    const deck = await layoutDeck(parseDeck(read('deck'), files, imagesOf('deck')));
+    expect(coverage(deck.slides.find(x => x.name === 'numbers')!)).toBeGreaterThanOrEqual(0.5);
+  });
+
+  it('warns image-format for a WebP, which PNG and PDF exports cannot draw', async () => {
+    // A 1x1 lossless WebP: RIFF header, VP8L chunk.
+    const webp = Uint8Array.from([
+      0x52, 0x49, 0x46, 0x46, 0x1a, 0, 0, 0, 0x57, 0x45, 0x42, 0x50, 0x56, 0x50, 0x38, 0x4c, 0x0d,
+      0, 0, 0, 0x2f, 0, 0, 0, 0x10, 0x07, 0x10, 0x11, 0x11, 0x88, 0x88, 0xfe, 0x07, 0,
+    ]);
+    const source = 'slide s "A slide"\nimage src="a.webp" alt="A dot"',
+      deck = parseDeck(source, files, { 'a.webp': { bytes: webp } });
+    const b = deck.slides[0].blocks[0];
+    expect(b.kind === 'image' && b.img?.type).toBe('webp');
+    expect((await layoutDeck(deck)).diagnostics.map(d => d.code)).toContain('image-format');
   });
 
   it('never splits a quote: a continued slide draws it whole, once', async () => {
