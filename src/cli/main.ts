@@ -323,11 +323,20 @@ async function maybePng(
   args: string[],
   source?: string,
   slide = false,
+  /** A print page: the PNG's resolution is `--dpi`, 150 unless set. */
+  print?: { w: number; h: number },
 ) {
   const out = option(args, '--png');
   if (!out) return false;
-  let scale = Number(option(args, '--scale') ?? (slide ? 1 : 2));
-  if (!(scale > 0 && scale <= 8)) throw new UsageError('--scale must be from 0 to 8.');
+  const dpi = option(args, '--dpi');
+  if (dpi !== undefined && !print)
+    throw new UsageError(
+      '--dpi sets the resolution of a print page (page a1, page a4); this page is in pixels, so use --scale.',
+    );
+  let scale = print
+    ? printScale(Number(dpi ?? 150), print)
+    : Number(option(args, '--scale') ?? (slide ? 1 : 2));
+  if (!print && !(scale > 0 && scale <= 8)) throw new UsageError('--scale must be from 0 to 8.');
   const maxWidth = option(args, '--max-width');
   if (maxWidth !== undefined && !(Number(maxWidth) >= 1))
     throw new UsageError('--max-width must be a number of pixels.');
@@ -338,6 +347,23 @@ async function maybePng(
   const { w, h } = await writePng(drawing, out, scale, source, strip);
   console.log(`Wrote ${out} (${w}×${h}).`);
   return true;
+}
+
+/** Most pixels a print page's PNG may hold: an A0 poster at 150 dpi is 35 million. */
+const MAX_PRINT_PIXELS = 60_000_000;
+
+/** The PNG scale of a print page `w` by `h` mm at `dpi`, refused past `MAX_PRINT_PIXELS`. */
+function printScale(dpi: number, page: { w: number; h: number }) {
+  if (!(dpi >= 36 && dpi <= 1200)) throw new UsageError('--dpi must be from 36 to 1200.');
+  const px = (mm: number) => Math.ceil((mm / 25.4) * dpi),
+    pixels = px(page.w) * px(page.h);
+  if (pixels > MAX_PRINT_PIXELS) {
+    const most = Math.floor(Math.sqrt(MAX_PRINT_PIXELS / ((page.w / 25.4) * (page.h / 25.4))));
+    throw new UsageError(
+      `--dpi ${dpi} on a ${Math.round(page.w)}×${Math.round(page.h)} mm page makes ${px(page.w)}×${px(page.h)} px (${(pixels / 1e6).toFixed(1)} million); the limit is ${MAX_PRINT_PIXELS / 1e6} million. Use --dpi ${most} or less, or print the PDF.`,
+    );
+  }
+  return dpi / 96;
 }
 
 /** Check one file and print its notes, each prefixed by `tag`; 1 if it has errors. */
@@ -451,7 +477,7 @@ function outlineText(laid: Awaited<ReturnType<typeof layoutDeck>>) {
 }
 
 /** What `inspect` prints for a slide: the page, the type it chose and each block's box. */
-const slideGeometry = (l: SlideLayout) => ({
+const slideGeometry = (l: SlideLayout): Record<string, unknown> => ({
   slide: l.name,
   title: l.slide.title,
   steps: l.steps.length,
@@ -466,6 +492,16 @@ const slideGeometry = (l: SlideLayout) => ({
     w: Math.round(b.w),
     h: Math.round(b.h),
   })),
+  ...(l.panels
+    ? {
+        panels: l.panels.map(p => ({
+          ...slideGeometry(p.layout),
+          box: { x: Math.round(p.x), y: Math.round(p.y), w: Math.round(p.w), h: Math.round(p.h) },
+          column: p.column + 1,
+          span: p.span,
+        })),
+      }
+    : {}),
 });
 
 /** `file.draft#slide`: the file and the slide it names. */
@@ -635,7 +671,7 @@ export async function main(argv: string[]): Promise<number> {
               imagesOf([layout.slide]),
             ),
             draw = () => renderSlideSvg(layout, step, href);
-          if (await maybePng(draw, rest, embed(source), true)) return 0;
+          if (await maybePng(draw, rest, embed(source), true, deck.page.print)) return 0;
           if (flag('--svg')) process.stdout.write(withSource(draw(), source));
           else console.log(JSON.stringify(slideGeometry(layout), null, flag('--json') ? 0 : 2));
           return 0;

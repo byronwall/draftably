@@ -25,7 +25,7 @@ import {
   type SourceDoc,
   type Statement,
 } from '../dsl/syntax';
-import { hasSlides, parseDeck } from '../dsl/slides';
+import { hasSlides, isSection, parseDeck } from '../dsl/slides';
 
 const ID = /^[A-Za-z_][A-Za-z0-9_.-]*$/;
 
@@ -43,7 +43,7 @@ const ID = /^[A-Za-z_][A-Za-z0-9_.-]*$/;
  */
 function find(source: string, target: string) {
   const whole = readSource(source),
-    kind = /^(node|group|edge|action|slide)\./.exec(target)?.[1],
+    kind = /^(node|group|edge|action|slide|panel)\./.exec(target)?.[1]?.replace('panel', 'slide'),
     id = kind ? target.slice(kind.length + 1) : target;
   if (!hasSlides(whole)) {
     const s = kind === 'slide' ? undefined : findIn(whole, id, kind);
@@ -101,7 +101,7 @@ function find(source: string, target: string) {
 /** A deck's slides: each `slide` line and the lines up to the next one, as a doc of its own. */
 function sections(doc: SourceDoc) {
   const heads = doc.lines.flatMap((line, i) =>
-    line.kind === 'statement' && line.command === 'slide' ? [i] : [],
+    line.kind === 'statement' && isSection(line.command) ? [i] : [],
   );
   return heads.map((from, k) => {
     const to = heads[k + 1] ?? doc.lines.length,
@@ -218,9 +218,9 @@ export function removeIds(source: string, ids: string[]) {
   for (const target of ids) {
     const { doc, s, id, model, done } = find(next, target);
     if (isEdge(s)) removeEdge(doc, id);
-    else if (s.command === 'slide')
+    else if (isSection(s.command))
       throw new DslError(
-        `${id} is a slide: its lines run to the next slide line. Remove them in the source.`,
+        `${id} is a ${s.command}: its lines run to the next ${s.command} line. Remove them in the source.`,
         s.line,
       );
     else if (s.body && s.command === 'group')
@@ -298,7 +298,7 @@ export function renameId(source: string, target: string, to: string) {
       `${from} is a table or a row a table's -> names. Rename it in the source, with its body and every -> to it.`,
       own.line,
     );
-  const slide = own.command === 'slide';
+  const slide = isSection(own.command);
   if (
     declaration(doc, to) ||
     edgeStatement(doc, to) ||

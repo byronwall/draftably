@@ -246,6 +246,8 @@ export function checkImageCount(count: number, line: number) {
 
 /** The sizes these blocks draw in: a slide's `typeScale`, of which they read these. */
 export interface BlockType {
+  /** Pixels per ladder pixel (`pageScale`): 1 at 1080 high. */
+  unit: number;
   floor: number;
   body: number;
   heading: number;
@@ -257,7 +259,7 @@ export interface BlockType {
   quoteAlone: number;
 }
 
-const scaleOf = (t: BlockType) => t.floor / 20;
+const scaleOf = (t: BlockType) => t.unit;
 
 // --- Stats --------------------------------------------------------------------------------------
 

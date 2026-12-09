@@ -668,6 +668,8 @@ const SLIDE_WORDS: Record<string, string> = {
     'A table block belongs to a slide. Add a slide line above it, or draw a table in a diagram with a code node and table=on.',
   slide:
     'This file is a slide deck, which this view cannot draw or edit yet. Draw a slide with draftably inspect file.draft#<slide> --png.',
+  panel:
+    'This file is a poster or document of panels, which this view cannot draw or edit yet. Draw it with draftably inspect file.draft --png.',
 };
 
 /**
@@ -800,7 +802,11 @@ export function parseModel(source: string | SourceDoc, files?: CodeFiles): Model
     if (Object.hasOwn(SLIDE_WORDS, command))
       fail(
         SLIDE_WORDS[
-          doc.lines.some(l => l.kind === 'statement' && l.command === 'slide') ? 'slide' : command
+          doc.lines.some(
+            l => l.kind === 'statement' && (l.command === 'slide' || l.command === 'panel'),
+          )
+            ? 'slide'
+            : command
         ],
       );
     // Only a code node takes a body; the node and group case says so for those two.

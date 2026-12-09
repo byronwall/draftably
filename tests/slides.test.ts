@@ -272,7 +272,7 @@ describe('slides', () => {
       expect(hasSlides(readSource(fs.readFileSync(`examples/${f}`, 'utf8'))), f).toBe(false);
     expect(() => parseModel('page 16:9\nnode a "A"')).toThrow(/Line 1: page sets the frame/);
     expect(() => parseModel('text <<MD\n  - a\nMD')).toThrow(/belongs to a slide/);
-    expect(() => parseDeck('page a4\nslide x "X"')).toThrow(/Print pages \(a4\) come in a later/);
+    expect(() => parseDeck('page a9\nslide x "X"')).toThrow(/Unknown page size a9/);
   });
 
   it('formats a deck without changing it, and keeps it through set, rm and mv', () => {
