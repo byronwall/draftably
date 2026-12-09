@@ -153,7 +153,9 @@
   cursor: grab;
 }
 
-.stage[data-tool='select']:not(.is-dragging):not(.is-gesture) .group:not(.selected):hover .group-bg {
+.stage[data-tool='select']:not(.is-dragging):not(.is-gesture)
+  .group:not(.selected):hover
+  .group-bg {
   stroke-opacity: 1;
   stroke: color-mix(in srgb, var(--accent) 85%, transparent);
   stroke-width: 2;
@@ -221,7 +223,9 @@
   pointer-events: stroke;
 }
 
-.stage[data-tool='select']:not(.is-dragging):not(.is-gesture) .edge:not(.selected):hover .edge-line {
+.stage[data-tool='select']:not(.is-dragging):not(.is-gesture)
+  .edge:not(.selected):hover
+  .edge-line {
   stroke: color-mix(in srgb, var(--accent) 70%, transparent);
   stroke-width: 2.2;
 }
@@ -360,7 +364,9 @@
 
 .refused-chip text {
   fill: var(--danger);
-  font: 500 12px/1 system-ui, sans-serif;
+  font:
+    500 12px/1 system-ui,
+    sans-serif;
 }
 
 .stage.drop-refused,

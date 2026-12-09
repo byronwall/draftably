@@ -118,8 +118,11 @@ export function createEditor(s: DocumentPart & ScenePart) {
   const forgetCanvasRect = () => (rectCache = null);
   const canvasRect = () =>
     (rectCache ??= canvas?.getBoundingClientRect() ?? new DOMRect(0, 0, 1, 1));
-  window.addEventListener('resize', forgetCanvasRect);
-  window.addEventListener('scroll', forgetCanvasRect, true);
+  // Sessions also run without a window, in the edit tests.
+  if (typeof window?.addEventListener === 'function') {
+    window.addEventListener('resize', forgetCanvasRect);
+    window.addEventListener('scroll', forgetCanvasRect, true);
+  }
 
   /**
    * Size of the canvas in pixels. Tracks resizes reactively, but reads the element directly so

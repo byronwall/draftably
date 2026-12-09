@@ -1156,11 +1156,7 @@ function placeSelection(
         ['y', num(Math.max(0, at.y))],
       ];
       addRefinement(source, statement(is.pinned ? 'pin' : 'stay', [bare(sourceId)], xy));
-      notes.push(
-        is.pinned
-          ? `Pinned ${titleOf(id)}`
-          : `Released the pin on ${titleOf(id)}`,
-      );
+      notes.push(is.pinned ? `Pinned ${titleOf(id)}` : `Released the pin on ${titleOf(id)}`);
     } else if (moved && now) {
       clearPosition(source, sourceId);
       if (is.pinned) {
@@ -1191,8 +1187,7 @@ function placeSelection(
         notes.push(`Placed ${titleOf(id)}`);
       } else if (swim && sid(parentOf(id)) !== 'root') {
         // The step's `in=` is already written; inside a lane its rank comes from its connections.
-        if (parentChanged)
-          notes.push(`Moved ${titleOf(id)} to ${titleOf(parentOf(id) ?? 'root')}`);
+        if (parentChanged) notes.push(`Moved ${titleOf(id)} to ${titleOf(parentOf(id) ?? 'root')}`);
         else keptStep = true;
         structural.add(sourceId);
       } else if (

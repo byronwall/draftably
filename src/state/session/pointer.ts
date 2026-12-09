@@ -755,7 +755,8 @@ export function createPointer(
         .sort((p, q) => p - q),
       gap = gaps.length ? Math.max(0, gaps[Math.floor(gaps.length / 2)]) : 24,
       room = size(block, along) + gap,
-      home = scope === (findObject(s.doc, g.id!)!.parentId ?? 'root') ? g.refRect![along] : Infinity;
+      home =
+        scope === (findObject(s.doc, g.id!)!.parentId ?? 'root') ? g.refRect![along] : Infinity;
     let cursor = Math.min(line[0][along], home);
     const shift: Record<string, { dx: number; dy: number }> = {};
     let slotAt = cursor;
@@ -777,7 +778,12 @@ export function createPointer(
         along === 'x'
           ? { x: slotAt, y: cross, w: block.w, h: block.h }
           : { x: cross, y: slotAt, w: block.w, h: block.h };
-    return { mark, slot, shift: Object.keys(shift).length ? shift : undefined, key: `${scope}:${index}` };
+    return {
+      mark,
+      slot,
+      shift: Object.keys(shift).length ? shift : undefined,
+      key: `${scope}:${index}`,
+    };
   }
 
   /**
@@ -793,9 +799,7 @@ export function createPointer(
     if (at < 0 || to === at) return undefined;
     const order = edges.map(e => e.id);
     order.splice(to, 0, ...order.splice(at, 1));
-    const broken = edges.find(
-      e => e.replyTo && order.indexOf(e.replyTo) > order.indexOf(e.id),
-    ),
+    const broken = edges.find(e => e.replyTo && order.indexOf(e.replyTo) > order.indexOf(e.id)),
       name = (id: string) => `“${edges.find(e => e.id === id)?.label || id}”`,
       refused = broken
         ? `${name(broken.id)} answers ${name(broken.replyTo!)}, so it stays below it.`
