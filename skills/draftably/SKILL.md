@@ -554,7 +554,8 @@ show platform data like=plat focus=api,orders,db
   never implied; `check` suggests it when two slides in a row share boxes.
 - `map=on` adds a small locator of the whole model with this view filled in.
 - `check` warns `unshown` for a model object no slide shows, and `crowded-view` when a view does
-  not fit at the floor, with a fix (`collapse=` a group, or two slides). An unknown id is an
+  not fit at the floor, with a fix: `collapse=` a group, or the exact `show` lines of each part.
+  A `timeline` or `lanes` model draws whole: use `show all`. An unknown id is an
   error that names the nearest one. `set`, `rm` and `mv` on a model object change every slide;
   `rm` says which slides showed it. `outline` lists what each slide shows.
 

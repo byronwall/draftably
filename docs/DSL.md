@@ -1899,28 +1899,31 @@ same diagram block, `<slide>.diagram`, and may connect to shown objects; they ma
 model id. References, anchors, `build`, `state`, `note near=`, `legend` and `footnote` work with
 shown objects as with the slide's own.
 
-| Option         | Effect                                                                                                                                                                                                                                              |
-| -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `collapse=a,b` | Draws each group as one box in a pale shade of its color, stacked, with its node count as a badge. Edges to its members end on the box; two that become the same edge are drawn once, with a label only when both say the same.                     |
-| `focus=a,b`    | Puts these in focus and fades the rest, as a `state` does. It never moves anything.                                                                                                                                                                 |
-| `context=1`    | Adds the objects one edge away (`2`: two edges) as dashed, neutral stubs at the top level, with faded lines to them. A stub does not count as shown.                                                                                                |
-| `state=id`     | Draws the slide in a `state` written in the model.                                                                                                                                                                                                  |
-| `like=slide`   | Keeps each box it shares with that earlier slide where that slide put it. See below.                                                                                                                                                                |
-| `map=on`       | Adds a small locator of the whole model, group outlines only, with this view's groups and nodes filled in the theme's second color. It sits in a free corner of the diagram, or just outside it. A model of more than 400 objects draws no locator. |
+| Option         | Effect                                                                                                                                                                                                                                                                                                                                                               |
+| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `collapse=a,b` | Draws each group as one box in a pale shade of its color, stacked, with its node count as a badge. Edges to its members end on the box; two that become the same edge are drawn once, with a label only when both say the same.                                                                                                                                      |
+| `focus=a,b`    | Puts these in focus and fades the rest, as a `state` does. It never moves anything.                                                                                                                                                                                                                                                                                  |
+| `context=1`    | Adds the objects one edge away (`2`: two edges) as dashed, neutral stubs at the top level, with faded lines to them. A stub does not count as shown.                                                                                                                                                                                                                 |
+| `state=id`     | Draws the slide in a `state` written in the model.                                                                                                                                                                                                                                                                                                                   |
+| `like=slide`   | Keeps each box it shares with that earlier slide where that slide put it. See below.                                                                                                                                                                                                                                                                                 |
+| `map=on`       | Adds a small locator of the whole model, group outlines only, with this view's groups and nodes filled in the theme's second color. It has one size on the page, and sits at the bottom right of the space under the title when no box comes near; otherwise in a free corner of the diagram, or just outside it. A model of more than 400 objects draws no locator. |
 
 What the model keeps in a view: `layout` and `order` lines of drawn groups, `size`, `near` and
 `align` between drawn objects, `range` lines, notes `near=` a drawn object, and legend entries
 for colors a drawn object wears. `stay`, `pin` and `nudge` were written for the whole drawing and
 apply only to `show all`, as do free notes and footnotes. A part of a model whose root is a plain
-`flow` may read in either direction, so its root's `direction=` does not bind a part.
+`flow` may read in either direction, so its root's `direction=` does not bind a part. A tree or
+mind map whose `root=` the view leaves out centres on the first drawn node that no drawn edge
+leads into. A model whose root layout is a `timeline` or `lanes` draws whole: a `show` line other
+than `show all` is an error that says so.
 
 `like=plat` draws the slide at the label size `plat` drew at, with its gaps, and writes each
 shared object (same id, same kind, same group) as a soft position where `plat` put it. When both
 slides hold only their diagram under a title of the same height, the shared boxes land at the
 same page coordinates, and the two drawings are placed together as one picture. When they do not,
 the boxes keep their places relative to each other, and `check` says so with an `info` line. The
-run tries label sizes from the largest each slide takes alone down to the floor, and takes the
-first at which every slide fits. `like=` is never implied: `check` prints an `info` that suggests
+run tries label sizes from the smallest of the sizes each slide takes alone down to the floor,
+and takes the first at which the run is one picture. `like=` is never implied: `check` prints an `info` that suggests
 it when two slides in a row share two or more boxes.
 
 `set`, `rm` and `mv` on a model object change it on every slide. `rm` takes it out of every
@@ -1933,7 +1936,9 @@ renames it in `like=`. `draftably outline` lists what each slide shows.
 The type scale comes from the page height. At 1080 pixels high the steps are 20, 22, 24, 27, 30,
 32, 36, 40, 48, 56 and 72 px. Slide titles are 56 and a title slide's title is 72. The diagram's
 node titles use a label step from the same scale, at most 32 and always under the body, set
-through the theme's type and padding. Icons and line widths grow with it. The diagram is laid
+through the theme's type and padding. A diagram that is the slide's only block has no body to
+stay under: its label grows to 48, one step under the slide title, until the drawing fills the
+space under the title. Icons and line widths grow with it. The diagram is laid
 out at that size and not scaled after layout.
 
 The layout takes the largest type that fits. It starts with body text at 40 and the diagram's
@@ -1998,6 +2003,18 @@ warning line 6: Slide crowded: point 1 of points runs to 4 lines. Keep a point t
 warning line 4: Slide crowded has 12 points. Keep six or fewer: merge points, or split the slide. [many-points]
 warning line 50: Slide all: show draws 13 boxes; at slide type (24 px labels) they need 2265×1555, and the space under the title is 1744×825. Show a part: collapse=ns_shop,ns_data,ns_ops, then show each of ns_shop, ns_data, ns_ops on its own slide. [crowded-view]
 ```
+
+When the view has a group to collapse, the fix names it. When it has none (a long chain, a wide
+row, or one group with no groups inside), the fix cuts the boxes in order along their edges into
+as many parts as the drawing is too large for, and prints the lines to write. Each part starts
+with the box the one before it ended on, so the reader keeps their place:
+
+```text
+warning line 30: Slide all: show draws 10 boxes; ... Show a part: show it on 2 slides: `show intake classify outage link billing vip` then `show vip priority general resolved finance`. [crowded-view]
+```
+
+A view with `context=` stubs first says to drop them, since stubs crowd a part as much as its own
+boxes.
 
 A `show` line that names an id the model does not have, in its ids or in `collapse=`, `focus=` or
 `like=`, is an error that names the nearest valid id. A view of more than 60 boxes is crowded
