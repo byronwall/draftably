@@ -1067,8 +1067,8 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
 
   /**
    * Ask the local server for the session of `file` (a path relative to the served folder).
-   * Resolves false when the server has no such file, and null when a later open superseded this
-   * one before it began.
+   * Resolves false when the server has no such file, and null when a later open or `cancelOpen`
+   * superseded this one, whatever the server answered.
    */
   async function openFileSession(file: string): Promise<boolean | null> {
     // Saves keep going to the open file until this one's session is begun.
@@ -1079,10 +1079,11 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
       const res = await fetch(`./api/session${query}`, {
         headers: { accept: 'application/json' },
       });
-      if (!res.ok || !res.headers.get('content-type')?.includes('application/json')) return false;
+      if (!res.ok || !res.headers.get('content-type')?.includes('application/json'))
+        return ticket === opening ? false : null;
       info = { ...(await res.json()), file };
     } catch {
-      return false;
+      return ticket === opening ? false : null;
     }
     await useServedIconSets();
     // Edits made in the open file while this one was asked for are saved to it first.
@@ -1113,6 +1114,8 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
 
   /** Counts file opens, so only the newest one begins its session. */
   let opening = 0;
+  /** A newer navigation took over: an open still on its way must not begin its session. */
+  const cancelOpen = () => void ++opening;
 
   /** Wait for a save in flight, so leaving the file never drops an edit. */
   async function settleSave() {
@@ -1409,6 +1412,7 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
     reflowSelectedGroup,
     removeStaleLines,
     openFileSession,
+    cancelOpen,
     prefetchFile,
     settleSave,
     closeFileSession,

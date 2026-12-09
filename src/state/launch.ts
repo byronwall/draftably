@@ -208,6 +208,9 @@ const leaveHandlers: Array<() => void> = [];
 /** Register work to close before the page shows another file, such as an open Compare. */
 export const onLeaveFile = (handler: () => void) => void leaveHandlers.push(handler);
 
+/** Counts navigations, so an older one can tell that a newer one started while it waited. */
+let turn = 0;
+
 /**
  * Open a served file, or the start page, without reloading the page, so the current drawing
  * stays on screen until the next one is ready. Anything else (an example, another site, an edited
@@ -224,9 +227,13 @@ export async function go(url: string, { push = true } = {}) {
     (!file && !toStart)
   )
     return location.assign(url);
+  // The newest navigation owns the view and the URL: an older one drops its work when it resumes.
+  const mine = ++turn;
+  activeSession().cancelOpen();
   activeSession().prepareForEdit();
   for (const handler of leaveHandlers) handler();
   await activeSession().settleSave();
+  if (mine !== turn) return;
   if (file) {
     const switching = activeSession().fileSession()?.file !== file;
     const opened = switching ? await activeSession().openFileSession(file) : true;

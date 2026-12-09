@@ -360,3 +360,101 @@ it('keeps the caption with the pasted table when the user saves the paste over t
   await saveCaption(s, token);
   expect(captioned(s.currentSource())).toBe(TABLE[0]);
 });
+
+// --- #742: a file open after a newer Back or Start ------------------------------------------------
+
+/**
+ * `a.draft` open at its URL in a served folder, with each later session GET held. `go` is the
+ * in-place navigation that link clicks and the Back button run.
+ */
+async function served(onPut?: () => Promise<Response>) {
+  const page = { href: '', origin: '', pathname: '', search: '', assign: vi.fn() };
+  const show = (href: string) => {
+    const url = new URL(href, 'http://local/');
+    Object.assign(page, {
+      href: url.href,
+      origin: url.origin,
+      pathname: url.pathname,
+      search: url.search,
+    });
+  };
+  show('/?file=a.draft');
+  vi.stubGlobal('location', page);
+  vi.stubGlobal('history', { pushState: (_: unknown, __: string, href: string) => show(href) });
+  let holding = false;
+  const fs = server({ hold: () => holding, onPut });
+  const s = await session();
+  (await import('../src/state/active-session')).setActiveSession(s);
+  (await import('../src/state/workspace')).setWorkspace({ files: [] } as never);
+  const launch = await import('../src/state/launch');
+  await s.openFileSession('a.draft');
+  await settle(s);
+  holding = true;
+  /** Wait until `count` session GETs are held. */
+  const asked = async (count: number) => {
+    for (let i = 0; i < 200 && fs.held.length < count; i++) await tick();
+    expect(fs.held).toHaveLength(count);
+  };
+  return { fs, s, page, asked, ...launch };
+}
+
+it('keeps the start page when an older file open answers after Start', async () => {
+  const { fs, s, page, asked, go, launchView, startUrl, fileUrl } = await served();
+  const older = go(fileUrl('b.draft')); // a click whose GET is slow
+  await asked(1);
+  await go(startUrl());
+  expect(launchView()).toBe('start');
+  fs.held[0].answer();
+  await older;
+  await settle(s);
+  expect(launchView()).toBe('start');
+  expect(s.fileSession()).toBeNull();
+  expect(page.search).toBe('');
+  expect(page.assign).not.toHaveBeenCalled();
+});
+
+it('keeps the file Back returned to when the older file open answers late', async () => {
+  const { fs, s, page, asked, go, launchView, fileUrl } = await served();
+  const older = go(fileUrl('b.draft'));
+  await asked(1);
+  await go(fileUrl('a.draft'), { push: false }); // Back: the URL is a.draft again
+  fs.held[0].answer();
+  await older;
+  await settle(s);
+  expect(s.fileSession()?.file).toBe('a.draft');
+  expect(s.currentSource()).toBe(src('A on disk'));
+  expect(page.search).toBe('?file=a.draft');
+  expect(launchView()).toBe('file');
+});
+
+it('never reloads the page for an older file open that fails after Start', async () => {
+  const { fs, page, asked, go, launchView, startUrl, fileUrl } = await served();
+  const older = go(fileUrl('gone.draft'));
+  await asked(1);
+  await go(startUrl());
+  fs.held[0].fail();
+  await older;
+  expect(page.assign).not.toHaveBeenCalled();
+  expect(launchView()).toBe('start');
+});
+
+it('drops an older navigation that still waits on a save when Back comes', async () => {
+  let land = () => {};
+  const { fs, s, page, go, fileUrl } = await served(
+    () => new Promise(resolve => (land = () => resolve(Response.json({ revision: 'a2' })))),
+  );
+  void s.typeSource(src('My edit'), 1);
+  for (let i = 0; i < 200 && s.fileStatus() !== 'saving'; i++) await tick();
+  expect(s.fileStatus()).toBe('saving');
+  const older = go(fileUrl('b.draft')); // waits for the save before it asks for b.draft
+  const back = go(fileUrl('a.draft'), { push: false });
+  land();
+  await back;
+  for (let i = 0; i < 50; i++) await tick();
+  fs.held[0]?.answer();
+  await older;
+  await settle(s);
+  expect(s.fileSession()?.file).toBe('a.draft');
+  expect(s.currentSource()).toBe(src('My edit'));
+  expect(page.search).toBe('?file=a.draft');
+});
