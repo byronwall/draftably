@@ -834,18 +834,31 @@ function reorderLine(
   source: SourceDoc,
   scene: Scene,
   scope: string,
-  id: string,
-  me: Rect,
+  moved: Map<string, Rect>,
   along: 'x' | 'y',
 ): boolean | null {
+  // The boxes dropped in this scope move as one block; the others keep their places.
   const kids = scene.objects
-    .filter(o => o.parent === scope && o.id !== id)
+    .filter(o => o.parent === scope && !moved.has(o.id))
     .map(o => ({ id: o.id, x: o.localX, y: o.localY, w: o.w, h: o.h }));
   if (!kids.length) return false;
-  const place = lineInsertion(kids, me, along);
+  const rects = [...moved.values()],
+    x = Math.min(...rects.map(r => r.x)),
+    y = Math.min(...rects.map(r => r.y)),
+    block = {
+      x,
+      y,
+      w: Math.max(...rects.map(r => r.x + r.w)) - x,
+      h: Math.max(...rects.map(r => r.y + r.h)) - y,
+    },
+    place = lineInsertion(kids, block, along);
   if (!place) return null;
   const order = place.line.map(o => o.id);
-  order.splice(place.index, 0, id);
+  order.splice(
+    place.index,
+    0,
+    ...[...moved].sort((p, q) => p[1][along] - q[1][along]).map(([o]) => o),
+  );
   // What the file draws without a new line: its `order` line, or the declarations as written.
   const written = statements(source).find(s => s.command === 'order' && s.args[0]?.value === scope),
     members = new Set(order),
@@ -859,10 +872,6 @@ function reorderLine(
     removeWhere(source, s => s.command === 'order' && s.args[0]?.value === scope);
     addRefinement(source, statement('order', [bare(scope), ...order.map(o => bare(o))]));
   }
-  removeWhere(
-    source,
-    s => ['near', 'nudge', 'stay'].includes(s.command) && members.has(s.args[0]?.value),
-  );
   return changed;
 }
 
@@ -886,6 +895,8 @@ function placeSelection(
     keptStep = false;
   // Objects whose drop was saved as structure (an order or a container), which need no anchors.
   const structural = new Set<string>(),
+    // Whether a row or column's order was rewritten by this drop (null: the drop left the line).
+    reordered = new Map<string, boolean | null>(),
     // Containers an object was moved out of: their other children close the gap it left.
     left = new Set<string>();
   // Positions are written in the containers that lay objects out, so soft groups drop out: a
@@ -1034,10 +1045,29 @@ function placeSelection(
                   : recipe === 'column'
                     ? 'y'
                     : null,
-            changed = along && reorderLine(source, scene, scope, sourceId, now, along);
+            // The boxes dropped in this scope with this one, at their new places.
+            dropped = new Map(
+              [...local]
+                .filter(([o]) => sid(parentOf(o)) === scope && !soft.has(o))
+                .map(([o, r]) => [sid(o), r]),
+            ),
+            // One answer for the block: the first of its boxes writes the line for all of them.
+            changed = !along
+              ? null
+              : reordered.has(scope)
+                ? reordered.get(scope)!
+                : reorderLine(source, scene, scope, dropped, along);
+          reordered.set(scope, changed);
           if (changed === null) return false;
           // An unchanged place in the same line falls through, so a small move is still saved.
           if (!changed && !parentChanged) return false;
+          // The line places the scope's children again, so their soft positions go.
+          const members = new Set(scene.objects.filter(o => o.parent === scope).map(o => o.id));
+          members.add(sourceId);
+          removeWhere(
+            source,
+            s => ['near', 'nudge', 'stay'].includes(s.command) && members.has(s.args[0]?.value),
+          );
           clearPosition(source, sourceId);
           notes.push(changed ? `reordered ${scope}` : `moved ${sourceId} to ${scope}`);
           structural.add(sourceId);

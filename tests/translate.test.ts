@@ -295,6 +295,39 @@ describe('drops that change structure', () => {
     expect(x('orders')).toBeLessThan(x('payments'));
   });
 
+  const row = `layout g row
+group g "G"
+node a "A" in=g
+node b "B" in=g
+node c "C" in=g
+node d "D" in=g
+node e "E" in=g
+`;
+
+  it('orders two boxes dragged together past a sibling in one pass', () => {
+    // The pair's middle lands just past c's middle: the row reads c a b d e.
+    const { text, scene } = edit(row, 'Move objects', ['a', 'b'], d => {
+      const { a, b, c } = d.layout.nodes,
+        by = c.x + c.w / 2 - (a.x + b.x + b.w) / 2 + 4;
+      d.layout.nodes.a.x += by;
+      d.layout.nodes.b.x += by;
+    });
+    expect(text).toMatch(/^order g c a b d e$/m);
+    expect(hints(text)).toEqual([]);
+    const x = (id: string) => scene.byId.get(id)!.x;
+    expect(['c', 'a', 'b', 'd', 'e'].map(x)).toEqual(
+      [...['c', 'a', 'b', 'd', 'e'].map(x)].sort((p, q) => p - q),
+    );
+  });
+
+  it("keeps a sibling's own position line when a box moves a few pixels in its place", () => {
+    const { text } = edit(`${row}nudge e dx=0 dy=10\n`, 'Move objects', ['b'], d => {
+      d.layout.nodes.b.x += 6;
+    });
+    expect(text).toMatch(/^nudge e dx=0 dy=10$/m);
+    expect(text).not.toMatch(/^order /m);
+  });
+
   it('moves a step to another swim lane with its `in=` alone', () => {
     const { text, scene } = edit(lanes, 'Move objects', ['link'], d => {
       const opens = d.layout.nodes.opens;
