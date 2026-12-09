@@ -106,7 +106,11 @@ export function drawSvg(source: string, opts: DrawOptions, notes?: RuntimeNote[]
 let ready: Promise<unknown> | undefined;
 const engine = {
   Resvg,
-  fonts: { fontBuffers: [sans500, sans600, serif600, mono500, sans400, sans700, sans400i].map(b => new Uint8Array(b)) },
+  fonts: {
+    fontBuffers: [sans500, sans600, serif600, mono500, sans400, sans700, sans400i].map(
+      b => new Uint8Array(b),
+    ),
+  },
 };
 
 function checkPixels(svg: string, scale: number) {
