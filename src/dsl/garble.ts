@@ -276,7 +276,15 @@ function bodyLines(lines: string[], body: Body, owner: string, v: Visit): string
     // A diff's hunk header (`@@ -3,6 +3,4 @@`) numbers the lines after it: its digits place
     // things, so it keeps them as a pattern does.
     return lines.map(l => v.text(l, 'code', /^\s*@@ .* @@/.test(l) ? 'regex' : 'code', owner));
-  if (body === 'prose' || body === 'cells' || body === 'text')
+  // A table sizes each column by its cells, so each cell keeps its own width.
+  if (body === 'cells')
+    return lines.map(l =>
+      l
+        .split('|')
+        .map(cell => v.text(cell, 'prose', 'label', owner))
+        .join('|'),
+    );
+  if (body === 'prose' || body === 'text')
     return lines.map(l => v.text(l, 'prose', 'label', owner));
   return lines.flatMap(raw => {
     const m = /^(\s*)([-+~]\s+)?(\S+)(.*)$/.exec(raw);
@@ -564,29 +572,46 @@ function drawnWord(pool: Pool, piece: string, faces: FaceId[], acc: number[]): s
 
 /** A letter outside ASCII: another letter near it in the same script, of the same width. */
 /**
- * A run of digits with every digit changed: numbers in text are data (a phone number, a total).
- * Each digit takes the width nearest to closing the line's error, as `drawnWord` does; ties go
- * by the run's hash, so one digit does not always become the same other digit.
+ * A line's digits, every one changed: numbers in text are data (a phone number, a total). Few
+ * digits share a width (`1` is narrow), so one digit at a time leaves the line wider or narrower;
+ * the digits are picked together instead, for the total width error nearest zero (a search over
+ * the errors they can reach, kept to the `DIGIT_STATES` smallest). Ties go by the digits' hash,
+ * so one digit does not always become the same other digit. `acc` takes the error that is left.
  */
-function otherDigits(run: string, faces: FaceId[], acc: number[]): string {
-  const h = hash(run);
-  return [...run]
-    .map((o, i) => {
-      let best = '',
-        score = Infinity;
+function otherDigits(digits: string, faces: FaceId[], acc: number[]): string {
+  const h = hash(digits),
+    pick = (i: number, k: number) => String((h + i * 7 + k) % 10);
+  if (!faces.length) return [...digits].map((o, i) => pick(i, o === pick(i, 0) ? 1 : 0)).join('');
+  const w = faces.map(f => [...'0123456789'].map(d => width(d, f))),
+    score = (err: number[]) => err.reduce((n, e, f) => n + Math.abs(acc[f] + e), 0);
+  type State = { err: number[]; from: number; d: string };
+  const layers: State[][] = [[{ err: faces.map(() => 0), from: -1, d: '' }]];
+  [...digits].forEach((o, i) => {
+    const next = new Map<string, State>();
+    layers[i].forEach((st, from) => {
       for (let k = 0; k < 10; k++) {
-        const d = String((h + i * 7 + k) % 10);
+        const d = pick(i, k);
         if (d === o) continue;
-        let c = 0;
-        for (let f = 0; f < faces.length; f++)
-          c += Math.abs(acc[f] + width(d, faces[f]) - width(o, faces[f]));
-        if (c < score) [best, score] = [d, c];
+        const err = st.err.map((e, f) => e + w[f][+d] - w[f][+o]),
+          key = err.join();
+        if (!next.has(key)) next.set(key, { err, from, d });
       }
-      faces.forEach((f, j) => (acc[j] += width(best, f) - width(o, f)));
-      return best;
-    })
-    .join('');
+    });
+    layers.push(
+      [...next.values()].sort((a, b) => score(a.err) - score(b.err)).slice(0, DIGIT_STATES),
+    );
+  });
+  let at = 0,
+    out = '';
+  const last = layers[digits.length];
+  faces.forEach((_, f) => (acc[f] += last[0].err[f]));
+  for (let i = digits.length; i > 0; i--) {
+    out = layers[i][at].d + out;
+    at = layers[i][at].from;
+  }
+  return out;
 }
+const DIGIT_STATES = 2000;
 
 function otherLetter(c: string, faces: FaceId[]): string {
   const lower = c === c.toLowerCase(),
@@ -745,12 +770,27 @@ function rewrite(source: string, found: Found, pool: Pool, faces: Faces) {
         .map((line, i) => {
           const drawn = faces(lineRole(role, i), owner),
             acc = drawn.map(() => 0);
-          // Digits first: few digits share a width (`1` is narrow), so the words after them, not
-          // the digits, close the width error the line builds up.
+          // Digits first, all of the line's drawn ones together, so the words after them close
+          // the width error the digits leave.
+          let shownDigits = '';
+          letters(
+            line,
+            grammar,
+            (p, shown) => (/^[0-9]/.test(p) && shown ? (shownDigits += p) : p),
+            x => x,
+            true,
+          );
+          let next = otherDigits(shownDigits, drawn, acc);
           const numbered = letters(
             line,
             grammar,
-            (p, shown) => (/^[0-9]/.test(p) ? otherDigits(p, shown ? drawn : [], acc) : p),
+            (p, shown) => {
+              if (!/^[0-9]/.test(p)) return p;
+              if (!shown) return otherDigits(p, [], acc);
+              const out = next.slice(0, p.length);
+              next = next.slice(p.length);
+              return out;
+            },
             x => x,
             true,
           );
