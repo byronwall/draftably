@@ -639,8 +639,14 @@ function ObjectInspector(props: { id: string }) {
   const container = () => isGroup(s.doc, props.id);
   const object = () => findNode(s.doc, props.id) ?? findGroup(s.doc, props.id)!;
   const style = () => styleOf(s.doc, props.id);
-  const shapes = () =>
-    s.fileMode() ? SHAPES.filter(s => DSL_SHAPES.includes(s as never)) : SHAPES;
+  // A cell can become a marker, the seam between two cells.
+  const shapes = (): ShapeKind[] =>
+    s.fileMode()
+      ? [
+          ...SHAPES.filter(s => DSL_SHAPES.includes(s as never)),
+          ...(isCell(s.doc, props.id) || style().shape === 'marker' ? (['marker'] as const) : []),
+        ]
+      : SHAPES;
   // A file's `icon=`: on boxes, pills, circles and text, and on framed groups.
   const iconable = () =>
     s.fileMode() &&
