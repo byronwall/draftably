@@ -1,0 +1,37 @@
+deck "Platform tour"
+page 16:9
+
+group clients "Clients"
+node web "Web app" in=clients
+node mobile "Mobile app" in=clients
+group platform "Commerce platform"
+node api "API gateway" in=platform
+node orders "Orders" in=platform
+node payments "Payments" in=platform
+group data "Data"
+node db "Postgres" in=data
+node lake "Lakehouse" in=data
+edge e1 web -> api
+edge e2 mobile -> api
+edge e3 api -> orders
+edge e4 orders -> payments
+edge e5 orders -> db
+edge e6 db -> lake kind=async
+
+slide all "Three layers, one direction"
+show clients platform data collapse=platform,data
+
+slide plat "The platform turns a request into an order"
+show platform context=1 map=on
+
+slide write "A write touches three boxes"
+show platform data like=plat focus=api,orders,db
+
+slide path "A request becomes a stored order"
+text <<MD
+  - The [gateway](@api) checks the session
+  - [Orders](@orders) writes the order first
+  - [Postgres](@db) holds it before any charge
+MD
+show platform db
+build
