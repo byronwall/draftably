@@ -13,7 +13,8 @@ import path from 'node:path';
 import { renderSvg } from '../cli/svg';
 import { checkSource, compile } from '../dsl/compile';
 import { projectScene } from '../dsl/project';
-import { hasSlides, layoutSlide, parseDeck, slideSvg } from '../dsl/slides';
+import { flows } from '../dsl/pages';
+import { hasSlides, layoutDeck, layoutSlide, parseDeck, slideSvg } from '../dsl/slides';
 import { DslError, readSource } from '../dsl/syntax';
 import type { PdfOptions } from '../cli/pdf';
 import { readCodeFiles, readImageFiles } from './code-files';
@@ -127,7 +128,12 @@ export function createWorkspace(root: string): Workspace {
       const doc = readSource(source);
       if (hasSlides(doc)) {
         const deck = parseDeck(doc, files, readImageFiles(source, full, root));
-        return slideSvg(await layoutSlide(deck, deck.slides[0]));
+        // A poster or document shows its first page.
+        return slideSvg(
+          flows(deck.page)
+            ? (await layoutDeck(deck)).slides[0]
+            : await layoutSlide(deck, deck.slides[0]),
+        );
       }
       const scene = await compile(source, files);
       return renderSvg(projectScene(scene)).replace(/<style>[\s\S]*?<\/style>/, '');

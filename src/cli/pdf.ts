@@ -125,6 +125,8 @@ interface Sheet {
   svg: string;
   w: number;
   h: number;
+  /** A print page: `fit` keeps its size to the hundredth of a point, not rounded up. */
+  exact?: boolean;
 }
 
 /** Each input's pages; throws naming the first file with errors, before anything is printed. */
@@ -184,6 +186,7 @@ async function deckSheets(input: PdfInput, fail: (lines: string[]) => never) {
     fail([`Limit: ${MAX_PAGES} pages in a PDF; the deck makes ${pages}. Use fewer build steps.`]);
   const title = deck.title || path.basename(input.name, '.draft'),
     { w, h } = deck.page,
+    exact = !!deck.page.print,
     href = await exportHref('pdf', imagesOf(deck.slides));
   const sheets: Sheet[] = laid.slides.flatMap(l =>
     (l.steps.length ? l.steps.map((_, k) => k) : [undefined]).map(k => ({
@@ -191,14 +194,15 @@ async function deckSheets(input: PdfInput, fail: (lines: string[]) => never) {
       svg: renderSlideSvg(l, k, href),
       w,
       h,
+      exact,
     })),
   );
   return { input, title, pages: sheets, slides: laid.slides.length };
 }
 
 /** A page's size: the diagram's own, or the fixed size turned to the diagram's orientation. */
-function pageSize(page: PdfPage, w: number, h: number) {
-  if (page === 'fit') return [Math.ceil(w), Math.ceil(h)];
+function pageSize(page: PdfPage, w: number, h: number, exact = false) {
+  if (page === 'fit') return exact ? [w, h] : [Math.ceil(w), Math.ceil(h)];
   const [a, b] = SIZES[page];
   return page === 'slide' || w > h ? [Math.max(a, b), Math.min(a, b)] : [a, b];
 }
@@ -271,7 +275,7 @@ async function draw(pages: Sheet[], opts: PdfOptions, starts: number[], count: n
   }
 
   pages.forEach((p, i) => {
-    const [w, h] = pageSize(page, p.w, p.h);
+    const [w, h] = pageSize(page, p.w, p.h, p.exact);
     // A fixed page scales the drawing to fit inside the margins, never past its own size.
     const scale = page === 'fit' ? 1 : Math.min(1, (w - MARGIN * 2) / p.w, (h - MARGIN * 2) / p.h);
     add(w, h).scale(PX);

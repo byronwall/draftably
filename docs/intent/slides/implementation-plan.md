@@ -1,9 +1,9 @@
 ---
 title: 'Slides, decks and posters — implementation plan'
 slug: 'slides'
-phase: plan
+phase: execution
 status: current
-last_updated: '2026-12-08'
+last_updated: '2026-12-09'
 ---
 
 # Slides, decks and posters — implementation plan
@@ -33,6 +33,8 @@ There is no external dependency. Every proof runs locally in vitest and the CLI.
 - **Rollout and rollback:** The `slide` statement is the switch. Remove the parser case and the layer is unreachable.
 
 ## Milestone 1: One slide with text and a diagram
+
+**Status:** built in draftably#805. Tasks 1, 2, 4 and 7 fit with no layout line; `pnpm test:engines` shows no change.
 
 The smallest thing that proves fit and readable diagrams. No decks, builds, references,
 images or `show`.
@@ -66,6 +68,8 @@ images or `show`.
 
 ## Milestone 2: A deck
 
+**Status:** built in draftably#807. The 10-slide deck has one body size and a continued runbook. Break-it fixes: anchor edges per part, `footer-long`, duplicate anchors.
+
 - **Change — many slides and deck-wide fit**: one body size for the deck; continuation slides at a block or bullet boundary; `deck`, `footer`, `config fit=strict`.
 - **Change — references and builds**: `[phrase](@id)` badges, `{#id}` line ids, `build` to `state` lines, `ref-missing`.
 - **Change — output**: `draftably pdf deck.draft` writes one page per slide and per step (`src/cli/pdf.ts`); `draftably outline`; `inspect --sheet`; `say`.
@@ -77,6 +81,8 @@ images or `show`.
 - A slide with too many bullets continues on the next page with "(continued)".
 
 ## Milestone 3: Views of a model
+
+**Status:** built in draftably#808. Task 6 keeps shared boxes in place; the example sweep is below. Break-it fixes: `edge-unshown` and `context=1` splits, no mid-word label steps, a label floor of 16 to 24.
 
 - **Change — the model and `show`**: lines before the first slide are shared; `show` filters them before compile.
 - **Change — `collapse`, `focus`, `context`, `like`, `map`**: `collapse` uses the count badge; `like` writes soft positions with the `stay` mechanism.
@@ -161,6 +167,8 @@ and `webhook-delivery` passes as 2 views.
 
 ## Milestone 4: Other blocks
 
+**Status:** built in draftably#809. Tasks 3, 5 and 9 pass; the card renders at 1200×630. Break-it fixes: `src=` read only for a `.draft` on disk, images in the viewer's PDF, a 200-megapixel decode budget.
+
 - **Change — `stat`, `quote`, `table`**: `table` reuses `src/model/code-table.ts`.
 - **Change — `image`**: file rules from `src/model/code-src.ts`; `fit=contain|cover|bleed`; scrim under a title; `image-alt`. Build on PR #28 if it has merged.
 - Verify: tasks 3, 5 and 9.
@@ -170,6 +178,8 @@ and `webhook-delivery` passes as 2 views.
 - A card at `page 1200x630` renders as one PNG.
 
 ## Milestone 5: Print
+
+**Status:** built in draftably#811. The A1 poster prints on one 594×841 mm page. Break-it fixes: a document's first section turns the page or reports `overflow`; print footers are measured.
 
 - **Change — print pages and column flow**: `page a1 portrait columns=3`, `panel`, `span`, balanced columns, the document flow for a print page with no columns.
 - **Change — `image-dpi`** and physical units in the PDF.

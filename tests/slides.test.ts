@@ -13,7 +13,9 @@ import {
   readLabelFloor,
   slideSvg,
   STEPS,
+  type SlideLayout,
 } from '../src/dsl/slides';
+import { PDFDocument } from 'pdf-lib';
 import { formatSource, parseModel, readSource } from '../src/dsl/syntax';
 import { removeIds, renameId, setFields } from '../src/cli/edit';
 import { layoutProse, readProse, readSpans } from '../src/model/prose';
@@ -25,7 +27,7 @@ import { schemeNotes } from '../src/cli/links';
 import { buildPdf } from '../src/cli/pdf';
 import { budgetNotes } from '../src/cli/slide-images';
 import { readImageFiles } from '../src/server/code-files';
-import { readImage } from '../src/model/image-file';
+import { readImage, type ImageFiles } from '../src/model/image-file';
 import { contrast, CONTRAST } from '../src/model/appearance';
 import { scrimBackdrop } from '../src/dsl/slides';
 import { renderSlideSvg } from '../src/cli/svg';
@@ -272,7 +274,7 @@ describe('slides', () => {
       expect(hasSlides(readSource(fs.readFileSync(`examples/${f}`, 'utf8'))), f).toBe(false);
     expect(() => parseModel('page 16:9\nnode a "A"')).toThrow(/Line 1: page sets the frame/);
     expect(() => parseModel('text <<MD\n  - a\nMD')).toThrow(/belongs to a slide/);
-    expect(() => parseDeck('page a4\nslide x "X"')).toThrow(/Print pages \(a4\) come in a later/);
+    expect(() => parseDeck('page a9\nslide x "X"')).toThrow(/Unknown page size a9/);
   });
 
   it('formats a deck without changing it, and keeps it through set, rm and mv', () => {
@@ -655,8 +657,9 @@ describe('a deck', () => {
     const title =
       'Checkout rewrite: orders persist before payment, and the retry queue replaces both nightly cron jobs';
     const src = (page: string) =>
-      `deck "${title}"\npage ${page} footer="{title} · Platform team review · December 2026 · slide {n} of {total}"\nslide a "One"\ntext <<MD\n  - Hello world\nMD`;
-    for (const page of ['9:16', '1:1', '4:3']) {
+      `deck "${title}"\npage ${page} footer="{title} · Platform team review · December 2026 · slide {n} of {total}"\n${/^a\d/.test(page) ? 'panel' : 'slide'} a "One"\ntext <<MD\n  - Hello world\nMD`;
+    // Screen slides, a document page and a poster: each footer is measured as drawn.
+    for (const page of ['9:16', '1:1', '4:3', 'a5 document', 'a5 landscape']) {
       const laid = await layoutDeck(parseDeck(src(page))),
         l = laid.slides[0];
       expect(
@@ -1168,5 +1171,204 @@ describe('other blocks', () => {
       w: 1200,
       h: 630,
     });
+  });
+});
+
+// Milestone 5: print pages. Expected values come from design.md "Print" and task 8.
+describe('print pages', () => {
+  const posterOf = async (source: string, images = {}) => {
+    const laid = await layoutDeck(parseDeck(source, files, images)),
+      page = laid.slides[0];
+    return { laid, page, panels: page.panels! };
+  };
+  const words = (n: number) => Array.from({ length: n }, (_, i) => `word${i}`).join(' ');
+
+  it('prints the A1 poster on one page of 594 by 841 mm, in points', async () => {
+    const { bytes } = await buildPdf([
+        { name: 'poster.draft', source: read('poster'), images: imagesOf('poster') },
+      ]),
+      pdf = await PDFDocument.load(bytes),
+      mm = (pt: number) => (pt / 72) * 25.4;
+    expect(pdf.getPageCount()).toBe(1);
+    const { width, height } = pdf.getPage(0).getSize();
+    expect(mm(width)).toBeCloseTo(594, 1);
+    expect(mm(height)).toBeCloseTo(841, 1);
+  });
+
+  it('flows each panel whole into its columns, inside the page, at or above the floor', async () => {
+    const { laid, page, panels } = await posterOf(read('poster'), imagesOf('poster')),
+      deck = laid.deck,
+      n = deck.page.columns!;
+    expect(laid.diagnostics.filter(d => d.level === 'error')).toEqual([]);
+    expect(n).toBe(3);
+    // No panel splits: each panel of the file is placed once.
+    expect(panels.map(p => p.layout.id)).toEqual(deck.slides.map(x => x.id));
+    const one = panels.find(p => p.span === 1)!.w,
+      gutter = (page.frame.w - n * one) / (n - 1);
+    for (const p of panels) {
+      const column = {
+        x: page.frame.x + p.column * (one + gutter),
+        y: page.region.y,
+        w: p.span * one + (p.span - 1) * gutter,
+        h: page.region.h,
+      };
+      expect(inside(p, column), p.layout.id).toBe(true);
+      expect(inside(p, { x: 0, y: 0, w: page.page.w, h: page.page.h })).toBe(true);
+      for (const b of p.layout.blocks) expect(inside(b, column), b.id).toBe(true);
+      // The poster floor is 18 pt (24 px): no text under it.
+      expect(p.layout.type.body).toBeGreaterThanOrEqual(24 - 1e-9);
+      expect(p.layout.type.label).toBeGreaterThanOrEqual(24 - 1e-9);
+    }
+    for (const [i, p] of panels.entries())
+      for (const q of panels.slice(i + 1))
+        expect(overlap(p, q), `${p.layout.id} ${q.layout.id}`).toBe(false);
+    // span=2 crosses exactly two columns.
+    const design = panels.find(p => p.layout.id === 'design')!;
+    expect(design.span).toBe(2);
+    expect(design.w).toBeCloseTo(2 * one + gutter, 1);
+  });
+
+  it('balances equal panels into columns of equal height', async () => {
+    const source = [
+        'deck "Six"',
+        'page a2 portrait columns=3',
+        ...Array.from(
+          { length: 6 },
+          (_, i) => `panel p${i} "Panel ${i}"\ntext <<MD\n  ${words(12)}\nMD`,
+        ),
+      ].join('\n'),
+      { panels } = await posterOf(source),
+      bottoms = [0, 1, 2].map(c =>
+        Math.max(...panels.filter(p => p.column === c).map(p => p.y + p.h)),
+      );
+    expect(panels.map(p => p.column)).toEqual([0, 0, 1, 1, 2, 2]);
+    // Within 1 px: the columns hold the same content.
+    expect(Math.max(...bottoms) - Math.min(...bottoms)).toBeLessThan(1);
+  });
+
+  it('reports an overfull poster at its floor, naming the tallest panel, and never shrinks', async () => {
+    const source = [
+        'page a3 portrait columns=2',
+        ...Array.from(
+          { length: 8 },
+          (_, i) =>
+            `panel p${i} "Panel ${i}"\ntext <<MD\n${`  - ${words(10)}\n`.repeat(i === 5 ? 9 : 4)}MD`,
+        ),
+      ].join('\n'),
+      { laid, panels } = await posterOf(source),
+      over = laid.diagnostics.filter(d => d.code === 'overflow');
+    expect(over.map(d => d.level)).toEqual(['error']);
+    expect(over[0].ids[0]).toBe('p5');
+    for (const p of panels) expect(p.layout.type.body).toBeCloseTo(24, 5);
+  });
+
+  it('breaks a document between blocks, never inside one, with a stable page count', async () => {
+    const source = read('handout'),
+      images = imagesOf('handout'),
+      deck = parseDeck(source, files, images),
+      a = await layoutDeck(deck),
+      b = await layoutDeck(parseDeck(source, files, images));
+    expect(a.diagnostics.filter(d => d.level !== 'info')).toEqual([]);
+    expect(a.slides).toHaveLength(3);
+    expect(b.slides.map(l => l.panels!.map(p => p.layout.name))).toEqual(
+      a.slides.map(l => l.panels!.map(p => p.layout.name)),
+    );
+    const parts = a.slides.flatMap(l => l.panels!.map(p => p.layout)),
+      placed = (id: string) => parts.flatMap(l => l.slide.blocks.filter(x => x.id === id));
+    for (const slide of deck.slides) {
+      // A heading stays with its first block.
+      const first = parts.find(l => l.id === slide.id)!;
+      expect(first.slide.title).toBe(slide.title);
+      expect(first.blocks.length, slide.id).toBeGreaterThan(0);
+      for (const block of slide.blocks) {
+        const got = placed(block.id);
+        if (block.kind === 'table')
+          expect(got.reduce((n, x) => n + (x.kind === 'table' ? x.rows.length : 0), 0)).toBe(
+            block.rows.length,
+          );
+        else if (block.kind !== 'text') expect(got, block.id).toHaveLength(1);
+      }
+    }
+    // The runbook is too long for one page and breaks between its numbered steps.
+    expect(parts.filter(l => l.id === 'runbook').length).toBe(2);
+    for (const l of a.slides)
+      for (const p of l.panels!) expect(inside(p, l.frame), p.layout.name).toBe(true);
+  });
+
+  it('says OK for a document only when every part ends inside its page (break-it C23)', async () => {
+    const para =
+      'Checkout used to charge the card before it saved the order, so a declined card dropped the cart and the discount with it, and support rebuilt the order by hand from the payment log every morning.';
+    // Paragraphs that make the first section taller than the room under the title band, and
+    // shorter than a page.
+    const paras = { a5: 6, a4: 12, letter: 11 };
+    const shapes = (size: keyof typeof paras) => ({
+      // The first section is prose with no bullets: one unit that cannot break.
+      prose: `text <<MD\n${Array.from({ length: paras[size] }, () => `  ${para}`).join('\n\n')}\nMD`,
+      bullets: `text <<MD\n${Array.from({ length: 6 }, (_, i) =>
+        [
+          `  - Step ${i + 1} saves the order before the card is charged`,
+          ...Array.from(
+            { length: 6 },
+            (_, k) => `    - Detail ${k + 1} of step ${i + 1}, in a few words`,
+          ),
+        ].join('\n'),
+      ).join('\n')}\nMD`,
+      // One paragraph taller than any page: it cannot break, so check must say overflow.
+      huge: `text <<MD\n  ${Array.from({ length: 30 }, () => para).join(' ')}\nMD`,
+    });
+    let ok = 0;
+    for (const size of ['a5', 'a4', 'letter'] as const)
+      for (const [shape, body] of Object.entries(shapes(size))) {
+        const src = `deck "Checkout rewrite: orders persist before payment"\npage ${size} document footer="{title} · {n}/{total}"\nsubtitle "Platform team review · December 2026"\npanel story "What happened"\n${body}\npanel next "What we changed"\ntext <<MD\n  - Orders save first\nMD`,
+          laid = await layoutDeck(parseDeck(src)),
+          name = `${size} ${shape}`;
+        // The foot of each page: the footer's top, or the frame's bottom.
+        const outside = laid.slides.flatMap(l =>
+          l.panels!.filter(
+            p => p.y + p.h > (l.footer ? l.footer.y - l.footer.size : l.frame.y + l.frame.h) + 0.5,
+          ),
+        );
+        if (!laid.diagnostics.some(d => d.level !== 'info')) {
+          ok++;
+          expect(
+            outside.map(p => p.layout.name),
+            name,
+          ).toEqual([]);
+        }
+        if (outside.length)
+          expect(
+            laid.diagnostics.map(d => d.code),
+            name,
+          ).toContain('overflow');
+      }
+    // Prose and bullets pass on every page size; the huge paragraph never does.
+    expect(ok).toBe(6);
+  });
+
+  it('warns under 150 dpi for a small image across an A1 page, not for a large one', async () => {
+    const small = imagesOf('poster'),
+      img = small['img/failures.png'],
+      dpiOf = async (src: string, images: ImageFiles) => {
+        const source = `page a1 portrait columns=3\npanel p "P" span=all\nimage src="${src}" alt="Chart"`;
+        return (await layoutDeck(parseDeck(source, files, images))).diagnostics.filter(
+          d => d.code === 'image-dpi',
+        );
+      };
+    const notes = await dpiOf('img/failures.png', small);
+    expect(notes).toHaveLength(1);
+    expect(notes[0].message).toMatch(/\d+ dpi, under the 150 dpi/);
+    expect(notes[0].message).toMatch(/at least \d+×\d+ px/);
+    // The same file with a header 6 times larger: only the header is read for its size.
+    const big = new Uint8Array((img as { bytes: Uint8Array }).bytes),
+      head = new DataView(big.buffer);
+    head.setUint32(16, head.getUint32(16) * 6);
+    head.setUint32(20, head.getUint32(20) * 6);
+    expect(await dpiOf('img/big.png', { 'img/big.png': { bytes: big } })).toEqual([]);
+  });
+
+  it('fills the social card: its text and image cover at least half the free area', async () => {
+    const deck = parseDeck(read('card'), files, imagesOf('card')),
+      l: SlideLayout = (await layoutDeck(deck)).slides[0];
+    expect(coverage(l)).toBeGreaterThanOrEqual(0.5);
   });
 });

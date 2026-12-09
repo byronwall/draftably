@@ -1788,9 +1788,9 @@ edge e2 orders -> payments "authorize"
 
 | Statement                         | Meaning                                                                                                                                                                                                                                                             |
 | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `page 16:9`                       | The slide frame: `16:9` (the default, 1920×1080), `4:3`, `1:1`, `9:16`, or pixels such as `1200x630` (320–8000 on each side). Print sizes such as `a4` are an error in this version.                                                                                |
+| `page 16:9`                       | The slide frame: `16:9` (the default, 1920×1080), `4:3`, `1:1`, `9:16`, pixels such as `1200x630` (320–8000 on each side), or a print size such as `a4` or `a1`. See [Posters and documents](#posters-and-documents).                                               |
 | `deck "title"`                    | Names the deck. Optional. `{title}` in the footer is this name.                                                                                                                                                                                                     |
-| `page ... footer="…"`             | A footer on every slide but a title slide, at the floor size. `{title}`, `{n}` and `{total}` are the deck name, the slide number and the slide count. At most 120 characters.                                                                                       |
+| `page ... footer="…"`             | A footer on every slide but a title slide, at the floor size. `{title}`, `{n}` and `{total}` are the deck name, the slide number and the slide count. At most 120 characters. A footer wider than the content ends in an ellipsis, and `check` warns `footer-long`. |
 | `config fit=strict`               | The deck must fit at body 30 px or more, with no continued slide. Anything else is an error. The default is `fit=auto`.                                                                                                                                             |
 | `say "text"`                      | Speaker notes. Kept, and printed by `outline`; never drawn.                                                                                                                                                                                                         |
 | `build [by=bullet\|block]`        | Shows the slide in steps. See [Build steps](#build-steps).                                                                                                                                                                                                          |
@@ -1815,7 +1815,7 @@ Rules:
   only where a slide's `show` line asks. `text`, `show`, `build`, `say` and `subtitle` there are
   an error.
 - `page`, `deck`, `text`, `show`, `stat`, `quote`, `image` or `table` in a file with no `slide`
-  line is an error. A file with no
+  or `panel` line is an error. A file with no
   `slide` line is a diagram file, and compiles as before.
 - Ids written in a slide are local to it, and `set`, `rm` and `mv` change only the slide that
   holds the target. Name an id two slides share by its slide: `draftably rm deck.draft retry.e1`.
@@ -1865,7 +1865,8 @@ Image files follow the rules of `src=` on code:
   or the git root for the CLI. A `..` that leaves it, an absolute path, a URL and a symlink that
   points outside are refused.
 - An image is at most 10 MB, 16,384 px on a side and 50 megapixels. A deck takes at most 100
-  images and 50 MB of them in all.
+  images and 50 MB of them in all. One export decodes at most 200 megapixels of distinct files
+  in all; past that, it stops before it decodes any, with an `[image-src]` error.
 - The size comes from the file header. Pixels are never decoded.
 - One export decodes at most 200 megapixels of images, each distinct file once. It counts the
   images it draws: a slide's PNG or SVG its own, a PDF and `inspect --sheet` every slide's. A PDF
@@ -1879,10 +1880,12 @@ Image files follow the rules of `src=` on code:
   PDF, an SVG image is a raster: a PNG 2048 px on its long side, because PDFKit draws PNG and
   JPEG only. A WebP
   draws in SVG only; PNG and PDF exports draw a placeholder, and `check` warns `[image-format]`.
-- A source embedded in an exported image never reads `src=` files.
+- Only a `.draft` file on disk reads `src=` files. A source embedded in an exported SVG, PNG or
+  PDF never does.
 
 `check` also warns `[image-alt]` for an image with no `alt=`, and `[image-dpi]` for a picture
-drawn at more than twice its pixel size. Limits: 200 rows, 12 columns and 300 characters a
+drawn at more than twice its pixel size. On a print page, `[image-dpi]` warns under 150 pixels
+per inch at the printed size, and names the pixel size the file needs. Limits: 200 rows, 12 columns and 300 characters a
 cell in a table.
 
 ### Text bodies
@@ -1901,7 +1904,8 @@ and `check` warns `[ref-missing]`.
 `{#id}` at the end of an item gives that line an anchor, `<text id>.<anchor>`. An anchor works in
 `edge` (from a text line to an object), in `note "text" near=<text id>.<anchor>` (the note sits
 under that line and its nested lines) and in `state`. An edge from a text line routes around the
-text block.
+text block. On a continued slide, an edge or state that names an anchor draws only on the part
+that holds that line. Two lines with the same anchor in one text block are an error.
 
 ```text
 slide dupes "A double click now makes one order"
@@ -2059,6 +2063,8 @@ draws step 2.
 | `ref-missing`  | `[words](@id)` names an id the slide's diagram does not have.                             |
 | `crowded-view` | A view does not fit at the floor. It names the boxes, the size they need, and a fix.      |
 | `unshown`      | A model object that no slide shows. A collapsed group's members count as shown.           |
+| `edge-unshown` | Model edges whose two ends the deck shows, which no slide draws. Once, with a count.      |
+| `footer-long`  | The footer, with `{title}` filled in, is wider than the content. It ends in an ellipsis.  |
 
 `check` prints the chosen arrangement and the layout line that changes it:
 
@@ -2072,7 +2078,10 @@ warning line 50: Slide all: show draws 13 boxes; at slide type (20 px labels) th
 When the view has a group to collapse, the fix names it. When it has none (a long chain, a wide
 row, or one group with no groups inside), the fix cuts the boxes in order along their edges into
 as many parts as the drawing is too large for, and prints the lines to write. Each part starts
-with the box the one before it ended on, so the reader keeps their place:
+with the box the one before it ended on, so the reader keeps their place. When the view is not a
+simple chain, each line also has `context=1`, so an edge between two parts draws on each as a
+stub. `check` warns `edge-unshown` when an edge of the model joins boxes the deck shows and no
+slide draws it:
 
 ```text
 warning line 30: Slide all: show draws 10 boxes; ... Show a part: show it on 2 slides: `show intake classify outage link billing vip` then `show vip priority general resolved finance`. [crowded-view]
@@ -2092,6 +2101,82 @@ draws every slide on one contact sheet. `draftably pdf deck.draft -o deck.pdf` w
 slide and per build step, at the page size, with the fonts embedded. `draftably outline
 deck.draft` prints each slide's title, subtitle, step count, what its `show` lines draw and its `say` lines. `open` shows a deck as read-only: the
 start page shows its first slide, and the Editor says that it cannot draw or edit a deck yet.
+
+### Posters and documents
+
+A print page is a poster or a document. Its sections are `panel` lines instead of `slide` lines,
+and a panel holds the same blocks as a slide: text, stats, quotes, tables, images, a diagram of
+its own or a `show` of the model. `order`, `layout <panel> row|column` and `set`, `rm` and `mv`
+work on panels as they do on slides.
+
+```text
+deck "Checkout rewrite: orders persist before payment"
+page a1 portrait columns=3 footer="{title} · December 2026"
+subtitle "How one retry queue cut failed checkouts by two thirds"
+subtitle "Platform team · Payments and Orders"
+
+panel problem "A failed charge lost the cart"
+text <<MD
+  - Payment ran first, so a decline dropped the cart
+MD
+
+panel design "Orders persist first" span=2
+node orders "Orders"
+node db "Postgres"
+edge e1 orders -> db "write first"
+```
+
+| Line                            | Meaning                                                                                                                                                   |
+| ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `page a4`                       | A paper size: `a0` to `a5`, `letter`, `legal` or `tabloid`, `portrait` (the default) or `landscape`.                                                      |
+| `page 600x900mm`                | An explicit size in `mm`, `cm`, `in` or `pt`, 50 to 2500 mm on each side.                                                                                 |
+| `page a1 columns=3`             | A poster in 3 columns (1 to 6). With no `columns=`, a page with a short side of 420 mm or more is a poster, with a column for about each 200 mm of width. |
+| `page a4 document`              | A document. A page with a short side under 420 mm is a document unless it has `columns=` or the word `poster`.                                            |
+| `subtitle "…"` above the panels | Up to 3 lines under the deck title, in the title band: the subtitle and the authors.                                                                      |
+| `panel id "Heading"`            | Starts a panel. `span=2` or `span=all` on a poster crosses columns.                                                                                       |
+
+The type on a print page is set in points for the distance it is read from. Text reads in comfort
+when its capital height is at least 1/180 of the distance. For Inter, that is about 21.7 pt a
+metre:
+
+| Poster role             | Size                      | Read from    |
+| ----------------------- | ------------------------- | ------------ |
+| Title                   | 96 pt (128 px)            | 4.4 m        |
+| Panel heading           | 45 pt (60 px)             | 2 m          |
+| Subtitle lines          | 36 pt (48 px)             | 1.6 m        |
+| Body                    | 18 to 30 pt (24 to 40 px) | 0.8 to 1.4 m |
+| Floor: labels, captions | 18 pt (24 px)             | 0.8 m        |
+
+A document is read at arm's length: body 11.25 pt, headings 15.75 pt, the title 20.25 pt, and a
+floor of 9 pt for captions and diagram labels. Pixels on a print page are CSS pixels, 96 to the
+inch.
+
+**Poster.** The whole poster takes one body size: the largest, from 30 pt down to the 18 pt floor,
+at which every panel fits its columns and the columns fit under the title band. Panels flow down
+the columns in file order, and a panel never splits. Each column holds a run of panels, and the
+runs are cut so that the tallest column is as short as it can be. A panel with `span=` splits the
+flow into bands: the panels just before it fill the columns to its left, and the panels just after
+it fill the columns to its right. The flow then goes on below. A poster that does not fit at the
+floor is an `[overflow]` error that names the tallest panels and how much to cut. It is never
+drawn smaller.
+
+**Document.** Sections run from page to page at one body size, with the title band on the first
+page and the footer on each. A section fills the room left on its page. When it does not fit, it
+breaks between blocks, top-level points or table rows, and its heading stays with its first part.
+A diagram, image, stat row, quote or table row never splits, and a table repeats its header. With
+`config fit=strict`, a document of more than one page is an `[overflow]` error. Limit: 200 pages.
+
+**Card.** A social card is a pixel page wider than 1.85:1 or under 720 px on its short side, such
+as `page 1200x630`. Its type is the screen scale at 630 px high, so the text fills the card and
+still reads at about half size in a feed. A card never continues: a card that does not fit is an
+error.
+
+`outline` lists each page and its panels, with the column each starts in. `inspect file.draft
+--png out.png` draws a print page at 150 dpi. `--dpi` sets another resolution (36 to 1200), and a
+PNG over 60 million pixels is refused with the largest dpi that fits. `#panel` draws the page that
+holds the panel. `draftably pdf` writes one PDF page per page at its true size (an A1 page is
+1683.78 × 2383.94 pt), with vector text and shapes and the fonts embedded. Bleed and crop marks
+are not drawn.
 
 ## Command line
 

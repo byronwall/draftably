@@ -77,7 +77,6 @@ import {
   statSize,
   deltaUnder,
   statSteps,
-  STAT_TOP,
   statSvg,
   tableSvg,
   type ImageBlock,
@@ -93,22 +92,20 @@ import {
 } from './slide-blocks';
 import { IMAGE_LIMITS, type ImageFiles } from '../model/image-file';
 import { contrast } from '../model/appearance';
+import { flows, KINDS, kindOf, pageUnit, PX_PER_MM, readPage, type Page } from './pages';
+import { layoutFlow } from './flow';
+
+export type { Page } from './pages';
 
 /** Limits, so a large file reports a problem instead of hanging. */
 const MAX_SLIDES = 200,
+  /** Panels on one poster: past this, panels are too small to read across a room. */
+  MAX_PANELS = 40,
   MAX_BLOCKS = 12,
   MAX_BODY_LINES = 120,
   MAX_BODY_CHARS = 12_000;
 /** A PDF of a deck holds at most this many pages: slides and build steps. */
 export const MAX_PAGES = 1000;
-
-export interface Page {
-  w: number;
-  h: number;
-  line: number;
-  /** `footer="{title} · {n}/{total}"`: a line under each slide but the title slide. */
-  footer?: string;
-}
 
 export interface TextBlock {
   kind: 'text';
@@ -193,6 +190,8 @@ export interface Slide {
   view?: View;
   /** A view past `MAX_VIEW` boxes: the slide draws no diagram, and `check` says it is crowded. */
   crowded?: boolean;
+  /** `span=2` or `span=all` on a poster's panel: the columns it crosses. */
+  span?: number;
   line: number;
 }
 
@@ -205,53 +204,16 @@ export interface Deck {
   strict: boolean;
   /** The lines above the first slide that declare objects: the model the slides show. */
   model?: ModelSource;
+  /** A print page's `subtitle` lines above the first panel: under the title, then authors. */
+  subtitles?: string[];
 }
 
-/** Whether a source is a deck: it has a `slide` line. */
+/** The words that open a section: `slide`, and `panel`, the same statement on a print page. */
+export const isSection = (command: string) => command === 'slide' || command === 'panel';
+
+/** Whether a source is a deck: it has a `slide` or `panel` line. */
 export const hasSlides = (doc: SourceDoc) =>
-  doc.lines.some(l => l.kind === 'statement' && l.command === 'slide');
-
-const RATIOS: Record<string, [number, number]> = {
-  '16:9': [1920, 1080],
-  '4:3': [1440, 1080],
-  '1:1': [1080, 1080],
-  '9:16': [1080, 1920],
-};
-const PRINT = /^(a\d|letter|legal|tabloid|\d+(\.\d+)?x\d+(\.\d+)?(in|cm|mm))$/i;
-
-function readPage(s: Statement): Page {
-  const fail = (message: string): never => {
-    throw new DslError(message, s.line);
-  };
-  if (s.args.length !== 1) fail('page takes one size: page 16:9, 4:3, 1:1, 9:16 or 1200x630.');
-  let footer: string | undefined;
-  for (const [key, w] of s.attrs) {
-    if (key !== 'footer')
-      fail(`Unknown page attribute: ${key}. page takes a size and footer="{title} · {n}/{total}".`);
-    if (!w.quoted || w.value.length > 120)
-      fail('footer takes quoted text of at most 120 characters: footer="{title} · {n}/{total}".');
-    footer = w.value;
-  }
-  const v = s.args[0].value,
-    sized = (w: number, h: number): Page => ({
-      w,
-      h,
-      line: s.line,
-      ...(footer !== undefined ? { footer } : {}),
-    });
-  if (RATIOS[v]) return sized(RATIOS[v][0], RATIOS[v][1]);
-  const px = /^(\d{2,5})x(\d{2,5})$/.exec(v);
-  if (px) {
-    const w = Number(px[1]),
-      h = Number(px[2]);
-    if (w < 320 || h < 320 || w > 8000 || h > 8000)
-      fail(`Expected a page from 320 to 8000 pixels on each side; got ${v}.`);
-    return sized(w, h);
-  }
-  if (PRINT.test(v))
-    fail(`Print pages (${v}) come in a later version. Use a ratio (16:9) or pixels (1200x630).`);
-  return fail(`Unknown page size ${v}. Use 16:9, 4:3, 1:1, 9:16 or pixels such as 1200x630.`);
-}
+  doc.lines.some(l => l.kind === 'statement' && isSection(l.command));
 
 /** Lines the file shares with every slide: the theme and its colors and the file's settings. */
 const SHARED = ['theme', 'theme-color', 'config'];
@@ -272,12 +234,13 @@ export function parseDeck(
   let page: Page | undefined,
     title: string | undefined,
     strict = false;
-  const sections: Array<{ head: Statement; lines: Statement[] }> = [];
+  const sections: Array<{ head: Statement; lines: Statement[] }> = [],
+    subtitles: Statement[] = [];
   for (const s of statements) {
     const fail = (message: string): never => {
       throw new DslError(message, s.line);
     };
-    if (s.command === 'slide') {
+    if (isSection(s.command)) {
       if (sections.length >= MAX_SLIDES) fail(`Limit: ${MAX_SLIDES} slides.`);
       sections.push({ head: s, lines: [] });
       continue;
@@ -307,6 +270,11 @@ export function parseDeck(
         if (rest.length || s.args.length) shared.push({ ...s, attrs: rest });
       } else shared.push(s);
     } else if (!sections.length) {
+      // A print page's title band takes `subtitle` lines; the page may come after them.
+      if (s.command === 'subtitle') {
+        subtitles.push(s);
+        continue;
+      }
       // Lines above the first slide are the model, drawn where a slide's `show` asks.
       if (SLIDE_ONLY.includes(s.command))
         fail(
@@ -315,6 +283,31 @@ export function parseDeck(
       modelLines.push(s);
     } else sections.at(-1)!.lines.push(s);
   }
+  page ??= { w: 1920, h: 1080, line: 0 };
+  const flow = flows(page);
+  if (subtitles.length && !flow)
+    throw new DslError(
+      'subtitle belongs to a slide. Lines above the first slide are the model: nodes, groups, edges and their layout. Move this line under a slide line.',
+      subtitles[0].line,
+    );
+  const heads = subtitles.map(s => {
+    if (s.args.length !== 1 || !s.args[0].quoted || !s.args[0].value.trim() || s.attrs.length)
+      throw new DslError(
+        'subtitle takes one quoted line: subtitle "B. Wall · December 2026".',
+        s.line,
+      );
+    return s.args[0].value;
+  });
+  if (heads.length > 3)
+    throw new DslError(
+      'A print page takes at most three subtitle lines under its title.',
+      subtitles[3].line,
+    );
+  if (flow && sections.length > MAX_PANELS && kindOf(page) === 'poster')
+    throw new DslError(
+      `Limit: ${MAX_PANELS} panels on a poster. Move some to a second poster or a handout.`,
+      sections[MAX_PANELS].head.line,
+    );
   const appearance = parseModel({ lines: shared }).appearance;
   let model: ModelSource | undefined;
   if (modelLines.length) {
@@ -331,18 +324,19 @@ export function parseDeck(
   const imageLines = statements.filter(s => s.command === 'image');
   checkImageCount(imageLines.length, imageLines[IMAGE_LIMITS.count]?.line ?? 0);
   const slides = sections.map(({ head, lines }) => {
-    const slide = readSlide(head, lines, shared, files, model, [...ids], images);
+    const slide = readSlide(head, lines, shared, files, model, [...ids], images, page);
     if (ids.has(slide.id)) throw new DslError(`Duplicate slide ${slide.id}.`, head.line);
     ids.add(slide.id);
     return slide;
   });
   return {
     ...(title ? { title } : {}),
-    page: page ?? { w: 1920, h: 1080, line: 0 },
+    page,
     appearance,
     slides,
     strict,
     ...(model ? { model } : {}),
+    ...(heads.length ? { subtitles: heads } : {}),
   };
 }
 
@@ -357,15 +351,29 @@ function readSlide(
   src?: ModelSource,
   earlier: string[] = [],
   images?: ImageFiles,
+  page?: Page,
 ) {
   const fail = (message: string, line = head.line): never => {
     throw new DslError(message, line);
   };
-  const [idWord, titleWord, ...extra] = head.args;
+  const word = head.command,
+    [idWord, titleWord, ...extra] = head.args;
   if (!idWord || idWord.quoted || !isIdentifier(idWord.value))
-    fail('A slide needs an id and its title: slide why "Orders persist before payment".');
-  if ((titleWord && !titleWord.quoted) || extra.length || head.attrs.length)
-    fail('slide takes an id and one quoted title: slide why "Orders persist before payment".');
+    fail(`A ${word} needs an id and its title: ${word} why "Orders persist before payment".`);
+  if ((titleWord && !titleWord.quoted) || extra.length || head.attrs.some(([k]) => k !== 'span'))
+    fail(`${word} takes an id and one quoted title: ${word} why "Orders persist before payment".`);
+  const columns = page?.columns,
+    spanWord = head.attrs.find(([k]) => k === 'span')?.[1].value;
+  let span: number | undefined;
+  if (spanWord !== undefined) {
+    if (!columns)
+      fail(
+        'span= makes a panel cross a poster\'s columns: page a1 portrait columns=3, then panel id "Heading" span=2.',
+      );
+    span = spanWord === 'all' ? columns! : Number(spanWord);
+    if (!Number.isInteger(span) || span < 1 || span > columns!)
+      fail(`span= takes 1 to ${columns} or all on this page; got ${spanWord}.`);
+  }
   const id = idWord.value,
     diagramId = `${id}.diagram`;
   const slide: Slide = {
@@ -375,6 +383,7 @@ function readSlide(
     say: [],
     states: [],
     links: [],
+    ...(span && span > 1 ? { span } : {}),
     line: head.line,
   };
   // Text blocks first, so an edge, note or state above a text line can name it.
@@ -404,6 +413,14 @@ function readSlide(
   }
   if ([...others.values()].filter(isBleed).length > 1)
     fail(`Slide ${id} has two fit=bleed images. A bleed fills the page: keep one.`);
+  const print = !!page && flows(page);
+  if (print)
+    for (const [s, b] of others)
+      if (isBleed(b))
+        fail(
+          `fit=bleed fills a slide's page, and ${id} is a panel of a print page. Use fit=cover to fill the panel's width.`,
+          s.line,
+        );
   const diagramLines: Statement[] = [],
     shows: Statement[] = [],
     asides: Array<{ text: string; near: string; line: number }> = [];
@@ -425,6 +442,11 @@ function readSlide(
       slide.blocks.push(others.get(s)!);
     } else if (s.command === 'say') {
       slide.say.push(quoted('say takes one quoted line: say "What to tell the room".'));
+    } else if (print && (s.command === 'build' || s.command === 'state')) {
+      fail(
+        `${s.command} makes the steps of a slide shown in turn; a print page is one picture. Remove the line.`,
+        s.line,
+      );
     } else if (s.command === 'build') {
       if (slide.build) fail('A slide has one build line.', s.line);
       const by = s.attrs.find(([k]) => k === 'by')?.[1].value;
@@ -708,33 +730,40 @@ const BODY = STEPS.indexOf(40);
 const LABEL_TOP = 32;
 /** The largest label of a diagram that is the slide's only block: one step under the title. */
 const ALONE_TOP = 48;
-/** The step of a fixed role. */
-const step = (px: (typeof STEPS)[number]) => STEPS.indexOf(px);
 
-/** Pixels per 1080 px of the page's short side: a 16:9 slide is 1, a 1200×630 card 0.58. */
-export const pageScale = (page: Pick<Page, 'w' | 'h'>) => Math.min(page.w, page.h) / 1080;
+/**
+ * Pixels per ladder pixel (`pageUnit`): 1 on a 16:9 slide, a 1200×630 card and a poster, 0.375 on
+ * a document. A screen page's unit is its short side over 1080.
+ */
+export const pageScale = (page: Pick<Page, 'w' | 'h' | 'kind'>) => pageUnit(page);
 
-/** The sizes a slide draws in, at body step `b`. */
-export function typeScale(page: Pick<Page, 'w' | 'h'>, b: number) {
+/** The index of the least step a page's text takes: its kind's floor. */
+export const floorStep = (page: Pick<Page, 'w' | 'h' | 'kind'>) => KINDS[kindOf(page)].floor;
+
+/** The sizes a slide draws in, at body step `b`. Each page kind sets its floor and fixed roles. */
+export function typeScale(page: Pick<Page, 'w' | 'h' | 'kind'>, b: number) {
   const s = pageScale(page),
-    at = (i: number) => STEPS[Math.max(0, Math.min(STEPS.length - 1, i))] * s;
+    k = KINDS[kindOf(page)],
+    at = (i: number) => STEPS[Math.max(k.floor, Math.min(STEPS.length - 1, i))] * s;
   return {
-    floor: STEPS[0] * s,
-    title: at(step(56)),
+    /** Pixels per ladder pixel: what the blocks scale their rules and gaps by. */
+    unit: s,
+    floor: STEPS[k.floor] * s,
+    title: k.title * s,
     /** The line under a slide title reads at the body size, in the muted ink. */
     subtitle: at(b),
     body: at(b),
     heading: at(b + 1),
     label: labelStep(page),
-    /** Title slide. */
-    cover: at(step(72)),
-    coverSub: at(step(36)),
+    /** Title slide; on a print page, the page's title band. */
+    cover: k.cover * s,
+    coverSub: k.coverSub * s,
     /** A reference badge's number, and the footer: the floor, or a little under the body. */
-    badge: Math.max(STEPS[0] * s, at(b) * 0.55),
+    badge: Math.max(STEPS[k.floor] * s, at(b) * 0.55),
     /** Nested points and notes: a step under the body, never under the floor. */
     nested: at(b - 1),
     /** A stat's value, and a lone stat row's: display steps well above the body. */
-    display: STAT_TOP * s,
+    display: k.display * s,
     /** A quote, a step above the body; a lone quote two. */
     quote: at(b + 2),
     quoteAlone: at(b + 3),
@@ -742,12 +771,12 @@ export function typeScale(page: Pick<Page, 'w' | 'h'>, b: number) {
 }
 
 /**
- * The diagram's least label: node titles at the floor, 20 px at 1080p (Byron's call, W11). A
- * theme's annotations run smaller than its titles (0.73 to 0.88 of them), so they draw at about
- * 15 to 18 px and still read under the titles.
+ * The diagram's least label: node titles at the page kind's floor, 20 px at 1080p on a screen
+ * slide (Byron's call, W11) and 24 px on a card or poster. A theme's annotations run smaller than
+ * its titles (0.73 to 0.88 of them), so on a slide they draw at about 15 to 18 px.
  */
-export function labelStep(page: Pick<Page, 'w' | 'h'>) {
-  return (LABEL_FLOOR || STEPS[0]) * pageScale(page);
+export function labelStep(page: Pick<Page, 'w' | 'h' | 'kind'>) {
+  return (LABEL_FLOOR || STEPS[floorStep(page)]) * pageScale(page);
 }
 
 /**
@@ -785,7 +814,7 @@ const MEASURE_CHARS = 28,
 const LIFT = 0.38;
 
 /** Space round and between blocks, normal or tightened (fit ladder step 2). */
-const spacing = (s: number, tight: boolean) => ({
+export const spacing = (s: number, tight: boolean) => ({
   margin: 88 * s,
   top: 76 * s,
   column: (tight ? 48 : 72) * s,
@@ -827,7 +856,7 @@ export type Placed =
 
 export interface SlideLayout {
   id: string;
-  page: { w: number; h: number };
+  page: Pick<Page, 'w' | 'h' | 'kind'>;
   look: ResolvedAppearance;
   type: ReturnType<typeof typeScale>;
   /** The area inside the margins, where every block must lie. */
@@ -859,6 +888,20 @@ export interface SlideLayout {
    * above it. Title, subtitle and footer draw in `ink` on it.
    */
   scrim?: Scrim & { top: number; fade: number };
+  /** A panel of a print page, laid out in its column (`flow.ts`). */
+  flow?: true;
+  /** A print page: its panels, each laid out at its place on the page. */
+  panels?: PlacedPanel[];
+  /** A print page's title band: the rule under it, at this y. */
+  band?: { rule: number };
+}
+
+/** A panel on a print page: its layout, and the box it takes, from its heading to its last block. */
+export interface PlacedPanel extends Rect {
+  layout: SlideLayout;
+  /** The first column it sits in, and how many it crosses. */
+  column: number;
+  span: number;
 }
 
 /** A scrim's color and opacity, and the ink that reads on it. */
@@ -910,13 +953,31 @@ function fixFor(b: Block | undefined) {
   return 'Remove a bullet or split the slide.';
 }
 
+/** The least resolution a raster takes on a print page, in pixels per printed inch. */
+export const PRINT_DPI = 150;
+
 /**
  * `image-dpi`: a raster drawn at more than twice its pixel size on a screen page, which reads as
- * blurred. (Print pages, where the rule is 150 dpi, come with milestone 5.)
+ * blurred; on a print page, one under 150 pixels per inch at the size it prints.
  */
-function dpiNotes(slide: Slide, placed: Placed[]): Diagnostic[] {
+function dpiNotes(slide: Slide, placed: Placed[], page: Page): Diagnostic[] {
   return placed.flatMap((p): Diagnostic[] => {
     if (p.kind !== 'image' || !p.img || p.img.type === 'svg') return [];
+    if (page.print) {
+      // A print page is in CSS pixels, 96 to the inch.
+      const dpi = (p.img.w * 96) / p.pic.w;
+      if (dpi >= PRINT_DPI - 1e-9) return [];
+      const mm = (px: number) => Math.round(px / PX_PER_MM);
+      return [
+        {
+          level: 'warning',
+          code: 'image-dpi',
+          message: `Panel ${slide.id}: ${p.id} (${p.img.w}×${p.img.h} px) prints at ${mm(p.pic.w)}×${mm(p.pic.h)} mm, which is ${Math.floor(dpi)} dpi, under the ${PRINT_DPI} dpi print needs. Use a file of at least ${Math.ceil((p.pic.w * PRINT_DPI) / 96)}×${Math.ceil((p.pic.h * PRINT_DPI) / 96)} px, or an SVG.`,
+          line: slide.blocks.find(x => x.id === p.id)!.line,
+          ids: [slide.id, p.id],
+        },
+      ];
+    }
     const k = p.pic.w / p.img.w;
     if (k <= 2) return [];
     const b = slide.blocks.find(x => x.id === p.id)!;
@@ -1445,9 +1506,9 @@ function headerOf(deck: Deck, slide: Slide, b: number, tight: boolean) {
     s = pageScale(page),
     t = typeScale(page, b),
     sp = spacing(s, tight),
-    width = page.w - 2 * sp.margin,
+    width = frameOn(page, sp).w,
     face = look.title.face as FaceId,
-    cover = !slide.blocks.length,
+    cover = isCover(page, slide),
     title = slide.title
       ? layoutProse(
           [{ kind: 'heading', level: 0, spans: [{ text: slide.title }], line: 0 }],
@@ -1467,16 +1528,23 @@ function headerOf(deck: Deck, slide: Slide, b: number, tight: boolean) {
   return { t, sp, title, sub, titleH, subGap, h: titleH + subGap + (sub?.h ?? 0) };
 }
 
-const frameOn = (page: Pick<Page, 'w' | 'h'>, sp: ReturnType<typeof spacing>) => ({
-  x: sp.margin,
-  y: sp.top,
-  w: page.w - 2 * sp.margin,
-  h: page.h - sp.top - sp.margin * 0.85,
-});
+/** A slide with a title and no blocks is a title slide; a panel of a print page never is. */
+const isCover = (page: Pick<Page, 'frame'>, slide: Pick<Slide, 'blocks'>) =>
+  !slide.blocks.length && !page.frame;
 
-const regionOf = (page: Pick<Page, 'w' | 'h'>, h: ReturnType<typeof headerOf>) => {
+/** Where a slide's title and blocks go: inside the margins, or a panel's own frame. */
+const frameOn = (page: Pick<Page, 'w' | 'h' | 'frame'>, sp: ReturnType<typeof spacing>) =>
+  page.frame ?? {
+    x: sp.margin,
+    y: sp.top,
+    w: page.w - 2 * sp.margin,
+    h: page.h - sp.top - sp.margin * 0.85,
+  };
+
+const regionOf = (page: Pick<Page, 'w' | 'h' | 'frame'>, h: ReturnType<typeof headerOf>) => {
   const f = frameOn(page, h.sp),
-    top = f.y + (h.h ? h.h + h.sp.belowHeader : 0);
+    // A panel's heading sits closer to its blocks than panels sit to each other.
+    top = f.y + (h.h ? h.h + (page.frame ? h.t.body * 0.75 : h.sp.belowHeader) : 0);
   return { x: f.x, y: top, w: f.w, h: f.y + f.h - top };
 };
 
@@ -1508,13 +1576,21 @@ async function fitAt(deck: Deck, slide: Slide, b: number): Promise<{ fit?: Fit; 
     // matched slide drew at.
     const labels = diagram?.fix
       ? [diagram.fix.label]
-      : diagram && slotsOf(slide).length === 1
-        ? await aloneLabels(diagram, h.t.label, regionOf(deck.page, h), tight, s)
-        : diagram
-          ? labelsDown(Math.min(LABEL_TOP * s, h.t.body - 1e-6), h.t.label, s).filter(
+      : diagram && deck.page.frame
+        ? // A panel's diagram is as large as its width allows, to the body size alone, under it
+          // beside other blocks.
+          slotsOf(slide).length === 1
+          ? labelsDown(h.t.body, h.t.label, s)
+          : labelsDown(Math.min(LABEL_TOP * s, h.t.body - 1e-6), h.t.label, s).filter(
               x => x < h.t.body - 1e-9,
             )
-          : [];
+        : diagram && slotsOf(slide).length === 1
+          ? await aloneLabels(diagram, h.t.label, regionOf(deck.page, h), tight, s)
+          : diagram
+            ? labelsDown(Math.min(LABEL_TOP * s, h.t.body - 1e-6), h.t.label, s).filter(
+                x => x < h.t.body - 1e-9,
+              )
+            : [];
     let cramped: Fit | undefined;
     const floor = labels.at(-1);
     for (const label of labels.length ? labels : [h.t.label]) {
@@ -1623,7 +1699,19 @@ async function rungAt(deck: Deck, slide: Slide, b: number, tight: boolean, label
     t = { ...h.t, label },
     cands: Candidate[] = [];
   for (const mode of modes)
-    cands.push(...(await arrange(mode, slide, region, t, tight, look, s, isCard(deck.page))));
+    cands.push(
+      ...(await arrange(
+        mode,
+        slide,
+        region,
+        t,
+        tight,
+        look,
+        s,
+        kindOf(deck.page) === 'card',
+        !!deck.page.frame,
+      )),
+    );
   return cands;
 }
 
@@ -1656,7 +1744,8 @@ async function routed(deck: Deck, slide: Slide, pick: Fit): Promise<Fit> {
 /** The largest body step at which `slide` fits by the ladder, or -1 when none does. */
 async function largestBody(deck: Deck, slide: Slide) {
   if (!slotsOf(slide).length) return BODY;
-  for (let b = BODY; b >= 0; b--) if ((await fitAt(deck, slide, b)).fit) return b;
+  for (let b = BODY; b >= floorStep(deck.page); b--)
+    if ((await fitAt(deck, slide, b)).fit) return b;
   return -1;
 }
 
@@ -1678,8 +1767,8 @@ export async function layoutSlide(
   let pick: Fit | undefined;
   if (body === undefined) {
     const b = await largestBody(deck, slide);
-    pick = (await fitAt(deck, slide, Math.max(0, b))).fit;
-    pick ??= (await fitAt(deck, slide, 0)).worst;
+    pick = (await fitAt(deck, slide, Math.max(floorStep(page), b))).fit;
+    pick ??= (await fitAt(deck, slide, floorStep(page))).worst;
   } else {
     const r = await fitAt(deck, slide, body);
     pick = r.fit ?? r.worst;
@@ -1692,7 +1781,7 @@ export async function layoutSlide(
       p.locator = await modelMap(diagram.whole);
   const h = headerOf(deck, slide, pick.b, pick.tight),
     f = frameOn(page, h.sp),
-    cover = !slide.blocks.length,
+    cover = isCover(page, slide),
     bleed = bleedOf(slide),
     bleedOnly = !!bleed && !slotsOf(slide).length,
     // A title slide stands a little above the middle; a title over a picture sits at its foot;
@@ -1721,13 +1810,14 @@ export async function layoutSlide(
       crowded = true;
     } else
       diagnostics.push({
-        level: 'warning',
+        // A card or poster cannot continue: what does not fit at its floor is an error.
+        level: KINDS[kindOf(page)].continues ? 'warning' : 'error',
         code: 'overflow',
-        message: `Slide ${name}: ${o.id} is ${Math.ceil(o.px)} px too ${o.side} at ${pick.b ? `body ${Math.round(h.t.body)} px` : 'the floor size'}. ${fixFor(slide.blocks.find(b => b.id === o.id))}`,
+        message: `Slide ${name}: ${o.id} is ${Math.ceil(o.px)} px too ${o.side} at ${pick.b > floorStep(page) ? `body ${Math.round(h.t.body)} px` : 'the floor size'}. ${fixFor(slide.blocks.find(b => b.id === o.id))}`,
         line: slide.blocks.find(b => b.id === o.id)?.line ?? slide.line,
         ids: [slide.id, o.id],
       });
-  if (!cover && !bleedOnly)
+  if (!cover && !bleedOnly && slotsOf(slide).length)
     diagnostics.push({
       level: 'info',
       code: 'arrangement',
@@ -1747,7 +1837,7 @@ export async function layoutSlide(
     id: slide.id,
     name,
     slide,
-    page: { w: page.w, h: page.h },
+    page: { w: page.w, h: page.h, ...(page.kind ? { kind: page.kind } : {}) },
     look,
     type: { ...h.t, label: pick.label },
     frame: f,
@@ -1763,6 +1853,7 @@ export async function layoutSlide(
     refs: new Map(),
     marks: [],
     links: [],
+    ...(page.frame ? { flow: true as const } : {}),
   };
   if (bleed) {
     const sc = scrimFor(look),
@@ -1777,7 +1868,7 @@ export async function layoutSlide(
         ids: [slide.id, bleed.id],
       });
   }
-  diagnostics.push(...dpiNotes(slide, layout.blocks));
+  diagnostics.push(...dpiNotes(slide, layout.blocks, page));
   layout.refs = refMarks(slide, look);
   layout.marks = objectMarks(layout);
   layout.links = placeLinks(slide, layout);
@@ -1980,12 +2071,6 @@ function bandsOf(blocks: Block[]): Block[][] {
   return out;
 }
 
-/**
- * A card page: wider than 16:9, as social cards are (1200x630, 1200x600). Text sits under the
- * title there, and a picture beside it keeps to the text's height.
- */
-const isCard = (page: { w: number; h: number }) => page.w / page.h > 1.85;
-
 /** Every way to place a slide's blocks in `region` with one arrangement. */
 async function arrange(
   mode: Arrangement,
@@ -1996,9 +2081,12 @@ async function arrange(
   look: ResolvedAppearance,
   s: number,
   card = false,
+  /** A panel of a print page: blocks start at the top of the panel, which is as tall as they are. */
+  flow = false,
 ): Promise<Candidate[]> {
   if (mode === 'title') return [{ arrangement: 'title', blocks: [], over: [], white: 0 }];
-  const sp = spacing(s, tight),
+  const lift = flow ? 0 : LIFT,
+    sp = spacing(s, tight),
     slots = slotsOf(slide),
     texts = slots.filter((b): b is TextBlock => b.kind === 'text'),
     diagram = slots.find((b): b is DiagramBlock => b.kind === 'diagram'),
@@ -2073,7 +2161,7 @@ async function arrange(
       if (tw < minText) over.push({ id: f.id, px: minText - tw, side: 'wide' });
       cramped = tw < t.body * EM_PER_CHAR * MEASURE_CHARS;
       const band = Math.max(stack.h, f.h),
-        y0 = region.y + (small ? 0 : Math.max(0, (region.h - band) * LIFT)),
+        y0 = region.y + (small ? 0 : Math.max(0, (region.h - band) * lift)),
         right = region.x + region.w,
         [tx, dx] =
           mode === 'text-left' ? [region.x, right - dw] : [right - Math.max(tw, minText), region.x];
@@ -2087,7 +2175,7 @@ async function arrange(
         room = region.h - stack.h - sp.stack,
         f = figureIn(region.w, room),
         band = stack.h + sp.stack + f.h,
-        y0 = region.y + Math.max(0, (region.h - band) * LIFT);
+        y0 = region.y + Math.max(0, (region.h - band) * lift);
       stackAt(stack.placed, region.x, y0);
       // A table lines up with the text's left edge; a drawing or a picture centres.
       put(
@@ -2111,7 +2199,7 @@ async function arrange(
         ),
         // Cards hug their text: as tall as the tallest card's content, equal across the row.
         band = Math.max(d?.h ?? 0, ...placed.map(p => p.h)),
-        y0 = region.y + Math.max(0, (region.h - band) * LIFT);
+        y0 = region.y + Math.max(0, (region.h - band) * lift);
       let x = region.x,
         i = 0;
       for (const b of slots) {
@@ -2181,18 +2269,22 @@ async function arrange(
         room = region.h - fixed - flexible.length * t.body * 3;
       let stats = statsAt(t.display);
       if (statBands.length)
-        for (const top of statSteps(t)) {
+        // On a print page the room is the page's: a value stops at the kind's display size.
+        for (const top of statSteps(t).filter(x => !flow || x <= t.display + 1e-9)) {
           stats = statsAt(top);
           if (tallOf(stats) <= room) break;
         }
       stats.forEach((ps, k) => ps.forEach((p, i) => shapes.set(statBands[k][i], p)));
       fixed += tallOf(stats);
-      const share = flexible.length ? (region.h - fixed) / flexible.length : 0;
+      // In a panel's column the height is the column's; a picture takes at most 3:4 of the width.
+      const share = flexible.length
+        ? Math.min((region.h - fixed) / flexible.length, flow ? region.w * 0.75 : Infinity)
+        : 0;
       for (const [b] of flexible) shapes.set(b, measureOther(b as ImageBlock, region.w, share));
       const total = fixed + flexible.reduce((sum, [b]) => sum + shapes.get(b)!.h, 0);
       // Text alone starts under the title; a stack with anything else centres optically.
       const plain = slots.every(b => b.kind === 'text' && !b.card);
-      let y = region.y + (plain ? 0 : Math.max(0, (region.h - total) * LIFT));
+      let y = region.y + (plain ? 0 : Math.max(0, (region.h - total) * lift));
       for (const row of bands) {
         const k = row.length,
           cw = (region.w - sp.column * (k - 1)) / k;
@@ -2230,12 +2322,14 @@ async function arrange(
       if (b.kind === 'stat' && statInk(b) > b.w + 0.5)
         over.push({ id: b.id, px: statInk(b) - b.w, side: 'wide' });
     }
-    const covered = blocks.map(inked).reduce((sum, b) => sum + b.w * b.h, 0);
+    const covered = blocks.map(inked).reduce((sum, b) => sum + b.w * b.h, 0),
+      // A panel is as tall as its blocks: the best is the shortest.
+      used = Math.max(0, ...blocks.map(b => b.y + b.h)) - region.y;
     out.push({
       arrangement: mode,
       blocks,
       over: dedupe(over),
-      white: 1 - covered / (region.w * region.h),
+      white: flow ? used / region.h : 1 - covered / (region.w * region.h),
       ...(cramped ? { cramped } : {}),
       ...(d && d.variant !== 'as written' ? { variant: d.variant } : {}),
       ...(d ? { drawn: d } : {}),
@@ -2451,7 +2545,7 @@ const isList = (it: ProseItem) => it.kind === 'bullet' || it.kind === 'number';
  * A text block's top-level points: each starts at a top-level bullet or numbered item and holds
  * the items under it. `lead` is what comes before the first point.
  */
-function pointsOf(items: ProseItem[]) {
+export function pointsOf(items: ProseItem[]) {
   const points: number[][] = [],
     lead: number[] = [];
   items.forEach((it, i) => {
@@ -2528,12 +2622,6 @@ function stepsOf(slide: Slide): Step[] {
 }
 
 // --- The deck ----------------------------------------------------------------------------------
-
-/**
- * The deck's body stays between these steps (30 and 40 px at 1080 high): the median slide sets
- * it, and a slide that needs less continues instead of pulling the deck down.
- */
-export const DECK_BODY = { least: STEPS.indexOf(30), most: STEPS.indexOf(40) };
 
 export interface DeckLayout {
   deck: Deck;
@@ -2663,26 +2751,32 @@ function balanced(units: Unit[], n: number): Unit[][] {
 
 /**
  * Lay out a deck with one body size for every slide. Each slide with blocks finds the largest
- * step at which it fits by the ladder; the deck takes the median of those, kept between
- * `DECK_BODY.least` and `.most`. A slide that does not fit at the deck's body continues on
- * further slides, so one dense slide does not shrink the rest. Title slides and slide titles keep
- * their fixed roles. With `config fit=strict`, a slide that would continue is an error instead.
+ * step at which it fits by the ladder; the deck takes the median of those, kept in its page
+ * kind's body range (`KINDS`: 30 to 40 px on a screen). A slide that does not fit at the deck's
+ * body continues on further slides, so one dense slide does not shrink the rest. Title slides
+ * and slide titles keep their fixed roles. With `config fit=strict`, a slide that would continue
+ * is an error instead. A card never continues: it reports `overflow`.
  */
 export async function layoutDeck(deck: Deck): Promise<DeckLayout> {
+  // A poster's panels flow down its columns, and a document's over its pages.
+  if (flows(deck.page)) return layoutFlow(deck);
   const diagnostics: Diagnostic[] = [],
-    best: number[] = [];
+    best: number[] = [],
+    kind = KINDS[kindOf(deck.page)],
+    range = kind.body;
   for (const slide of deck.slides) best.push(await largestBody(deck, slide));
   const own = best.filter((_, i) => slotsOf(deck.slides[i]).length).sort((a, b) => a - b),
     // The lower median of an even count: the deck leans small rather than continue more slides.
-    median = own.length ? own[Math.floor((own.length - 1) / 2)] : DECK_BODY.most,
-    body = Math.max(DECK_BODY.least, Math.min(DECK_BODY.most, median));
+    median = own.length ? own[Math.floor((own.length - 1) / 2)] : range.most,
+    body = Math.max(range.least, Math.min(range.most, median));
   const likes = await settleLikes(deck, body);
   diagnostics.push(...likes.notes);
   const parts: Array<{ part: Slide; name: string; source: Slide }> = [];
   for (const [i, own] of deck.slides.entries()) {
     const slide = likes.slides.get(own) ?? own,
       fits = slide === own ? best[i] >= body : !!(await fitAt(deck, slide, body)).fit;
-    if (fits || !slotsOf(slide).length || deck.strict)
+    // A card is one picture: what does not fit is an overflow error, never a second card.
+    if (fits || !slotsOf(slide).length || deck.strict || !kind.continues)
       parts.push({ part: slide, name: slide.id, source: own });
     else for (const p of await continueSlide(deck, slide, body)) parts.push({ ...p, source: own });
     if (parts.length > MAX_SLIDES)
@@ -2732,17 +2826,26 @@ export async function layoutDeck(deck: Deck): Promise<DeckLayout> {
     }
   }
   if (cut) diagnostics.push(footerLong(deck.page, cut, 'slide'));
-  for (const slide of deck.slides) diagnostics.push(...slideNotes(slide));
-  for (const slide of deck.slides)
-    if (slide.crowded) diagnostics.push(crowdedEstimate(deck, slide));
-  diagnostics.push(...modelNotes(deck));
-  // A continued slide's parts share its diagram, and with it the diagram's notes: say each once.
+  diagnostics.push(...sourceNotes(deck));
+  return { deck, body, slides, diagnostics: once(diagnostics) };
+}
+
+/** The checks on the source of every slide: images, points, references, views and the model. */
+export function sourceNotes(deck: Deck): Diagnostic[] {
+  const out: Diagnostic[] = [];
+  for (const slide of deck.slides) out.push(...slideNotes(slide));
+  for (const slide of deck.slides) if (slide.crowded) out.push(crowdedEstimate(deck, slide));
+  out.push(...modelNotes(deck));
+  return out;
+}
+
+/** Each note once: a continued slide's parts share its diagram, and with it the diagram's notes. */
+export function once(diagnostics: Diagnostic[]) {
   const said = new Set<string>();
-  const once = diagnostics.filter(d => {
+  return diagnostics.filter(d => {
     const key = `${d.level}|${d.code}|${d.line}|${d.message}`;
     return !said.has(key) && !!said.add(key);
   });
-  return { deck, body, slides, diagnostics: once };
 }
 
 /** A footer with `{title}`, `{n}` and `{total}` filled in. */
@@ -3082,7 +3185,7 @@ function modelNotes(deck: Deck): Diagnostic[] {
 }
 
 /** `title-wraps` and `long-point` on a laid-out slide. */
-function pointNotes(l: SlideLayout): Diagnostic[] {
+export function pointNotes(l: SlideLayout): Diagnostic[] {
   const out: Diagnostic[] = [];
   const titleLines = l.title?.layout.lines.length ?? 0;
   if (titleLines > 2)
@@ -3185,9 +3288,14 @@ function pointNotesOf(slide: Slide): Diagnostic[] {
  */
 export function pickLayout(deck: DeckLayout, target?: string) {
   const [name, at] = (target ?? '').split('@');
-  const layout = name ? deck.slides.find(l => l.name === name) : deck.slides[0];
+  // On a print page, a panel's name draws the page that holds it.
+  const layout = name
+    ? deck.slides.find(l => l.name === name || l.panels?.some(p => p.layout.name === name))
+    : deck.slides[0];
   if (!layout)
-    throw new DslError(`No slide ${name}. Slides: ${deck.slides.map(l => l.name).join(', ')}.`);
+    throw new DslError(
+      `No slide ${name}. ${deck.slides[0]?.panels ? 'Pages and panels' : 'Slides'}: ${deck.slides.flatMap(l => [l.name, ...(l.panels ?? []).map(p => p.layout.name)]).join(', ')}.`,
+    );
   if (at === undefined) return { layout, step: undefined };
   const k = Number(at);
   if (!Number.isInteger(k) || k < 1 || k > layout.steps.length)
@@ -3204,6 +3312,7 @@ export function pickLayout(deck: DeckLayout, target?: string) {
 /** The faces a slide draws its own text in, for `@font-face` rules. */
 export function slideFaces(layout: SlideLayout): FaceId[] {
   const faces = new Set<FaceId>([layout.look.title.face as FaceId, 'sans-400']);
+  for (const p of layout.panels ?? []) for (const f of slideFaces(p.layout)) faces.add(f);
   const all = [
     ...(layout.title ? [layout.title.layout] : []),
     ...(layout.subtitle ? [layout.subtitle.layout] : []),
@@ -3239,6 +3348,38 @@ export function slideSvg(
   const { w, h } = layout.page,
     look = layout.look,
     at = step === undefined ? undefined : layout.steps[step],
+    out = [
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" data-slide="${esc(layout.name)}"${at ? ` data-step="${step! + 1}"` : ''} data-theme="${look.theme}">`,
+      `<defs><style>${fontCss}text.code-text{font-variant-ligatures:none}</style></defs>`,
+      `<rect width="${w}" height="${h}" fill="${look.canvas}"/>`,
+    ];
+  const ink = drawSlide(layout, out, at, href);
+  // A print page: the rule under its title band, then each panel where the flow put it.
+  if (layout.band)
+    out.push(
+      `<rect x="${round(layout.frame.x)}" y="${round(layout.band.rule)}" width="${round(layout.frame.w)}" height="${round(Math.max(1.5, 3 * pageScale(layout.page)))}" fill="${ink.rule}" data-band=""/>`,
+    );
+  for (const p of layout.panels ?? []) {
+    out.push(`<g data-panel="${esc(p.layout.name)}">`);
+    drawSlide(p.layout, out, undefined, href);
+    out.push('</g>');
+  }
+  if (layout.footer)
+    out.push(
+      `<text x="${round(layout.footer.x)}" y="${round(layout.footer.y)}" dominant-baseline="central" ${fontAttrs('sans-400', layout.footer.size)} fill="${ink.muted}" data-footer="">${esc(layout.footer.text)}</text>`,
+    );
+  out.push('</svg>\n');
+  return out.join('\n');
+}
+
+/**
+ * A slide's content, or a panel's, onto `out`: a bleed picture, the heading, each block, the lines
+ * from text and the badges. Returns the inks it drew in.
+ */
+function drawSlide(layout: SlideLayout, out: string[], at: Step | undefined, href: ImageHref) {
+  const h = layout.page.h,
+    w = layout.page.w,
+    look = layout.look,
     sc = layout.scrim,
     // On a bleed image's scrim every word draws in the scrim's ink, held to it at its lightest.
     canvas = sc ? scrimBackdrop(sc) : look.canvas,
@@ -3253,12 +3394,7 @@ export function slideSvg(
       canvas,
       accent: swatchFor(look, 'secondary', look.dark ? 400 : 600).fill,
       rule: swatchFor(look, 'slate', look.dark ? 700 : 200).fill,
-    },
-    out = [
-      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" data-slide="${esc(layout.name)}"${at ? ` data-step="${step! + 1}"` : ''} data-theme="${look.theme}">`,
-      `<defs><style>${fontCss}text.code-text{font-variant-ligatures:none}</style></defs>`,
-      `<rect width="${w}" height="${h}" fill="${look.canvas}"/>`,
-    ];
+    };
   const uid = (id: string) => `${layout.name}-${id}`.replace(/[^A-Za-z0-9_-]/g, '-');
   // A bleed image fills the page behind everything, under its scrim.
   const bleed = layout.blocks.find(
@@ -3284,8 +3420,9 @@ export function slideSvg(
         `<text x="${round(layout.frame.x + layout.frame.w)}" y="${round((layout.frame.y + layout.frame.h + h) / 2)}" dominant-baseline="central" text-anchor="end" ${fontAttrs('sans-400', layout.type.floor)} fill="${ink.muted}">${esc(caption)}</text>`,
       );
   }
-  // A title slide carries a short bar in the theme's second color above its title.
-  if (layout.title && layout.arrangement === 'title' && !bleed) {
+  // A title slide, and a print page's title band, carry a short bar in the theme's second color
+  // above the title.
+  if (layout.title && (layout.arrangement === 'title' || layout.band) && !bleed && !layout.flow) {
     const s = pageScale(layout.page);
     out.push(
       `<rect x="${round(layout.title.x)}" y="${round(layout.title.y - 44 * s)}" width="${round(80 * s)}" height="${round(8 * s)}" rx="${round(2 * s)}" fill="${ink.accent}"/>`,
@@ -3386,12 +3523,7 @@ export function slideSvg(
     if (!ref || (at && !visibleRefs.has(m.id))) continue;
     out.push(badgeAt(m.x, m.y, ref.n, layout.type.badge, ref, look.canvas));
   }
-  if (layout.footer)
-    out.push(
-      `<text x="${round(layout.footer.x)}" y="${round(layout.footer.y)}" dominant-baseline="central" ${fontAttrs('sans-400', layout.footer.size)} fill="${ink.muted}" data-footer="">${esc(layout.footer.text)}</text>`,
-    );
-  out.push('</svg>\n');
-  return out.join('\n');
+  return ink;
 }
 
 /**

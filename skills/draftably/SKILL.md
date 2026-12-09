@@ -357,7 +357,7 @@ edge e1 api -> sql.join "runs"
   file's own line numbers.
 - `draftably open` and the CLI read the file; exports inline the code. The Playground and static
   app draw a placeholder. Files must sit inside the served folder (the git root for the CLI) and
-  be 200 KB or less. The CLI never reads `src=` from a source embedded in an image.
+  be 200 KB or less. The CLI never reads `src=` from a source embedded in an SVG, PNG or PDF.
 - `check` reports `code-src` for a missing or refused file and for `#L0`, backwards or
   past-the-end ranges.
 
@@ -480,7 +480,7 @@ edge e1 api -> orders "create"
 
 | Statement                     | Meaning                                                                                                         |
 | ----------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| `page 16:9`                   | Frame: `16:9` (default), `4:3`, `1:1`, `9:16` or pixels (`1200x630`). Above the first slide.                    |
+| `page 16:9`                   | Frame: `16:9` (default), `4:3`, `1:1`, `9:16`, pixels (`1200x630`) or print (`a4`, `a1`; see Posters below).    |
 | `deck "title"`                | Optional deck name. Above the first slide.                                                                      |
 | `page ... footer="…"`         | Footer on each slide: `{title}`, `{n}`, `{total}`.                                                              |
 | `config fit=strict`           | A slide that would continue is an error instead.                                                                |
@@ -510,7 +510,8 @@ next slide with "(continued)" after its title. Nested points draw one step small
 
 Run `draftably check deck.draft`. It prints the arrangement as `info` with the line that changes
 it, and warnings with a code: `many-points` (more than 6), `long-point` (more than 2 lines),
-`title-wraps`, `ref-missing`, and `overflow` when continuation cannot help. Draw with
+`title-wraps`, `ref-missing`, `footer-long` (the footer, with `{title}` filled in, ends in an
+ellipsis), and `overflow` when continuation cannot help. Draw with
 `draftably inspect deck.draft#why --png why.png` (`#why@2` for build step 2,
 `--sheet sheet.png` for every slide), print with `draftably pdf deck.draft -o deck.pdf`, and list
 the slides and notes with `draftably outline deck.draft`.
@@ -518,10 +519,46 @@ Image `src=` stays inside the folder (no `..`, absolute path or URL), at most 10
 a script or event attribute is refused. `check` warns `image-alt`, `image-dpi` and
 `image-contrast` (a `fit=bleed` title under 4.5:1). A missing file is an error and draws a
 placeholder.
-`page`, `deck`, `text`, `show`, `stat`, `quote`, `image` or `table` in a file with no `slide` line
-is an error. The viewer shows a
+`page`, `deck`, `text`, `show`, `stat`, `quote`, `image` or `table` in a file with no `slide` or
+`panel` line is an error. The viewer shows a
 deck read-only. Ids written in a slide are local to it: `set`, `rm` and `mv` change one slide,
 and an id two slides share is named with its slide (`retry.e1`).
+
+#### Posters and documents
+
+A print page is a poster or a document. Its sections are `panel` lines, which hold the same
+blocks as a slide. The page sets the type: never write a font size.
+
+```draft
+deck "Checkout rewrite: orders persist before payment"
+page a1 portrait columns=3 footer="{title} · December 2026"
+subtitle "How one retry queue cut failed checkouts by two thirds"
+subtitle "Platform team · Payments and Orders"
+
+panel problem "A failed charge lost the cart"
+text <<MD
+  - Payment ran first, so a decline dropped the cart
+MD
+
+panel design "Orders persist first" span=2
+node orders "Orders"
+node db "Postgres"
+edge e1 orders -> db "write first"
+```
+
+- `page a4`, `a3`, `a2`, `a1`, `a0`, `letter`, `tabloid` or `WxH` with `mm`, `cm`, `in` or `pt`
+  (`page 600x900mm`). Add `landscape` (the default is `portrait`).
+- `columns=N` or a short side of 420 mm or more makes a poster: one page, panels flowing down
+  the columns in file order, balanced, never split. `span=2` or `span=all` on a panel crosses
+  columns. Body text is 18 to 30 pt; nothing goes under 18 pt. A poster that does not fit is an
+  `overflow` error that names the tallest panels: cut, or move a panel to a handout.
+- `page a4 document` (or a page under 420 mm) is a document: sections run onto the next pages at
+  11 pt, a heading stays with its first block, and a diagram, image, stat row, quote or table row
+  never splits. `config fit=strict` keeps it to one page.
+- Up to three `subtitle` lines above the first panel draw under the deck title, in the title band.
+- `outline` lists each page's panels; `inspect file.draft --png out.png` draws a page at 150 dpi
+  (`--dpi` up to the 60-million-pixel limit); `#panel` draws the page that holds it; the PDF page
+  has the true paper size. `image-dpi` warns under 150 dpi at the printed size.
 
 #### Views of a model
 
@@ -563,7 +600,9 @@ show platform data like=plat focus=api,orders,db
   never implied; `check` suggests it when two slides in a row share boxes.
 - `map=on` adds a small locator of the whole model with this view filled in.
 - `check` warns `unshown` for a model object no slide shows, and `crowded-view` when a view does
-  not fit at the floor, with a fix: `collapse=` a group, or the exact `show` lines of each part.
+  not fit at the floor, with a fix: `collapse=` a group, or the exact `show` lines of each part
+  (with `context=1` when the view is not a chain). It warns `edge-unshown` once when model edges
+  join boxes the deck shows and no slide draws them: show both ends together, or add `context=1`.
   A `timeline` or `lanes` model draws whole: use `show all`. An unknown id is an
   error that names the nearest one. `set`, `rm` and `mv` on a model object change every slide;
   `rm` says which slides showed it. `outline` lists what each slide shows.

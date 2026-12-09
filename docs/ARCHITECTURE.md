@@ -199,8 +199,9 @@ TypeScript shared by the browser and the command line.
 
 ### The slide layer
 
-A file with a `slide` line is a deck. `slides.ts` reads it with `parseDeck`; `syntax.ts`
-`parseModel` refuses slide words, so a file with no `slide` line takes the diagram path unchanged.
+A file with a `slide` or `panel` line is a deck. `slides.ts` reads it with `parseDeck`;
+`syntax.ts` `parseModel` refuses slide words, so a file with neither takes the diagram path
+unchanged.
 
 - **Text.** `model/prose.ts` reads a text body (a Markdown subset). `layoutProse` is the one
   function that breaks lines with the font metrics; measuring and drawing both use its result.
@@ -252,6 +253,22 @@ A file with a `slide` line is a deck. `slides.ts` reads it with `parseDeck`; `sy
   (`model/status.ts`) with the step as a state. `refMarks` numbers `[words](@id)` references and
   takes each object's accent; `prose.ts` draws the phrase badge and `objectMarks` the object badge.
   `placeLinks` routes edges from text lines with `route()`, with the text block as an obstacle.
+- **Pages.** `pages.ts` reads the `page` line (`readPage`) and holds each page kind's type scale
+  (`KINDS`): screen, card, poster and document. A kind sets the ladder's unit (`pageUnit`), its
+  floor step, its title, cover and stat sizes, and whether a slide may continue. A print page's
+  geometry is in CSS pixels at 96 per inch (`PX_PER_MM`), so the PDF draws it at its true size.
+  A screen page keeps unit 1 and floor 0, so a screen deck's numbers are as before.
+- **Print flow.** `layoutDeck` hands a poster or a document to `layoutFlow` in `flow.ts`. A panel
+  is a slide laid out by `layoutSlide` on a copy of the page whose `frame` is its column: blocks
+  start at the top, a picture is at most 3:4 of the width, and the fit prefers the shortest
+  arrangement. A poster steps one body for every panel from 30 pt to its floor. At each body,
+  `plan` places the panels in bands by dynamic programming over the panel index: a band is a run
+  balanced into the columns (`balance`, a min-max cut of the run), or a `span=` panel with runs on
+  each side. The plan is the shortest; one with fewer empty columns wins when it also fits. Both
+  are bounded by `MAX_PANELS` and 6 columns. A document stacks its sections: a section that does
+  not fit the room left breaks at units (`unitsOf`: points, table rows, a stat run, a block), the
+  most that fit found by binary search. Each page is one `SlideLayout` with `panels` and `band`,
+  so `slideSvg`, the PDF, the sheet and `outline` read one result.
 - **Draw.** `slideSvg` draws the layout. `inspect` (SVG, PNG and `--sheet`), `pdf`, `outline` and
   the viewer's start-page picture all read the same `layoutDeck` result. The Editor shows a deck
   as read-only.
