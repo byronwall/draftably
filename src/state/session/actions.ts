@@ -782,6 +782,19 @@ export function createActions(
     s.focusCanvas();
   }
 
+  /** Move an event to place `to` among the events, as a drag drops it. */
+  function moveEventTo(id: string, to: number) {
+    s.transact('Move message', d => void edits.moveEventTo(d, id, to));
+  }
+
+  const phaseBlocked = () => edits.phaseBlocked(s.doc, s.selectedIds());
+
+  /** Group the selected events as a phase and open its label for typing. */
+  function groupAsPhase() {
+    const ids = s.selectedIds();
+    if (!phaseBlocked()) addText('Group as phase', d => textId('phase', edits.addPhase(d, ids)));
+  }
+
   function resetSelectedBends() {
     const id = s.selectedIds().find(id => isEdge(s.doc, id));
     if (id)
@@ -992,6 +1005,9 @@ export function createActions(
     addLegendRow: addLegendRowForSelection,
     addLegendLines,
     moveEvent,
+    moveEventTo,
+    phaseBlocked,
+    groupAsPhase,
     resetSelectedBends,
     setLayoutIntent,
     markSelectedAs,

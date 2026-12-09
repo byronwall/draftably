@@ -216,6 +216,7 @@ export const commands = {
   'insert-event-before': canvasCommands['insert-event-before'],
   'move-event-up': canvasCommands['move-event-up'],
   'move-event-down': canvasCommands['move-event-down'],
+  'group-phase': canvasCommands['group-phase'],
   'reset-route': { label: 'Reset bends', run: () => activeSession().resetSelectedBends() },
   'mark-start': { label: 'Start here', run: () => activeSession().markSelectedAs('start') },
   'mark-end': { label: 'End here', run: () => activeSession().markSelectedAs('end') },

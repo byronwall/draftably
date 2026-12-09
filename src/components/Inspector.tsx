@@ -266,6 +266,22 @@ function TextInspector(props: { id: string }) {
           </button>
         </Section>
       </Show>
+      {/* A phase needs its label, so the phase goes as a whole and its messages stay. */}
+      <Show when={kind() === 'phase'}>
+        <Section>
+          <button
+            type="button"
+            class="button"
+            onClick={() => {
+              s.transact('Delete phase', d => edits.removePhase(d, parseTextId(props.id)!.key));
+              s.clearSelection();
+            }}
+          >
+            Delete phase
+          </button>
+          <p class="hint">Its messages stay where they are.</p>
+        </Section>
+      </Show>
     </Show>
   );
 }
@@ -588,13 +604,17 @@ function EdgeInspector(props: { id: string }) {
             <CommandButton command="insert-event-after">Insert after</CommandButton>
             <CommandButton command="move-event-up">Move up</CommandButton>
             <CommandButton command="move-event-down">Move down</CommandButton>
+            <CommandButton command="group-phase">Group as phase</CommandButton>
           </Show>
           <Show when={!s.fileMode()}>
             <CommandButton command="reset-route">Reset bends</CommandButton>
           </Show>
         </div>
         <Show when={cfg().row !== undefined}>
-          <p class="hint">Tab and Shift Tab insert a message. Alt with ↑ or ↓ moves this one.</p>
+          <p class="hint">
+            Tab and Shift Tab insert a message. Alt with ↑ or ↓ moves this one, or drag it up or
+            down. Shift-click more messages to group them as a phase.
+          </p>
         </Show>
         <Show when={!s.fileMode()}>
           <p class="hint">

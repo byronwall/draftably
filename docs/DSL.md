@@ -763,10 +763,20 @@ Inspector's Kind field sets a message's kind and turns a self-message into an ac
 In the editor, with a message selected, Tab adds a message after it and Shift Tab adds one
 before it. The new message is selected with the caret in its label, and Enter gives the keys
 back to the drawing. Its ID follows the file's numbering (`m8` after `m7`). Alt with the up or
-down arrow moves a message one place, and it stays selected. A new message joins the phase of
-the message above it. The editor refuses a move that puts a reply above the message it answers,
-or that splits a phase, and says why. A selected call shows its replies in the accent color,
-and a selected reply shows its call, with their activation bar.
+down arrow moves a message one place, and it stays selected. Drag a message or an action up or
+down to move it further: a line across the lifelines shows where it goes. A move writes the same
+lines either way. A new message joins the phase of the message above it. A message moved between
+two messages of a phase joins that phase, and a message moved out of its phase's run leaves it.
+The only message of a phase takes its phase along. The editor refuses a move that puts a reply
+above the message it answers, or that drops a one-message phase inside another phase, and says
+why. A selected call shows its replies in the accent color, and a selected reply shows its call,
+with their activation bar.
+
+To add a phase, select a run of messages (Shift-click adds one) and choose **Group as phase**
+(Edit menu, right-click or the Inspector). It writes `phase phase1 "Phase" m3 m4` after the other
+phases and opens the label for typing. It is not available for messages already in a phase or
+with other messages between them. Select a phase label and choose **Delete phase** in the
+Inspector to remove its `phase` line; its messages stay.
 
 ### Activation bars
 
@@ -2136,6 +2146,9 @@ Edits made in the Editor are written back to the file as readable statements:
 | **Add footnote**                                           | `footnote "Footnote"`, after the other footnotes.                                |
 | **Add legend row**, or in layout notes                     | `legend color "Meaning"` or `legend line dashed "Meaning"`.                      |
 | **Remove stale lines** in layout notes                     | Drops the lines `format --drop-stale` drops.                                     |
+| Drag a sequence message up or down, or Alt ↑ / Alt ↓       | Moves its line; a `phase` it joins or leaves lists it or drops it.               |
+| **Group as phase** on a run of messages                    | `phase phase1 "Phase" m3 m4`, after the other phases.                            |
+| **Delete phase** on a phase label                          | Removes the `phase` line; the messages stay.                                     |
 | Double-click a code node, then Done                        | The node's body and caption; the **Table** switch sets `table=on`.               |
 | Paste spreadsheet cells on the canvas                      | A `node table shape=code table=on` declaration with the cells.                   |
 | Drag the frame's right edge                                | `width=` on the `diagram` line; back to its content removes it.                  |

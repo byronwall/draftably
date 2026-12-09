@@ -90,6 +90,8 @@ interface Gesture {
   doubleCandidate?: boolean;
   /** An edge click that started on the connection's label. */
   onLabel?: boolean;
+  /** An edge click on a sequence event in a file: dragging it up or down reorders it. */
+  reorder?: boolean;
   previousSelection?: ReadonlySet<string>;
   guides?: Guide[];
 }
@@ -434,6 +436,8 @@ export function createPointer(
         id: objectId,
         doubleCandidate: lastClick?.id === objectId && performance.now() - lastClick.time < 350,
         onLabel: !!edgeLabel,
+        reorder:
+          !e.shiftKey && s.editsGoToFile() && s.doc.layout.edges[objectId]?.row !== undefined,
       });
       s.selectItems([objectId], { add: e.shiftKey, toggle: e.shiftKey });
       // The canvas takes the keys, as after a click on a shape, so Tab and Alt arrows act on it.
@@ -559,6 +563,8 @@ export function createPointer(
         x: rounded(g.point!.x + dx),
         y: rounded(g.point!.y + dy),
       });
+    } else if (g.kind === 'edge-click') {
+      if (g.reorder) s.setDrag({ kind: 'edge-click', insertion: eventDrop(g)?.mark });
     } else if (g.kind === 'text') {
       if (g.noteRect) moveNote(g, dx, dy);
     } else if (g.kind === 'edge-label') {
@@ -675,6 +681,35 @@ export function createPointer(
     return along === 'x' ? { x1: at, y1: lo, x2: at, y2: hi } : { x1: lo, y1: at, x2: hi, y2: at };
   }
 
+  /**
+   * Where a dragged sequence event would land: its new place among the events, and a mark
+   * across the lifelines between the two rows it would go between. Undefined at its own place.
+   */
+  function eventDrop(g: Gesture) {
+    const edges = s.doc.graph.edges,
+      rows = edges.map(e => s.doc.layout.edges[e.id]?.row ?? 0),
+      at = edges.findIndex(e => e.id === g.id),
+      gap = rows.filter(r => r < g.current.y).length,
+      to = gap > at ? gap - 1 : gap;
+    if (at < 0 || to === at) return undefined;
+    const lanes = s.doc.graph.nodes.flatMap(n => s.doc.layout.nodes[n.id] ?? []),
+      y =
+        gap === 0
+          ? rows[0] - 16
+          : gap === rows.length
+            ? rows[gap - 1] + 16
+            : (rows[gap - 1] + rows[gap]) / 2;
+    return {
+      to,
+      mark: {
+        x1: Math.min(...lanes.map(r => r.x)),
+        y1: y,
+        x2: Math.max(...lanes.map(r => r.x + r.w)),
+        y2: y,
+      },
+    };
+  }
+
   /** Where a dragged note would go: its box under the pointer and the object it would sit by. */
   function noteTarget(g: Gesture) {
     return noteAnchor(
@@ -748,6 +783,11 @@ export function createPointer(
     }
     lastClick = null;
     if (g.kind === 'text') return finishNoteMove(g);
+    if (g.kind === 'edge-click') {
+      const drop = g.reorder ? eventDrop(g) : undefined;
+      if (drop) s.moveEventTo(g.id!, drop.to);
+      return;
+    }
     if (g.kind === 'objects') {
       // Moving a container does not mark its children as manually placed.
       s.setDoc(
