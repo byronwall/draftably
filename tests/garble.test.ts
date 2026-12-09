@@ -216,6 +216,14 @@ legend pembertonblue "Customers"
     expect((await garble(source)).layout.state).toBe('same');
   });
 
+  it('sees a print panel that moves to another page', async () => {
+    const source = fs.readFileSync('examples/slides/handout.draft', 'utf8');
+    // The curated words lengthen a panel past its page, so the handout takes 4 pages, not 3.
+    const curated = await garble(source, { words: 'curated' });
+    expect(curated.layout.state === 'changed' && curated.layout.moved).toContain('(pages)');
+    expect((await garble(source)).layout.state).toBe('same');
+  });
+
   it('keeps the layout of the checkout example', async () => {
     const source = fs.readFileSync('examples/checkout.draft', 'utf8'),
       g = await garble(source);

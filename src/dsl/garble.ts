@@ -889,6 +889,17 @@ async function drawing(source: string, images?: ImageFiles): Promise<Drawing> {
     };
     if (hasSlides(readSource(source))) {
       const laid = await layoutDeck(parseDeck(source, undefined, images));
+      // A print page's panels flow over its pages: a panel that moves to another page, or a
+      // page more or fewer, is a change.
+      boxes.push({ kind: 'c', path: [], value: String(laid.slides.length), id: '(pages)' });
+      for (const l of laid.slides)
+        for (const p of l.panels ?? [])
+          boxes.push({
+            kind: 'p',
+            path: [p.layout.name],
+            value: `${l.name},${p.x},${p.y},${p.w},${p.h}`,
+            id: p.layout.slide.id,
+          });
       for (const l of laid.slides) {
         const r = l.region;
         boxes.push({
