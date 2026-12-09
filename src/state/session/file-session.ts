@@ -317,6 +317,13 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
   }
   /** Text typed in the Source panel that is not the shown source yet: pending, or invalid. */
   const [sourceDraft, setDraft] = createSignal<string | null>(null);
+  /**
+   * Counts the versions of the file taken from outside: an open, a change on disk, a 409. A save
+   * of ours is not one. A count, since revision ids carry no order and a file can return to one.
+   */
+  let outside = 0;
+  /** `outside` when the Source draft started: the draft was typed against that version. */
+  let draftBase = 0;
 
   /** Editor state that is not in the file and survives each reprojection. */
   const viewState = () => {
@@ -495,6 +502,7 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
     diskSource = source;
     setLocal(source);
     diskRevision = revision;
+    outside++;
     resetHistory();
     // Ids the last local edits gave new objects do not carry into a source someone else wrote.
     pendingIds.clear();
@@ -570,9 +578,14 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
           return;
         }
         if (res.status === 409) {
-          // The 409 carries the file as it is now; an event buffered before it is no newer.
+          // The 409 carries the file as the server read it. An event buffered during the save
+          // that names another revision was sent before or after that read: revision ids carry
+          // no order, and neither does arrival. So hold the edit against the 409's version and
+          // read the file again to learn which one the disk holds.
+          const heardOther = externalDuringSave && externalDuringSave.revision !== body.revision;
           externalDuringSave = null;
           enterConflict(body.source, body.revision);
+          if (heardOther) void readDisk(session);
           return;
         }
         if (!res.ok) {
@@ -605,6 +618,33 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
     }
   }
 
+  /**
+   * Read the file from the server and take it as a change on disk. For when two reports of the
+   * disk disagree and nothing says which is newer. A report that arrives during the read has the
+   * same doubt, so the read is made again; when the disk will not stay still, the stream's own
+   * order stands.
+   */
+  async function readDisk(session: FileSessionInfo | null) {
+    for (let tries = 0; tries < 4; tries++) {
+      const before = heard;
+      let info: FileSessionInfo;
+      try {
+        const res = await fetch(`./api/session${fileQuery}`, {
+          headers: { accept: 'application/json' },
+        });
+        if (!res.ok) return;
+        info = await res.json();
+      } catch {
+        // The stream catches up on its own when the server is back.
+        return;
+      }
+      if (state.info() !== session) return;
+      if (heard !== before) continue;
+      if (takeFiles(info.files) && info.revision === diskRevision) void showSource(localSource);
+      return onExternalChange(info.source, info.revision);
+    }
+  }
+
   /** Keep the unsaved edit aside and show the newer file. */
   function enterConflict(source: string, revision: string) {
     const unsaved = localSource;
@@ -613,6 +653,7 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
     diskSource = source;
     setLocal(source);
     diskRevision = revision;
+    outside++;
     resetHistory();
     batch(() => {
       state.setProposal(unsaved);
@@ -642,13 +683,22 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
 
   let typing = 0;
 
+  /** What text typed in the Source panel now is typed against: the open file and its version. */
+  const sourceBase = () => ({ file: state.info(), version: outside });
+
   /**
    * Show and save text typed in the Source panel. A valid text is drawn, recorded and saved as is;
    * an invalid one keeps the last valid drawing and reports its line. Texts typed in one `burst`
-   * (one focus of the panel) undo as one step.
+   * (one focus of the panel) undo as one step. `from` is `sourceBase()` as it was at the first
+   * key: the panel sends its keys after a pause, in which another file can open or this one can
+   * change on disk. Text typed in one file is never saved to another.
    */
-  async function typeSource(next: string, burst: number) {
+  async function typeSource(next: string, burst: number, from = sourceBase()) {
+    const file = from.file;
+    if (file !== state.info())
+      return toast('Another file is open now, so your edit was not saved.');
     const ticket = ++typing;
+    if (sourceDraft() === null) draftBase = from.version;
     setDraft(next);
     if (state.proposal()) return;
     if (next === localSource) {
@@ -667,6 +717,21 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
     }
     const scene = await showSource(next);
     if (!scene || ticket !== typing) return;
+    if (draftBase !== outside && state.info()?.file) {
+      // The file changed on disk since this draft started, so the draft never saw that version.
+      // Saved now, it would go out with the new revision and replace it with no 409. Hold it
+      // instead and show the file; the user keeps the file or saves the draft over it.
+      await settleSave();
+      // An older edit of ours that is held or failed needs the user first: only one edit can be
+      // held, so the draft stays a draft until that one is resolved.
+      if (ticket !== typing || file !== state.info() || pendingEdit()) return;
+      batch(() => {
+        state.setProposal(next);
+        setDraft(null);
+        void showSource(localSource);
+      });
+      return;
+    }
     const top = state.undoStack().at(-1);
     batch(() => {
       if (top?.burst !== burst)
@@ -1029,10 +1094,31 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
     while (saving) await new Promise(resolve => setTimeout(resolve, 20));
   }
 
-  /** Leave the open file for the start page: stop following it on disk. */
+  /**
+   * Drop what belongs to the file being left, so none of it reaches the next one. Every way out
+   * of a file runs this: opening another (`begin`) and closing for the start page.
+   */
+  function forgetLastFile() {
+    // An edit queued in the last file is not the next file's. Commands stay: each one checks
+    // which file it was opened in, and says why it was not saved.
+    queued = null;
+    // A disk change buffered during the last file's save belongs to that file.
+    externalDuringSave = null;
+    // So do a held edit, a failed save, a dropped stream and a Source draft.
+    state.setProposal(null);
+    state.setSave(saving ? 'saving' : 'idle');
+    state.setOffline(false);
+    setDraft(null);
+  }
+
+  /**
+   * Leave the open file for the start page: stop following it on disk. A held or failed edit is
+   * dropped with the file, so a caller that can still show the file asks `leaveBlocked` first.
+   */
   function closeFileSession() {
     hostSave = null;
     stopListening();
+    forgetLastFile();
     s.setCommitHandler(null);
     s.setHistoryHandler(null);
     state.setInfo(null);
@@ -1127,17 +1213,8 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
     if (info.revision !== 'host') hostSave = null;
     // The save URL changes with the session, in the same step: never before it.
     fileQuery = query;
-    // An edit queued in the last file is not this file's. Commands stay: each one checks which
-    // file it was opened in, and says why it was not saved.
-    queued = null;
-    // A disk change buffered during the last file's save belongs to that file.
-    externalDuringSave = null;
     stopListening();
-    // A held edit, a failed save and a dropped stream belong to the last file, never this one.
-    state.setProposal(null);
-    state.setSave(saving ? 'saving' : 'idle');
-    state.setOffline(false);
-    setDraft(null);
+    forgetLastFile();
     if (!info.example) scratchKey = '';
     state.setRestored(false);
     exampleOriginal = info.example ? info.source : '';
@@ -1154,7 +1231,11 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
     return acceptDisk(info.source, info.revision);
   }
 
+  /** Counts the reports of the file on disk, so a read can tell that one arrived meanwhile. */
+  let heard = 0;
+
   function onExternalChange(source: string, revision: string) {
+    heard++;
     if (revision === diskRevision) return;
     if (saving) externalDuringSave = { source, revision };
     else if (localSource !== diskSource) enterConflict(source, revision);
@@ -1267,6 +1348,7 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
     saveProposalOverDisk,
     retrySave,
     typeSource,
+    sourceBase,
     commitSource,
     fileBlocked,
     sourceWithRecipe,

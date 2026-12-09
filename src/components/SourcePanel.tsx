@@ -33,24 +33,29 @@ export function SourcePanel() {
 
   // Follow the source as canvas edits, undo and the disk rewrite it. Typed text is never replaced:
   // while it is pending or invalid it is the draft, which this shows as is.
-  createEffect(() => {
-    const next = text();
+  function follow(next: string) {
     // Keys typed since the last flush are newer than any text this could bring.
     if (!area || typeTimer || next === area.value) return;
     const { selectionStart: start, selectionEnd: end } = area;
     area.value = next;
     setValue(next);
     if (document.activeElement === area) area.setSelectionRange(start, end);
-  });
+  }
+  createEffect(() => follow(text()));
 
+  /** The file and version the keys not yet sent were typed against. */
+  let typedIn = s.sourceBase();
   function flush() {
     if (!typeTimer) return;
     clearTimeout(typeTimer);
     typeTimer = 0;
-    void s.typeSource(area.value, burst);
+    void s.typeSource(area.value, burst, typedIn);
+    // Text refused because another file opened meanwhile gives way to that file's source.
+    follow(text());
   }
 
   const onInput = () => {
+    if (!typeTimer) typedIn = s.sourceBase();
     setValue(area.value);
     clearTimeout(typeTimer);
     typeTimer = window.setTimeout(flush, TYPE_DELAY);

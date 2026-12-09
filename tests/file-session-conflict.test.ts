@@ -53,22 +53,43 @@ function server(onPut: (url: string, body: { source: string; base: string }) => 
       close() {}
     },
   );
-  const puts: { url: string; source: string }[] = [];
+  const puts: { url: string; source: string; base: string }[] = [];
+  /** Runs after a GET of a file is read and before it is answered, as a slow response would. */
+  const hooks = { onGet: async (_file: string) => {} };
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     if (init?.method === 'PUT') {
       const body = JSON.parse(String(init.body));
-      puts.push({ url, source: body.source });
+      puts.push({ url, source: body.source, base: body.base });
       return onPut(url, body);
     }
+    if (url.includes('api/workspace')) return Response.json({ name: '', root: '/', files: [] });
     const file = decodeURIComponent(url.split('file=')[1] ?? '');
-    return Response.json({ name: file, path: `/${file}`, ...disk[file] });
+    if (url.includes('file=') && !disk[file])
+      return Response.json({ error: 'No such file.' }, { status: 404 });
+    const answer = { name: file, path: `/${file}`, ...disk[file] };
+    if (disk[file]) await hooks.onGet(file);
+    return Response.json(answer);
   });
   const push = (source: string, revision: string) =>
     streams
       .at(-1)!
       .dispatchEvent(new MessageEvent('source', { data: JSON.stringify({ source, revision }) }));
-  return { streams, puts, push };
+  return { streams, puts, push, disk, hooks };
 }
+
+/** Open a.draft and leave it with a held edit: the save of "My edit to A" met a newer file. */
+async function heldEditInA(s: DiagramSession) {
+  await s.openFileSession('a.draft');
+  await settle(s);
+  await s.typeSource(src('My edit to A'), 1);
+  await s.settleSave();
+  await settle(s);
+  expect(s.conflictProposal()).toBe(src('My edit to A'));
+}
+const conflictInA = async (url: string) =>
+  url.includes('a.draft')
+    ? Response.json({ source: src('A changed'), revision: 'a2' }, { status: 409 })
+    : Response.json({ revision: 'b2' });
 
 it('D1: a second outside change keeps a conflict a conflict', async () => {
   const fs = server(async () =>
@@ -140,6 +161,7 @@ it('D3: a save that lands while the event stream is down keeps the Offline statu
 it('a disk event buffered during a save that meets a 409 does not roll back the conflict', async () => {
   const fs = server(async () => {
     fs.push(src('A older'), 'a2'); // arrives while the PUT is in flight
+    fs.disk['a.draft'] = { source: src('A newest'), revision: 'a3' };
     return Response.json({ source: src('A newest'), revision: 'a3' }, { status: 409 });
   });
   const s = await session();
@@ -150,4 +172,252 @@ it('a disk event buffered during a save that meets a 409 does not roll back the 
   await settle(s);
   expect(s.fileStatus()).toBe('conflict');
   expect(s.currentSource()).toBe(src('A newest'));
+});
+
+it('#739: a file closed for the start page takes its held edit with it', async () => {
+  const fs = server(conflictInA);
+  const s = await session();
+  await heldEditInA(s);
+  s.closeFileSession();
+  // No file is open, so nothing can be held: the next open is not refused and never offers A's text.
+  expect(s.conflictProposal()).toBeNull();
+  expect(s.pendingEdit()).toBe(false);
+  expect(await s.openFileSession('b.draft')).toBe(true);
+  await settle(s);
+  s.saveProposalOverDisk();
+  await s.settleSave();
+  expect(fs.puts.filter(p => p.url.includes('b.draft'))).toEqual([]);
+});
+
+it('#739: Source text typed in one file is never saved to the file opened after it', async () => {
+  const fs = server(async () => Response.json({ revision: 'x2' }));
+  const s = await session();
+  await s.openFileSession('a.draft');
+  await settle(s);
+  const typedIn = s.sourceBase();
+  await s.openFileSession('b.draft');
+  await settle(s);
+  // The Source panel sends its keys after a pause, which can end after the next file opened.
+  await s.typeSource(src('Typed in A'), 1, typedIn);
+  await s.settleSave();
+  await settle(s);
+  expect(fs.puts).toEqual([]);
+  expect(s.currentSource()).toBe(src('B on disk'));
+  expect(s.sourceDraft()).toBeNull();
+});
+
+/** The app shell around a session: a served folder, the page address and in-place navigation. */
+async function shell(s: DiagramSession) {
+  const assign = vi.fn(),
+    pushState = vi.fn();
+  vi.stubGlobal('location', {
+    href: 'http://draft.test/?file=a.draft',
+    origin: 'http://draft.test',
+    pathname: '/',
+    assign,
+  });
+  vi.stubGlobal('history', { pushState });
+  (await import('../src/state/workspace')).setWorkspace({ name: '', root: '/', files: [] });
+  (await import('../src/state/active-session')).setActiveSession(s);
+  const { go, launchView } = await import('../src/state/launch');
+  return { go, launchView, assign, pushState };
+}
+
+it('#761: a link to a removed file does not reload the page over a held edit', async () => {
+  server(conflictInA);
+  const s = await session();
+  const { go, assign } = await shell(s);
+  await heldEditInA(s);
+  await go('http://draft.test/?file=gone.draft');
+  expect(assign).not.toHaveBeenCalled();
+  expect(s.fileSession()?.file).toBe('a.draft');
+  expect(s.conflictProposal()).toBe(src('My edit to A'));
+  // Once the edit is resolved, the same link reloads as before.
+  s.keepDiskVersion();
+  await go('http://draft.test/?file=gone.draft');
+  expect(assign).toHaveBeenCalledWith('http://draft.test/?file=gone.draft');
+});
+
+it('#761: the start page link keeps a file with a held edit open, with its actions', async () => {
+  server(conflictInA);
+  const s = await session();
+  const { go, launchView, pushState } = await shell(s);
+  await heldEditInA(s);
+  await go('http://draft.test/');
+  expect(s.fileSession()?.file).toBe('a.draft');
+  expect(s.fileMode()).toBe(true); // the banner and its actions draw only in file mode
+  expect(s.conflictProposal()).toBe(src('My edit to A'));
+  expect(launchView()).not.toBe('start');
+  expect(pushState).not.toHaveBeenCalled();
+  // Once the edit is resolved, the start page opens and another file is not refused.
+  s.keepDiskVersion();
+  await go('http://draft.test/');
+  expect(launchView()).toBe('start');
+  expect(s.fileSession()).toBeNull();
+  expect(await s.openFileSession('b.draft')).toBe(true);
+});
+
+const broken = 'diagram "Probe" version=1\nnode a "Mine\n';
+/** A server that takes every save and names its revisions s1, s2, … */
+const accepting = () => {
+  let saves = 0;
+  return server(async () => Response.json({ revision: `s${++saves}` }));
+};
+
+it('#762: an invalid Source draft fixed after an outside save is held, not saved over it', async () => {
+  const fs = accepting();
+  const s = await session();
+  await s.openFileSession('a.draft');
+  await settle(s);
+  await s.typeSource(broken, 1);
+  expect(s.sourceError()).not.toBeNull();
+  fs.push(src('Outside edit'), 'a2'); // another editor saves the file
+  await settle(s);
+  await s.typeSource(src('Mine'), 1); // the syntax is fixed
+  await s.settleSave();
+  await settle(s);
+  // The draft was typed against a1. Sent with base a2, the server would take it without a 409.
+  expect(fs.puts).toEqual([]);
+  expect(s.fileStatus()).toBe('conflict');
+  expect(s.conflictProposal()).toBe(src('Mine'));
+  expect(s.currentSource()).toBe(src('Outside edit'));
+  expect(s.sourceDraft()).toBeNull();
+  // The user decides: saving the edit over the file is then one explicit PUT.
+  s.saveProposalOverDisk();
+  await s.settleSave();
+  expect(fs.puts.map(p => [p.source, p.base])).toEqual([[src('Mine'), 'a2']]);
+});
+
+it('#762: a Source draft still being drawn when the file changes is held at the next key', async () => {
+  const fs = accepting();
+  const s = await session();
+  await s.openFileSession('a.draft');
+  await settle(s);
+  const typed = s.typeSource(src('Mine'), 1);
+  fs.push(src('Outside edit'), 'a2'); // arrives before the draft is drawn
+  await typed;
+  await settle(s);
+  await s.typeSource(src('Mine too'), 1);
+  await s.settleSave();
+  await settle(s);
+  expect(fs.puts).toEqual([]);
+  expect(s.conflictProposal()).toBe(src('Mine too'));
+  expect(s.currentSource()).toBe(src('Outside edit'));
+});
+
+it('#762: keys typed before the file changed, and sent after, are held too', async () => {
+  const fs = accepting();
+  const s = await session();
+  await s.openFileSession('a.draft');
+  await settle(s);
+  const firstKey = s.sourceBase(); // the Source panel sends its keys after a pause
+  fs.push(src('Outside edit'), 'a2');
+  await settle(s);
+  await s.typeSource(src('Mine'), 1, firstKey);
+  await s.settleSave();
+  await settle(s);
+  expect(fs.puts).toEqual([]);
+  expect(s.conflictProposal()).toBe(src('Mine'));
+  expect(s.currentSource()).toBe(src('Outside edit'));
+});
+
+it('#762: a Source draft is saved as before when only our own saves moved the file', async () => {
+  const fs = accepting();
+  const s = await session();
+  await s.openFileSession('a.draft');
+  await settle(s);
+  await s.typeSource(src('One'), 1);
+  await s.typeSource(broken, 1); // starts while the first save may still be in flight
+  await s.settleSave();
+  await s.typeSource(src('Two'), 1);
+  await s.settleSave();
+  await settle(s);
+  expect(s.fileStatus()).toBe('saved');
+  expect(fs.puts.map(p => [p.source, p.base])).toEqual([
+    [src('One'), 'a1'],
+    [src('Two'), 's1'],
+  ]);
+});
+
+/**
+ * A server whose first save meets a 409 built for a3, after which the disk moves to a4 and the a4
+ * event overtakes the 409's body. Later saves are checked against the disk as the real server does.
+ */
+function delayed409() {
+  let first = true;
+  const fs = server(async (_url, body) => {
+    const disk = fs.disk['a.draft'];
+    if (first) {
+      first = false;
+      fs.disk['a.draft'] = { source: src('A four'), revision: 'a4' };
+      fs.push(src('A four'), 'a4');
+      return Response.json({ source: src('A three'), revision: 'a3' }, { status: 409 });
+    }
+    if (body.base !== disk.revision) return Response.json(disk, { status: 409 });
+    fs.disk['a.draft'] = { source: body.source, revision: 'saved' };
+    return Response.json({ revision: 'saved' });
+  });
+  return fs;
+}
+
+it('#764: a 409 overtaken by a newer disk event ends on the disk version, edit still held', async () => {
+  delayed409();
+  const s = await session();
+  await s.openFileSession('a.draft');
+  await settle(s);
+  await s.typeSource(src('My edit'), 1);
+  await s.settleSave();
+  // Neither the 409 nor the event says which is newer, so the session reads the file again.
+  expect(s.conflictProposal()).toBe(src('My edit'));
+  await vi.waitFor(() => expect(s.currentSource()).toBe(src('A four')));
+  await settle(s);
+  expect(s.fileStatus()).toBe('conflict');
+  expect(s.conflictProposal()).toBe(src('My edit'));
+});
+
+it('#764: an event that arrives during that read is not replaced by the read', async () => {
+  const fs = delayed409();
+  let reads = 0;
+  fs.hooks.onGet = async () => {
+    // The first read after the 409 is answered with a4, but a5 reaches the browser first.
+    if (reads++ !== 1) return;
+    fs.disk['a.draft'] = { source: src('A five'), revision: 'a5' };
+    fs.push(src('A five'), 'a5');
+  };
+  const s = await session();
+  await s.openFileSession('a.draft'); // read 0
+  await settle(s);
+  await s.typeSource(src('My edit'), 1);
+  await s.settleSave();
+  await vi.waitFor(() => expect(s.currentSource()).toBe(src('A five')));
+  await new Promise(resolve => setTimeout(resolve, 50));
+  await settle(s);
+  expect(s.currentSource()).toBe(src('A five'));
+  expect(s.conflictProposal()).toBe(src('My edit'));
+});
+
+it('#764: "Save my edit over it" pressed during that read never loses the edit', async () => {
+  const fs = delayed409();
+  let release!: () => void;
+  const paused = new Promise<void>(resolve => (release = resolve));
+  let reads = 0;
+  fs.hooks.onGet = async () => {
+    if (reads++ === 1) await paused;
+  };
+  const s = await session();
+  await s.openFileSession('a.draft');
+  await settle(s);
+  await s.typeSource(src('My edit'), 1);
+  await s.settleSave();
+  expect(s.conflictProposal()).toBe(src('My edit'));
+  s.saveProposalOverDisk(); // based on a3, which the disk no longer holds
+  release();
+  await s.settleSave();
+  await new Promise(resolve => setTimeout(resolve, 50));
+  await s.settleSave();
+  await settle(s);
+  // The user chose to replace a3, not a4: the edit is held again, against a4.
+  expect(s.conflictProposal()).toBe(src('My edit'));
+  expect(s.currentSource()).toBe(src('A four'));
+  expect(fs.disk['a.draft'].revision).toBe('a4');
 });
