@@ -215,9 +215,10 @@ try {
     moved.length ? `moved: ${moved.join(', ')}` : 'nothing else moved',
   );
   await shot(page, 'proof-2-external-add.png');
-  await page.locator('.file-notes button').click();
+  const notesToggle = page.locator('.file-notes').getByRole('button', { name: /layout notes?$/ });
+  await notesToggle.click();
   await page.screenshot({ path: path.join(proof.out, 'proof-2-notes.png') });
-  await page.locator('.file-notes button').click();
+  await notesToggle.click();
 
   // Re-select after the external edit; the same rule still points to Orders.
   await page.evaluate(() => window.diagramStudio.select('payments'));
