@@ -230,6 +230,27 @@ describe('swimlane handoff spacing', () => {
         'edge result request -> verified "yes"',
     ],
     [
+      'out and back, the handoff out labelled',
+      'group customer "Customer"\ngroup service "Support"\nnode a "Open ticket" in=customer\n' +
+        'node b "Check address" in=service\nnode c "Receive reply" in=customer\n' +
+        'edge e1 a -> b "Needs review"\nedge e2 b -> c "yes"',
+    ],
+    [
+      'two out and backs in a chain',
+      'group customer "Customer"\ngroup service "Support"\nnode a "Open ticket" in=customer\n' +
+        'node c "Receive reply" in=customer\nnode b "Check address" in=service\n' +
+        'node d "Notify the supervisor" in=service\nedge e1 a -> b\n' +
+        'edge e2 b -> c "Has open tickets"\nedge e3 c -> d "Notify supervisor"',
+    ],
+    [
+      'a chain from a decision',
+      'group customer "Customer"\ngroup service "Service"\n' +
+        'node a "Need approval?" in=service shape=diamond\nnode b "Check address" in=customer\n' +
+        'node c "Receive reply" in=service\nnode d "Notify supervisor" in=customer\n' +
+        'edge e1 a -> b "Notify the duty supervisor"\nedge e2 b -> c\n' +
+        'edge e3 c -> d "Request supervisor approval before shipment"',
+    ],
+    [
       'fixed',
       'group intake "Intake"\nnode i2 "Step two" in=intake\nnode i4 "Step four" in=intake\n' +
         'group review "Review"\nnode r1 "Step one" in=review\nnode r3 "Step three" in=review\n' +
@@ -238,12 +259,28 @@ describe('swimlane handoff spacing', () => {
   ])('keeps labels on their handoffs and clear routes (%s)', async (_, body) => {
     const out = await renderSvg(`diagram "Handoffs" version=1\n${body}\nlayout root lanes`);
     expect(out.ok).toBe(true);
-    for (const e of Object.values((out.ok && out.value.geometry?.edges) || {})) {
+    const edges = Object.values((out.ok && out.value.geometry?.edges) || {});
+    for (const e of edges) {
       expect(e.blocked).toBe(false);
+      // No other line runs under the label.
+      if (e.label)
+        for (const o of edges.filter(o => o !== e))
+          for (let i = 1; i < o.points.length; i++)
+            for (let t = 0; t <= 1; t += 0.05) {
+              const [p, q] = [o.points[i - 1], o.points[i]],
+                x = p.x + (q.x - p.x) * t,
+                y = p.y + (q.y - p.y) * t;
+              expect(
+                x > e.label.x &&
+                  x < e.label.x + e.label.width &&
+                  y > e.label.y &&
+                  y < e.label.y + e.label.height,
+              ).toBe(false);
+            }
       const { label, points } = e;
       if (!label) continue;
       expect(label.y).toBeGreaterThanOrEqual(0);
-      // The label touches its own line.
+      // The label sits on its own line, or beside a vertical run of it.
       const near = points.slice(1).some((b, i) => {
         const a = points[i];
         const dx = Math.max(
@@ -256,7 +293,7 @@ describe('swimlane handoff spacing', () => {
           Math.min(a.y, b.y) - label.y - label.height,
           label.y - Math.max(a.y, b.y),
         );
-        return Math.hypot(dx, dy) <= 8;
+        return Math.hypot(dx, dy) <= 16;
       });
       expect(near).toBe(true);
     }
