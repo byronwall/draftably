@@ -2105,30 +2105,35 @@ for Cache. Undo returns the file to its earlier version.
 
 Edits made in the Editor are written back to the file as readable statements:
 
-| In the Editor                          | In the file                                                            |
-| -------------------------------------- | ---------------------------------------------------------------------- |
-| Drag an object                         | `near` the closest sibling it does not overlap; `nudge` if none.       |
-| Drag a soft group's tint               | A `stay` for each member at its new place; the group gets none.        |
-| Pin or unpin (**P**)                   | `pin` at its position; unpinning leaves a soft `stay`.                 |
-| Resize a shape or container            | `size`, or `min-width`/`min-height` on the container's `layout`.       |
-| Drag a cell among its group's cells    | The group's `order` line. **Span** in Inspector writes `span=`.        |
-| Edit a table row or its `->` line      | Refused: edit the group's body in the source.                          |
-| Add, rename, connect, delete, recolor  | `node`, `group` and `edge` declarations, with IDs from the label.      |
-| Color family or shade in Inspector     | `color=` and `shade=` on the declaration.                              |
-| Theme or padding in **Appearance**     | The `theme` line; preset changes drop built-in `theme-color` lines.    |
-| Double-click the title or subtitle     | The `diagram` title and the `subtitle` line.                           |
-| Double-click a code node, then Done    | The node's body and caption; the **Table** switch sets `table=on`.     |
-| Paste spreadsheet cells on the canvas  | A `node table shape=code table=on` declaration with the cells.         |
-| Drag the frame's right edge            | `width=` on the `diagram` line; back to its content removes it.        |
-| Wrap in a container or ungroup         | A `group` and the members' `in=`.                                      |
-| Clear manual markers                   | Removes the object's soft position refinements.                        |
-| Direction or Format in **Arrange**     | `direction=` or `fit=` on the scope's `layout` line.                   |
-| A **Layout** type in **Arrange**       | The scope's `layout` line: `flow`, `row`, `column`, `cells` and so on. |
-| Rebuild, or Apply in Compare           | `layout scope engine=…` for the diagram or the selected container.     |
-| Tidy, a timeline step, the brush       | `stay` for each object that moved, plus anchors around them.           |
-| Connections in **Arrange**, or Compare | The `routing` line.                                                    |
+| In the Editor                                              | In the file                                                                      |
+| ---------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| Drag an object                                             | `near` the closest sibling it does not overlap; `nudge` if none.                 |
+| Drag a box past a sibling in a `row` or `column`           | The scope's `order` line, and no position line.                                  |
+| Drop a box in another container, or a step in another lane | `in=` on its line. A row or column also gets its `order` when the place differs. |
+| Drag a swim lane past another                              | The `order root` line.                                                           |
+| Drag a soft group's tint                                   | A `stay` for each member at its new place; the group gets none.                  |
+| Pin or unpin (**P**)                                       | `pin` at its position; unpinning leaves a soft `stay`.                           |
+| Resize a shape or container                                | `size`, or `min-width`/`min-height` on the container's `layout`.                 |
+| Drag a cell among its group's cells                        | The group's `order` line. **Span** in Inspector writes `span=`.                  |
+| Edit a table row or its `->` line                          | Refused: edit the group's body in the source.                                    |
+| Add, rename, connect, delete, recolor                      | `node`, `group` and `edge` declarations, with IDs from the label.                |
+| Color family or shade in Inspector                         | `color=` and `shade=` on the declaration.                                        |
+| Theme or padding in **Appearance**                         | The `theme` line; preset changes drop built-in `theme-color` lines.              |
+| Double-click the title or subtitle                         | The `diagram` title and the `subtitle` line.                                     |
+| Double-click a code node, then Done                        | The node's body and caption; the **Table** switch sets `table=on`.               |
+| Paste spreadsheet cells on the canvas                      | A `node table shape=code table=on` declaration with the cells.                   |
+| Drag the frame's right edge                                | `width=` on the `diagram` line; back to its content removes it.                  |
+| Wrap in a container or ungroup                             | A `group` and the members' `in=`.                                                |
+| Clear manual markers                                       | Removes the object's soft position refinements.                                  |
+| Direction or Format in **Arrange**                         | `direction=` or `fit=` on the scope's `layout` line.                             |
+| A **Layout** type in **Arrange**                           | The scope's `layout` line: `flow`, `row`, `column`, `cells` and so on.           |
+| Rebuild, or Apply in Compare                               | `layout scope engine=…` for the diagram or the selected container.               |
+| Tidy, a timeline step, the brush                           | `stay` for each object that moved, plus anchors around them.                     |
+| Connections in **Arrange**, or Compare                     | The `routing` line.                                                              |
 
-An accepted move or pin also writes soft `stay` anchors for the objects around it: every
+A drop that changes an order or a container writes no anchors, and the container a box left
+closes the gap. In swim lanes a step has no position of its own, so a drag inside a lane is
+refused with a message. Any other accepted move or pin also writes soft `stay` anchors for the objects around it: every
 top-level object, and the siblings of the edited object and of its containers. A resize writes only
 its `size` line, so the layout moves the objects around it to make room. When an agent later
 adds content, nearby objects make room while anchored regions hold. If growth forces an anchor to
