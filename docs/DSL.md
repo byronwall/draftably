@@ -163,7 +163,7 @@ message saves its new `near=` and `side=`.
 `href="src/api.ts"` on a node or group makes it a link in `inspect --svg`
 and exports, to a source file, a URL or anything else the reader should open. A linked object
 draws a small ↗ mark at its top-right corner (beside a container's title). In the Editor the mark
-is the open button, and the Inspector shows the link with an **Open** button; a click elsewhere on
+is the open button, and the Inspector's **Link** field sets it, with an **Open** button; a click elsewhere on
 the object still selects it. The link opens as written: a URL (`https://…`, a GitHub link) in a
 new tab, a `.draft` in the Editor, and a file path in VS Code. A file path may end in `:42` or
 `:42:5` to open at that line and column. A relative path starts at the diagram's git root, or its
@@ -2109,6 +2109,7 @@ Edits made in the Editor are written back to the file as readable statements:
 | ---------------------------------------------------------- | -------------------------------------------------------------------------------- |
 | ---------------------------------------------------------- | -------------------------------------------------------------------------------- |
 | ---------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| ---------------------------------------------------------- | -------------------------------------------------------------------------------- |
 | Drag an object                                             | `near` the closest sibling it does not overlap; `nudge` if none.                 |
 | Drag a box past a sibling in a `row` or `column`           | The scope's `order` line, and no position line.                                  |
 | Drop a box in another container, or a step in another lane | `in=` on its line. A row or column also gets its `order` when the place differs. |
@@ -2121,6 +2122,10 @@ Edits made in the Editor are written back to the file as readable statements:
 | Add, rename, connect, delete, recolor                      | `node`, `group` and `edge` declarations, with IDs from the label.                |
 | Make a connection, then type                               | The `edge` line; the text you type becomes its label.                            |
 | Color family or shade in Inspector                         | `color=` and `shade=` on the declaration.                                        |
+| **Link** or **Count** in Inspector                         | `href=` or `count=` on the node or group; empty removes it.                      |
+| **Frame** or **Keep on one line**                          | `frame=soft\|none` or `fold=never` on the group; the defaults remove it.         |
+| **Ranks the layout** off, on a line                        | `constraint=false` on the `edge`; on again removes it.                           |
+| **Change** in Inspector                                    | A `+`, `-`, `~` or `.` mark; **Was** writes `was=` on a `~` line.                |
 | Theme or padding in **Appearance**                         | The `theme` line; preset changes drop built-in `theme-color` lines.              |
 | Double-click the title or subtitle                         | The `diagram` title and the `subtitle` line.                                     |
 | **Add note** on a selected object                          | `note "Note" near=id`, after the other notes or the object.                      |

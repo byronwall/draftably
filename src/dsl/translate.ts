@@ -12,7 +12,16 @@ import { findNode, isCell, onTimeline, selectionRoots } from '../model/graph';
 import { groupHeaderFor } from '../model/labels';
 import { lineInsertion } from '../model/edits';
 import { CODE_MAX_WIDTH, type CodeBlock } from '../model/code';
-import type { ColorKey, Diagram, DiagramEdge, DiagramNode, PortSide, Rect } from '../model/types';
+import type { Status } from '../model/status';
+import type {
+  ColorKey,
+  Diagram,
+  DiagramEdge,
+  DiagramGroup,
+  DiagramNode,
+  PortSide,
+  Rect,
+} from '../model/types';
 import { contentOrigin, layoutView, type Scene } from './compile';
 import {
   addRefinement,
@@ -36,8 +45,10 @@ import { authoredLabel } from './orgchart';
 import {
   DSL_SHAPES,
   layoutParent,
+  MARKS,
   POSITION_HINTS,
   THEME_ATTRS,
+  type Mark,
   type NearSide,
   type SourceDoc,
   type Statement,
@@ -117,6 +128,38 @@ export function keepDropped(source: SourceDoc, drops: Drop[]) {
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 const objectsOf = (d: Diagram) => [...d.graph.groups, ...d.graph.nodes];
+
+type Obj = DiagramNode & DiagramGroup;
+/**
+ * The attributes of a `node` or `group` line that the Diagram carries as plain fields, and the
+ * word each writes (undefined: the attribute is absent). One list serves a changed declaration
+ * and a new one, so an attribute added here is written by both.
+ */
+const OBJECT_ATTRS: Array<
+  [key: string, on: 'node' | 'group' | 'both', word: (o: Obj) => Word | undefined]
+> = [
+  ['was', 'both', o => (o.was !== undefined ? quoted(o.was) : undefined)],
+  ['was-shape', 'node', o => (o.wasShape ? bare(o.wasShape) : undefined)],
+  ['was-count', 'node', o => (o.wasCount !== undefined ? bare(o.wasCount) : undefined)],
+  ['href', 'both', o => (o.href !== undefined ? quoted(o.href) : undefined)],
+  ['count', 'node', o => (o.count !== undefined ? bare(o.count) : undefined)],
+  ['span', 'node', o => (o.span === 'var' || (o.span && o.span > 1) ? bare(o.span) : undefined)],
+  ['frame', 'group', o => (o.frame ? bare(o.frame) : undefined)],
+  ['fold', 'group', o => (o.fold ? bare(o.fold) : undefined)],
+  ['icon', 'both', o => (o.icon ? bare(o.icon) : undefined)],
+  ['icon-pos', 'node', o => (o.iconPos === 'top' ? bare('top') : undefined)],
+];
+const attrsFor = (command: string) =>
+  OBJECT_ATTRS.filter(([, on]) => on === 'both' || on === command);
+
+/** The mark that writes a change status before a command; none for `same`. */
+const markOf = (status?: Status) =>
+  Object.entries(MARKS).find(([, v]) => v === status)?.[0] as Mark | undefined;
+const setMark = (s: Statement, status?: Status) => {
+  const mark = markOf(status);
+  if (mark) s.mark = mark;
+  else delete s.mark;
+};
 
 function slug(text: string, fallback: string) {
   const s = text
@@ -412,10 +455,8 @@ export function translateEdit(input: EditInput): EditResult {
     if (!s) continue;
     if (o.title !== old.title)
       s.args[1] = quoted(authoredLabel(o.title, after.styles[o.id]?.role === 'vacant'));
-    if (o.icon !== old.icon) setAttr(s, 'icon', o.icon ? bare(o.icon) : undefined);
-    const pos = (o as DiagramNode).iconPos;
-    if (s.command === 'node' && pos !== (old as DiagramNode).iconPos)
-      setAttr(s, 'icon-pos', pos === 'top' ? bare('top') : undefined);
+    for (const [key, , word] of attrsFor(s.command))
+      if (word(o as Obj)?.value !== word(old as Obj)?.value) setAttr(s, key, word(o as Obj));
     if ((o.parentId ?? null) !== (old.parentId ?? null)) {
       setAttr(s, 'in', o.parentId ? bare(sid(o.parentId)) : undefined);
       // Relative preferences are between siblings; the old ones no longer apply.
@@ -460,9 +501,7 @@ export function translateEdit(input: EditInput): EditResult {
         );
       if (body) writeBody(s, body);
     }
-    const span = (o as DiagramNode).span;
-    if (s.command === 'node' && span !== (old as DiagramNode).span)
-      setAttr(s, 'span', span === undefined || span === 1 ? undefined : bare(span));
+    if (a?.status !== b?.status) setMark(s, b?.status);
   }
 
   // Connections.
@@ -489,6 +528,10 @@ export function translateEdit(input: EditInput): EditResult {
       return;
     }
     s.command = 'edge';
+    if (!old || old.status !== e.status) setMark(s, e.status);
+    if (!old || old.was !== e.was)
+      setAttr(s, 'was', e.was !== undefined ? quoted(e.was) : undefined);
+    setAttr(s, 'constraint', e.constraint === false ? bare('false') : undefined);
     // An end on a code range keeps its range name, while that node still has the range.
     const has = (id: string, range: string) =>
         after.graph.nodes.some(n => n.id === id && n.code?.ranges?.some(r => r.name === range)),
@@ -940,7 +983,13 @@ function placeSelection(
   // Positions are written in the containers that lay objects out, so soft groups drop out: a
   // moved soft group places each of its members instead, with a `stay` at its new position.
   const scene = layoutView(input.scene),
-    soft = new Set(after.graph.groups.filter(g => g.frame).map(g => g.id)),
+    // A frame the edit itself changes still lays out as it did until the file draws again.
+    framed = new Map(before.graph.groups.map(g => [g.id, g.frame])),
+    soft = new Set(
+      after.graph.groups
+        .filter(g => (framed.has(g.id) ? framed.get(g.id) : g.frame))
+        .map(g => g.id),
+    ),
     declared = (id: string) =>
       [...after.graph.groups, ...after.graph.nodes].find(o => o.id === id)?.parentId ?? 'root';
   const parentOf = (id: string) => {

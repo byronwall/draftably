@@ -70,6 +70,8 @@ export interface DiagramGroup {
   parentId?: string;
   /** `soft` draws a tint behind the members instead of a frame; `none` draws nothing. */
   frame?: 'soft' | 'none';
+  /** `never` keeps the group's chain in one column, from `fold=never`. */
+  fold?: 'never';
   /** Lines the title wraps to, when more than one; the header grows by a line for each. */
   titleLines?: number;
   /** A soft group's tint: rectangles relative to the group's top left; the first holds the label. */
@@ -101,6 +103,8 @@ export interface DiagramEdge {
   replyTo?: string;
   /** How it differs between two versions of the diagram. */
   status?: Status;
+  /** `constraint=false`: drawn and routed, but layout does not rank or order by it. */
+  constraint?: false;
   /** How the drawn emphasis state treats it; see `withState`. */
   spot?: Spot;
   /** A code node's range the line leaves from or ends at (`edge e1 a -> sql.copy2`). */

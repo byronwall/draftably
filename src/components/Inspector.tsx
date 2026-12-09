@@ -480,6 +480,20 @@ function EdgeInspector(props: { id: string }) {
             }
           />
         </Show>
+        <Show when={s.fileMode()}>
+          <Show when={cfg().row === undefined}>
+            <Checkbox
+              label="Ranks the layout"
+              checked={edge().constraint !== false}
+              onChange={v =>
+                s.transact('Edit constraint', d =>
+                  edits.setEdge(d, props.id, { constraint: v ? undefined : false }),
+                )
+              }
+            />
+          </Show>
+          <ChangeFields id={props.id} />
+        </Show>
       </Section>
       <Show when={!edge().message}>
         <Section title="Ends">
@@ -501,28 +515,30 @@ function EdgeInspector(props: { id: string }) {
           </div>
         </Section>
       </Show>
-      <Section title="Ports">
-        <div class="fields-2">
-          <SelectField
-            label="From"
-            value={cfg().fromSide || 'auto'}
-            options={SIDE_OPTIONS}
-            onChange={v =>
-              s.transact('Edit fromSide', d => edits.setEdgeLayout(d, props.id, { fromSide: v }))
-            }
-          />
-          <SelectField
-            label="To"
-            value={cfg().toSide || 'auto'}
-            options={SIDE_OPTIONS}
-            onChange={v =>
-              s.transact('Edit toSide', d => edits.setEdgeLayout(d, props.id, { toSide: v }))
-            }
-          />
-        </div>
-        <p class="hint">
-          Drawn {route()?.fromSide ?? '—'} → {route()?.toSide ?? '—'}
-        </p>
+      <Section title={cfg().row === undefined ? 'Ports' : undefined}>
+        <Show when={cfg().row === undefined}>
+          <div class="fields-2">
+            <SelectField
+              label="From"
+              value={cfg().fromSide || 'auto'}
+              options={SIDE_OPTIONS}
+              onChange={v =>
+                s.transact('Edit fromSide', d => edits.setEdgeLayout(d, props.id, { fromSide: v }))
+              }
+            />
+            <SelectField
+              label="To"
+              value={cfg().toSide || 'auto'}
+              options={SIDE_OPTIONS}
+              onChange={v =>
+                s.transact('Edit toSide', d => edits.setEdgeLayout(d, props.id, { toSide: v }))
+              }
+            />
+          </div>
+          <p class="hint">
+            Drawn {route()?.fromSide ?? '—'} → {route()?.toSide ?? '—'}
+          </p>
+        </Show>
         <div class="fields-2">
           <CommandButton command="reverse-edge">Reverse</CommandButton>
           <CommandButton command="auto-ports">Use auto ports</CommandButton>
@@ -556,6 +572,68 @@ function EdgeInspector(props: { id: string }) {
   );
 }
 
+const STATUS_OPTIONS = [
+  ['same', 'None'],
+  ['added', 'Added'],
+  ['removed', 'Removed'],
+  ['changed', 'Changed'],
+  ['context', 'Shown for context'],
+] as const;
+
+/** The stack badge: a number from 2 up, or a short word such as `N`; empty is none. */
+function CountField(props: { id: string }) {
+  const s = useDiagramSession();
+  const value = () => findNode(s.doc, props.id)?.count;
+  return (
+    <Field label="Count">
+      <input
+        value={value() ?? ''}
+        onChange={e => {
+          const raw = e.currentTarget.value.trim(),
+            count = /^\d+$/.test(raw) ? Number(raw) : raw;
+          if (raw && !(typeof count === 'number' ? count >= 2 : /^[A-Za-z]{1,8}$/.test(count))) {
+            e.currentTarget.value = String(value() ?? '');
+            return;
+          }
+          s.transact('Edit count', d =>
+            edits.setObjectField(d, props.id, { count: raw ? count : undefined }),
+          );
+        }}
+      />
+    </Field>
+  );
+}
+
+/** A diff mark on a shape, container or connection, and for a changed one the old label. */
+function ChangeFields(props: { id: string }) {
+  const s = useDiagramSession();
+  const edge = () => findEdge(s.doc, props.id);
+  const target = () => edge() ?? findObject(s.doc, props.id);
+  const status = () => (edge() ?? styleOf(s.doc, props.id)).status ?? 'same';
+  return (
+    // An action takes no mark, and a table's line comes from its body.
+    <Show when={target() && !(edge()?.message === 'action') && !edge()?.inferred}>
+      <SelectField
+        label="Change"
+        value={status()}
+        options={STATUS_OPTIONS}
+        onChange={v => s.transact('Edit change', d => edits.setStatus(d, props.id, v))}
+      />
+      <Show when={status() === 'changed'}>
+        <TextField
+          label="Was"
+          value={target()!.was ?? ''}
+          onCommit={v =>
+            s.transact('Edit was', d =>
+              edits.setObjectField(d, props.id, { was: v.trim() || undefined }),
+            )
+          }
+        />
+      </Show>
+    </Show>
+  );
+}
+
 function ObjectInspector(props: { id: string }) {
   const s = useDiagramSession();
   const container = () => isGroup(s.doc, props.id);
@@ -583,20 +661,32 @@ function ObjectInspector(props: { id: string }) {
           value={object().title}
           onCommit={v => s.transact('Edit title', d => edits.setTitle(d, props.id, v))}
         />
-        <Show when={object().href}>
-          {href => (
-            <div class="field link-field">
-              <span class="field-label">Link</span>
-              <div class="link-row">
-                <span class="link-target" {...tip(href(), undefined, describeLink(s, href()))}>
-                  {href()}
-                </span>
-                <button type="button" class="button small" onClick={() => openLink(s, href())}>
-                  Open
-                </button>
-              </div>
-            </div>
-          )}
+        <Show when={s.fileMode()}>
+          <TextField
+            label="Link"
+            value={object().href ?? ''}
+            onCommit={v =>
+              s.transact('Edit link', d =>
+                edits.setObjectField(d, props.id, { href: v.trim() || undefined }),
+              )
+            }
+          />
+          <Show when={object().href}>
+            {href => (
+              <button
+                type="button"
+                class="button small"
+                {...tip(href(), undefined, describeLink(s, href()))}
+                onClick={() => openLink(s, href())}
+              >
+                Open link
+              </button>
+            )}
+          </Show>
+          <Show when={!container()}>
+            <CountField id={props.id} />
+          </Show>
+          <ChangeFields id={props.id} />
         </Show>
         <Field label="Color">
           <Swatches selected={style().color} shade={style().shade} group={container()} />
@@ -847,6 +937,12 @@ function ShapeSections(props: { id: string }) {
 
 const openArrange = () => setRightTab('arrange');
 
+const FRAME_OPTIONS = [
+  ['box', 'Box'],
+  ['soft', 'Soft tint'],
+  ['none', 'None'],
+] as const;
+
 function ContainerSections(props: { id: string }) {
   const s = useDiagramSession();
   const cfg = () => s.doc.layout.containers[props.id];
@@ -891,6 +987,29 @@ function ContainerSections(props: { id: string }) {
           <CommandButton command="reflow-group">Reflow group</CommandButton>
         </Show>
       </Section>
+      <Show when={s.fileMode()}>
+        <Section title="Look">
+          <SelectField
+            label="Frame"
+            value={findGroup(s.doc, props.id)?.frame ?? 'box'}
+            options={FRAME_OPTIONS}
+            onChange={v =>
+              s.transact('Edit frame', d =>
+                edits.setObjectField(d, props.id, { frame: v === 'box' ? undefined : v }),
+              )
+            }
+          />
+          <Checkbox
+            label="Keep on one line"
+            checked={findGroup(s.doc, props.id)?.fold === 'never'}
+            onChange={v =>
+              s.transact('Edit fold', d =>
+                edits.setObjectField(d, props.id, { fold: v ? 'never' : undefined }),
+              )
+            }
+          />
+        </Section>
+      </Show>
       <Section>
         <ParentSelect id={props.id} />
         <div class="fields-2">

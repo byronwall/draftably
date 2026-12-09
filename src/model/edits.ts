@@ -26,6 +26,7 @@ import {
 import { nodeLabel, visualBounds } from './labels';
 import { defaultShapeSize } from './styles';
 import type { MessageKind } from './markers';
+import type { Status } from './status';
 import type {
   ContainerLayout,
   Diagram,
@@ -681,6 +682,41 @@ export function setIcon(doc: Diagram, id: string, icon?: string, pos?: 'left' | 
   else delete o.iconPos;
 }
 
+/** Set or clear the file-only fields of a node, container or connection (`was`); `undefined` clears one. */
+export function setObjectField(
+  doc: Diagram,
+  id: string,
+  patch: Partial<
+    Pick<DiagramNode, 'href' | 'count' | 'was'> & Pick<DiagramGroup, 'frame' | 'fold'>
+  >,
+) {
+  const o = (findObject(doc, id) ?? findEdge(doc, id)) as Record<string, unknown> | undefined;
+  if (!o) return;
+  for (const [k, v] of Object.entries(patch)) {
+    if (v === undefined) delete o[k];
+    else o[k] = v;
+  }
+}
+
+/**
+ * Mark a shape, container or connection as a diff does, or clear the mark (`same`). The `was`
+ * values belong to a changed mark only, so any other mark drops them.
+ */
+export function setStatus(doc: Diagram, id: string, status: Status) {
+  const e = findEdge(doc, id),
+    o = findObject(doc, id);
+  const held: { status?: Status } | undefined = e ?? (o && (doc.styles[id] ||= styleOf(doc, id)));
+  const was: Partial<Pick<DiagramNode, 'was' | 'wasShape' | 'wasCount'>> | undefined = e ?? o;
+  if (!held || !was) return;
+  if (status === 'same') delete held.status;
+  else held.status = status;
+  if (status !== 'changed') {
+    delete was.was;
+    delete was.wasShape;
+    delete was.wasCount;
+  }
+}
+
 export function setParent(doc: Diagram, id: string, parentId: string | null) {
   const n = findObject(doc, id);
   if (!n) return;
@@ -698,7 +734,9 @@ export function setContainer(doc: Diagram, id: string, patch: Partial<ContainerL
 export function setEdge(
   doc: Diagram,
   id: string,
-  patch: Partial<Pick<DiagramEdge, 'directed' | 'dashed' | 'emphasis' | 'head' | 'tail'>>,
+  patch: Partial<
+    Pick<DiagramEdge, 'directed' | 'dashed' | 'emphasis' | 'head' | 'tail' | 'constraint'>
+  >,
 ) {
   const e = findEdge(doc, id);
   if (!e) return;
@@ -706,6 +744,7 @@ export function setEdge(
   // Only a directed edge has marks to write, and a default end stays unwritten.
   if (!e.directed || e.head === 'arrow') delete e.head;
   if (!e.directed || e.tail === 'none') delete e.tail;
+  if (e.constraint === undefined) delete e.constraint;
 }
 
 /**
