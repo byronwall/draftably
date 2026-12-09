@@ -16,9 +16,9 @@ say "Each change gets one slide. The runbook slide is the long one."
 
 slide why "A failed charge no longer loses the cart"
 text points <<MD
-  - [Orders](@orders) are saved before any charge, so the cart survives a decline {#saved}
-  - [Payments](@payments) retries read the stored order, not the original request
-  - One [retry queue](@q) holds every retry until it succeeds or someone stops it
+  - [Orders](@orders) are saved first, so a decline keeps the cart {#saved}
+  - [Payments](@payments) retries read the stored order
+  - One [retry queue](@q) holds every retry until it ends
 MD
 node api "API gateway"
 node orders "Orders" color=green
@@ -28,6 +28,7 @@ edge e1 api -> orders "create"
 edge e2 orders -> payments "authorize"
 edge e3 payments -> q "retry" kind=async
 legend green "Holds the order of record"
+footnote "Before March, a decline dropped the cart."
 build
 say "Walk the three boxes left to right."
 
@@ -113,16 +114,16 @@ say "This slide is long on purpose: it continues on the next one."
 
 slide results "What changed after the March rollout"
 text "Failed checkouts" <<MD
-  - **0.9%** of checkouts failed, down from 2.7%
-  - No cart was lost to a declined card
+  - **0.9%** failed, was 2.7%
+  - No cart lost to a decline
 MD
 text "On-call" <<MD
-  - **3** pages a week, down from 19
-  - Four pages of manual steps left the runbook
+  - **3** pages a week, was 19
+  - Four manual pages gone
 MD
 text "Next" color=blue <<MD
   - Move refunds to the same queue
-  - Add the queue depth to the status page
+  - Queue depth on the status page
 MD
 
 slide refunds "Refunds move to the same queue next quarter"
