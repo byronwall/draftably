@@ -657,8 +657,9 @@ describe('a deck', () => {
     const title =
       'Checkout rewrite: orders persist before payment, and the retry queue replaces both nightly cron jobs';
     const src = (page: string) =>
-      `deck "${title}"\npage ${page} footer="{title} · Platform team review · December 2026 · slide {n} of {total}"\nslide a "One"\ntext <<MD\n  - Hello world\nMD`;
-    for (const page of ['9:16', '1:1', '4:3']) {
+      `deck "${title}"\npage ${page} footer="{title} · Platform team review · December 2026 · slide {n} of {total}"\n${/^a\d/.test(page) ? 'panel' : 'slide'} a "One"\ntext <<MD\n  - Hello world\nMD`;
+    // Screen slides, a document page and a poster: each footer is measured as drawn.
+    for (const page of ['9:16', '1:1', '4:3', 'a5 document', 'a5 landscape']) {
       const laid = await layoutDeck(parseDeck(src(page))),
         l = laid.slides[0];
       expect(
@@ -1292,6 +1293,56 @@ describe('print pages', () => {
     expect(parts.filter(l => l.id === 'runbook').length).toBe(2);
     for (const l of a.slides)
       for (const p of l.panels!) expect(inside(p, l.frame), p.layout.name).toBe(true);
+  });
+
+  it('says OK for a document only when every part ends inside its page (break-it C23)', async () => {
+    const para =
+      'Checkout used to charge the card before it saved the order, so a declined card dropped the cart and the discount with it, and support rebuilt the order by hand from the payment log every morning.';
+    // Paragraphs that make the first section taller than the room under the title band, and
+    // shorter than a page.
+    const paras = { a5: 6, a4: 12, letter: 11 };
+    const shapes = (size: keyof typeof paras) => ({
+      // The first section is prose with no bullets: one unit that cannot break.
+      prose: `text <<MD\n${Array.from({ length: paras[size] }, () => `  ${para}`).join('\n\n')}\nMD`,
+      bullets: `text <<MD\n${Array.from({ length: 6 }, (_, i) =>
+        [
+          `  - Step ${i + 1} saves the order before the card is charged`,
+          ...Array.from(
+            { length: 6 },
+            (_, k) => `    - Detail ${k + 1} of step ${i + 1}, in a few words`,
+          ),
+        ].join('\n'),
+      ).join('\n')}\nMD`,
+      // One paragraph taller than any page: it cannot break, so check must say overflow.
+      huge: `text <<MD\n  ${Array.from({ length: 30 }, () => para).join(' ')}\nMD`,
+    });
+    let ok = 0;
+    for (const size of ['a5', 'a4', 'letter'] as const)
+      for (const [shape, body] of Object.entries(shapes(size))) {
+        const src = `deck "Checkout rewrite: orders persist before payment"\npage ${size} document footer="{title} · {n}/{total}"\nsubtitle "Platform team review · December 2026"\npanel story "What happened"\n${body}\npanel next "What we changed"\ntext <<MD\n  - Orders save first\nMD`,
+          laid = await layoutDeck(parseDeck(src)),
+          name = `${size} ${shape}`;
+        // The foot of each page: the footer's top, or the frame's bottom.
+        const outside = laid.slides.flatMap(l =>
+          l.panels!.filter(
+            p => p.y + p.h > (l.footer ? l.footer.y - l.footer.size : l.frame.y + l.frame.h) + 0.5,
+          ),
+        );
+        if (!laid.diagnostics.some(d => d.level !== 'info')) {
+          ok++;
+          expect(
+            outside.map(p => p.layout.name),
+            name,
+          ).toEqual([]);
+        }
+        if (outside.length)
+          expect(
+            laid.diagnostics.map(d => d.code),
+            name,
+          ).toContain('overflow');
+      }
+    // Prose and bullets pass on every page size; the huge paragraph never does.
+    expect(ok).toBe(6);
   });
 
   it('warns under 150 dpi for a small image across an A1 page, not for a large one', async () => {

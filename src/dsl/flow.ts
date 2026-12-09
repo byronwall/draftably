@@ -14,7 +14,10 @@ import { layoutProse, type ProseItem } from '../model/prose';
 import type { Rect } from '../model/types';
 import { KINDS, kindOf, PX_PER_MM } from './pages';
 import {
+  expandFooter,
+  fitFooter,
   floorStep,
+  footerLong,
   layoutSlide,
   once,
   pageScale,
@@ -155,21 +158,29 @@ function pageOf(
   };
 }
 
-/** The footer on each page, at the floor size, in the bottom margin's top. */
-function footers(deck: Deck, pages: SlideLayout[], b: number) {
-  if (!deck.page.footer) return;
+/**
+ * The footer on each page, at the floor size, in the bottom margin's top, cut with an ellipsis to
+ * the frame's width; `footer-long` when any is cut.
+ */
+function footers(deck: Deck, pages: SlideLayout[], b: number): Diagnostic[] {
+  if (!deck.page.footer) return [];
   const t = typeScale(deck.page, b);
+  let cut = 0;
   pages.forEach((l, i) => {
+    const text = fitFooter(
+      expandFooter(deck.page.footer!, deck.title, i + 1, pages.length),
+      l.frame.w,
+      t.floor,
+    );
+    if (text.cut) cut++;
     l.footer = {
-      text: deck.page
-        .footer!.replace(/\{title\}/g, deck.title ?? '')
-        .replace(/\{n\}/g, String(i + 1))
-        .replace(/\{total\}/g, String(pages.length)),
+      text: text.text,
       x: l.frame.x,
       y: l.frame.y + l.frame.h - t.floor * 0.7,
       size: t.floor,
     };
   });
+  return cut ? [footerLong(deck.page, cut, 'page')] : [];
 }
 
 /** Room a footer takes at the foot of the frame. */
@@ -400,8 +411,7 @@ async function layoutPoster(deck: Deck): Promise<DeckLayout> {
     panels,
     rule === undefined ? undefined : { layout: band, rule },
   );
-  footers(deck, [l], b);
-  diagnostics.push(...sourceNotes(deck));
+  diagnostics.push(...footers(deck, [l], b), ...sourceNotes(deck));
   return { deck, body: b, slides: [l], diagnostics: once(diagnostics) };
 }
 
@@ -508,6 +518,8 @@ async function layoutDocument(deck: Deck): Promise<DeckLayout> {
     pages.at(-1)!.panels.push({ layout: l, x: frame.x, y, w: frame.w, h, column: 0, span: 1 });
     y += h + gap;
   };
+  // The top of a fresh page: page 1 starts under its title band, so it has less room.
+  const fresh = () => y <= frame.y + 0.5;
   for (const slide of deck.slides) {
     const units = unitsOf(slide);
     let start = 0,
@@ -530,7 +542,7 @@ async function layoutDocument(deck: Deck): Promise<DeckLayout> {
         break;
       }
       // The whole section in the room left: the ladder may set a diagram beside its text.
-      if (y > pages.at(-1)!.top + 0.5) {
+      if (!fresh()) {
         const snug = await lay(left, bottom - y);
         if (!overflows(snug) && heightOf(snug) <= room) {
           place(snug);
@@ -557,7 +569,8 @@ async function layoutDocument(deck: Deck): Promise<DeckLayout> {
         turn();
         continue;
       }
-      if (y > pages.at(-1)!.top + 0.5) {
+      // Nothing fits the room left, but a fresh page has more: go on there.
+      if (!fresh()) {
         turn();
         continue;
       }
@@ -589,8 +602,20 @@ async function layoutDocument(deck: Deck): Promise<DeckLayout> {
       i === 0 && rule !== undefined ? { layout: band, rule } : undefined,
     ),
   );
-  footers(deck, laid, b);
+  diagnostics.push(...footers(deck, laid, b));
   for (const p of pages) for (const q of p.panels) diagnostics.push(...panelNotes(q.layout));
+  // A part that ends past the foot of its page: one unit, a paragraph or a box, taller than a
+  // page, or than the room under the title band.
+  for (const [i, p] of pages.entries())
+    for (const q of p.panels)
+      if (q.y + q.h > bottom + 0.5 && !q.layout.diagnostics.some(d => d.code === 'overflow'))
+        diagnostics.push({
+          level: 'warning',
+          code: 'overflow',
+          message: `Panel ${q.layout.name}: it runs ${Math.ceil(q.y + q.h - bottom)} px past the foot of page ${i + 1}, and one paragraph or box cannot break. Split the paragraph, make the list into bullets, or cut it.`,
+          line: q.layout.slide.line,
+          ids: [q.layout.id],
+        });
   diagnostics.push(...sourceNotes(deck));
   return { deck, body: b, slides: laid, diagnostics: once(diagnostics) };
 }
