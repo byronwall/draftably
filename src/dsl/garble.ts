@@ -40,8 +40,7 @@ export async function garble(source: string, opts?: { words?: WordList }): Promi
   const found = collect(source, before.faces);
   let best: Garbled | undefined;
   for (const words of opts?.words ? [opts.words] : (['curated', 'all'] as const)) {
-    const memo = assign(found, await poolOf(words, found.own)),
-      out = rewrite(source, found.declared, memo),
+    const out = rewrite(source, found, await poolOf(words, found.own), before.faces),
       after = await drawing(out.source),
       moved = 'error' in after ? before.boxes.map(b => b.id) : movedIds(before, after, out.mapId),
       result: Garbled = {
@@ -58,7 +57,7 @@ export async function garble(source: string, opts?: { words?: WordList }): Promi
 // --- Slots ------------------------------------------------------------------------------------
 
 /** Where a slot's text is drawn: it picks the faces a replacement must match in width. */
-type Role = 'node' | 'detail' | 'group' | 'note' | 'heading' | 'prose' | 'code' | 'hidden';
+type Role = 'title' | 'node' | 'detail' | 'group' | 'note' | 'prose' | 'code' | 'hidden';
 
 type Kind =
   /** An id this line declares, or one it refers to. */
@@ -99,11 +98,11 @@ const decl: Slot = { kind: 'decl' },
   text = (role: Role = 'note'): Slot => ({ kind: 'text', role });
 /** A timeline row's text attributes (`timeline.ts` `readWhen`), drawn beside the bar. */
 const WHEN = {
-  key: text(),
+  key: text('title'),
   detail: text(),
   tag: text(),
-  'start-label': text(),
-  'end-label': text(),
+  'start-label': text('detail'),
+  'end-label': text('detail'),
 };
 const slide = (body?: Body): Rule => ({
   args: [],
@@ -115,10 +114,10 @@ const one = (slots: Slot[], attrs?: Rule['attrs']): Rule => ({ args: slots, attr
 
 /** One rule per command, read from `parseModel` (`syntax.ts`) and the slide readers. */
 const RULES: Record<string, (s: Statement) => Rule> = {
-  diagram: () => one([text('heading')]),
+  diagram: () => one([text('title')]),
   deck: () => one([text('prose')]),
-  subtitle: () => one([text('heading')]),
-  compare: () => one([text('heading'), text('heading')]),
+  subtitle: () => one([text()]),
+  compare: () => one([text('title'), text('title')]),
   config: () => one([], { 'link-base': href }),
   state: () => ({ args: [decl], rest: { kind: 'idOrText', role: 'note' } }),
   phase: () => ({ args: [decl, text()], rest: id }),
@@ -133,10 +132,10 @@ const RULES: Record<string, (s: Statement) => Rule> = {
     attrs: { in: id, was: text('group'), href },
     body: 'rows',
   }),
-  milestone: () => one([decl, text()], { in: id }),
+  milestone: () => one([decl, text('title')], { in: id }),
   edge: () => one([decl, id, keep, id, text()], { answers: id, was: text() }),
   action: () => one([decl, id, text()]),
-  layout: () => one([id, keep], { root: id, headers: text() }),
+  layout: () => one([id, keep], { root: id, headers: text('title') }),
   legend: s =>
     s.args[0]?.value === 'line' && !s.args[0].quoted
       ? one([keep, keep, text()])
@@ -154,7 +153,7 @@ const RULES: Record<string, (s: Statement) => Rule> = {
   theme: () => ({ args: [keep], other: keep }),
   'theme-color': () => ({ args: [keep], other: keep }),
   routing: () => ({ args: [], other: keep }),
-  page: () => ({ args: [], rest: keep, other: keep }),
+  page: () => ({ args: [], rest: keep, attrs: { footer: text('prose') }, other: keep }),
   build: () => ({ args: [], other: keep }),
   slide: () => one([decl, text('prose')]),
   panel: () => one([decl, text('prose')]),
@@ -171,8 +170,8 @@ const HEX = /^#[0-9a-f]{3,8}$/i;
 
 /** What the walk hands each slot to; the return value replaces it. */
 interface Visit {
-  /** Text drawn in `role`'s faces, or code text when `code` is set. */
-  text(value: string, role: Role, grammar: Grammar): string;
+  /** Text drawn in `role`'s faces on the line that declares `owner`. */
+  text(value: string, role: Role, grammar: Grammar, owner: string): string;
   id(value: string, declares: boolean, role: Role): string;
 }
 
@@ -186,7 +185,10 @@ function walk(doc: SourceDoc, v: Visit) {
     s.comment = undefined;
     const rule = RULES[s.command]?.(s) ?? { args: [] },
       owner = s.args[0]?.value ?? '',
-      visit = (w: Word, slot: Slot | undefined): Word => ({ ...w, value: slotValue(w, slot, v) });
+      visit = (w: Word, slot: Slot | undefined): Word => ({
+        ...w,
+        value: slotValue(w, slot, v, owner),
+      });
     s.args = s.args.map((w, i) => visit(w, rule.args[i] ?? rule.rest));
     s.attrs = s.attrs.map(([k, w]) => [k, visit(w, rule.attrs?.[k] ?? rule.other)]);
     if (s.body)
@@ -197,7 +199,7 @@ function walk(doc: SourceDoc, v: Visit) {
   }
 }
 
-function slotValue(w: Word, slot: Slot | undefined, v: Visit): string {
+function slotValue(w: Word, slot: Slot | undefined, v: Visit, owner: string): string {
   const kind = slot?.kind ?? (w.quoted && !HEX.test(w.value) ? 'text' : 'keep'),
     role = slot?.role ?? 'note';
   switch (kind) {
@@ -214,22 +216,22 @@ function slotValue(w: Word, slot: Slot | undefined, v: Visit): string {
     case 'declOrText':
     case 'idOrText':
       return w.quoted
-        ? v.text(w.value, role, 'label')
+        ? v.text(w.value, role, 'label', owner)
         : v.id(w.value, kind === 'declOrText', 'hidden');
     case 'text':
-      return HEX.test(w.value) ? w.value : v.text(w.value, role, 'label');
+      return HEX.test(w.value) ? w.value : v.text(w.value, role, 'label', owner);
     case 'href':
-      return v.text(w.value, 'hidden', 'href');
+      return v.text(w.value, 'hidden', 'href', owner);
     case 'regex':
-      return v.text(w.value, 'code', 'regex');
+      return v.text(w.value, 'code', 'regex', owner);
   }
 }
 
 /** Body lines in their own grammar. A table row's name is an id: `group.name`. */
 function bodyLines(lines: string[], body: Body, owner: string, v: Visit): string[] {
-  if (body === 'code') return lines.map(l => v.text(l, 'code', 'code'));
+  if (body === 'code') return lines.map(l => v.text(l, 'code', 'code', owner));
   if (body === 'prose' || body === 'cells' || body === 'text')
-    return lines.map(l => v.text(l, 'prose', 'label'));
+    return lines.map(l => v.text(l, 'prose', 'label', owner));
   return lines.flatMap(raw => {
     const m = /^(\s*)([-+~]\s+)?(\S+)(.*)$/.exec(raw);
     if (!m) return [raw];
@@ -242,7 +244,7 @@ function bodyLines(lines: string[], body: Body, owner: string, v: Visit): string
       if (w === '->') return ((after = true), w);
       if (after) return v.id(w, false, 'hidden');
       if (/^(pk|fk|uk|nn)$/i.test(w)) return w;
-      return v.text(w, 'detail', 'code');
+      return v.text(w, 'detail', 'code', owner);
     });
     return [m[1] + (m[2] ?? '') + name + rest];
   });
@@ -252,7 +254,8 @@ function bodyLines(lines: string[], body: Body, owner: string, v: Visit): string
 
 /** A word's pieces: `getUserID` → get, User, ID; a letter outside ASCII is a piece alone. */
 const PIECE = /[A-Z]+(?![a-z])|[A-Z]?[a-z]+|(?![A-Za-z])\p{L}/gu;
-const LINK = /\[([^\]\n]+)\]\(([^)\s]+)\)|\{#([A-Za-z_][A-Za-z0-9_-]*)\}/g;
+/** A link, an anchor, or a page footer's field (`pages.ts`: `{title} · {n}/{total}`). */
+const LINK = /\[([^\]\n]+)\]\(([^)\s]+)\)|\{#([A-Za-z_][A-Za-z0-9_-]*)\}|\{(?:title|n|total)\}/g;
 const SCHEME = /^[a-z][a-z0-9+.-]+:(?:\/\/)?/i;
 
 /** Whether a piece stays as written: one letter, or a word with no meaning of its own. */
@@ -269,31 +272,32 @@ const kept = (piece: string, code: boolean) => {
 function letters(
   text: string,
   grammar: Grammar,
-  swap: (piece: string) => string,
+  swap: (piece: string, drawn: boolean) => string,
   idOf: (value: string) => string,
 ): string {
-  const plain = (s: string, code: boolean) => s.replace(PIECE, p => (kept(p, code) ? p : swap(p)));
+  const plain = (s: string, code: boolean, drawn = true) =>
+    s.replace(PIECE, p => (kept(p, code) ? p : swap(p, drawn)));
   if (grammar === 'code') return plain(text, true);
   if (grammar === 'regex')
     // An escape (`\d`, `\b`) is syntax, not a word.
     return text.replace(/\\.|[^\\]+/gs, part => (part[0] === '\\' ? part : plain(part, true)));
   if (grammar === 'href') {
-    // The scheme and a file's extension are not words: `https://…/notes.md` keeps both.
-    const scheme = SCHEME.exec(text)?.[0] ?? '',
-      ext = /\.[A-Za-z0-9]{1,5}(?=$|[#?])/.exec(text.slice(scheme.length)),
-      end = ext ? scheme.length + ext.index : text.length;
-    return scheme + plain(text.slice(scheme.length, end), false) + text.slice(end);
+    // The scheme is not a word: `https://…` keeps it.
+    const scheme = SCHEME.exec(text)?.[0] ?? '';
+    return scheme + plain(text.slice(scheme.length), false, false);
   }
   let out = '',
     at = 0;
   for (const m of text.matchAll(LINK)) {
     out += plain(text.slice(at, m.index), false);
     out +=
-      m[3] !== undefined
-        ? `{#${idOf(m[3])}}`
-        : `[${plain(m[1], false)}](${
-            m[2].startsWith('@') ? '@' + idOf(m[2].slice(1)) : letters(m[2], 'href', swap, idOf)
-          })`;
+      m[1] === undefined && m[3] === undefined
+        ? m[0]
+        : m[3] !== undefined
+          ? `{#${idOf(m[3])}}`
+          : `[${plain(m[1], false)}](${
+              m[2].startsWith('@') ? '@' + idOf(m[2].slice(1)) : letters(m[2], 'href', swap, idOf)
+            })`;
     at = m.index + m[0].length;
   }
   return out + plain(text.slice(at), false);
@@ -304,73 +308,61 @@ const ID_PARTS = /([.:~/])/;
 
 // --- Collect -----------------------------------------------------------------------------------
 
-/** Each piece the file uses, by its lowercase form: its cased forms and the faces they draw in. */
-type Uses = Map<string, Map<string, Set<FaceId>>>;
+/** A piece of a declared id, by its lowercase form: its cased forms and the faces they show in. */
+interface Piece {
+  lower: string;
+  uses: Map<string, Set<FaceId>>;
+}
 
 interface Found {
-  /** Pieces of text and declared ids, in order of first use. */
-  pieces: Uses;
-  /** Pieces of declared ids. */
-  idPieces: Set<string>;
+  /** Pieces of declared ids: one replacement each, so `orders` is the same id everywhere. */
+  ids: Map<string, Piece>;
   declared: Set<string>;
   /** Every word the source holds, lowercase: never a replacement. */
   own: Set<string>;
 }
 
-function collect(source: string, faces: (role: Role) => FaceId[]): Found {
+type Faces = (role: Role, owner: string) => FaceId[];
+
+const ascii = (p: string) => /^[A-Za-z]+$/.test(p);
+/** A node's first line is its title; the lines after it are detail. */
+const lineRole = (role: Role, i: number): Role => (role === 'node' && i > 0 ? 'detail' : role);
+const ANCHOR = /\{#([A-Za-z_][A-Za-z0-9_-]*)\}/g;
+
+function collect(source: string, faces: Faces): Found {
   const found: Found = {
-    pieces: new Map(),
-    idPieces: new Set(),
+    ids: new Map(),
     declared: new Set(),
     own: new Set((source.match(PIECE) ?? []).map(p => p.toLowerCase())),
   };
-  const note = (piece: string, role: Role) => {
-    const lower = piece.toLowerCase(),
-      cased = found.pieces.get(lower) ?? new Map<string, Set<FaceId>>();
-    found.pieces.set(lower, cased);
-    const set = cased.get(piece) ?? new Set<FaceId>();
-    cased.set(piece, set);
-    for (const f of faces(role)) set.add(f);
+  const declare = (part: string, role: Role) => {
+    found.declared.add(part);
+    letters(
+      part,
+      'label',
+      p => {
+        const lower = p.toLowerCase(),
+          piece = found.ids.get(lower) ?? { lower, uses: new Map() };
+        found.ids.set(lower, piece);
+        const set = piece.uses.get(p) ?? new Set<FaceId>();
+        piece.uses.set(p, set);
+        for (const f of faces(role, '')) set.add(f);
+        return p;
+      },
+      x => x,
+    );
   };
-  const doc = readSource(source);
-  walk(doc, {
-    text(value, role, grammar) {
-      // A node's first line is its title; the lines after it are detail.
-      value.split('\n').forEach((line, i) =>
-        letters(
-          line,
-          grammar,
-          p => (note(p, role === 'node' && i > 0 ? 'detail' : role), p),
-          x => x,
-        ),
-      );
-      return value;
-    },
+  walk(readSource(source), {
+    text: value => value,
     id(value, declares, role) {
       if (declares)
         for (const part of value.split(ID_PARTS))
-          if (part && !ID_PARTS.test(part) && part !== 'root') {
-            found.declared.add(part);
-            letters(
-              part,
-              'label',
-              p => (note(p, role), found.idPieces.add(p.toLowerCase()), p),
-              x => x,
-            );
-          }
+          if (part && !ID_PARTS.test(part) && part !== 'root') declare(part, role);
       return value;
     },
   });
-  // Anchors and `@id` references in prose name ids: declare anchors as the prose reader does.
-  for (const m of source.matchAll(/\{#([A-Za-z_][A-Za-z0-9_-]*)\}/g)) {
-    found.declared.add(m[1]);
-    letters(
-      m[1],
-      'label',
-      p => (note(p, 'hidden'), found.idPieces.add(p.toLowerCase()), p),
-      x => x,
-    );
-  }
+  // A prose line's anchor `{#id}` is an id that edges, notes and states name.
+  for (const m of source.matchAll(ANCHOR)) declare(m[1], 'hidden');
   return found;
 }
 
@@ -380,6 +372,8 @@ function collect(source: string, faces: (role: Role) => FaceId[]): Found {
 interface Pool {
   ok: (w: string) => boolean;
   byLength: Map<number, string[]>;
+  /** Widths of a length's candidates cased one way, in one face: `n|Ul|face`. */
+  widths: Map<string, Float64Array>;
 }
 
 let dictionary: Promise<string[]> | undefined;
@@ -398,38 +392,24 @@ async function poolOf(words: WordList, own: Set<string>): Promise<Pool> {
   // Two letters: few real words, so consonant-vowel pairs too.
   for (const c of 'bdfghklmnprstvz') for (const v of 'aeiou') add(c + v);
   for (const list of byLength.values()) list.sort();
-  return { ok, byLength };
+  return { ok, byLength, widths: new Map() };
 }
 
-/** The pool's words of length `n`; for a length it lacks, words made of two shorter ones. */
-function candidates(pool: Pool, n: number): string[] {
-  const have = pool.byLength.get(n);
-  if (have?.length) return have;
-  const out = new Set<string>();
-  for (let a = Math.min(n - 2, 9); a >= 2 && out.size < 400; a--) {
-    const left = pool.byLength.get(a) ?? [],
-      right = candidates(pool, n - a);
-    for (let i = 0; i < left.length && out.size < 400; i += 3)
-      for (let j = i % 5; j < right.length && out.size < 400; j += 7)
-        if (pool.ok(left[i] + right[j])) out.add(left[i] + right[j]);
-  }
-  const list = [...out].sort();
-  pool.byLength.set(n, list);
-  return list;
-}
+/** The longest piece one word replaces; a longer one is replaced in chunks. */
+const CHUNK = 10;
 
 const applyCase = (pattern: string, w: string) =>
   [...w].map((c, i) => (pattern[i] !== pattern[i].toLowerCase() ? c.toUpperCase() : c)).join('');
 
-const widths = new Map<string, number>();
+const measured = new Map<string, number>();
 const width = (s: string, face: FaceId) => {
   const key = face + '\0' + s;
-  let w = widths.get(key);
-  if (w === undefined) widths.set(key, (w = measureText(s, { face, size: 1000 })));
+  let w = measured.get(key);
+  if (w === undefined) measured.set(key, (w = measureText(s, { face, size: 1000 })));
   return w;
 };
 
-/** How far `word`, cased as each use, is from the original's width in the faces it is drawn in. */
+/** How far `word`, cased as each use, is from the original's width in the faces it shows in. */
 function cost(word: string, uses: Map<string, Set<FaceId>>) {
   let c = 0;
   for (const [cased, faces] of uses) {
@@ -439,15 +419,86 @@ function cost(word: string, uses: Map<string, Set<FaceId>>) {
   return c;
 }
 
-/** A stable hash, to break ties between equally good words. */
+/** A stable hash, to start each search at its own place in the list. */
 const hash = (s: string) => {
   let h = 2166136261;
   for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
   return h >>> 0;
 };
 
+/**
+ * Whether `w` would show `lower` through: half or more of its letters in place (sign → sing), or
+ * the same letters in another order (post → spot).
+ */
+const near = (lower: string, w: string) => {
+  if (lower.length < 2) return false;
+  let same = 0;
+  for (let i = 0; i < lower.length; i++) if (lower[i] === w[i]) same++;
+  return same * 2 >= lower.length || [...lower].sort().join() === [...w].sort().join();
+};
+
+/** A word made up of syllables, when no candidate is left. */
+function madeUp(lower: string, taken: (w: string) => boolean) {
+  const h = hash(lower);
+  for (let n = 0; ; n++) {
+    const w = [...lower]
+      .map((_, i) => (i % 2 ? 'aeiou' : 'bdfgklmnprstvz')[(h + n * 7 + i * 3) % (i % 2 ? 5 : 14)])
+      .join('');
+    if (!taken(w) && !near(lower, w)) return w;
+  }
+}
+
+/**
+ * The word for one drawn piece, cased like it. `acc` holds the width error the line has built up
+ * in each face; the word that brings it nearest zero wins, so one inexact word is paid back by
+ * the next. A piece longer than `CHUNK` letters is replaced in chunks the same way.
+ */
+function drawnWord(pool: Pool, piece: string, faces: FaceId[], acc: number[]): string {
+  const n = piece.length;
+  if (n > CHUNK) {
+    const parts = Math.ceil(n / CHUNK),
+      size = Math.ceil(n / parts);
+    let out = '';
+    for (let at = 0; at < n; at += size) {
+      // The last chunk takes at least two letters, so it has candidates.
+      const end = n - (at + size) === 1 ? n : Math.min(n, at + size);
+      out += drawnWord(pool, piece.slice(at, end), faces, acc);
+      if (end === n) break;
+    }
+    return out;
+  }
+  const lower = piece.toLowerCase(),
+    cands = pool.byLength.get(n) ?? [],
+    mask = [...piece].map(c => (c !== c.toLowerCase() ? 'U' : 'l')).join('');
+  const table = faces.map(f => {
+    const key = `${n}|${mask}|${f}`;
+    let t = pool.widths.get(key);
+    if (!t)
+      pool.widths.set(key, (t = Float64Array.from(cands, w => width(applyCase(piece, w), f))));
+    return t;
+  });
+  const own = faces.map(f => width(piece, f));
+  let best = -1,
+    score = Infinity;
+  const start = hash(lower);
+  for (let i = 0; i < cands.length; i++) {
+    const k = (i + start) % cands.length;
+    let c = 0;
+    for (let f = 0; f < faces.length; f++) c += Math.abs(acc[f] + table[f][k] - own[f]);
+    if (c < score && !near(lower, cands[k])) [best, score] = [k, c];
+    if (score === 0) break;
+  }
+  if (best < 0)
+    return applyCase(
+      piece,
+      madeUp(lower, () => false),
+    );
+  faces.forEach((_, f) => (acc[f] += table[f][best] - own[f]));
+  return applyCase(piece, cands[best]);
+}
+
 /** A letter outside ASCII: another letter near it in the same script, of the same width. */
-function otherLetter(c: string, uses: Map<string, Set<FaceId>>): string {
+function otherLetter(c: string, faces: FaceId[]): string {
   const lower = c === c.toLowerCase(),
     code = c.codePointAt(0)!,
     out: string[] = [];
@@ -457,7 +508,7 @@ function otherLetter(c: string, uses: Map<string, Set<FaceId>>): string {
       d &&
       /\p{L}/u.test(x) &&
       (x === x.toLowerCase()) === lower &&
-      cost(x, new Map([[c, uses.get(c) ?? new Set()]])) === 0
+      faces.every(f => width(x, f) === width(c, f))
     )
       out.push(x);
   }
@@ -465,79 +516,58 @@ function otherLetter(c: string, uses: Map<string, Set<FaceId>>): string {
 }
 
 /**
- * The replacement of every piece, by its lowercase form. Id pieces go first and keep their sort
- * order (layout breaks ties by id), then the rest of the text in order of first use.
+ * One word for each piece of a declared id. The words keep the pieces' sort order (layout breaks
+ * ties by id), and no two pieces share one.
  */
-function assign(found: Found, pool: Pool): Map<string, string> {
+function assignIds(found: Found, pool: Pool): Map<string, string> {
   const memo = new Map<string, string>(),
     used = new Set<string>();
-  const ascii = (k: string) => /^[a-z]+$/.test(k);
-  // Ids, in sorted order: each replacement must sort after the one before.
-  const order = [...found.idPieces].filter(ascii).sort();
-  const picks = ordered(
-    order.map(k => ({
-      key: k,
-      fixed: kept(k, false),
-      cands: candidates(pool, k.length),
-      uses: found.pieces.get(k)!,
-    })),
-  );
-  order.forEach((k, i) => {
-    if (kept(k, false)) return;
+  const fit = (p: Piece) => {
+    const cands = (pool.byLength.get(p.lower.length) ?? []).filter(w => !near(p.lower, w));
+    return cands.length ? cands : [drawnWord(pool, p.lower, [], []).toLowerCase()];
+  };
+  const pieces = [...found.ids.values()]
+    .filter(p => ascii(p.lower))
+    .sort((a, b) => (a.lower < b.lower ? -1 : 1));
+  const picks = ordered(pieces.map(p => ({ cands: fit(p), uses: p.uses })));
+  pieces.forEach((p, i) => {
     let w = picks[i];
-    if (!w || used.has(w)) w = nearest(k, found.pieces.get(k)!, candidates(pool, k.length), used);
-    memo.set(k, w);
+    if (!w || used.has(w)) w = nearest(p, fit(p), used);
+    memo.set(p.lower, w);
     used.add(w);
   });
-  for (const [k, uses] of found.pieces) {
-    if (memo.has(k) || kept(k, false)) continue;
-    if (!ascii(k)) {
-      for (const cased of uses.keys()) memo.set(cased, otherLetter(cased, uses));
-      continue;
-    }
-    const w = nearest(k, uses, candidates(pool, k.length), used);
-    memo.set(k, w);
-    used.add(w);
-  }
+  for (const p of found.ids.values())
+    if (!ascii(p.lower)) memo.set(p.lower, otherLetter(p.lower, []));
   return memo;
 }
 
 /** The unused candidate nearest in width; a made-up word when every one is taken. */
-function nearest(key: string, uses: Map<string, Set<FaceId>>, cands: string[], used: Set<string>) {
+function nearest(p: Piece, cands: string[], used: Set<string>) {
   let best = '',
     score = Infinity;
-  const h = hash(key);
+  const h = hash(p.lower);
   for (let i = 0; i < cands.length; i++) {
     const w = cands[(i + h) % cands.length];
     if (used.has(w)) continue;
-    const c = cost(w, uses);
+    const c = cost(w, p.uses);
     if (c < score) [best, score] = [w, c];
     if (c === 0) break;
   }
-  if (best) return best;
-  for (let n = 0; ; n++) {
-    const made = [...key]
-      .map((_, i) => (i % 2 ? 'aeiou' : 'bdfgklmnprstvz')[(h + n * 7 + i * 3) % (i % 2 ? 5 : 14)])
-      .join('');
-    if (!used.has(made)) return made;
-  }
+  return best || madeUp(p.lower, w => used.has(w));
 }
 
 /**
- * The cheapest words for `items` that rise strictly in order, so renamed ids sort as the
- * originals did. A fixed item keeps its own word. Where no rising choice exists the order breaks
- * at a large cost; the caller replaces any word that comes out twice.
+ * The cheapest words for `items`, one from each item's sorted candidates, that rise strictly, so
+ * renamed ids sort as the originals did. Where no rising choice exists the order breaks at a
+ * large cost; the caller replaces any word that comes out twice.
  */
-function ordered(
-  items: Array<{ key: string; fixed: boolean; cands: string[]; uses: Map<string, Set<FaceId>> }>,
-): string[] {
+function ordered(items: Array<{ cands: string[]; uses: Map<string, Set<FaceId>> }>): string[] {
   const BREAK = 1e9;
   let prev: Array<{ w: string; total: number }> = [];
   const back: number[][] = [],
     words: string[][] = [];
-  for (const it of items) {
-    const cands = it.fixed ? [it.key] : it.cands,
-      totals: number[] = [],
+  for (const { cands, uses } of items) {
+    const totals: number[] = [],
       from: number[] = [];
     // The cheapest earlier choice below each candidate, by a walk over both sorted lists.
     let j = 0,
@@ -549,17 +579,10 @@ function ordered(
         if (low < 0 || prev[j].total < prev[low].total) low = j;
         j++;
       }
-      const c = it.fixed ? 0 : cost(w, it.uses);
-      if (!prev.length) {
-        totals.push(c);
-        from.push(-1);
-      } else if (low >= 0) {
-        totals.push(c + prev[low].total);
-        from.push(low);
-      } else {
-        totals.push(c + prev[any].total + BREAK);
-        from.push(any);
-      }
+      const c = uses.size ? cost(w, uses) : 0,
+        at = !prev.length ? -1 : low >= 0 ? low : any;
+      totals.push(c + (at < 0 ? 0 : prev[at].total + (low >= 0 ? 0 : BREAK)));
+      from.push(at);
     }
     back.push(from);
     words.push(cands);
@@ -567,7 +590,7 @@ function ordered(
   }
   const out: string[] = [];
   let at = prev.reduce((b, x, k) => (x.total < prev[b].total ? k : b), 0);
-  for (let i = items.length - 1; i >= 0; i--) {
+  for (let i = items.length - 1; i >= 0 && at >= 0; i--) {
     out[i] = words[i][at];
     at = back[i][at];
   }
@@ -576,17 +599,67 @@ function ordered(
 
 // --- Rewrite -----------------------------------------------------------------------------------
 
-function rewrite(source: string, declared: Set<string>, memo: Map<string, string>) {
-  const swap = (p: string) => applyCase(p, memo.get(p) ?? memo.get(p.toLowerCase()) ?? p);
-  const part = (x: string) => (declared.has(x) ? letters(x, 'label', swap, x => x) : x);
+/**
+ * The garbled source. Ids take their assigned words. Drawn text takes words line by line,
+ * matched to its faces' widths. Code and other undrawn text (hrefs) take one word per piece, so
+ * an identifier reads the same throughout; a piece that is also an id's takes the id's word.
+ */
+function rewrite(source: string, found: Found, pool: Pool, faces: Faces) {
+  const idWords = assignIds(found, pool),
+    words = new Map(idWords),
+    used = new Set(idWords.values());
+  const hidden = (p: string) => {
+    const lower = p.toLowerCase();
+    if (!ascii(p)) return otherLetter(p, []);
+    let w = words.get(lower);
+    if (!w) {
+      const cands = pool.byLength.get(lower.length) ?? [],
+        h = hash(lower);
+      for (let i = 0; i < cands.length && !w; i++) {
+        const c = cands[(i + h) % cands.length];
+        if (!used.has(c) && !near(lower, c)) w = c;
+      }
+      w ??=
+        lower.length > CHUNK
+          ? drawnWord(pool, lower, [], []).toLowerCase()
+          : madeUp(lower, x => used.has(x));
+      words.set(lower, w);
+      used.add(w);
+    }
+    return applyCase(p, w);
+  };
+  const part = (x: string) =>
+    found.declared.has(x)
+      ? letters(
+          x,
+          'label',
+          p =>
+            ascii(p) ? applyCase(p, idWords.get(p.toLowerCase())!) : idWords.get(p.toLowerCase())!,
+          y => y,
+        )
+      : x;
   const mapId = (value: string) => value.split(ID_PARTS).map(part).join('');
   const ids: Record<string, string> = {};
   const doc = readSource(source);
   walk(doc, {
-    text: (value, _role, grammar) =>
+    text: (value, role, grammar, owner) =>
       value
         .split('\n')
-        .map(line => letters(line, grammar, swap, mapId))
+        .map((line, i) => {
+          const drawn = faces(lineRole(role, i), owner),
+            acc = drawn.map(() => 0);
+          return letters(
+            line,
+            grammar,
+            (p, shown) =>
+              !shown || !drawn.length
+                ? hidden(p)
+                : ascii(p)
+                  ? drawnWord(pool, p, drawn, acc)
+                  : otherLetter(p, drawn),
+            mapId,
+          );
+        })
         .join('\n'),
     id(value, declares) {
       const out = mapId(value);
@@ -608,7 +681,7 @@ interface Box {
   id: string;
 }
 
-type Drawing = { boxes: Box[]; faces: (role: Role) => FaceId[] } | { error: string };
+type Drawing = { boxes: Box[]; faces: Faces } | { error: string };
 
 /** The geometry of a diagram or a deck, and the faces its text is drawn in. */
 async function drawing(source: string): Promise<Drawing> {
@@ -651,32 +724,42 @@ async function drawing(source: string): Promise<Drawing> {
         }
       }
       const look = laid.slides[0]?.look;
-      return { boxes, faces: facesOf(look, true) };
+      return { boxes, faces: facesOf(look, true, new Set()) };
     }
     const scene = await compile(source),
       error = scene.diagnostics.find(d => d.level === 'error');
     if (error) return { error: error.message };
     add([], canonicalGeometry(projectScene(scene)));
-    return { boxes, faces: facesOf(scene.look, false) };
+    // A timeline draws its rows' names in the detail face (`model/timeline.ts` timelineFont).
+    const scopes = new Set(
+        scene.model.layouts.filter(l => l.algorithm === 'timeline').map(l => l.scope),
+      ),
+      parent = new Map(scene.model.objects.map(o => [o.id, o.parent])),
+      inTimeline = (id: string): boolean => {
+        const up = parent.get(id);
+        return up !== undefined && (scopes.has(up) || inTimeline(up));
+      };
+    const rows = new Set(scene.model.objects.filter(o => inTimeline(o.id)).map(o => o.id));
+    return { boxes, faces: facesOf(scene.look, false, rows) };
   } catch (e) {
     return { error: e instanceof Error ? e.message : String(e) };
   }
 }
 
-function facesOf(look: ResolvedAppearance | undefined, deck: boolean) {
+function facesOf(look: ResolvedAppearance | undefined, deck: boolean, rows: Set<string>): Faces {
   const title = look?.title.face ?? 'sans-600',
     note = look?.annotation.face ?? 'sans-500';
   const by: Record<Role, FaceId[]> = {
     node: [title],
     group: [look?.groupTitle.face ?? title],
     note: [note],
-    heading: [title, note],
+    title: [title],
     prose: deck ? [...PROSE_FACES, title] : [title],
     detail: [look?.detail.face ?? note],
     code: [],
     hidden: [],
   };
-  return (role: Role) => by[role];
+  return (role, owner) => by[role === 'node' && rows.has(owner) ? 'detail' : role];
 }
 
 /** The ids of every box, route or block that the garbled drawing does not have in place. */
