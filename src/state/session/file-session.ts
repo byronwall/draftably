@@ -251,6 +251,18 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
    * window still names the editor's temporary id, so it is translated through these first.
    */
   const pendingIds = new Map<string, string>();
+  /**
+   * The source those objects were created in, or a local edit of it. The ids hold only there: a
+   * source someone else wrote (a host, the disk) can use the same id for another object.
+   */
+  let pendingFor = '';
+  const pendingId = (id: string, source: string) =>
+    source === pendingFor ? pendingIds.get(id) : undefined;
+  /** A local edit turns the current source into `next`: objects created in it are still there. */
+  function carryPending(next: string) {
+    if (pendingFor !== localSource) pendingIds.clear();
+    pendingFor = next;
+  }
   /** An edit made while the file was compiling, saved once the compile finishes. */
   let queued: { before: string; after: string; label: string } | null = null;
   /**
@@ -299,7 +311,7 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
     }
   }
   const renamePending = <T>(value: T): T =>
-    pendingIds.size
+    pendingIds.size && pendingFor === localSource
       ? JSON.parse(JSON.stringify(value), function (key, v) {
           if (pendingIds.has(key) && this && typeof this === 'object' && !Array.isArray(this)) {
             this[pendingIds.get(key)!] = v;
@@ -468,7 +480,7 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
       // A projection that a newer one superseded never mapped its new ids: the saved ones still do.
       s.mapSourceIds(id => {
         const mapped = mapId(id);
-        return mapped !== id ? mapped : (pendingIds.get(id) ?? id);
+        return mapped !== id ? mapped : (pendingId(id, source) ?? id);
       });
       s.restoreDocument(projectScene(scene, viewState()), { keepCamera: true });
       shownSource = source;
@@ -857,6 +869,7 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
       );
       state.setRedoStack([]);
     });
+    carryPending(next);
     setLocal(next);
     for (const [id, sourceId] of result.ids) pendingIds.set(id, sourceId);
     void showSource(next, () => s.selectedIds().map(mapId), mapId).then(
@@ -896,6 +909,7 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
     if (!off.length) return;
     const next = exactSource(off);
     state.setUndoStack(stack => [...stack.slice(0, -1), { ...stack.at(-1)!, after: next }]);
+    carryPending(next);
     setLocal(next);
     savedMessage = `${keptLabel()} · kept ${off.map(d => d.id).join(', ')} where dropped`;
     savedAction = undefined;
@@ -928,6 +942,7 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
       );
       state.setRedoStack([]);
     });
+    carryPending(next);
     setLocal(next);
     savedMessage = `${keptLabel()} · ${message}`;
     savedAction = undefined;

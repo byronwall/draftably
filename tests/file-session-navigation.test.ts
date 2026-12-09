@@ -229,3 +229,134 @@ it('still catches up on a change missed while disconnected', async () => {
   expect(s.fileOffline()).toBe(false);
   expect(s.currentSource()).toBe(src('A changed'));
 });
+
+// --- #741: a pasted table's temporary id -------------------------------------------------------------
+
+const TABLE = ['a\tb', '1\t2'];
+const blank = 'diagram "Probe" version=1\nnode a "A"\n';
+/** A different untitled table, under the id a pasted table would get in `blank`. */
+const withTable = (id: string) =>
+  `diagram "Probe" version=1\nnode a "A"\nnode ${id} "" shape=code table=on <<TXT\nx\ty\n8\t9\nTXT\n`;
+
+/** Save a caption from the Code draft `token`, and wait for it to be drawn. */
+async function saveCaption(s: DiagramSession, token: number) {
+  s.finishCodeEdit(token, { table: true, title: 'Mine' });
+  await settle(s);
+  await s.settleSave();
+  await settle(s);
+}
+
+/** The first body line of the table that holds the caption "Mine", or null when none does. */
+const captioned = (source: string) => /"Mine"[^\n]*\n([^\n]*)/.exec(source)?.[1] ?? null;
+
+/** Paste a table and open its Code draft while the paste is still being drawn. */
+function pasteAndOpen(s: DiagramSession) {
+  const id = s.addTable(TABLE);
+  expect(s.fileCompiling()).toBe(true);
+  s.startInlineEdit(id);
+  expect(s.codeEditId()).toBe(id);
+  return s.codeDraft()!.token;
+}
+
+it('keeps a pasted table and its caption together when nothing replaces the source', async () => {
+  const s = await session();
+  await s.openSource(blank);
+  await settle(s);
+  const token = pasteAndOpen(s);
+  await settle(s);
+  expect(s.codeEditId()).toBe('table');
+  await saveCaption(s, token);
+  expect(captioned(s.currentSource())).toBe(TABLE[0]);
+});
+
+it('never saves a pasted table caption on a table a host put in its place', async () => {
+  const s = await session();
+  const sent: string[] = [];
+  await s.openSource(blank, text => sent.push(text));
+  await settle(s);
+  const token = pasteAndOpen(s);
+  // The host replaces the source before the paste draws, with its own table under the same id.
+  void s.receiveSource(withTable('table'));
+  await settle(s);
+  await saveCaption(s, token);
+  expect(captioned(s.currentSource())).toBeNull();
+  expect(sent.map(captioned).filter(Boolean)).toEqual([]);
+});
+
+it('never saves it there when the host answers the paste itself with another source', async () => {
+  const s = await session();
+  const sent: string[] = [];
+  // The host rewrites each text it receives.
+  await s.openSource(blank, text => {
+    sent.push(text);
+    if (sent.length === 1) void s.receiveSource(withTable('table'));
+  });
+  await settle(s);
+  const token = pasteAndOpen(s);
+  await settle(s);
+  await saveCaption(s, token);
+  expect(captioned(s.currentSource())).toBeNull();
+  expect(sent.map(captioned).filter(Boolean)).toEqual([]);
+});
+
+it('keeps a table pasted while a host source compiles apart from the host table', async () => {
+  const s = await session();
+  await s.openSource(blank);
+  await settle(s);
+  void s.receiveSource(withTable('table'));
+  expect(s.fileCompiling()).toBe(true);
+  const id = s.addTable(TABLE); // queued until the host's source is drawn
+  s.startInlineEdit(id);
+  const token = s.codeDraft()?.token;
+  await settle(s);
+  if (token) await saveCaption(s, token);
+  // Wherever the caption went, it is not the host's table.
+  expect(captioned(s.currentSource())).not.toBe('x\ty');
+});
+
+it('never saves a pasted table caption on a table the disk put in its place', async () => {
+  // The paste's save meets a newer file that has its own untitled table under the same id.
+  const puts: string[] = [];
+  server({
+    onPut: async (_, body) => {
+      puts.push(body.source);
+      return puts.length === 1
+        ? Response.json({ source: withTable('table'), revision: 'a2' }, { status: 409 })
+        : Response.json({ revision: `a${puts.length + 1}` });
+    },
+  });
+  const s = await session();
+  await s.openFileSession('a.draft');
+  await settle(s);
+  const token = pasteAndOpen(s);
+  await s.settleSave();
+  await settle(s);
+  expect(s.fileStatus()).toBe('conflict');
+  s.keepDiskVersion(); // the user keeps the file: its table is not the pasted one
+  await saveCaption(s, token);
+  expect(captioned(s.currentSource())).toBeNull();
+  expect(puts.map(captioned).filter(Boolean)).toEqual([]);
+});
+
+it('keeps the caption with the pasted table when the user saves the paste over the disk', async () => {
+  const puts: string[] = [];
+  server({
+    onPut: async (_, body) => {
+      puts.push(body.source);
+      return puts.length === 1
+        ? Response.json({ source: withTable('table'), revision: 'a2' }, { status: 409 })
+        : Response.json({ revision: `a${puts.length + 1}` });
+    },
+  });
+  const s = await session();
+  await s.openFileSession('a.draft');
+  await settle(s);
+  const token = pasteAndOpen(s);
+  await s.settleSave();
+  await settle(s);
+  s.saveProposalOverDisk(); // the paste is the file again, so its table is the draft's table
+  await s.settleSave();
+  await settle(s);
+  await saveCaption(s, token);
+  expect(captioned(s.currentSource())).toBe(TABLE[0]);
+});
