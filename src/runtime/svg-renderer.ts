@@ -21,10 +21,8 @@ import { truncateText } from '../model/fonts';
 import { drawingBounds } from '../model/bounds';
 import { timelineOrigin, timelineSvg } from '../model/timeline';
 import {
-  CODE_ADVANCE,
   captionBandPath,
   CAPTION_TINT,
-  CODE_TYPE,
   codeLayout,
   codeRuns,
   columnX,
@@ -225,7 +223,7 @@ function codeMarkup(
   const code = n.code!,
     laid = codeLayout(code, n.title, look, { width: r.w, height: r.h }),
     muted = detailInk(look, c),
-    mid = CODE_TYPE.lineHeight / 2,
+    mid = laid.type.lineHeight / 2,
     tokens = codeTokens(code),
     colors = codeColors(look, c.fill, c.ink),
     out: string[] = [];
@@ -261,7 +259,7 @@ function codeMarkup(
       number = rowNumber(code, laid, row, i);
     if (number)
       numbers.push(
-        `<tspan x="${r.x + laid.gutter + (laid.numberCols - number.length) * CODE_ADVANCE}" y="${y}">${number}</tspan>`,
+        `<tspan x="${r.x + laid.gutter + (laid.numberCols - number.length) * laid.adv}" y="${y}">${number}</tspan>`,
       );
     const t = tokens?.[row.line],
       bandInk = t?.line === 'added' || t?.line === 'removed' ? colors[t.line].ink : undefined,
@@ -275,7 +273,7 @@ function codeMarkup(
     }
     if (row.wraps)
       out.push(
-        `<path d="${wrapMarkPath(r.x + laid.right + laid.gutter / 2, r.y + row.y)}" fill="none" stroke="${muted}" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>`,
+        `<path d="${wrapMarkPath(r.x + laid.right + laid.gutter / 2, r.y + row.y, laid.type.lineHeight)}" fill="none" stroke="${muted}" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>`,
       );
   });
   if (laid.moreShown)
@@ -284,11 +282,11 @@ function codeMarkup(
     );
   if (numbers.length)
     out.push(
-      `<text class="code-text" dominant-baseline="central" ${font(CODE_TYPE)} fill="${muted}">${numbers.join('')}</text>`,
+      `<text class="code-text" dominant-baseline="central" ${font(laid.type)} fill="${muted}">${numbers.join('')}</text>`,
     );
   if (spans.length)
     out.push(
-      `<text class="code-text" dominant-baseline="central" ${font(CODE_TYPE)} fill="${c.ink}"${strikeAttr(p)}>${spans.join('')}</text>`,
+      `<text class="code-text" dominant-baseline="central" ${font(laid.type)} fill="${c.ink}"${strikeAttr(p)}>${spans.join('')}</text>`,
     );
   for (const m of marks) if (m.tag) out.push(tagMarkup(m, r, look));
   return out.join('');
@@ -681,10 +679,16 @@ function markersFor(look: ResolvedAppearance, docs: Diagram[], prefix = '') {
   const add = (kind: EndMarker, ink: string, tail = false) => {
     if (kind === 'none') return;
     const box = markerBox(kind, tail),
-      id = marker(kind, ink, tail);
+      id = marker(kind, ink, tail),
+      // A slide's diagram (`scale` > 1) draws its ends a little larger, at the root of the scale.
+      k = Math.sqrt(look.scale),
+      size =
+        k === 1
+          ? `markerWidth="${box.markerWidth}" markerHeight="${box.markerHeight}"`
+          : `markerWidth="${box.markerWidth * k}" markerHeight="${box.markerHeight * k}" viewBox="0 0 ${box.markerWidth} ${box.markerHeight}"`;
     defs.set(
       id,
-      `<marker id="${id}" markerWidth="${box.markerWidth}" markerHeight="${box.markerHeight}" refX="${box.refX}" refY="${box.refY}" orient="${box.orient}" markerUnits="userSpaceOnUse"><path d="${MARKER_SHAPES[kind].d}" fill="${markerFill(kind, ink, look.canvas)}" stroke="${ink}" stroke-width="${MARKER_STROKE}" stroke-linecap="round" stroke-linejoin="round"/></marker>`,
+      `<marker id="${id}" ${size} refX="${box.refX}" refY="${box.refY}" orient="${box.orient}" markerUnits="userSpaceOnUse"><path d="${MARKER_SHAPES[kind].d}" fill="${markerFill(kind, ink, look.canvas)}" stroke="${ink}" stroke-width="${MARKER_STROKE}" stroke-linecap="round" stroke-linejoin="round"/></marker>`,
     );
   };
   for (const ink of inks) add('arrow', ink);

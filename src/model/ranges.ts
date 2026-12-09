@@ -8,7 +8,6 @@
  */
 import { ensureContrast, swatchFor, type ResolvedAppearance } from './appearance';
 import {
-  CODE_TYPE,
   LEADER,
   LEADER_DOT,
   TAG_PAD,
@@ -125,7 +124,7 @@ export function rangePort(
 export function rangeBand(laid: CodeLayout, r: CodeRange) {
   const rows = laid.rows.filter(row => row.line >= r.from && row.line <= r.to);
   if (!rows.length) return undefined;
-  return { y: rows[0].y, h: rows[rows.length - 1].y + CODE_TYPE.lineHeight - rows[0].y };
+  return { y: rows[0].y, h: rows[rows.length - 1].y + laid.type.lineHeight - rows[0].y };
 }
 
 /** The bands, bars and tags of a code node's ranges, in file order. */
@@ -171,7 +170,7 @@ export function rangeMarks(
     if (r.label && laid.tags) {
       const text = tagText(r.label, laid, look),
         tw = measureText(text, tagType) + 2 * TAG_PAD,
-        th = CODE_TYPE.lineHeight - 1,
+        th = laid.type.lineHeight - 1,
         first = laid.rows.findIndex(row => row.line >= r.from),
         // The tag takes the range's first row. A row another tag holds passes it to the next free
         // row below, or failing that above, so tags of ranges on the same or next-door lines
