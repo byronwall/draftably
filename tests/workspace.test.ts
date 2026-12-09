@@ -101,6 +101,11 @@ describe('workspace server', () => {
     expect((await fetch(`${base}/api/workspace/thumbnail?file=docs/broken.draft`)).status).toBe(
       422,
     );
+    // A half-written line (an open quote) fails while the source is read: still a 422, and the
+    // server answers the next request (break-it C9).
+    fs.writeFileSync(path.join(root, 'docs/half.draft'), 'node a "A');
+    expect((await fetch(`${base}/api/workspace/thumbnail?file=docs/half.draft`)).status).toBe(422);
+    expect((await fetch(`${base}/api/workspace/thumbnail?file=docs/flow.draft`)).status).toBe(200);
     expect((await fetch(`${base}/api/workspace/thumbnail?file=../escape.draft`)).status).toBe(404);
   });
 });

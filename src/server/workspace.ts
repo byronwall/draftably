@@ -119,17 +119,19 @@ export function createWorkspace(root: string): Workspace {
     const cached = thumbnails.get(full);
     if (cached?.modified === modified) return cached.svg;
     const source = fs.readFileSync(full, 'utf8'),
-      files = readCodeFiles(source, full, root),
-      doc = readSource(source);
+      files = readCodeFiles(source, full, root);
     // A deck shows its first slide, so the list has a picture of a file the editor cannot draw.
-    const draw = hasSlides(doc)
-      ? (async () => {
-          const deck = parseDeck(doc, files);
-          return slideSvg(await layoutSlide(deck, deck.slides[0]));
-        })()
-      : compile(source, files).then(scene =>
-          renderSvg(projectScene(scene)).replace(/<style>[\s\S]*?<\/style>/, ''),
-        );
+    // Reading the source runs inside the promise: a half-written file (an open quote) is a 422,
+    // never an unhandled rejection that stops the server (break-it C9).
+    const draw = (async () => {
+      const doc = readSource(source);
+      if (hasSlides(doc)) {
+        const deck = parseDeck(doc, files);
+        return slideSvg(await layoutSlide(deck, deck.slides[0]));
+      }
+      const scene = await compile(source, files);
+      return renderSvg(projectScene(scene)).replace(/<style>[\s\S]*?<\/style>/, '');
+    })();
     const svg = draw.catch(() => null);
     thumbnails.set(full, { modified, svg });
     return svg;
@@ -255,7 +257,10 @@ export function createWorkspace(root: string): Workspace {
         return true;
       }
       if (url === '/api/workspace/thumbnail') {
-        void sendThumbnail(req, res, full);
+        sendThumbnail(req, res, full).catch(() => {
+          if (!res.headersSent) json(res, 422, { error: 'The diagram does not compile.' });
+          else res.end();
+        });
         return true;
       }
       let session = sessions.get(full);
