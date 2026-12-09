@@ -1094,9 +1094,10 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
     if (ticket !== opening) return null;
     document.title = `${file} · draftably`;
     await begin(info, query);
-    if (ticket !== opening) return null;
-    listen();
-    return true;
+    // A newer navigation can land while the file draws. If it kept this file open (a second
+    // click on it), this file still follows the disk; the newer one owns the view and the URL.
+    if (state.info() === info) listen();
+    return ticket === opening ? true : null;
   }
 
   /**

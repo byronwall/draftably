@@ -458,3 +458,21 @@ it('drops an older navigation that still waits on a save when Back comes', async
   expect(s.currentSource()).toBe(src('My edit'));
   expect(page.search).toBe('?file=a.draft');
 });
+
+it('follows the disk when the same file is clicked again while it is still drawing', async () => {
+  const { fs, s, go, fileUrl } = await served();
+  const first = go(fileUrl('b.draft'));
+  for (let i = 0; i < 200 && fs.held.length < 1; i++) await tick();
+  fs.held[0].answer();
+  // The session names b.draft from the start of its drawing: a click in that time is the second.
+  for (let i = 0; i < 10_000 && s.fileSession()?.file !== 'b.draft'; i++) await Promise.resolve();
+  expect(s.fileSession()?.file).toBe('b.draft');
+  expect(s.fileCompiling()).toBe(true);
+  const second = go(fileUrl('b.draft'));
+  await Promise.all([first, second]);
+  await settle(s);
+  expect(fs.streams.at(-1)?.url).toContain('b.draft');
+  fs.push(src('B from outside'), 'b2');
+  await settle(s);
+  expect(s.currentSource()).toBe(src('B from outside'));
+});
