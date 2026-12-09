@@ -34,6 +34,14 @@ export interface DragFeedback {
   dropTargetId?: string | null;
   /** Where a dragged box would land in a row, column or lane order: a mark between siblings. */
   insertion?: { x1: number; y1: number; x2: number; y2: number };
+  /** The place the dragged boxes would take in that line, opened by sliding the siblings apart. */
+  slot?: Rect;
+  /** How far each sibling slides to open the slot, by id (a container's contents included). */
+  shift?: Record<string, { dx: number; dy: number }>;
+  /** The boxes being carried, drawn lifted. */
+  lifted?: string[];
+  /** Why a drop here would be refused, in words that follow "Cannot drop here: ". */
+  refused?: string;
   resizingContainer?: boolean;
   /** A note being dragged: its box, and the object it would sit beside if dropped. */
   text?: { rect: Rect; near?: string };

@@ -75,6 +75,8 @@ export function handleCanvasKey(e: KeyboardEvent, closeMenu?: () => boolean): bo
     if (activeSession().inlineEditId() || activeSession().codeEditId()) return true;
     if (closeMenu?.()) return (e.preventDefault(), true);
     e.preventDefault();
+    // Escape mid-drag only puts the drag back; the selection stays.
+    if (activeSession().isDragging()) return (activeSession().cancelGesture(), true);
     activeSession().cancelGesture();
     activeSession().setConnectFrom(null);
     if (activeSession().tool() !== 'select') return (activeSession().setTool('select'), true);

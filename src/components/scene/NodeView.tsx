@@ -21,6 +21,7 @@ import {
   PositionBadge,
   RemovedMarker,
   ResizeHandles,
+  shiftStyle,
   TableRowText,
 } from './parts';
 
@@ -47,6 +48,10 @@ export interface NodeViewProps {
   editing?: boolean;
   /** A dragged connection end would land here. */
   dropTarget?: boolean;
+  /** A reorder drag slides this box aside to open the slot. */
+  shift?: { dx: number; dy: number };
+  /** The box is being carried by a drag. */
+  lifted?: boolean;
   /** Comparison candidates: focusable so a keyboard user can choose the anchor. */
   focusable?: boolean;
   idPrefix?: string;
@@ -154,12 +159,14 @@ export function NodeView(props: NodeViewProps) {
         focused: props.focused,
         editing: props.editing,
         'drop-target': props.dropTarget,
+        lifted: props.lifted,
       }}
       data-kind="node"
       data-id={props.id}
       data-href={node().href}
       data-draft-body={props.body ? '' : undefined}
       transform={`translate(${props.rect.x},${props.rect.y})`}
+      style={shiftStyle(props.shift)}
       opacity={paint().opacity < 1 ? paint().opacity : undefined}
       tabindex={props.interactive || props.focusable ? 0 : undefined}
       role={props.interactive || props.focusable ? 'button' : undefined}

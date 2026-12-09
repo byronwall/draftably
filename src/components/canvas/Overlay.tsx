@@ -5,7 +5,7 @@ import { findNode, isGroup, onTimeline, styleOf } from '../../model/graph';
 import { portPoint, sideToward, SIDE_VECTORS } from '../../model/routes';
 import { drawnRect } from '../../model/ranges';
 import { resolveAppearance } from '../../model/appearance';
-import type { NodeLayout, Side } from '../../model/types';
+import type { NodeLayout, Point, Side } from '../../model/types';
 import { roundedPath } from '../../model/geometry';
 import { useDiagramSession } from '../session-context';
 
@@ -35,8 +35,30 @@ function GestureFeedback() {
           <rect class="drawing-preview" x={r().x} y={r().y} width={r().w} height={r().h} rx={8} />
         )}
       </Show>
-      <Show when={s.drag()?.insertion}>
-        {m => <path class="insertion-mark" d={`M${m().x1} ${m().y1}L${m().x2} ${m().y2}`} />}
+      <Show when={s.drag()?.slot}>
+        {r => (
+          <rect
+            class="reorder-slot"
+            classList={{ refused: !!s.drag()?.refused }}
+            x={r().x}
+            y={r().y}
+            width={r().w}
+            height={r().h}
+            rx={10}
+          />
+        )}
+      </Show>
+      <Show when={!s.drag()?.slot && s.drag()?.insertion}>
+        {m => (
+          <path
+            class="insertion-mark"
+            classList={{ refused: !!s.drag()?.refused }}
+            d={`M${m().x1} ${m().y1}L${m().x2} ${m().y2}`}
+          />
+        )}
+      </Show>
+      <Show when={s.drag()?.refused ? s.pointer() : null}>
+        {at => <RefusedChip at={at()} reason={s.drag()!.refused!} />}
       </Show>
       <For each={s.drag()?.guides ?? []}>
         {g => (
@@ -47,6 +69,23 @@ function GestureFeedback() {
         )}
       </For>
     </>
+  );
+}
+
+/** "Cannot drop here" and why, beside the pointer, at the same size at every zoom. */
+function RefusedChip(props: { at: Point; reason: string }) {
+  const s = useDiagramSession();
+  const text = () => `Cannot drop here: ${props.reason}`;
+  return (
+    <g
+      class="refused-chip"
+      transform={`translate(${props.at.x + 14 / s.doc.camera.k},${props.at.y + 18 / s.doc.camera.k}) scale(${1 / s.doc.camera.k})`}
+    >
+      <rect width={text().length * 6.3 + 16} height={24} rx={6} />
+      <text x={8} y={16}>
+        {text()}
+      </text>
+    </g>
   );
 }
 

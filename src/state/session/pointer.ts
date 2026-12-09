@@ -30,7 +30,14 @@ import {
   selectionRoots,
 } from '../../model/graph';
 import type { NodeLayout, Point, Rect, Side } from '../../model/types';
-import { isDrawTool, MAX_ZOOM, MIN_ZOOM, type DrawTool, type Guide } from './editor';
+import {
+  isDrawTool,
+  MAX_ZOOM,
+  MIN_ZOOM,
+  type DragFeedback,
+  type DrawTool,
+  type Guide,
+} from './editor';
 import { noteAnchor, noteSide } from '../../model/note';
 import { layoutShape } from '../../dsl/layout-edits';
 import { parseTextId } from './canvas-text';
@@ -87,6 +94,9 @@ interface Gesture {
   refRect?: Rect;
   keepParent?: boolean;
   dropId?: string | null;
+  /** The last slot a line drop showed, so the siblings' slide is not set again while it stands. */
+  lastDrop?: { key: string; shift?: DragFeedback['shift'] };
+  shapes?: Map<string, ReturnType<typeof layoutShape>>;
   doubleCandidate?: boolean;
   /** An edge click that started on the connection's label. */
   onLabel?: boolean;
@@ -525,9 +535,11 @@ export function createPointer(
       });
       return;
     }
-    if (g.kind === 'connect') return;
-    if (g.kind === 'reconnect') {
-      if (g.moved) s.setDrag({ kind: 'reconnect', dropTargetId: nodeAt(e)?.dataset.id });
+    // A connect and a reconnect ring the shape under the pointer the same way.
+    if (g.kind === 'connect' || g.kind === 'reconnect') {
+      if (!g.moved) return;
+      const over = nodeAt(e)?.dataset.id;
+      if (s.drag()?.dropTargetId !== over) s.setDrag({ kind: g.kind, dropTargetId: over });
       return;
     }
     if (g.kind === 'draw') {
@@ -564,7 +576,10 @@ export function createPointer(
         y: rounded(g.point!.y + dy),
       });
     } else if (g.kind === 'edge-click') {
-      if (g.reorder) s.setDrag({ kind: 'edge-click', insertion: eventDrop(g)?.mark });
+      if (g.reorder) {
+        const drop = eventDrop(g);
+        s.setDrag({ kind: 'edge-click', insertion: drop?.mark, refused: drop?.refused });
+      }
     } else if (g.kind === 'text') {
       if (g.noteRect) moveNote(g, dx, dy);
     } else if (g.kind === 'edge-label') {
@@ -626,27 +641,68 @@ export function createPointer(
       g.roots!.length === 1
         ? edits.dropTarget(s.doc, g.id!, s.doc.layout.nodes[g.id!], frames)?.id
         : null;
+    const drop = lineDrop(g),
+      // The slide only changes with the slot, so the siblings do not redraw on every move.
+      same = drop && g.lastDrop?.key === drop.key;
+    g.lastDrop = same ? g.lastDrop : drop;
     s.setDrag({
       kind: 'objects',
       guides,
       dropTargetId: g.keepParent ? null : g.dropId,
-      insertion: insertionMark(g),
+      insertion: drop?.mark,
+      slot: drop?.slot,
+      shift: g.lastDrop?.shift,
+      lifted: g.roots,
+      refused: refusal(g),
     });
   }
 
   /**
-   * The mark between two siblings where the dragged box would land, when the scope under it keeps
-   * its children in one line: a `row`, a `column`, or the lanes of a swim-lane diagram.
+   * Where the dragged boxes would land when the scope under them keeps its children in one line
+   * (a `row`, a `column`, or the lanes of a swim-lane diagram): the slot they take, the mark in it,
+   * and how far each sibling slides to open that slot. A block of boxes lands as one, at the slot of
+   * its bounding box, as `reorderLine` saves it. The slot is the one `lineInsertion` returns.
    */
-  function insertionMark(g: Gesture) {
-    if (!s.editsGoToFile() || g.roots!.length !== 1 || s.doc.layout.sequence) return undefined;
-    const id = g.id!,
-      object = findObject(s.doc, id)!,
-      scope = (g.keepParent ? object.parentId : g.dropId) ?? 'root';
-    if (isCell(s.doc, id) || s.doc.graph.groups.find(x => x.id === scope)?.frame) return undefined;
-    const source = s.currentSource(),
-      root = layoutShape(source, 'root'),
-      recipe = layoutShape(source, scope).recipe,
+  /** A scope's layout line, read once per drag: the source does not change under the pointer. */
+  function shapeOf(g: Gesture, scope: string) {
+    g.shapes ??= new Map();
+    if (!g.shapes.has(scope)) g.shapes.set(scope, layoutShape(s.currentSource(), scope));
+    return g.shapes.get(scope)!;
+  }
+
+  /** Why a drop here would be refused, as the file would refuse it: a step dragged inside its lane. */
+  function refusal(g: Gesture): string | undefined {
+    if (!s.editsGoToFile() || g.roots!.length !== 1 || g.keepParent) return undefined;
+    const object = findObject(s.doc, g.id!)!;
+    if (
+      isGroup(s.doc, g.id!) ||
+      !object.parentId ||
+      g.dropId !== object.parentId ||
+      shapeOf(g, 'root').recipe !== 'lanes'
+    )
+      return undefined;
+    return 'a lane places each step by its links.';
+  }
+
+  function lineDrop(g: Gesture) {
+    if (!s.editsGoToFile() || s.doc.layout.sequence) return undefined;
+    const roots = g.roots!;
+    if (roots.some(r => isCell(s.doc, r))) return undefined;
+    const rect = (o: string): Rect =>
+        isGroup(s.doc, o) ? g.frames!.get(o)! : s.doc.layout.nodes[o],
+      scopes = new Set(
+        roots.map(
+          r =>
+            (g.keepParent
+              ? findObject(s.doc, r)!.parentId
+              : edits.dropTarget(s.doc, r, rect(r), g.frames)?.id) ?? 'root',
+        ),
+      );
+    if (scopes.size !== 1) return undefined;
+    const scope = [...scopes][0];
+    if (s.doc.graph.groups.find(x => x.id === scope)?.frame) return undefined;
+    const root = shapeOf(g, 'root'),
+      recipe = shapeOf(g, scope).recipe,
       along =
         root.recipe === 'lanes'
           ? scope === 'root'
@@ -660,25 +716,67 @@ export function createPointer(
               ? 'y'
               : null;
     if (!along) return undefined;
-    const rect = (o: string): Rect =>
-        isGroup(s.doc, o) ? g.frames!.get(o)! : s.doc.layout.nodes[o],
+    const across = along === 'x' ? 'y' : 'x',
+      size = (r: Rect, axis: 'x' | 'y') => (axis === 'x' ? r.w : r.h),
       kids = [...s.doc.graph.groups, ...s.doc.graph.nodes]
         .filter(o => (o.parentId ?? 'root') === scope && !g.moving!.has(o.id))
         .flatMap(o => (rect(o.id) ? [{ ...rect(o.id), id: o.id }] : [])),
-      place = edits.lineInsertion(kids, rect(id), along);
+      rects = roots.map(rect),
+      x = Math.min(...rects.map(r => r.x)),
+      y = Math.min(...rects.map(r => r.y)),
+      block: Rect = {
+        x,
+        y,
+        w: Math.max(...rects.map(r => r.x + r.w)) - x,
+        h: Math.max(...rects.map(r => r.y + r.h)) - y,
+      },
+      place = edits.lineInsertion(kids, block, along);
     if (!place) return undefined;
-    const size = (r: Rect) => (along === 'x' ? r.w : r.h),
-      before = place.line[place.index - 1],
-      after = place.line[place.index],
+    const { line, index, band } = place,
+      before = line[index - 1],
+      after = line[index],
       // Midway between the two neighbours, or just past the line's end.
       at =
         before && after
-          ? (before[along] + size(before) + after[along]) / 2
+          ? (before[along] + size(before, along) + after[along]) / 2
           : before
-            ? before[along] + size(before) + 12
+            ? before[along] + size(before, along) + 12
             : after[along] - 12,
-      { lo, hi } = place.band;
-    return along === 'x' ? { x1: at, y1: lo, x2: at, y2: hi } : { x1: lo, y1: at, x2: hi, y2: at };
+      mark =
+        along === 'x'
+          ? { x1: at, y1: band.lo, x2: at, y2: band.hi }
+          : { x1: band.lo, y1: at, x2: band.hi, y2: at };
+    // The siblings stand as they would without the dragged boxes, the line's own gap apart, with
+    // room for the block at its slot. The line starts where it started, the block's old place included.
+    const gaps = line
+        .slice(1)
+        .map((k, i) => k[along] - line[i][along] - size(line[i], along))
+        .sort((p, q) => p - q),
+      gap = gaps.length ? Math.max(0, gaps[Math.floor(gaps.length / 2)]) : 24,
+      room = size(block, along) + gap,
+      home = scope === (findObject(s.doc, g.id!)!.parentId ?? 'root') ? g.refRect![along] : Infinity;
+    let cursor = Math.min(line[0][along], home);
+    const shift: Record<string, { dx: number; dy: number }> = {};
+    let slotAt = cursor;
+    line.forEach((k, i) => {
+      if (i === index) {
+        slotAt = cursor;
+        cursor += room;
+      }
+      const d = cursor - k[along];
+      cursor += size(k, along) + gap;
+      if (Math.abs(d) < 0.5) return;
+      const move = along === 'x' ? { dx: d, dy: 0 } : { dx: 0, dy: d };
+      shift[k.id] = move;
+      if (isGroup(s.doc, k.id)) for (const c of descendants(s.doc, k.id)) shift[c] = move;
+    });
+    if (index === line.length) slotAt = cursor;
+    const cross = band.lo + (band.hi - band.lo - size(block, across)) / 2,
+      slot: Rect =
+        along === 'x'
+          ? { x: slotAt, y: cross, w: block.w, h: block.h }
+          : { x: cross, y: slotAt, w: block.w, h: block.h };
+    return { mark, slot, shift: Object.keys(shift).length ? shift : undefined, key: `${scope}:${index}` };
   }
 
   /**
@@ -692,6 +790,15 @@ export function createPointer(
       gap = rows.filter(r => r < g.current.y).length,
       to = gap > at ? gap - 1 : gap;
     if (at < 0 || to === at) return undefined;
+    const order = edges.map(e => e.id);
+    order.splice(to, 0, ...order.splice(at, 1));
+    const broken = edges.find(
+      e => e.replyTo && order.indexOf(e.replyTo) > order.indexOf(e.id),
+    ),
+      name = (id: string) => `“${edges.find(e => e.id === id)?.label || id}”`,
+      refused = broken
+        ? `${name(broken.id)} answers ${name(broken.replyTo!)}, so it stays below it.`
+        : undefined;
     const lanes = s.doc.graph.nodes.flatMap(n => s.doc.layout.nodes[n.id] ?? []),
       y =
         gap === 0
@@ -701,6 +808,7 @@ export function createPointer(
             : (rows[gap - 1] + rows[gap]) / 2;
     return {
       to,
+      refused,
       mark: {
         x1: Math.min(...lanes.map(r => r.x)),
         y1: y,

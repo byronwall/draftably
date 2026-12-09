@@ -9,7 +9,7 @@ import { groupLinkMark } from '../../model/link';
 import type { Diagram, NodeLayout } from '../../model/types';
 import { DiagramIcon, SceneGlyph } from '../Icon';
 import { LinkMarkView } from './LinkMark';
-import { PIN_SIZE, PositionBadge, RemovedMarker, ResizeHandles } from './parts';
+import { PIN_SIZE, PositionBadge, RemovedMarker, ResizeHandles, shiftStyle } from './parts';
 import { SOFT_PAD, SOFT_RADIUS, SOFT_TITLE } from '../../dsl/frame';
 import { rectsOutline } from '../../model/outline';
 
@@ -26,6 +26,10 @@ export interface GroupViewProps {
   rect: NodeLayout;
   selected?: boolean;
   dropTarget?: boolean;
+  /** A reorder drag slides this container aside to open the slot. */
+  shift?: { dx: number; dy: number };
+  /** The container is being carried by a drag. */
+  lifted?: boolean;
   interactive?: boolean;
   zoom?: number;
   focused?: boolean;
@@ -72,6 +76,7 @@ export function GroupView(props: GroupViewProps) {
       data-kind="group"
       data-id={props.id}
       transform={`translate(${props.rect.x},${props.rect.y})`}
+      style={shiftStyle(props.shift)}
       opacity={paint().opacity < 1 ? paint().opacity : undefined}
       tabindex={props.interactive ? 0 : undefined}
       role={props.interactive ? 'button' : undefined}
@@ -105,11 +110,13 @@ export function GroupView(props: GroupViewProps) {
         'drop-target': props.dropTarget,
         focused: props.focused,
         editing: props.editing,
+        lifted: props.lifted,
       }}
       data-kind="group"
       data-id={props.id}
       data-href={group().href}
       transform={`translate(${props.rect.x},${props.rect.y})`}
+      style={shiftStyle(props.shift)}
       opacity={paint().opacity < 1 ? paint().opacity : undefined}
       tabindex={props.interactive ? 0 : undefined}
       role={props.interactive ? 'button' : undefined}
