@@ -176,3 +176,26 @@ it('draws typed source, keeps the last valid drawing for a broken line, and undo
   expect(s.currentSource()).toBe(source);
   expect(title('a')).toBe('Start');
 });
+
+it('saves Inspector fields through the session, and clears them', async () => {
+  const edits = await import('../src/model/edits');
+  const s = await session();
+  const settled = async () => {
+    for (let i = 0; i < 100 && s.fileCompiling(); i++)
+      await new Promise(resolve => setTimeout(resolve, 0));
+    return s.currentSource();
+  };
+  await s.openExampleSession(
+    'fields',
+    'Fields',
+    'diagram "Fields" version=1\ngroup g "G"\nnode a "A" in=g\nnode b "B"\nedge e a -> b\n',
+  );
+  s.setSelection(['g']);
+  s.transact('Edit fold', d => edits.setObjectField(d, 'g', { fold: 'never' }));
+  expect(await settled()).toContain('group g "G" fold=never');
+  s.setSelection(['e']);
+  s.transact('Edit constraint', d => edits.setEdge(d, 'e', { constraint: false }));
+  expect(await settled()).toContain('edge e a -> b constraint=false');
+  s.transact('Edit constraint', d => edits.setEdge(d, 'e', { constraint: undefined }));
+  expect(await settled()).not.toContain('constraint');
+});

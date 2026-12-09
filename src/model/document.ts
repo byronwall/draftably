@@ -210,6 +210,7 @@ export function normalize(input: unknown): Diagram {
       ...(typeof g.icon === 'string' && ICON_NAME.test(g.icon) ? { icon: g.icon } : {}),
       ...(g.parentId ? { parentId: g.parentId } : {}),
       ...(g.frame === 'soft' || g.frame === 'none' ? { frame: g.frame } : {}),
+      ...(g.fold === 'never' ? { fold: 'never' as const } : {}),
       ...(Array.isArray(g.hull) &&
       g.hull.every((r: Raw) => ['x', 'y', 'w', 'h'].every(k => finite(r[k])))
         ? { hull: g.hull.map((r: Raw) => ({ x: r.x, y: r.y, w: r.w, h: r.h })) }
@@ -256,6 +257,7 @@ export function normalize(input: unknown): Diagram {
         : {}),
       ...(e.message === 'reply' && typeof e.replyTo === 'string' ? { replyTo: e.replyTo } : {}),
       ...(STATUSES.includes(e.status) && e.status !== 'same' ? { status: e.status } : {}),
+      ...(e.constraint === false ? { constraint: false as const } : {}),
       ...(e.inferred === true ? { inferred: true as const } : {}),
     });
   }
