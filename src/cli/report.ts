@@ -19,7 +19,7 @@ export interface ReportOptions {
 /** What `report` reaches outside itself; tests replace each one. */
 export interface ReportIO {
   fetch: typeof fetch;
-  /** The answer to a question, or undefined when no one can answer (not a terminal). */
+  /** The answer to a question, or undefined when no one can answer (not a terminal, or EOF). */
   ask: (question: string) => Promise<string | undefined>;
   print: (line: string) => void;
   env: Record<string, string | undefined>;
@@ -31,7 +31,11 @@ export const reportIO = (): ReportIO => ({
     if (!process.stdin.isTTY || !process.stdout.isTTY) return undefined;
     const rl = createInterface({ input: process.stdin, output: process.stdout });
     try {
-      return await rl.question(question);
+      // Ctrl-D closes the input without an answer.
+      return await new Promise<string | undefined>(resolve => {
+        rl.once('close', () => resolve(undefined));
+        rl.question(question).then(resolve, () => resolve(undefined));
+      });
     } finally {
       rl.close();
     }
@@ -41,6 +45,14 @@ export const reportIO = (): ReportIO => ({
 });
 
 const CHANGED = 'The layout changed when we hid your text. Sorry.';
+const ANSWERS = new Map([
+  ['a', 'as-is'],
+  ['as-is', 'as-is'],
+  ['o', 'original'],
+  ['original', 'original'],
+  ['c', 'cancel'],
+  ['cancel', 'cancel'],
+] as const);
 
 /**
  * Garble `source` and print it (`dry`), or send it. `source` must already have its `src=` files
@@ -56,23 +68,29 @@ export async function report(source: string, opts: ReportOptions, io: ReportIO):
   }
   let pick: 'garbled' | 'original' = opts.original ? 'original' : 'garbled';
   if (changed && !opts.original && !opts.asIs) {
-    const answer = (
-      await io.ask(`${CHANGED} Send it as is, send the original text, or cancel? [a/o/c] `)
-    )
-      ?.trim()
-      .toLowerCase();
-    if (answer === undefined) {
+    // Only an exact answer counts: `okay` must not send the original text.
+    let choice: string | undefined;
+    for (
+      let question = `${CHANGED} Send it as is, send the original text, or cancel? [a/o/c] `;
+      ;
+    ) {
+      const answer = (await io.ask(question))?.trim().toLowerCase();
+      if (answer === undefined) break;
+      choice = ANSWERS.get(answer as never);
+      if (choice) break;
+      question = 'Type a (as is), o (original) or c (cancel): ';
+    }
+    if (choice === undefined) {
       io.print(
         `${CHANGED} Not sent. Pass --as-is to send it anyway, or --original to send your text.`,
       );
       return 1;
     }
-    if (answer.startsWith('a')) pick = 'garbled';
-    else if (answer.startsWith('o')) pick = 'original';
-    else {
+    if (choice === 'cancel') {
       io.print('Not sent.');
       return 1;
     }
+    pick = choice === 'original' ? 'original' : 'garbled';
   }
   const body = checkReport({
     source: pick === 'original' ? source : g.source,

@@ -44,7 +44,7 @@ const PRIVATE = [...new Set(SOURCE.toLowerCase().match(/[a-z]{4,}/g))].filter(
 /** Run `report` with a fake server; returns what it printed and every body it sent. */
 async function run(
   opts: Partial<ReportOptions>,
-  { status = 201, answer }: { status?: number; answer?: string } = {},
+  { status = 201, answers = [] }: { status?: number; answers?: string[] } = {},
 ) {
   const sent: Array<Record<string, unknown>> = [],
     out: string[] = [];
@@ -56,7 +56,8 @@ async function run(
         status,
       });
     }) as typeof fetch,
-    ask: async () => answer,
+    // Past the last answer the input is closed.
+    ask: async () => answers.shift(),
     print: line => out.push(line),
     env: { DRAFTABLY_API: 'https://reports.test/' },
   };
@@ -99,17 +100,23 @@ describe('draftably report', () => {
     expect(off.sent).toEqual([]);
     expect(off.out).toContain('The layout changed when we hid your text. Sorry.');
 
-    const cancel = await run({}, { answer: 'c' });
+    const cancel = await run({}, { answers: ['c'] });
     expect([cancel.code, cancel.sent]).toEqual([1, []]);
 
-    const asIs = await run({}, { answer: 'a' });
+    const asIs = await run({}, { answers: ['a'] });
     expect(asIs.sent[0].layout).toBe('changed');
     expect(PRIVATE.filter(w => words(asIs.sent[0]).has(w))).toEqual([]);
 
-    const own = await run({}, { answer: 'o' });
+    const own = await run({}, { answers: ['o'] });
     expect(own.sent[0]).toMatchObject({ source: SOURCE, layout: 'original' });
 
     expect((await run({ asIs: true })).sent[0].layout).toBe('changed');
+
+    // Only an exact answer counts; anything else asks again, and closed input cancels.
+    const loose = await run({}, { answers: ['okay', 'yes'] });
+    expect([loose.code, loose.sent]).toEqual([1, []]);
+    const again = await run({}, { answers: ['okay', ' As-Is '] });
+    expect(again.sent[0].layout).toBe('changed');
   });
 
   it('prints the server answer', async () => {
