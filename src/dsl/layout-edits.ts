@@ -8,6 +8,7 @@ import { LayoutLab } from '../engines/layout-engine';
 import { RouteLab } from '../engines/routing-engine';
 import type { Diagram, LayoutSettings, Rect, RoutingSettings } from '../model/types';
 import { layoutView, type Scene, type SceneObject } from './compile';
+import { UNIT_WIDTH } from './cells';
 import { contentOrigin, GROUP_INSET } from './frame';
 import { UnsupportedEdit } from './translate';
 import { groupHeaderFor } from '../model/labels';
@@ -97,10 +98,28 @@ export interface LayoutShape {
   columns: number | null;
   /** A mind map's or org chart's `root=`. */
   root: string | null;
+  /** A cells grid's `unit=`; null for plain cells. */
+  unit: 'byte' | 'bit' | null;
+  /** A byte or bit layout's `unit-width=`; null when the line does not say. */
+  unitWidth: number | null;
+  /** A byte or bit layout's ruler; on unless `ruler=off`. */
+  ruler: boolean;
 }
 
 export type ShapeChange = Partial<
-  Pick<LayoutShape, 'recipe' | 'direction' | 'fit' | 'gap' | 'fold' | 'columns' | 'root'>
+  Pick<
+    LayoutShape,
+    | 'recipe'
+    | 'direction'
+    | 'fit'
+    | 'gap'
+    | 'fold'
+    | 'columns'
+    | 'root'
+    | 'unit'
+    | 'unitWidth'
+    | 'ruler'
+  >
 > & {
   /** Drop an engine for the scope's built-in recipe, keeping what the author said of the result. */
   builtin?: boolean;
@@ -114,7 +133,8 @@ export function layoutShape(source: string, scope: string): LayoutShape {
     engine = s && getAttr(s, 'engine')?.value,
     recipe = engine ?? s?.args[1]?.value ?? (scope === 'root' ? 'flow' : 'column'),
     fit = s && getAttr(s, 'fit')?.value,
-    gap = s && getAttr(s, 'gap')?.value;
+    gap = s && getAttr(s, 'gap')?.value,
+    unit = s && getAttr(s, 'unit')?.value;
   return {
     recipe,
     engine: !!engine,
@@ -127,6 +147,9 @@ export function layoutShape(source: string, scope: string): LayoutShape {
     fold: s && getAttr(s, 'fold')?.value === 'never' ? 'never' : 'auto',
     columns: Number((s && getAttr(s, 'columns')?.value) || 0) || null,
     root: (s && getAttr(s, 'root')?.value) || null,
+    unit: unit === 'byte' || unit === 'bit' ? unit : null,
+    unitWidth: Number((s && getAttr(s, 'unit-width')?.value) || 0) || null,
+    ruler: !s || getAttr(s, 'ruler')?.value !== 'off',
   };
 }
 
@@ -229,6 +252,20 @@ export function setLayoutShape(
       'columns',
       change.columns && change.columns > 1 ? value(change.columns) : undefined,
     );
+  if (change.unit !== undefined) {
+    setAttr(line, 'unit', change.unit ? bare(change.unit) : undefined);
+    if (!change.unit) for (const key of ['unit-width', 'ruler']) setAttr(line, key, undefined);
+  }
+  if (change.unitWidth !== undefined) {
+    const unit = getAttr(line, 'unit')?.value as 'byte' | 'bit' | undefined,
+      dflt = unit && UNIT_WIDTH[unit];
+    setAttr(
+      line,
+      'unit-width',
+      change.unitWidth && change.unitWidth !== dflt ? value(change.unitWidth) : undefined,
+    );
+  }
+  if (change.ruler !== undefined) setAttr(line, 'ruler', change.ruler ? undefined : bare('off'));
   if (change.root) setAttr(line, 'root', bare(change.root));
   return removeRefinements(source, scene, scope);
 }

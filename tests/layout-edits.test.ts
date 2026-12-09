@@ -135,6 +135,35 @@ describe('layout recipes', () => {
     ]);
   });
 
+  it('writes the cells, gap and fold words, and removes each at its default', () => {
+    // The PNG chunk figure of docs/DSL.md "Byte and bit layouts", with the units off.
+    const chunk = [
+      'group chunk "PNG chunk" color=teal',
+      'layout chunk cells columns=8',
+      'node chunk.length "Length" in=chunk span=4',
+      'node chunk.type "Chunk type" in=chunk span=4',
+      '',
+    ].join('\n');
+    const steps: Array<[string, Parameters<typeof setLayoutShape>[3], string]> = [
+      ['chunk', { unit: 'byte' }, 'layout chunk cells columns=8 unit=byte'],
+      ['chunk', { unitWidth: 64 }, 'layout chunk cells columns=8 unit=byte unit-width=64'],
+      ['chunk', { ruler: false }, 'layout chunk cells columns=8 unit=byte unit-width=64 ruler=off'],
+      ['chunk', { unitWidth: 48, ruler: true }, 'layout chunk cells columns=8 unit=byte'],
+      ['chunk', { unit: 'bit', unitWidth: 24 }, 'layout chunk cells columns=8 unit=bit'],
+      ['chunk', { unit: null }, 'layout chunk cells columns=8'],
+      ['root', { gap: 40 }, 'layout root flow fold=never gap=40'],
+      ['root', { fold: 'auto' }, 'layout root flow gap=40'],
+    ];
+    let text = chunk + 'layout root flow fold=never\n';
+    for (const [scope, change, line] of steps) {
+      const source = readSource(text);
+      setLayoutShape(source, checkSource(text), scope, change);
+      text = printSource(source);
+      expect(text.split('\n')).toContain(line);
+      expect(checkSource(text).diagnostics.filter(d => d.code === 'layout-attribute')).toEqual([]);
+    }
+  });
+
   it('clears a direction and swaps a row for a column', () => {
     const text = checkout.replace('layout root flow gap=48', 'layout root flow direction=down');
     const source = readSource(text);
