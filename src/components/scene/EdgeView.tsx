@@ -38,8 +38,6 @@ export interface EdgeViewProps {
   /** In a sequence: the selected message answers this one, or this one answers it. */
   paired?: boolean;
   interactive?: boolean;
-  /** Draw a drag handle at each end, sized to this zoom. */
-  reconnectZoom?: number;
   /** Its label is being edited in place, so the drawn label hides. */
   editing?: boolean;
   /** Keeps marker ids unique when several scenes share a page. */
@@ -244,33 +242,6 @@ export function EdgeView(props: EdgeViewProps) {
           </g>
         )}
       </Show>
-      <Show when={props.reconnectZoom}>
-        {k => (
-          <For each={[0, props.route.points.length - 1]}>
-            {(at, i) => (
-              <>
-                <circle
-                  class="reconnect-hit"
-                  data-reconnect={i() ? 'to' : 'from'}
-                  cx={props.route.points[at].x}
-                  cy={props.route.points[at].y}
-                  r={7 / k()}
-                />
-                <circle
-                  class="reconnect-handle"
-                  data-reconnect={i() ? 'to' : 'from'}
-                  cx={props.route.points[at].x}
-                  cy={props.route.points[at].y}
-                  r={4 / k()}
-                  aria-label={
-                    i() ? 'Move the end of this connection' : 'Move the start of this connection'
-                  }
-                />
-              </>
-            )}
-          </For>
-        )}
-      </Show>
       <For each={waypoints()}>
         {(p, i) => (
           <rect
@@ -319,5 +290,40 @@ export function CrossingView(props: { doc: Diagram; route: DrawnRoute; selected?
         </g>
       )}
     </Show>
+  );
+}
+
+/** The end handles of a selected connection. Drawn above the shapes, whose ports sit at the same points. */
+export function ReconnectHandles(props: { route: DrawnRoute; zoom: number }) {
+  return (
+    <g data-kind="edge" data-id={props.route.id}>
+      <Show when={props.zoom}>
+        {k => (
+          <For each={[0, props.route.points.length - 1]}>
+            {(at, i) => (
+              <>
+                <circle
+                  class="reconnect-hit"
+                  data-reconnect={i() ? 'to' : 'from'}
+                  cx={props.route.points[at].x}
+                  cy={props.route.points[at].y}
+                  r={7 / k()}
+                />
+                <circle
+                  class="reconnect-handle"
+                  data-reconnect={i() ? 'to' : 'from'}
+                  cx={props.route.points[at].x}
+                  cy={props.route.points[at].y}
+                  r={4 / k()}
+                  aria-label={
+                    i() ? 'Move the end of this connection' : 'Move the start of this connection'
+                  }
+                />
+              </>
+            )}
+          </For>
+        )}
+      </Show>
+    </g>
   );
 }

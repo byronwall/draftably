@@ -2,7 +2,7 @@ import { createMemo, createSignal, For, onCleanup, onMount, Show, type JSX } fro
 import { setActiveSession } from '../../state/active-session';
 import { BrushDock } from '../sculpt/BrushDock';
 import { TimelineDeck } from '../sculpt/TimelineDeck';
-import { CrossingView, EdgeView } from '../scene/EdgeView';
+import { CrossingView, EdgeView, ReconnectHandles } from '../scene/EdgeView';
 import { GroupView } from '../scene/GroupView';
 import { NodeChrome, NodeView } from '../scene/NodeView';
 import { Lifelines, SequenceBackdrop } from '../scene/Lifelines';
@@ -222,7 +222,6 @@ export function Canvas(props: CanvasProps) {
                       paired={!isSelected(id) && paired().has(id)}
                       editing={s.inlineEditId() === id}
                       interactive
-                      reconnectZoom={s.canReconnect(id) ? camera().k : undefined}
                     />
                   )}
                 </Show>
@@ -246,6 +245,13 @@ export function Canvas(props: CanvasProps) {
               )}
             </For>
           </g>
+          <For each={s.routeIds().filter(id => s.canReconnect(id))}>
+            {id => (
+              <Show when={s.routesById().get(id)}>
+                {route => <ReconnectHandles route={route()} zoom={camera().k} />}
+              </Show>
+            )}
+          </For>
           <g>
             <For each={s.edgeIds()}>
               {id => (
