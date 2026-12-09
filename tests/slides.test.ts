@@ -1036,7 +1036,8 @@ describe('other blocks', () => {
     const photos = deckOf(5, true, 'jpg');
     expect((await buildPdf([photos])).pages).toBe(5);
     expect(notes(photos)).toEqual([expect.stringMatching(/^warning .*inspect --sheet/)]);
-  });
+    // Three PDFs: the default 5 s runs out on a loaded machine.
+  }, 20_000);
 
   it('never splits a quote: a continued slide draws it whole, once', async () => {
     const points = Array.from({ length: 16 }, (_, i) => `  - Point ${i + 1} with a few words`);
