@@ -261,6 +261,7 @@ export function createPointer(
   }
 
   function onPointerDown(e: PointerEvent) {
+    s.forgetCanvasRect();
     const canvas = e.currentTarget as Element,
       t = e.target as Element;
     if (e.pointerType === 'touch' && beginTouch(e, canvas)) return e.preventDefault();

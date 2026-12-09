@@ -112,7 +112,14 @@ export function createEditor(s: DocumentPart & ScenePart) {
   const canvasElement = () => canvas;
   const focusCanvas = () => canvas?.focus({ preventScroll: true });
 
-  const canvasRect = () => canvas?.getBoundingClientRect() ?? new DOMRect(0, 0, 1, 1);
+  // The canvas box is read once, not on every pointer move, which would force a layout each time.
+  // A press, a resize or a scroll reads it again.
+  let rectCache: DOMRect | null = null;
+  const forgetCanvasRect = () => (rectCache = null);
+  const canvasRect = () =>
+    (rectCache ??= canvas?.getBoundingClientRect() ?? new DOMRect(0, 0, 1, 1));
+  window.addEventListener('resize', forgetCanvasRect);
+  window.addEventListener('scroll', forgetCanvasRect, true);
 
   /**
    * Size of the canvas in pixels. Tracks resizes reactively, but reads the element directly so
@@ -158,6 +165,7 @@ export function createEditor(s: DocumentPart & ScenePart) {
 
   /** Record the canvas size from its resize observer, and run a fit that was waiting for it. */
   function setStageSize(size: { width: number; height: number }) {
+    forgetCanvasRect();
     setMeasuredStageSize(size);
     if (fitPending && size.width > 1 && size.height > 1) fitView();
   }
@@ -255,6 +263,7 @@ export function createEditor(s: DocumentPart & ScenePart) {
     setReducedMotion,
     registerCanvas,
     canvasElement,
+    forgetCanvasRect,
     focusCanvas,
     stageSize,
     screenToWorld,
