@@ -24,16 +24,17 @@ const RULE = 24,
 /** The block's entries, wrapped to `width`, with their offsets from its top-left corner. */
 export function footnoteSize(look: ResolvedAppearance, notes: readonly Footnote[], width: number) {
   const type = headingTypes(look).subtitle,
+    k = look.scale,
     marks = notes.filter(n => n.mark).map(n => measureText(n.mark!, type)),
-    gutter = marks.length ? Math.ceil(Math.max(...marks)) + 10 : 0;
-  let y = ABOVE;
+    gutter = marks.length ? Math.ceil(Math.max(...marks)) + 10 * k : 0;
+  let y = ABOVE * k;
   const items = notes.map(note => {
     const lines = richLines(note.text, Math.max(80, width - gutter), type),
       item = { note, lines, y };
-    y += lines.length * type.lineHeight + GAP;
+    y += lines.length * type.lineHeight + GAP * k;
     return item;
   });
-  return { type, gutter, items, h: items.length ? y - GAP + BELOW : 0 };
+  return { type, gutter, items, h: items.length ? y - GAP * k + BELOW * k : 0 };
 }
 
 export type FootnoteLayout = ReturnType<typeof footnoteSize>;
@@ -76,7 +77,7 @@ export function footnoteMarkup(
   );
   return (
     `<g class="diagram-footnotes">` +
-    `<line x1="${x}" x2="${x + RULE}" y1="${y}" y2="${y}" stroke="${look.muted}" stroke-opacity="0.6"/>` +
+    `<line x1="${x}" x2="${x + RULE * look.scale}" y1="${y}" y2="${y}" stroke="${look.muted}" stroke-opacity="0.6"/>` +
     marks.join('') +
     lines.join('') +
     '</g>'

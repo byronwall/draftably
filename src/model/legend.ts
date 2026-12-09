@@ -27,17 +27,19 @@ const GAP = 24;
 const LEGEND_ICON = 14;
 
 /** Width of a row's swatch: a message's line is longer, for the marks at its ends. An icon
- * follows the swatch. */
-const swatchW = (e?: LegendEntry) =>
+ * follows the swatch. A plain swatch and its icon grow with a slide's type (`look.scale`). */
+const swatchW = (e: LegendEntry | undefined, k = 1) =>
   e?.caption
-    ? -8
+    ? -8 * k
     : e?.line && (e.head || e.tail)
       ? 44
-      : (e?.message && e.message !== 'action' ? 28 : 16) + (e?.icon ? LEGEND_ICON + 6 : 0);
+      : e?.message && e.message !== 'action'
+        ? 28
+        : 16 * k + (e?.icon ? (LEGEND_ICON + 6) * k : 0);
 
 /** Width of one entry: its swatch, the gap after it, and its label. */
 const entryW = (look: ResolvedAppearance, label: string, e?: LegendEntry) =>
-  swatchW(e) + 8 + measureText(label, look.annotation);
+  swatchW(e, look.scale) + 8 * look.scale + measureText(label, look.annotation);
 
 /** A mark at one end of a key's line, tip at `x`, as the drawing's `<marker>` draws it. */
 function endMark(kind: EndMarker, x: number, y: number, tail: boolean, look: ResolvedAppearance) {
@@ -77,7 +79,8 @@ export function legendSize(
   statuses: StatusCount[] = [],
   max = Infinity,
 ) {
-  const row = Math.round(look.annotation.lineHeight + 8),
+  const k = look.scale,
+    row = Math.round(look.annotation.lineHeight + 8 * k),
     entries: { legend?: LegendEntry; status?: StatusCount; label: string }[] = [
       ...legend.map(e => ({ legend: e, label: e.label })),
       ...statuses.map(s => ({ status: s, label: statusLabel(s) })),
@@ -93,10 +96,10 @@ export function legendSize(
     }
     const at = { ...e, x, y };
     w = Math.max(w, x + ew);
-    x += ew + GAP;
+    x += ew + GAP * k;
     return at;
   });
-  return { w, h: items.length ? y + row + 12 : 0, row, items };
+  return { w, h: items.length ? y + row + 12 * k : 0, row, items };
 }
 
 export type LegendLayout = ReturnType<typeof legendSize>;
@@ -113,11 +116,12 @@ export function legendMarkup(
   icons?: Record<string, IconData>,
 ) {
   const { row } = key,
+    k = look.scale,
     { family, size, weight } = look.annotation;
   return key.items
     .map(e => {
       const left = x + e.x,
-        top = y + 12 + e.y,
+        top = y + 12 * k + e.y,
         mid = top + row / 2;
       let swatch: string;
       if (e.legend?.caption)
@@ -131,10 +135,10 @@ export function legendMarkup(
         swatch = messageSwatch(e.legend, left, mid, look);
       else if (e.legend?.line) {
         // A line row draws a short connection in the style it explains.
-        swatch = `<line x1="${left}" y1="${mid}" x2="${left + 16}" y2="${mid}" stroke="${look.connection}" stroke-width="1.4"${e.legend.line === 'dashed' ? ' stroke-dasharray="5 5"' : ''}/>`;
+        swatch = `<line x1="${left}" y1="${mid}" x2="${left + 16 * k}" y2="${mid}" stroke="${look.connection}" stroke-width="${1.4 * k}"${e.legend.line === 'dashed' ? ` stroke-dasharray="${5 * k} ${5 * k}"` : ''}/>`;
       } else if (e.legend) {
         const c = swatchFor(look, e.legend.family!, e.legend.shade ?? NODE_SHADE, 'node');
-        swatch = box(left, top, row, `fill="${c.fill}" stroke="${c.stroke}"`);
+        swatch = box(left, top, row, `fill="${c.fill}" stroke="${c.stroke}"`, k);
       } else {
         // A change entry draws a box with that mark's fill, border, dash, fade and marker.
         const s = e.status!.status,
@@ -153,19 +157,19 @@ export function legendMarkup(
         swatch += iconAt(
           icons,
           e.legend.icon,
-          left + swatchW(e.legend) - LEGEND_ICON,
-          mid - LEGEND_ICON / 2,
-          LEGEND_ICON,
+          left + swatchW(e.legend, k) - LEGEND_ICON * k,
+          mid - (LEGEND_ICON * k) / 2,
+          LEGEND_ICON * k,
           look.text,
           `legend-icon-${e.x}-${e.y}`,
         );
       return (
         swatch +
-        `<text x="${left + swatchW(e.legend) + 8}" y="${mid}" dominant-baseline="central" font-family="${esc(family)}" font-size="${size}" font-weight="${weight}" fill="${look.text}">${esc(e.label)}</text>`
+        `<text x="${left + swatchW(e.legend, k) + 8 * k}" y="${mid}" dominant-baseline="central" font-family="${esc(family)}" font-size="${size}" font-weight="${weight}" fill="${look.text}">${esc(e.label)}</text>`
       );
     })
     .join('');
 }
 
-const box = (left: number, top: number, row: number, paint: string) =>
-  `<rect x="${left}" y="${top + (row - 12) / 2}" width="16" height="12" rx="3" ${paint}/>`;
+const box = (left: number, top: number, row: number, paint: string, k = 1) =>
+  `<rect x="${left}" y="${top + (row - 12 * k) / 2}" width="${16 * k}" height="${12 * k}" rx="${3 * k}" ${paint}/>`;
