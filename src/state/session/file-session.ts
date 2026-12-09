@@ -1278,7 +1278,7 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
    */
   let streamTurn = 0;
   /** Counts the changes the stream reported, each one newer than a catch-up read sent before it. */
-  let heard = 0;
+  let streamHeard = 0;
 
   function stopListening() {
     fileEvents?.close();
@@ -1299,7 +1299,7 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
     window.addEventListener('pageshow', resumeListening);
     events.addEventListener('source', event => {
       if (fileEvents !== events) return;
-      heard++;
+      streamHeard++;
       const { source, revision, files } = JSON.parse((event as MessageEvent).data);
       if (takeFiles(files) && revision === diskRevision) void showSource(localSource);
       onExternalChange(source, revision);
@@ -1307,7 +1307,7 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
     // A file a `src=` code node names changed on disk: draw the current source with it.
     events.addEventListener('files', event => {
       if (fileEvents !== events) return;
-      heard++;
+      streamHeard++;
       const { files } = JSON.parse((event as MessageEvent).data);
       if (takeFiles(files) && !state.sourceError()) void showSource(localSource);
     });
@@ -1325,14 +1325,14 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
       try {
         for (;;) {
           const revision = diskRevision,
-            heardThen = heard;
+            heardThen = streamHeard;
           const info: FileSessionInfo = await (await fetch(`./api/session${query}`)).json();
           if (!current()) return;
           state.setOffline(false);
           // A change the stream sent, or a save that landed, since the read was sent is newer
           // than what it read: showing the read would put an older file on screen as the current
           // one. Read again, so a change from before the reopen is still caught.
-          if (heard !== heardThen || diskRevision !== revision) continue;
+          if (streamHeard !== heardThen || diskRevision !== revision) continue;
           if (takeFiles(info.files) && info.revision === diskRevision) void showSource(localSource);
           if (info.revision !== diskRevision) onExternalChange(info.source, info.revision);
           return;
