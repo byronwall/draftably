@@ -3473,10 +3473,14 @@ function layoutPass(
     return own.algorithm === 'row' ? 'right' : own.algorithm === 'column' ? 'down' : axisOf(own);
   }
 
+  // Whether an authored end holds side `side` of `id`. A skip plan leaves and enters by one side
+  // of its cards, so only an authored port on that side is in its way.
+  const held = (id: string, side: string) =>
+    m.edges.some(o => (o.source === id && o.from === side) || (o.target === id && o.to === side));
   /** Each planned lane skip: its track's level, counted out from the cards, and how far out it runs. */
   const swimSkips = new Map<
     string,
-    { right: boolean; level: number; offset: number; lane: string[] }
+    { right: boolean; level: number; offset: number; lane: string[]; below?: boolean }
   >();
 
   /**
@@ -3655,6 +3659,7 @@ function layoutPass(
     // Each lane's skips, as rank spans, and the room their tracks take above its cards.
     const skipSpans = new Map<string, Array<{ id: string; lo: number; hi: number }>>(),
       trackRoom = new Map<string, number>(),
+      belowRoom = new Map<string, number>(),
       topTaken = new Set<string>();
     for (const e of m.edges) {
       const lane = laneOf.get(e.source),
@@ -3677,32 +3682,64 @@ function layoutPass(
     }
     // Overlapping skips get their own tracks, the shortest nearest the cards,
     // so no two of them share a line.
-    for (const [lane, spans] of skipSpans) {
+    const far = right ? 'bottom' : 'right';
+    for (const [lane, all] of skipSpans) {
       const members = [...laneOf].filter(([, l]) => l === lane).map(([id]) => id);
-      const levels: Array<Array<{ id: string; lo: number; hi: number }>> = [];
-      for (const s of spans.sort((p, q) => p.hi - p.lo - (q.hi - q.lo))) {
-        let level = levels.findIndex(taken => taken.every(t => s.hi <= t.lo || t.hi <= s.lo));
-        if (level < 0) level = levels.push([]) - 1;
-        levels[level].push(s);
+      // Two skips into one diamond would share its track tip and its arrowhead. The shorter one
+      // takes the far tip instead, on a track below the cards.
+      const spans = all.sort((p, q) => p.hi - p.lo - (q.hi - q.lo));
+      for (const s of spans) {
+        const e = m.edges.find(x => x.id === s.id)!;
+        if (
+          byId.get(e.target)?.shape !== 'diamond' ||
+          byId.get(e.source)?.shape === 'diamond' ||
+          !spans.some(o => o !== s && m.edges.find(x => x.id === o.id)!.target === e.target) ||
+          [...swimSkips].some(
+            ([id, k]) => k.below && m.edges.find(x => x.id === id)!.target === e.target,
+          ) ||
+          held(e.source, far) ||
+          held(e.target, far)
+        )
+          continue;
+        swimSkips.set(s.id, { right, level: -1, offset: 0, lane: members, below: true });
       }
       // A label on a track straddles it, so each track sits out far enough for its label to
       // clear the cards, or the track inside it and that track's label. Both the lane's depth
-      // and the skip's plan read these offsets.
+      // and the skip's plan read these offsets. Tracks above and below the cards stack apart.
       const across = (id: string) => {
         const label = m.edges.find(e => e.id === id)?.label,
           size = label && edgeLabelSize(label, look);
         return size ? (right ? size.h : size.w) / 2 : 0;
       };
-      let offset = 0,
-        inner = 0;
-      levels.forEach((taken, level) => {
-        const half = Math.max(0, ...taken.map(t => across(t.id)));
-        offset += Math.max(LANE_PITCH, Math.ceil((level ? inner : 0) + half + SKIP_LABEL_GAP));
-        inner = half;
-        for (const t of taken) swimSkips.set(t.id, { right, level, offset, lane: members });
-      });
-      // The outermost label may reach part way into the lane's inset.
-      trackRoom.set(lane, offset + 4 + Math.max(0, Math.ceil(inner - GROUP_INSET / 2)));
+      const stack = (side: typeof spans, below: boolean) => {
+        const levels: Array<typeof spans> = [];
+        for (const s of side) {
+          let level = levels.findIndex(taken => taken.every(t => s.hi <= t.lo || t.hi <= s.lo));
+          if (level < 0) level = levels.push([]) - 1;
+          levels[level].push(s);
+        }
+        let offset = 0,
+          inner = 0;
+        levels.forEach((taken, level) => {
+          const half = Math.max(0, ...taken.map(t => across(t.id)));
+          offset += Math.max(LANE_PITCH, Math.ceil((level ? inner : 0) + half + SKIP_LABEL_GAP));
+          inner = half;
+          for (const t of taken)
+            swimSkips.set(t.id, {
+              right,
+              level: below ? -1 - level : level,
+              offset,
+              lane: members,
+              below,
+            });
+        });
+        // The outermost label may reach part way into the lane's inset.
+        return offset + 4 + Math.max(0, Math.ceil(inner - GROUP_INSET / 2));
+      };
+      const under = spans.filter(x => swimSkips.get(x.id)?.below);
+      if (under.length) belowRoom.set(lane, stack(under, true));
+      const over = spans.filter(x => !under.includes(x));
+      trackRoom.set(lane, stack(over, false));
     }
     const shift = new Map<string, number>();
     // When a skip needs a diamond's top tip, the handoff from the lane above
@@ -3751,7 +3788,7 @@ function layoutPass(
         deep = Math.max(EMPTY_LANE, ...per.map(stack));
       // A skip passing a sibling needs a track outside the stack, below the title.
       const track = trackRoom.get(lane.id) ?? 0;
-      depth.set(lane.id, deep + track);
+      depth.set(lane.id, deep + track + (belowRoom.get(lane.id) ?? 0));
       per.forEach((stacked, r) => {
         let across = track + (deep - stack(stacked)) / 2;
         for (const id of stacked) {
@@ -4565,10 +4602,6 @@ function layoutPass(
   for (const [id, plan] of orgPlans(m, objects, arranged && orgStacked.get(arranged)))
     plans.set(id, plan);
   const swimBoxes = new Map(objects.map(o => [o.id, o]));
-  // Whether an authored end holds side `side` of `id`. A skip plan leaves and enters by the track
-  // side, so only an authored port on that side is in its way.
-  const held = (id: string, side: string) =>
-    m.edges.some(o => (o.source === id && o.from === side) || (o.target === id && o.to === side));
   // How many outer skips share this end, so each skip leaves and arrives on its own line.
   const inside = (e: Model['edges'][number], end: 'source' | 'target') =>
     m.edges.filter(o => {
@@ -4578,8 +4611,8 @@ function layoutPass(
   for (const e of m.edges) {
     const skip = swimSkips.get(e.id);
     if (!skip) continue;
-    const { right } = skip,
-      side = right ? 'top' : 'left';
+    const { right, below } = skip,
+      side = below ? (right ? 'bottom' : 'right') : right ? 'top' : 'left';
     const a = swimBoxes.get(e.source)!,
       b = swimBoxes.get(e.target)!;
     const [u, v, width] = right ? (['x', 'y', 'w'] as const) : (['y', 'x', 'h'] as const);
@@ -4609,6 +4642,27 @@ function layoutPass(
         );
       });
     if (held(e.source, side) || held(e.target, side) || passed.some(trapped)) continue;
+    const point = (along: number, across: number) =>
+      right ? { x: along, y: across } : { x: across, y: along };
+    if (below) {
+      // Below the cards: out of the source's far side, under the lane's deepest card, into the
+      // diamond's far tip. Every track below counts out from that one card, as those above count
+      // out from the topmost.
+      const deep = right ? 'h' : 'w',
+        bottom = (id: string) => swimBoxes.get(id)![v] + swimBoxes.get(id)![deep],
+        track = Math.max(...skip.lane.map(bottom)) + skip.offset;
+      plans.set(e.id, {
+        fromOffset: 0,
+        toOffset: 0,
+        points: [
+          point(begin, bottom(e.source)),
+          point(begin, track),
+          point(end, track),
+          point(end, bottom(e.target)),
+        ],
+      });
+      continue;
+    }
     // A diamond has one tip on the track side. Skips leaving it fork from that tip, each out to
     // its own track; skips arriving there would share one arrowhead, so the router takes the
     // inner ones.
@@ -4618,8 +4672,6 @@ function layoutPass(
     // Tracks count up from the lane's topmost card, so overlapping skips never share one.
     const top = Math.min(...skip.lane.map(id => swimBoxes.get(id)?.[v] ?? Infinity));
     const track = top - skip.offset;
-    const point = (along: number, across: number) =>
-      right ? { x: along, y: across } : { x: across, y: along };
     // Approach the target on the side facing the source when another edge shares it. Each skip
     // takes its own port slot; one that does not fit on the side goes to the router rather than
     // onto another skip's port.

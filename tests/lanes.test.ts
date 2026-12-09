@@ -115,6 +115,65 @@ describe('a swimlane skip past another card', () => {
     expect(first(fixed, 'ac').at(-1)).not.toEqual(first(fixed, 'xc').at(-1));
   });
 
+  it.each(['right', 'down'])(
+    'gives each of two skips into a diamond its own tip (direction=%s)',
+    dir => {
+      const scene = checkSource(
+        [
+          'group ops "Operations"',
+          'group review "Review"',
+          ...['a', 'b', 'c', 'e', 'g'].map(id => `node ${id} "${id}" in=ops`),
+          'node d "Ready?" in=ops shape=diamond',
+          'node x "Notify" in=review',
+          'edge ab a -> b',
+          'edge bc b -> c',
+          'edge cd c -> d',
+          'edge de d -> e',
+          'edge dg d -> g',
+          'edge ad a -> d',
+          'edge bd b -> d',
+          'edge ex e -> x',
+          `layout root lanes direction=${dir}`,
+        ].join('\n'),
+      );
+      const { routes } = canonicalGeometry(projectScene(scene));
+      const tips = ['ad', 'bd', 'cd'].map(id => routes.find(r => r.id === id)!.points.at(-1));
+      expect(new Set(tips.map(p => `${p!.x},${p!.y}`)).size).toBe(3);
+      const ops = scene.byId.get('ops')!;
+      for (const p of routes.find(r => r.id === 'bd')!.points) {
+        expect(p.y).toBeLessThan(ops.y + ops.h);
+        expect(p.x).toBeLessThan(ops.x + ops.w);
+      }
+    },
+  );
+
+  // A tall card in one skip's span once lifted that track back onto the other's line.
+  it.each([
+    ['down', ''],
+    ['right', 'size b height=152'],
+  ])('stacks the far-tip tracks of two diamonds apart (direction=%s)', (dir, size) => {
+    const scene = checkSource(
+      [
+        'group ops "Operations"',
+        'group svc "Service"',
+        ...['a', 'b', 'c'].map(id => `node ${id} "${id}" in=ops`),
+        'node d "Ready?" in=ops shape=diamond',
+        'node e "Release?" in=ops shape=diamond',
+        'node f "Notify" in=svc',
+        size,
+        ...['ab', 'bc', 'cd', 'de', 'ef', 'ad', 'bd', 'ae', 'ce'].map(
+          id => `edge ${id} ${id[0]} -> ${id[1]}`,
+        ),
+        `layout root lanes direction=${dir}`,
+      ].join('\n'),
+    );
+    const { routes } = canonicalGeometry(projectScene(scene));
+    // bd and ce each run below the cards to their diamond's far tip, on tracks of their own.
+    const track = (id: string) =>
+      routes.find(r => r.id === id)!.points[1][dir === 'down' ? 'x' : 'y'];
+    expect(Math.abs(track('bd') - track('ce'))).toBeGreaterThanOrEqual(16);
+  });
+
   it('plans skips past an authored port on another side of their cards', () => {
     const scene = checkSource(
       [
