@@ -387,10 +387,9 @@ export function createActions(
     const from = s.connectFrom();
     if (!from || !findNode(s.doc, targetId)) return;
     s.setConnectFrom(null);
-    addEdge({ from: from.id, to: targetId, fromSide: from.side, toSide: side });
-    // Connect stays active; the inspector shows the target.
-    s.setSelection([targetId]);
-    s.focusCanvas();
+    const id = addEdge({ from: from.id, to: targetId, fromSide: from.side, toSide: side });
+    // Connect stays active. The new line is selected with its label open, so typing names it.
+    startInlineEdit(id);
   }
 
   /**
@@ -730,6 +729,11 @@ export function createActions(
   }
 
   function markSelectedAs(role: IntentRole) {
+    // The shortcuts reach here too; the menu command is blocked in a file by the same rule.
+    if (s.editsGoToFile())
+      return toast(
+        'Not available while editing a diagram file. Its results cannot be saved to the file.',
+      );
     const id = s.selectedIds().find(id => findNode(s.doc, id));
     if (id) setLayoutIntent(role, id);
     else toast('Select a shape first.');

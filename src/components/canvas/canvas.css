@@ -98,9 +98,20 @@
   opacity: 1;
 }
 
-.port:hover {
+.port:hover,
+.port-hit:hover + .port {
   r: 7;
   fill: var(--accent);
+}
+
+.port-hit {
+  fill: transparent;
+  cursor: crosshair;
+}
+
+.resize-hit {
+  fill: transparent;
+  stroke: none;
 }
 
 .leader {
@@ -321,8 +332,10 @@
 .has-timeline .quick-add,
 .has-timeline .resize-handle,
 .has-timeline .port,
+.has-timeline .port-hit,
 .has-brush .quick-add,
-.has-brush .port {
+.has-brush .port,
+.has-brush .port-hit {
   display: none;
 }
 
@@ -915,6 +928,7 @@
 /* Its ports and handles move to the chrome layer, above the body. Zoomed out, the body hides and
    they stay in the drawing. */
 .stage[data-draft-detail='full'] .canvas .node[data-draft-body] .port,
+.stage[data-draft-detail='full'] .canvas .node[data-draft-body] .port-hit,
 .stage[data-draft-detail='full'] .canvas .node[data-draft-body] .resize-handle,
 .stage[data-draft-detail='low'] .canvas-chrome {
   display: none;
@@ -928,6 +942,7 @@
   overflow: visible;
 }
 .canvas-chrome .port,
+.canvas-chrome .port-hit,
 .canvas-chrome .resize-handle {
   pointer-events: auto;
 }

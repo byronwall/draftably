@@ -25,6 +25,13 @@ import {
 } from './parts';
 
 const SIDES: Side[] = ['left', 'right', 'top', 'bottom'];
+/** Which way a port's hit area shifts: away from the body. */
+const OUT: Record<Side, { x: number; y: number }> = {
+  left: { x: -1, y: 0 },
+  right: { x: 1, y: 0 },
+  top: { x: 0, y: -1 },
+  bottom: { x: 0, y: 1 },
+};
 
 export interface NodeViewProps {
   doc: Diagram;
@@ -63,7 +70,18 @@ export function NodeChrome(props: NodeViewProps) {
         {side => {
           const p = () =>
             portPoint(style().shape, { x: 0, y: 0, w: props.rect.w, h: props.rect.h }, side);
-          return <circle class="port" data-port={side} cx={p().x} cy={p().y} r={4.5} />;
+          return (
+            <>
+              <circle
+                class="port-hit"
+                data-port={side}
+                cx={p().x + OUT[side].x * (3 / (props.zoom ?? 1))}
+                cy={p().y + OUT[side].y * (3 / (props.zoom ?? 1))}
+                r={7 / (props.zoom ?? 1)}
+              />
+              <circle class="port" data-port={side} cx={p().x} cy={p().y} r={4.5} />
+            </>
+          );
         }}
       </For>
       <Show when={props.selected}>
@@ -360,14 +378,23 @@ export function NodeView(props: NodeViewProps) {
             const p = () =>
               portPoint(style().shape, { x: 0, y: 0, w: box().w, h: props.rect.h }, side);
             return (
-              <circle
-                class="port"
-                data-port={side}
-                cx={p().x}
-                cy={p().y}
-                r={4.5}
-                aria-label={`Connect from ${side}`}
-              />
+              <>
+                <circle
+                  class="port-hit"
+                  data-port={side}
+                  cx={p().x + OUT[side].x * (3 / (props.zoom ?? 1))}
+                  cy={p().y + OUT[side].y * (3 / (props.zoom ?? 1))}
+                  r={7 / (props.zoom ?? 1)}
+                />
+                <circle
+                  class="port"
+                  data-port={side}
+                  cx={p().x}
+                  cy={p().y}
+                  r={4.5}
+                  aria-label={`Connect from ${side}`}
+                />
+              </>
             );
           }}
         </For>

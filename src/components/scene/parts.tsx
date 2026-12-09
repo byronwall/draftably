@@ -227,20 +227,33 @@ const CURSORS: Record<string, string> = {
 /** Square handles that keep a constant screen size. Shapes use corners only. */
 export function ResizeHandles(props: { rect: Rect; zoom: number; corners?: boolean }) {
   const size = () => 7 / props.zoom;
+  // An invisible 14 px target around the mark, shifted outward so it takes little of the body.
+  const hit = () => 14 / props.zoom;
   return (
     <For each={HANDLES.filter(([side]) => !props.corners || side.length === 2)}>
       {([side, fx, fy]) => (
-        <rect
-          class="resize-handle"
-          data-resize={side}
-          x={props.rect.w * fx - size() / 2}
-          y={props.rect.h * fy - size() / 2}
-          width={size()}
-          height={size()}
-          rx={1 / props.zoom}
-          style={{ cursor: `${CURSORS[side]}-resize` }}
-          aria-label={props.corners ? 'Resize shape' : 'Resize container only'}
-        />
+        <>
+          <rect
+            class="resize-handle resize-hit"
+            data-resize={side}
+            x={props.rect.w * fx - hit() / 2 + (fx - 0.5) * 2 * (3 / props.zoom)}
+            y={props.rect.h * fy - hit() / 2 + (fy - 0.5) * 2 * (3 / props.zoom)}
+            width={hit()}
+            height={hit()}
+            style={{ cursor: `${CURSORS[side]}-resize` }}
+          />
+          <rect
+            class="resize-handle"
+            data-resize={side}
+            x={props.rect.w * fx - size() / 2}
+            y={props.rect.h * fy - size() / 2}
+            width={size()}
+            height={size()}
+            rx={1 / props.zoom}
+            style={{ cursor: `${CURSORS[side]}-resize` }}
+            aria-label={props.corners ? 'Resize shape' : 'Resize container only'}
+          />
+        </>
       )}
     </For>
   );
