@@ -578,10 +578,19 @@ function drawnWord(pool: Pool, piece: string, faces: FaceId[], acc: number[]): s
  * the errors they can reach, kept to the `DIGIT_STATES` smallest). Ties go by the digits' hash,
  * so one digit does not always become the same other digit. `acc` takes the error that is left.
  */
-function otherDigits(digits: string, faces: FaceId[], acc: number[]): string {
-  const h = hash(digits),
+function otherDigits(runs: string[], faces: FaceId[], acc: number[]): string[] {
+  const digits = runs.join(''),
+    h = hash(digits),
     pick = (i: number, k: number) => String((h + i * 7 + k) % 10);
-  if (!faces.length) return [...digits].map((o, i) => pick(i, o === pick(i, 0) ? 1 : 0)).join('');
+  // Back into runs; a run that reads as one of the line's own (`867` → `555`) looks like a leak.
+  const split = (out: string) => {
+    let at = 0;
+    return runs.map(r => out.slice(at, (at += r.length)));
+  };
+  const own = new Set(runs.filter(r => r.length > 1)),
+    fresh = (out: string) => !split(out).some(r => own.has(r));
+  if (!faces.length)
+    return split([...digits].map((o, i) => pick(i, o === pick(i, 0) ? 1 : 0)).join(''));
   const w = faces.map(f => [...'0123456789'].map(d => width(d, f))),
     score = (err: number[]) => err.reduce((n, e, f) => n + Math.abs(acc[f] + e), 0);
   type State = { err: number[]; from: number; d: string };
@@ -601,15 +610,21 @@ function otherDigits(digits: string, faces: FaceId[], acc: number[]): string {
       [...next.values()].sort((a, b) => score(a.err) - score(b.err)).slice(0, DIGIT_STATES),
     );
   });
-  let at = 0,
-    out = '';
+  const spell = (end: number) => {
+    let at = end,
+      out = '';
+    for (let i = digits.length; i > 0; i--) {
+      out = layers[i][at].d + out;
+      at = layers[i][at].from;
+    }
+    return out;
+  };
+  // The best end whose runs are all new; the best end when none is.
   const last = layers[digits.length];
-  faces.forEach((_, f) => (acc[f] += last[0].err[f]));
-  for (let i = digits.length; i > 0; i--) {
-    out = layers[i][at].d + out;
-    at = layers[i][at].from;
-  }
-  return out;
+  let end = last.findIndex((_, k) => fresh(spell(k)));
+  if (end < 0) end = 0;
+  faces.forEach((_, f) => (acc[f] += last[end].err[f]));
+  return split(spell(end));
 }
 const DIGIT_STATES = 2000;
 
@@ -772,24 +787,21 @@ function rewrite(source: string, found: Found, pool: Pool, faces: Faces) {
             acc = drawn.map(() => 0);
           // Digits first, all of the line's drawn ones together, so the words after them close
           // the width error the digits leave.
-          let shownDigits = '';
+          const runs: string[] = [];
           letters(
             line,
             grammar,
-            (p, shown) => (/^[0-9]/.test(p) && shown ? (shownDigits += p) : p),
+            (p, shown) => (/^[0-9]/.test(p) && shown && runs.push(p), p),
             x => x,
             true,
           );
-          let next = otherDigits(shownDigits, drawn, acc);
+          const next = otherDigits(runs, drawn, acc);
           const numbered = letters(
             line,
             grammar,
             (p, shown) => {
               if (!/^[0-9]/.test(p)) return p;
-              if (!shown) return otherDigits(p, [], acc);
-              const out = next.slice(0, p.length);
-              next = next.slice(p.length);
-              return out;
+              return shown ? next.shift()! : otherDigits([p], [], acc)[0];
             },
             x => x,
             true,
