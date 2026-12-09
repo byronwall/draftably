@@ -16,12 +16,12 @@ import type { Diagram } from '../model/types';
 import { canonicalGeometry, projectScene } from '../dsl/project';
 import { DslError, formatSource, readSource } from '../dsl/syntax';
 import { sceneConflicts } from '../dsl/conflicts';
-import { hasSlides, layoutSlide, parseDeck, pickSlide } from '../dsl/slides';
+import { hasSlides, layoutDeck, parseDeck, pickLayout, type SlideLayout } from '../dsl/slides';
 import { embedSvgSource, isImageName, readImageSource } from '../model/embed';
 import { inlineSources } from '../dsl/inline-sources';
 import { cliRootName, readCodeFiles } from '../server/code-files';
 import { gitRoot } from '../server/file-session';
-import { renderSlideSvg, renderSvg } from './svg';
+import { deckSheetSvg, renderSlideSvg, renderSvg } from './svg';
 import { draw, FITS, qualityNotes, type Fit, type Metrics } from './variants';
 import { cliVersion, staleSkills } from './skill';
 import { svgSize } from './png';
@@ -69,12 +69,20 @@ Commands:
                             A PNG also draws the source as a faint strip of pixels below the
                             drawing, read back after a site strips the metadata (if it does
                             not resize the image); --no-source-strip leaves the strip out.
+  inspect <deck.draft#slide[@step]> [--png <out.png>|--svg]
+                            Draw one slide of a deck at its page size: #why, a continued
+                            slide's part #why~2, or build step 2 as #why@2. With no #slide,
+                            the first slide; --json prints its geometry.
+  inspect <deck.draft> --sheet <out.png>
+                            Draw every slide of a deck on one contact sheet.
+  outline <deck.draft>      Print each slide's title, subtitle and say lines, and its steps.
   inspect <file> --clipboard [--scale 2]
                             Put the drawing on the macOS clipboard: a PNG with its source, and
                             the SVG as text. --no-source-strip as for --png.
   pdf <file|folder>… -o <out.pdf>
                             Save the diagrams as one vector PDF, one per page, each with its
-       [--order <how>]      heading and key. --order: given (default;
+       [--order <how>]      heading and key; a deck prints a page per slide and build step at
+                            its page size. --order: given (default;
                             a folder's files by name), name or title. --page: fit (default,
        [--page <size>]      each page the diagram's size), letter, a4 or slide; a fixed size
                             scales the drawing to fit. --title adds a cover and contents.
@@ -348,34 +356,62 @@ async function checkFile(
   return errors.length ? 1 : 0;
 }
 
-/** `check` on a file of slides: each slide's fit, its arrangement and its diagram's notes. */
+/**
+ * `check` on a file of slides: the deck's fit, each slide's arrangement and points, and its
+ * diagram's notes.
+ */
 async function checkDeck(file: string, source: string, tag: string, quiet: boolean) {
-  const deck = parseDeck(source, codeFiles(file, source));
-  const diagnostics: Diagnostic[] = [];
-  for (const slide of deck.slides) {
-    const layout = await layoutSlide(deck, slide);
-    diagnostics.push(...layout.diagnostics);
+  const deck = parseDeck(source, codeFiles(file, source)),
+    laid = await layoutDeck(deck);
+  const diagnostics: Diagnostic[] = [...laid.diagnostics];
+  for (const slide of deck.slides)
     for (const b of slide.blocks)
       diagnostics.push(
         ...(b.kind === 'text'
           ? b.unsafe.map(href => schemeNote(href, b.line, [slide.id, b.id]))
           : schemeNotes(b.model)),
       );
-    for (const b of layout.blocks)
-      if (b.kind === 'diagram') diagnostics.push(...sceneConflicts(b.scene));
-  }
+  // A continued slide's diagram is drawn once, on its first part.
+  const drawn = new Set<string>();
+  for (const l of laid.slides)
+    for (const b of l.blocks)
+      if (b.kind === 'diagram' && !drawn.has(b.id)) {
+        drawn.add(b.id);
+        diagnostics.push(...sceneConflicts(b.scene));
+      }
   const errors = diagnostics.filter(d => d.level === 'error'),
     warnings = diagnostics.filter(d => d.level === 'warning');
   for (const d of diagnostics) if (!quiet || d.level !== 'info') console.log(tag + describe(d));
   console.log(
-    `${tag}${errors.length ? 'Problems' : warnings.length ? 'Warnings' : 'OK'}: ${counted(deck.slides.length, 'slide')}.`,
+    `${tag}${errors.length ? 'Problems' : warnings.length ? 'Warnings' : 'OK'}: ${deckSize(laid.slides)}.`,
   );
   return errors.length ? 1 : 0;
 }
 
+/** `10 slides, 14 pages`: slides, and pages when build steps add some. */
+function deckSize(slides: SlideLayout[]) {
+  const pages = slides.reduce((n, l) => n + Math.max(1, l.steps.length), 0);
+  return counted(slides.length, 'slide') + (pages > slides.length ? `, ${counted(pages, 'page')}` : '');
+}
+
+/** `outline`: each slide's title, subtitle and speaker notes, from the same layout as the pictures. */
+function outlineText(laid: Awaited<ReturnType<typeof layoutDeck>>) {
+  const { deck } = laid,
+    out = [`${deck.title ?? 'Untitled deck'} · ${deckSize(laid.slides)}`, ''];
+  laid.slides.forEach((l, i) => {
+    const steps = l.steps.length ? `  (${counted(l.steps.length, 'step')})` : '';
+    out.push(`${String(i + 1).padStart(2)}. ${l.name}: ${l.slide.title}${steps}`);
+    if (l.slide.subtitle) out.push(`    ${l.slide.subtitle}`);
+    for (const say of l.slide.say) out.push(`    say: ${say}`);
+  });
+  return out.join('\n');
+}
+
 /** What `inspect` prints for a slide: the page, the type it chose and each block's box. */
-const slideGeometry = (l: Awaited<ReturnType<typeof layoutSlide>>) => ({
-  slide: l.id,
+const slideGeometry = (l: SlideLayout) => ({
+  slide: l.name,
+  title: l.slide.title,
+  steps: l.steps.length,
   page: l.page,
   arrangement: l.arrangement,
   type: Object.fromEntries(Object.entries(l.type).map(([k, v]) => [k, Math.round(v * 100) / 100])),
@@ -538,8 +574,18 @@ export async function main(argv: string[]): Promise<number> {
           if (!hasSlides(readSource(source)))
             throw new UsageError(`${path} has no slides; inspect it without #${target.slide}.`);
           const deck = parseDeck(source, codeFiles(path, source)),
-            layout = await layoutSlide(deck, pickSlide(deck, target.slide)),
-            draw = () => renderSlideSvg(layout);
+            laid = await layoutDeck(deck);
+          const sheet = option(rest, '--sheet');
+          if (sheet) {
+            if (target.slide) throw new UsageError('--sheet draws every slide; leave out #slide.');
+            const { writePng } = await import('./png'),
+              svg = deckSheetSvg(laid.slides),
+              { w, h } = await writePng(svg, sheet, 0.25, embed(source), false);
+            console.log(`Wrote ${sheet} (${w}×${h}, ${deckSize(laid.slides)}).`);
+            return 0;
+          }
+          const { layout, step } = pickLayout(laid, target.slide),
+            draw = () => renderSlideSvg(layout, step);
           if (await maybePng(draw, rest, embed(source), true)) return 0;
           if (flag('--svg')) process.stdout.write(withSource(draw(), source));
           else console.log(JSON.stringify(slideGeometry(layout), null, flag('--json') ? 0 : 2));
@@ -584,6 +630,13 @@ export async function main(argv: string[]): Promise<number> {
             : canonicalGeometry(doc);
           console.log(JSON.stringify(geometry, null, flag('--json') ? 0 : 2));
         }
+        return 0;
+      }
+      case 'outline': {
+        const source = await read(file);
+        if (!hasSlides(readSource(source)))
+          throw new UsageError(`${file} has no slide lines; outline reads a deck.`);
+        console.log(outlineText(await layoutDeck(parseDeck(source, codeFiles(file!, source)))));
         return 0;
       }
       case 'compare': {
