@@ -1,6 +1,6 @@
 import { createEffect, createMemo, createSignal, For, Show, type JSX } from 'solid-js';
 import { LayoutLab as Engine, type LayoutSettingKey } from '../engines/layout-engine';
-import { layoutShape, type LayoutShape } from '../dsl/layout-edits';
+import { layoutShape, recipeProblem, recipesFor, type LayoutShape } from '../dsl/layout-edits';
 import { ENGINES, FITS, type Fit } from '../dsl/syntax';
 import { count } from '../model/candidates';
 import { selectionRoots } from '../model/graph';
@@ -13,7 +13,7 @@ import {
   type CommandId,
 } from '../state/commands';
 import { ROUTE_PRESETS, type RoutePreset } from '../state/session/routing';
-import { Checkbox, RangeField, SelectField, tip } from './controls';
+import { Checkbox, NumberField, RangeField, SelectField, tip } from './controls';
 import { IntentSummary } from './Inspector';
 import { useDiagramSession } from './session-context';
 import type { DiagramSession } from '../state/session';
@@ -142,6 +142,10 @@ export function ArrangePanel() {
   return (
     <div class="panel-scroll arrange">
       <Subject line={s.fileMode() ? recipeLine(s, scope(), shape()) : null} />
+
+      <Show when={s.fileMode() && canReshape() && shape()}>
+        {current => <LayoutType scope={scope()!} shape={current()} />}
+      </Show>
 
       <Show when={canReshape() && !s.rebuildBlocked()}>
         <ActionButton command="layout-rebuild" label="Lay out again" primary />
@@ -301,6 +305,150 @@ function Choices<T extends string>(props: {
         )}
       </For>
     </div>
+  );
+}
+
+const TYPE_NAMES: Record<string, string> = {
+  flow: 'Flow',
+  row: 'Row',
+  column: 'Column',
+  lanes: 'Lanes',
+  cells: 'Cells',
+  mindmap: 'Mind map',
+  orgchart: 'Org chart',
+};
+
+const TYPE_HINTS: Record<string, string> = {
+  flow: 'Ranks boxes by their connections.',
+  row: 'One row, in the order of the file.',
+  column: 'One column, in the order of the file.',
+  lanes: 'Each top-level group is a swim lane.',
+  cells: 'Boxes touch as one object. Columns make a grid.',
+  mindmap: 'One topic in the middle, branches to both sides.',
+  orgchart: 'One box at the top, reports on a bus below.',
+};
+
+/** Each layout type as a small drawing of what it does to four boxes. */
+const TYPE_GLYPHS: Record<string, Array<[number, number, number, number]>> = {
+  flow: [
+    [1, 7, 6, 4],
+    [10, 2, 6, 4],
+    [10, 12, 6, 4],
+    [19, 7, 4, 4],
+  ],
+  row: [
+    [1, 6, 6, 6],
+    [9, 6, 6, 6],
+    [17, 6, 6, 6],
+  ],
+  column: [
+    [6, 1, 12, 4],
+    [6, 7, 12, 4],
+    [6, 13, 12, 4],
+  ],
+  lanes: [
+    [1, 2, 22, 6],
+    [1, 10, 22, 6],
+  ],
+  cells: [
+    [2, 3, 10, 6],
+    [12, 3, 10, 6],
+    [2, 9, 10, 6],
+    [12, 9, 10, 6],
+  ],
+  mindmap: [
+    [8, 7, 8, 4],
+    [1, 2, 5, 3],
+    [1, 13, 5, 3],
+    [18, 7, 5, 4],
+  ],
+  orgchart: [
+    [8, 1, 8, 4],
+    [1, 12, 6, 4],
+    [9, 12, 6, 4],
+    [17, 12, 6, 4],
+  ],
+};
+
+/** Types that hold only in a file written for them, so the picker stays out of their way. */
+const FIXED_TYPES = ['sequence', 'timeline', 'table'];
+
+/**
+ * The scope's layout type. A choice previews at once, like a direction, and Keep saves the
+ * `layout` line. Cells get their column count, and a mind map or org chart its first box.
+ */
+function LayoutType(props: { scope: string; shape: LayoutShape }) {
+  const s = useDiagramSession();
+  const { asked, setAsked, shown } = useAsked(() => props.shape.recipe);
+  const choose = (recipe: string) => {
+    if (shown(recipe)) return;
+    setAsked(() => recipe);
+    void s.previewShape(props.shape.engine ? { recipe, builtin: true } : { recipe });
+  };
+  const members = () =>
+    s.doc.graph.nodes.filter(n => props.scope === 'root' || n.parentId === props.scope);
+  // Why each type cannot hold this content, from the language's own rules.
+  const problems = createMemo(() => {
+    const scene = s.fileScene(),
+      text = s.currentSource();
+    return new Map(
+      recipesFor(props.scope).map(r => [
+        r,
+        scene ? recipeProblem(text, scene, props.scope, r) : null,
+      ]),
+    );
+  });
+  return (
+    <Show when={!FIXED_TYPES.includes(props.shape.recipe)}>
+      <section class="arrange-field">
+        <h3>Layout</h3>
+        <div class="format-picker layout-types" role="group" aria-label="Layout type">
+          <For each={recipesFor(props.scope)}>
+            {recipe => (
+              <button
+                type="button"
+                aria-pressed={shown(recipe)}
+                classList={{ pending: asked() === recipe }}
+                disabled={!!problems().get(recipe) && !shown(recipe)}
+                {...tip(
+                  TYPE_NAMES[recipe],
+                  undefined,
+                  problems().get(recipe) ?? TYPE_HINTS[recipe],
+                )}
+                onClick={() => choose(recipe)}
+              >
+                <svg class="type-glyph" viewBox="0 0 24 18" aria-hidden="true">
+                  <For each={TYPE_GLYPHS[recipe]}>
+                    {([x, y, w, h]) => <rect x={x} y={y} width={w} height={h} rx="1" />}
+                  </For>
+                </svg>
+                {TYPE_NAMES[recipe]}
+              </button>
+            )}
+          </For>
+        </div>
+        <Show when={props.shape.engine}>
+          <p class="hint">An engine arranges this now. A type replaces it.</p>
+        </Show>
+        <Show when={props.shape.recipe === 'cells'}>
+          <NumberField
+            label="Columns"
+            value={props.shape.columns ?? 1}
+            min={1}
+            max={512}
+            onChange={v => void s.previewShape({ columns: Math.max(1, Math.round(v)) })}
+          />
+        </Show>
+        <Show when={['mindmap', 'orgchart'].includes(props.shape.recipe)}>
+          <SelectField
+            label={props.shape.recipe === 'mindmap' ? 'Center' : 'Top'}
+            value={props.shape.root ?? ''}
+            options={members().map(n => [n.id, n.title] as const)}
+            onChange={root => void s.previewShape({ root })}
+          />
+        </Show>
+      </section>
+    </Show>
   );
 }
 

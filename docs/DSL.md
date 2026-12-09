@@ -2105,27 +2105,28 @@ for Cache. Undo returns the file to its earlier version.
 
 Edits made in the Editor are written back to the file as readable statements:
 
-| In the Editor                          | In the file                                                         |
-| -------------------------------------- | ------------------------------------------------------------------- |
-| Drag an object                         | `near` the closest sibling it does not overlap; `nudge` if none.    |
-| Drag a soft group's tint               | A `stay` for each member at its new place; the group gets none.     |
-| Pin or unpin (**P**)                   | `pin` at its position; unpinning leaves a soft `stay`.              |
-| Resize a shape or container            | `size`, or `min-width`/`min-height` on the container's `layout`.    |
-| Drag a cell among its group's cells    | The group's `order` line. **Span** in Inspector writes `span=`.     |
-| Edit a table row or its `->` line      | Refused: edit the group's body in the source.                       |
-| Add, rename, connect, delete, recolor  | `node`, `group` and `edge` declarations, with IDs from the label.   |
-| Color family or shade in Inspector     | `color=` and `shade=` on the declaration.                           |
-| Theme or padding in **Appearance**     | The `theme` line; preset changes drop built-in `theme-color` lines. |
-| Double-click the title or subtitle     | The `diagram` title and the `subtitle` line.                        |
-| Double-click a code node, then Done    | The node's body and caption; the **Table** switch sets `table=on`.  |
-| Paste spreadsheet cells on the canvas  | A `node table shape=code table=on` declaration with the cells.      |
-| Drag the frame's right edge            | `width=` on the `diagram` line; back to its content removes it.     |
-| Wrap in a container or ungroup         | A `group` and the members' `in=`.                                   |
-| Clear manual markers                   | Removes the object's soft position refinements.                     |
-| Direction or Format in **Arrange**     | `direction=` or `fit=` on the scope's `layout` line.                |
-| Rebuild, or Apply in Compare           | `layout scope engine=…` for the diagram or the selected container.  |
-| Tidy, a timeline step, the brush       | `stay` for each object that moved, plus anchors around them.        |
-| Connections in **Arrange**, or Compare | The `routing` line.                                                 |
+| In the Editor                          | In the file                                                            |
+| -------------------------------------- | ---------------------------------------------------------------------- |
+| Drag an object                         | `near` the closest sibling it does not overlap; `nudge` if none.       |
+| Drag a soft group's tint               | A `stay` for each member at its new place; the group gets none.        |
+| Pin or unpin (**P**)                   | `pin` at its position; unpinning leaves a soft `stay`.                 |
+| Resize a shape or container            | `size`, or `min-width`/`min-height` on the container's `layout`.       |
+| Drag a cell among its group's cells    | The group's `order` line. **Span** in Inspector writes `span=`.        |
+| Edit a table row or its `->` line      | Refused: edit the group's body in the source.                          |
+| Add, rename, connect, delete, recolor  | `node`, `group` and `edge` declarations, with IDs from the label.      |
+| Color family or shade in Inspector     | `color=` and `shade=` on the declaration.                              |
+| Theme or padding in **Appearance**     | The `theme` line; preset changes drop built-in `theme-color` lines.    |
+| Double-click the title or subtitle     | The `diagram` title and the `subtitle` line.                           |
+| Double-click a code node, then Done    | The node's body and caption; the **Table** switch sets `table=on`.     |
+| Paste spreadsheet cells on the canvas  | A `node table shape=code table=on` declaration with the cells.         |
+| Drag the frame's right edge            | `width=` on the `diagram` line; back to its content removes it.        |
+| Wrap in a container or ungroup         | A `group` and the members' `in=`.                                      |
+| Clear manual markers                   | Removes the object's soft position refinements.                        |
+| Direction or Format in **Arrange**     | `direction=` or `fit=` on the scope's `layout` line.                   |
+| A **Layout** type in **Arrange**       | The scope's `layout` line: `flow`, `row`, `column`, `cells` and so on. |
+| Rebuild, or Apply in Compare           | `layout scope engine=…` for the diagram or the selected container.     |
+| Tidy, a timeline step, the brush       | `stay` for each object that moved, plus anchors around them.           |
+| Connections in **Arrange**, or Compare | The `routing` line.                                                    |
 
 An accepted move or pin also writes soft `stay` anchors for the objects around it: every
 top-level object, and the siblings of the edited object and of its containers. A resize writes only
@@ -2195,7 +2196,10 @@ same preview. Each rebuild candidate in **Compare** also compiles the file with 
 What you see is exactly what the file will draw, and **Keep** (**Enter**) or **Apply** saves that
 line. The preview shows the line, and how many hand placements it removes: soft position refinements
 inside the scope go, so the new arrangement shows. Pins, sizes and the nested groups' own `layout`
-lines stay. **Exact layout** has every engine and spacing setting, and **Exact routing** has every
+lines stay. **Layout** at the top of the panel switches the scope's type: Flow, Row, Column, Cells, Mind map
+or Org chart for a group, and Lanes in place of Cells for the whole diagram. A type the content
+cannot take is unavailable and says why. Cells show their **Columns**, and a mind map or org chart
+the box it starts from. **Exact layout** has every engine and spacing setting, and **Exact routing** has every
 `routing` value. Corner rounding is in **Appearance**, because it changes how lines look and not
 where they go.
 

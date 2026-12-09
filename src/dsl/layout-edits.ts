@@ -27,6 +27,8 @@ import {
   bare,
   ENGINE_PARAMS,
   FITS,
+  parseModel,
+  printSource,
   printStatement,
   readSource,
   ENGINES,
@@ -91,9 +93,15 @@ export interface LayoutShape {
   fit: Fit | null;
   gap: number | null;
   fold: 'auto' | 'never';
+  /** A cells grid's `columns=`; null when the line does not say. */
+  columns: number | null;
+  /** A mind map's or org chart's `root=`. */
+  root: string | null;
 }
 
-export type ShapeChange = Partial<Pick<LayoutShape, 'direction' | 'fit' | 'gap' | 'fold'>> & {
+export type ShapeChange = Partial<
+  Pick<LayoutShape, 'recipe' | 'direction' | 'fit' | 'gap' | 'fold' | 'columns' | 'root'>
+> & {
   /** Drop an engine for the scope's built-in recipe, keeping what the author said of the result. */
   builtin?: boolean;
 };
@@ -117,7 +125,80 @@ export function layoutShape(source: string, scope: string): LayoutShape {
     fit: fit && fit in FITS ? (fit as Fit) : null,
     gap: gap ? Number(gap) : null,
     fold: s && getAttr(s, 'fold')?.value === 'never' ? 'never' : 'auto',
+    columns: Number((s && getAttr(s, 'columns')?.value) || 0) || null,
+    root: (s && getAttr(s, 'root')?.value) || null,
   };
+}
+
+/** The built-in recipes the Editor switches between, and the attributes each one's line takes. */
+const RECIPE_ATTRS: Record<string, string[]> = {
+  flow: ['gap', 'fold', 'direction'],
+  row: ['gap'],
+  column: ['gap'],
+  lanes: ['gap', 'direction'],
+  cells: ['columns', 'unit', 'unit-width', 'ruler', 'direction'],
+  mindmap: ['root', 'direction'],
+  orgchart: ['root', 'leaves'],
+};
+
+/** The recipes a scope can switch to: lanes arrange the whole diagram, cells one group. */
+export const recipesFor = (scope: string) =>
+  Object.keys(RECIPE_ATTRS).filter(r => (scope === 'root' ? r !== 'cells' : r !== 'lanes'));
+
+/**
+ * Why `scope` cannot switch to `recipe` with the file as it is, or null when it can: the reason
+ * the language gives, such as a lanes diagram whose box sits in no lane.
+ */
+export function recipeProblem(text: string, scene: Scene, scope: string, recipe: string) {
+  try {
+    const source = readSource(text);
+    setLayoutShape(source, scene, scope, { recipe, builtin: true });
+    parseModel(printSource(source));
+    return null;
+  } catch (error) {
+    return (error instanceof Error ? error.message : String(error)).replace(/^Line \d+: /, '');
+  }
+}
+
+/**
+ * The node a mind map or org chart starts from when the author named none: the first node in the
+ * scope that no connection inside it points to, or its first node.
+ */
+function treeRoot(scene: Scene, scope: string): string | undefined {
+  const ids = scope === 'root' ? new Set(scene.objects.map(o => o.id)) : inside(scene, scope),
+    // The language takes only a direct child of the scope as the start.
+    nodes = scene.objects.filter(o => o.type === 'node' && o.parent === scope),
+    targets = new Set(scene.model.edges.filter(e => ids.has(e.source)).map(e => e.target));
+  return (nodes.find(n => !targets.has(n.id)) ?? nodes[0])?.id;
+}
+
+/**
+ * Switch a scope's line to another built-in recipe. It keeps each attribute the new recipe
+ * takes (and the size and format the author asked for) and drops the rest, so the line never
+ * carries a word its recipe ignores.
+ */
+function setRecipe(source: SourceDoc, scene: Scene, scope: string, recipe: string) {
+  if (!RECIPE_ATTRS[recipe] || !recipesFor(scope).includes(recipe))
+    throw new UnstorableLayout(`A ${recipe} layout cannot arrange ${scope}.`);
+  const line = layoutLine(source, scope),
+    keys = [
+      ...RECIPE_ATTRS[recipe],
+      'min-width',
+      'min-height',
+      ...(scope === 'root' ? ['fit'] : []),
+    ],
+    kept = keys.flatMap((key): Array<[string, Word]> => {
+      const attr = getAttr(line, key);
+      return attr ? [[key, attr]] : [];
+    });
+  if (['mindmap', 'orgchart'].includes(recipe) && !kept.some(([key]) => key === 'root')) {
+    const root = treeRoot(scene, scope);
+    if (!root) throw new UnstorableLayout(`A ${recipe} needs a box to start from.`);
+    kept.unshift(['root', bare(root)]);
+  }
+  const next = statement('layout', [bare(scope), bare(recipe)], kept);
+  next.comment = line.comment;
+  source.lines[source.lines.indexOf(line)] = next;
 }
 
 /**
@@ -132,6 +213,7 @@ export function setLayoutShape(
   change: ShapeChange,
 ): number {
   if (change.builtin) useBuiltIn(source, scope);
+  if (change.recipe) setRecipe(source, scene, scope, change.recipe);
   const line = layoutLine(source, scope);
   const axis = AXIS_RECIPES[line.args[1]?.value ?? ''];
   if (change.direction && axis && change.direction !== 'auto')
@@ -141,6 +223,13 @@ export function setLayoutShape(
   if ('fit' in change) setAttr(line, 'fit', change.fit ? bare(change.fit) : undefined);
   if (change.gap !== undefined) setAttr(line, 'gap', change.gap ? value(change.gap) : undefined);
   if (change.fold) setAttr(line, 'fold', change.fold === 'never' ? bare('never') : undefined);
+  if (change.columns !== undefined)
+    setAttr(
+      line,
+      'columns',
+      change.columns && change.columns > 1 ? value(change.columns) : undefined,
+    );
+  if (change.root) setAttr(line, 'root', bare(change.root));
   return removeRefinements(source, scene, scope);
 }
 
