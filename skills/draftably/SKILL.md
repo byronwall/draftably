@@ -482,17 +482,33 @@ edge e1 api -> orders "create"
 | ----------------------------- | ----------------------------------------------------------------------------------------------------------- |
 | `page 16:9`                   | Frame: `16:9` (default), `4:3`, `1:1`, `9:16` or pixels (`1200x630`). Above the first slide.                |
 | `deck "title"`                | Optional deck name. Above the first slide.                                                                  |
+| `page ... footer="…"`         | Footer on each slide: `{title}`, `{n}`, `{total}`.                                                          |
+| `config fit=strict`           | Body must stay at 30 px or more with no continued slide; otherwise an error.                                |
+| `say "text"`                  | Speaker notes: kept, printed by `outline`, never drawn.                                                     |
+| `build [by=bullet\|block]`    | Show the slide in steps: point by point (default) or block by block. Nothing moves between steps.           |
+| `state id ["label"] ids...`   | One step with these objects and text lines (`text.anchor`) in focus. States are the steps, in file order.   |
 | `slide id "title"`            | Starts a slide. No blocks makes a title slide; `subtitle "..."` adds the line under the title.              |
 | `text [id] ["heading"] <<TAG` | Markdown-subset body, kept verbatim. Default id `<slide>.text<N>`. `color=` or `frame=box` draws a card.    |
 | `node`, `edge`, ... in slide  | The slide's diagram block, `<slide>.diagram`. Ids are local to the slide.                                   |
 | `layout <slide> row\|column`  | Force side by side or stacked. `order <slide> id...` orders blocks. `layout <slide>.diagram ...` = diagram. |
 
 Text bodies take paragraphs, `-` bullets (indent two spaces to nest), `1.` items, `##` headings,
-bold, italic, code, links, `[words](@id)` references and `{#id}` anchors.
+bold, italic, code, links (http, https, mailto or relative), `[words](@id)` references and
+`{#id}` anchors. A reference gives the phrase and the object one numbered badge. An anchor names
+a line as `<text id>.<anchor>` for `edge k1 flow.key -> api`, `note "Why" near=flow.key` and
+`state`. A slide's diagram takes `legend`, `note near=` and `footnote` lines.
+
+Write a slide as one claim in the title and at most six short points. Put detail in a nested
+bullet or a `say` line. Body text is one size on every slide: the deck takes the largest size at
+which every slide fits. A slide too long for the 20 px floor continues on the next slide with
+"(continued)" after its title.
 
 Run `draftably check deck.draft`. It prints the arrangement as `info` with the line that changes
-it, and an `overflow` warning with the block id and pixels when text cannot fit at the 20 px
-floor: cut text or split the slide. Draw with `draftably inspect deck.draft#why --png why.png`.
+it, and warnings with a code: `many-points` (more than 6), `long-point` (more than 2 lines),
+`title-wraps`, `ref-missing`, and `overflow` when continuation cannot help. Draw with
+`draftably inspect deck.draft#why --png why.png` (`#why@2` for build step 2,
+`--sheet sheet.png` for every slide), print with `draftably pdf deck.draft -o deck.pdf`, and list
+the slides and notes with `draftably outline deck.draft`.
 `page`, `deck` or `text` in a file with no `slide` line is an error; nodes above the first slide
 are an error too. The viewer shows a deck read-only. Ids are local to a slide: `set`, `rm` and
 `mv` change one slide, and an id two slides share is named with its slide (`retry.e1`).

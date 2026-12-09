@@ -193,7 +193,7 @@ TypeScript shared by the browser and the command line.
 | `source-edits.ts`   | Helpers that add, change and remove single statements.                                          |
 | `project.ts`        | A compiled scene as an editor `Diagram`, and the canonical geometry the CLI prints.             |
 | `inline-sources.ts` | Exports: each `src=` on a code node becomes an inline `<<TAG` body, so the export stands alone. |
-| `slides.ts`         | Decks: reads `page`/`slide`/`text`, lays out one slide and draws it as SVG (see below).         |
+| `slides.ts`         | Decks: reads `page`/`slide`/`text`, lays out the deck and draws each slide as SVG (see below).  |
 
 ### The slide layer
 
@@ -211,8 +211,20 @@ A file with a `slide` line is a deck. `slides.ts` reads it with `parseDeck`; `sy
   tight spacing. At each step it tries every arrangement, the root's direction and fold
   variants, and normal or roomy diagram gaps, and keeps the fit with the least empty area. Past the floor it reports `overflow` with the block
   id and pixels.
-- **Draw.** `slideSvg` draws the layout. `inspect` (SVG and PNG) and the viewer's start-page
-  picture all call it. The Editor shows a deck as read-only.
+- **Deck.** `layoutDeck` finds each slide's largest fitting body (`largestBody`), takes the
+  smallest of them as the one deck body, and lays every slide out at it. A slide that does not
+  fit at the floor goes through `continueSlide`, which cuts it at top-level points into parts
+  that each fit at normal spacing. `layoutDeck` also adds the footer and the deck checks
+  (`pointNotes`, `slideNotes`). `fit=strict` turns a continuation into an `overflow` error.
+- **Steps and references.** `stepsOf` lists a slide's build steps: which items show and which
+  ids are in focus. A step reuses the one layout: `slideSvg(layout, css, k)` hides later items,
+  fades the rest with `CONTEXT_FADE`, and draws the diagram through `withState`
+  (`model/status.ts`) with the step as a state. `refMarks` numbers `[words](@id)` references and
+  takes each object's accent; `prose.ts` draws the phrase badge and `objectMarks` the object badge.
+  `placeLinks` routes edges from text lines with `route()`, with the text block as an obstacle.
+- **Draw.** `slideSvg` draws the layout. `inspect` (SVG, PNG and `--sheet`), `pdf`, `outline` and
+  the viewer's start-page picture all read the same `layoutDeck` result. The Editor shows a deck
+  as read-only.
 
 Groups and the opinionated root layouts follow a few rules:
 
