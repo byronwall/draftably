@@ -1,5 +1,40 @@
 # draftably
 
+## 0.24.0
+
+### Minor Changes
+
+- c19e108: The Appearance menu sets a diagram's corner radius, title and annotation fonts, and canvas, text and connection colors.
+- 120c422: Add slides: a file with a slide line is a deck. check reports each slide's arrangement and overflow, and inspect file.draft#slide draws one slide.
+- c06d35d: While a box is dragged in a row, a column or across swim lanes, a mark shows where it will land.
+- c19e108: A cell of a cells group can become a marker from the Inspector's Shape list.
+- ab2fc04: In a diagram file, the Editor can add a note, a footnote and a legend row, and the layout notes can add legend rows and remove stale lines.
+- 4223cd8: Drag the handle at either end of a selected connection onto another shape to reconnect it, in files and in the Editor alone.
+- befb069: The Inspector now sets a shape's link, count and change mark, a container's frame and fold, and a connection's ranking, and saves each to the file.
+- 3523604: The Arrange panel switches a group or the whole diagram between layout types (Flow, Row, Column, Cells, Lanes, Mind map, Org chart) with a live preview.
+- 7dd4e01: A drag in the Editor that reorders a row, a column or swim lanes, or moves a box to another container or lane, is saved as an order line or in= with no position lines.
+- 11bd73f: In a sequence diagram file, drag a message up or down to reorder it, group selected messages as a phase, and delete a phase from its label's Inspector.
+- c19e108: With nothing selected, the Inspector edits the diagram's title and subtitle and links to Arrange and Appearance.
+- c19e108: The Arrange panel sets a cells layout's unit, unit width and ruler, and a flow's gap and long-run folding.
+- e49376e: Add `stat`, `quote`, `table` and `image` blocks to slides. Stats make a row, a lone quote or stat row centres, a table continues with its header repeated, and an image sits beside text or fills the page behind the title with a scrim. Image files stay inside the served folder, are at most 10 MB and embed in every export; an SVG with a script or event attribute is refused. check warns `image-alt`, `image-dpi`, `image-contrast` and `image-format`.
+- f99bf31: Slides become a deck: one body size on every slide, a long slide continues on the next one, build steps, numbered references between text and objects, text-line anchors, a footer, speaker notes, `config fit=strict`, `pdf deck.draft`, `inspect --sheet`, `inspect deck.draft#slide@step` and `outline`. check adds many-points, long-point, title-wraps and ref-missing.
+- 46aa460: Add print pages. `page a1 portrait columns=3` makes a poster whose `panel` sections flow down balanced columns, with `span=` to cross columns, a title band and a footer; `page a4 document` makes a document whose sections run onto the next pages without splitting a diagram, image, stat row, quote or table row. Each page kind has its own type scale in points, with a floor it never goes under: a poster that does not fit is an `overflow` error. The PDF page has the true paper size, `inspect --png` takes `--dpi` (150 by default), `outline` lists panels, and `image-dpi` warns under 150 dpi at the printed size. A social card now reads at 630 px high, so its text fills the card.
+- 2e1b450: Show views of a model on slides: node, group and edge lines above the first slide are a model, and `show ids...` draws part of it on a slide, with `collapse=`, `focus=`, `context=`, `state=`, `like=` and `map=on`. check warns `unshown` and `crowded-view`, and set, rm and mv on a model object change every slide.
+
+### Patch Changes
+
+- 069f98d: Arrange: switch layout type with arrow and number keys, Keep or Discard in the panel, reasons and parser errors shown inline, swim lanes take no layout type, tighter Appearance menu.
+- bdafbc2: Dragging boxes in a row, column or lanes opens the slot as you drag: siblings slide apart, the dragged boxes lift, and a block of boxes shows its slot. A drop the file would refuse says why while you drag. Connect rings the shape under the pointer like reconnect. Toasts name boxes by label.
+- c3acca1: Keep an unsaved edit safe across file conflicts: a held edit never follows you to another file, a Source draft typed against an older version is held instead of saved over the newer one, and the file banner shows its conflict actions beside a source error.
+- 7ae5873: Inspector: shapes show label, shape, container, color and position first; icon, link, count and change fold until used; Add note sits with the selection; ports say where a line leaves and enters; Auto color shows as chosen; Escape reverts a field; the layout note for a missing legend color has an Add legend rows button
+- 02aae77: Copying a shape, container or connection in the Editor now keeps its link, count, icon, frame, fold and change mark.
+- af2c3f3: In a diagram file, gestures that cannot be saved (bends, label drags, start and end marks, images) are no longer offered, a new connection opens its label for typing, and ports and resize handles are easier to grab.
+- 9e31ef7: Give each of two swimlane skips into one diamond its own tip: the shorter one now arrives at the far tip on a track below the cards instead of sharing an arrowhead with the normal path.
+- 7efdfdf: Keep a swimlane feeder inside the lanes when a label needs the room it would slide into: the next cards move on instead of the feeder detouring round the lane frames.
+- cdb393a: Keep both labels of a swimlane out-and-back handoff on their own arrows: the gap between the two cards in one lane now holds each leg's label run.
+- d7a9652: Give a labelled swimlane skip's track room for its label, so in vertical lanes a long skip label no longer covers the next arrow.
+- f2b457e: Plan a swimlane skip past an authored port on another side of its cards, so a shortcut no longer runs through the cards between its ends; skips from one diamond fork from its track tip, and a skip whose port does not fit on a card's side goes to the router instead of onto another arrowhead.
+
 ## 0.23.2
 
 ### Patch Changes

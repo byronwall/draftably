@@ -1,5 +1,36 @@
 # @draftably/vue
 
+## 0.16.0
+
+### Patch Changes
+
+- Updated dependencies [c19e108]
+- Updated dependencies [120c422]
+- Updated dependencies [c06d35d]
+- Updated dependencies [ab2fc04]
+- Updated dependencies [4223cd8]
+- Updated dependencies [069f98d]
+- Updated dependencies [befb069]
+- Updated dependencies [3523604]
+- Updated dependencies [bdafbc2]
+- Updated dependencies [c3acca1]
+- Updated dependencies [7dd4e01]
+- Updated dependencies [11bd73f]
+- Updated dependencies [7ae5873]
+- Updated dependencies [02aae77]
+- Updated dependencies [af2c3f3]
+- Updated dependencies [e49376e]
+- Updated dependencies [f99bf31]
+- Updated dependencies [46aa460]
+- Updated dependencies [2e1b450]
+- Updated dependencies [9e31ef7]
+- Updated dependencies [7efdfdf]
+- Updated dependencies [cdb393a]
+- Updated dependencies [d7a9652]
+- Updated dependencies [f2b457e]
+  - @draftably/runtime@0.16.0
+  - @draftably/editor@0.16.0
+
 ## 0.15.1
 
 ### Patch Changes
