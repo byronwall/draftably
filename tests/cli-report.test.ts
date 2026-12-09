@@ -124,7 +124,7 @@ describe('draftably report', () => {
 
   it('opens /report with only hidden words in the link', async () => {
     const link = async (opts: Partial<ReportOptions>, answer?: string) => {
-      const ran = await run({ send: false, ...opts }, { answer });
+      const ran = await run({ send: false, ...opts }, { answers: answer ? [answer] : [] });
       expect([ran.code, ran.sent, ran.opened.length]).toEqual([0, [], 1]);
       expect(ran.out).toContain(ran.opened[0]);
       const url = new URL(ran.opened[0]);
@@ -142,7 +142,7 @@ describe('draftably report', () => {
     expect(asIs.layout).toBe('changed');
     expect(PRIVATE.filter(w => words(asIs).has(w))).toEqual([]);
     expect(await link({}, 'o')).toEqual({ source: SOURCE, layout: 'original' });
-    const cancel = await run({ send: false }, { answer: 'c' });
+    const cancel = await run({ send: false }, { answers: ['c'] });
     expect([cancel.code, cancel.opened]).toEqual([1, []]);
   });
 
