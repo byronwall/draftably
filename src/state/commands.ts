@@ -144,6 +144,9 @@ export const commands = {
       if (id) activeSession().insertStep(id);
     },
   },
+  'add-note': canvasCommands['add-note'],
+  'add-footnote': canvasCommands['add-footnote'],
+  'add-legend-row': canvasCommands['add-legend-row'],
   duplicate: canvasCommands.duplicate,
   group: canvasCommands.group,
   ungroup: canvasCommands.ungroup,

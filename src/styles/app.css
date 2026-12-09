@@ -1772,3 +1772,8 @@ button.folder-heading:hover {
 .file-note.warning {
   color: var(--danger);
 }
+
+.file-note .button {
+  display: block;
+  margin-top: var(--space-1);
+}

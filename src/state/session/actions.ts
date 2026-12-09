@@ -37,9 +37,19 @@ import {
   selectionRoots,
 } from '../../model/graph';
 import { loadSample } from '../../model/samples';
+import type { LegendLine } from '../../model/appearance';
 import type { Diagram, IntentPlacement, IntentRole, Point, Rect, Side } from '../../model/types';
 import { type Tool } from './editor';
-import { parseTextId, setTextValue, TEXT_NAMES, textId, textValue } from './canvas-text';
+import {
+  addFootnote,
+  addLegendRow as pushLegendRow,
+  addNote as pushNote,
+  parseTextId,
+  setTextValue,
+  TEXT_NAMES,
+  textId,
+  textValue,
+} from './canvas-text';
 import { toast } from '../toast';
 import type { ConfirmRequest } from '.';
 import type { EditorPart } from './editor';
@@ -695,6 +705,71 @@ export function createActions(
     return next;
   }
 
+  /** The one shape, container or message a note can sit beside: the only selected object. */
+  function noteAnchor() {
+    const [id] = s.selectedIds();
+    const ok =
+      s.selectedIds().length === 1 &&
+      (findNode(s.doc, id) || findGroup(s.doc, id) || s.doc.layout.edges[id]?.row !== undefined);
+    return ok ? id : undefined;
+  }
+
+  /** Add a text row to the file and open it for typing on the canvas. */
+  function addText(label: string, make: (d: Diagram) => string) {
+    let id = '';
+    s.transact(label, d => void (id = make(d)));
+    // The file refused it, so the row is gone again.
+    if (textValue(s.doc, id) === undefined) return;
+    s.selectText(id);
+    s.whenDrawn(() => startInlineEdit(id));
+  }
+
+  const addNote = () => addText('Add note', d => pushNote(d, noteAnchor()));
+  const addFootnoteRow = () => addText('Add footnote', addFootnote);
+
+  /**
+   * The legend row to add for the selection: its color when one colored shape is selected, else
+   * a line style, a dashed one first when a dashed connection is selected. A string says why not.
+   */
+  function legendRowFor(): { family: string } | { line: LegendLine } | string {
+    const legend = s.doc.appearance.legend ?? [],
+      [id] = s.selectedIds(),
+      color = s.selectedIds().length === 1 ? s.doc.styles[id]?.color : undefined;
+    if (color && color !== 'auto') {
+      return legend.some(e => e.family === color)
+        ? `The legend already has a row for ${color}.`
+        : { family: color };
+    }
+    const dashed = s.doc.graph.edges.some(e => e.id === id && e.dashed),
+      free = (dashed ? ['dashed', 'solid'] : ['solid', 'dashed']).filter(
+        line => !legend.some(e => e.line === line),
+      );
+    return free.length
+      ? { line: free[0] as LegendLine }
+      : 'The legend already has a row for dashed lines and for solid lines.';
+  }
+
+  const legendRowBlocked = () => {
+    const row = legendRowFor();
+    return typeof row === 'string' ? row : null;
+  };
+
+  function addLegendRowForSelection() {
+    const row = legendRowFor();
+    if (typeof row !== 'string') addText('Add legend row', d => pushLegendRow(d, row));
+  }
+
+  /** Add rows for the line styles the legend lacks, and open the first for typing. */
+  function addLegendLines() {
+    const legend = s.doc.appearance.legend ?? [],
+      lines = (['dashed', 'solid'] as const).filter(line => !legend.some(e => e.line === line));
+    if (!lines.length) return;
+    addText('Add legend rows', d => {
+      const ids = lines.map(line => pushLegendRow(d, { line }));
+      return ids[0];
+    });
+  }
+
   /** Move the selected event one place up or down. The file refuses a move it can't keep. */
   function moveEvent(by: -1 | 1) {
     const id = selectedEvent();
@@ -910,6 +985,12 @@ export function createActions(
     toggleCollapse,
     reverseSelectedEdge,
     insertEvent,
+    noteAnchor,
+    addNote,
+    addFootnote: addFootnoteRow,
+    legendRowBlocked,
+    addLegendRow: addLegendRowForSelection,
+    addLegendLines,
     moveEvent,
     resetSelectedBends,
     setLayoutIntent,

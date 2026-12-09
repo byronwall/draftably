@@ -10,6 +10,7 @@ import { isMainThread, workerData } from 'node:worker_threads';
 import { compile, type Diagnostic } from '../dsl/compile';
 import { compareDetailed } from '../dsl/compare';
 import { checkNotes, hintMoves } from '../dsl/conflicts';
+import { staleLines } from '../dsl/stale';
 import { statusLabel, usedStatuses, withState } from '../model/status';
 import type { Diagram } from '../model/types';
 import { canonicalGeometry, projectScene } from '../dsl/project';
@@ -452,18 +453,8 @@ export async function main(argv: string[]): Promise<number> {
       case 'format': {
         let source = await read(file);
         if (flag('--drop-stale')) {
-          const scene = await compile(source),
-            stays = scene.model.hints.filter(h => h.type === 'stay');
           // Refinements that gave way past the warning, and stays the arrangement outgrew.
-          const lines = new Set(
-            scene.diagnostics.flatMap(d =>
-              d.code === 'relaxed' && d.level === 'warning' && d.line
-                ? [d.line]
-                : d.code === 'stale-stay'
-                  ? stays.filter(h => d.ids.includes(h.id)).map(h => h.line)
-                  : [],
-            ),
-          );
+          const lines = staleLines(await compile(source));
           const all = source.split('\n');
           for (const n of [...lines].sort((a, b) => a - b))
             console.error(`Dropped line ${n}: ${all[n - 1].trim()}`);

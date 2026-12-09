@@ -35,7 +35,13 @@ import type {
   ShapeKind,
 } from '../model/types';
 import { IconPicker } from './IconPicker';
-import { runCommand, type CommandId } from '../state/commands';
+import {
+  commandEnabled,
+  commands,
+  runCommand,
+  type Command,
+  type CommandId,
+} from '../state/commands';
 import {
   parseTextId,
   removeText,
@@ -263,6 +269,12 @@ function TextInspector(props: { id: string }) {
   );
 }
 
+const ADD_TEXT_COMMANDS: Array<[CommandId, string]> = [
+  ['add-note', 'Note'],
+  ['add-footnote', 'Footnote'],
+  ['add-legend-row', 'Legend row'],
+];
+
 function NothingSelected() {
   const s = useDiagramSession();
   return (
@@ -280,6 +292,30 @@ function NothingSelected() {
             onChange={v => s.transact('Edit activation bars', d => edits.setActivations(d, v))}
           />
           <p class="hint">A bar runs from each call to the reply that answers it.</p>
+        </Section>
+      </Show>
+      {/* Notes, footnotes and legend rows are lines of the file. */}
+      <Show when={s.fileMode()}>
+        <Section title="Add to diagram">
+          <div class="fields-2">
+            <For each={ADD_TEXT_COMMANDS}>
+              {([command, label]) => (
+                <button
+                  type="button"
+                  class="button"
+                  disabled={!commandEnabled(command)}
+                  title={
+                    (commands[command] as Command).blocked?.() ??
+                    (commands[command] as Command).hint
+                  }
+                  onClick={() => runCommand(command)}
+                >
+                  {label}
+                </button>
+              )}
+            </For>
+          </div>
+          <p class="hint">A note sits beside the shape, container or message you select first.</p>
         </Section>
       </Show>
       <Section>

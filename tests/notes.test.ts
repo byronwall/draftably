@@ -11,7 +11,13 @@ import { translateEdit } from '../src/dsl/translate';
 import { clone } from '../src/model/geometry';
 import { normalize } from '../src/model/document';
 import type { Diagram } from '../src/model/types';
-import { setTextValue, textId } from '../src/state/session/canvas-text';
+import {
+  addFootnote,
+  addLegendRow,
+  addNote,
+  setTextValue,
+  textId,
+} from '../src/state/session/canvas-text';
 import { computeRoutes } from '../src/model/routes';
 
 const SOURCE = `diagram "Plans" version=1
@@ -178,5 +184,52 @@ layout root sequence
     expect(edit(d => setTextValue(d, textId('note', 0), ''))).toBe(
       source.replace('note "Lasts 15 minutes." near=m2\n', ''),
     );
+  });
+
+  it('saves a created note, footnote and legend row where they belong, and reads them back', () => {
+    const edit = (source: string, fn: (d: Diagram) => void) => {
+      const scene = checkSource(source),
+        before = projectScene(scene),
+        after = clone(before);
+      fn(after);
+      return printSource(
+        translateEdit({
+          source: readSource(source),
+          scene,
+          before: normalize(JSON.parse(JSON.stringify(before))),
+          after: normalize(JSON.parse(JSON.stringify(after))),
+          label: 'Add',
+          selection: [],
+        }).source,
+      );
+    };
+    // The first note goes after its object; a second one joins it.
+    const noted = edit(SOURCE, d => addNote(d, 'seat'));
+    expect(noted).toBe(
+      SOURCE.replace('node seat "Seat"\n', 'node seat "Seat"\nnote "Note" near=seat\n'),
+    );
+    const two = edit(noted, d => addNote(d, 'plan'));
+    expect(two).toContain('note "Note" near=seat\nnote "Note" near=plan\n');
+    // Footnotes and legend rows start a block at the end of the file, and the next one joins it.
+    const full = edit(
+      edit(
+        edit(two, d => addFootnote(d)),
+        d => addLegendRow(d, { line: 'dashed' }),
+      ),
+      d => addLegendRow(d, { family: 'teal' }),
+    );
+    expect(full).toContain(
+      '\n\nfootnote "Footnote"\n\nlegend line dashed "Meaning"\nlegend teal "Meaning"\n',
+    );
+    const a = projectScene(checkSource(full)).appearance;
+    expect(a.notes).toEqual([
+      { text: 'Note', near: 'seat' },
+      { text: 'Note', near: 'plan' },
+    ]);
+    expect(a.footnotes).toEqual([{ text: 'Footnote' }]);
+    expect(a.legend?.map(e => [e.line, e.family, e.label])).toEqual([
+      ['dashed', undefined, 'Meaning'],
+      [undefined, 'teal', 'Meaning'],
+    ]);
   });
 });

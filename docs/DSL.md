@@ -2108,6 +2108,7 @@ Edits made in the Editor are written back to the file as readable statements:
 | In the Editor                                              | In the file                                                                      |
 | ---------------------------------------------------------- | -------------------------------------------------------------------------------- |
 | ---------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| ---------------------------------------------------------- | -------------------------------------------------------------------------------- |
 | Drag an object                                             | `near` the closest sibling it does not overlap; `nudge` if none.                 |
 | Drag a box past a sibling in a `row` or `column`           | The scope's `order` line, and no position line.                                  |
 | Drop a box in another container, or a step in another lane | `in=` on its line. A row or column also gets its `order` when the place differs. |
@@ -2122,6 +2123,10 @@ Edits made in the Editor are written back to the file as readable statements:
 | Color family or shade in Inspector                         | `color=` and `shade=` on the declaration.                                        |
 | Theme or padding in **Appearance**                         | The `theme` line; preset changes drop built-in `theme-color` lines.              |
 | Double-click the title or subtitle                         | The `diagram` title and the `subtitle` line.                                     |
+| **Add note** on a selected object                          | `note "Note" near=id`, after the other notes or the object.                      |
+| **Add footnote**                                           | `footnote "Footnote"`, after the other footnotes.                                |
+| **Add legend row**, or in layout notes                     | `legend color "Meaning"` or `legend line dashed "Meaning"`.                      |
+| **Remove stale lines** in layout notes                     | Drops the lines `format --drop-stale` drops.                                     |
 | Double-click a code node, then Done                        | The node's body and caption; the **Table** switch sets `table=on`.               |
 | Paste spreadsheet cells on the canvas                      | A `node table shape=code table=on` declaration with the cells.                   |
 | Drag the frame's right edge                                | `width=` on the `diagram` line; back to its content removes it.                  |

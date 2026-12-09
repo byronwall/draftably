@@ -35,7 +35,8 @@ import {
   translateEdit,
   UnsupportedEdit,
 } from '../../dsl/translate';
-import { settleTimelines } from '../../dsl/source-edits';
+import { removeWhere, settleTimelines } from '../../dsl/source-edits';
+import { staleLines } from '../../dsl/stale';
 import {
   setLayoutRecipe,
   setLayoutShape,
@@ -936,6 +937,21 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
     void commitSource(printSource(source), 'Reflow group', `reflowed ${count} objects in ${id}`);
   }
 
+  /** Remove the refinements the layout notes call stale, as `format --drop-stale` does. */
+  function removeStaleLines() {
+    const scene = state.scene();
+    if (!scene || state.sourceError() || state.proposal() || shownSource !== localSource)
+      return toast('The file cannot be changed right now.');
+    const lines = staleLines(scene),
+      source = readSource(localSource);
+    removeWhere(source, st => lines.has(st.line));
+    void commitSource(
+      printSource(source),
+      'Remove stale lines',
+      `removed ${lines.size} stale line${lines.size === 1 ? '' : 's'}`,
+    );
+  }
+
   function historyStep(direction: 'undo' | 'redo') {
     if (state.proposal() || state.sourceError()) return;
     const from = direction === 'undo' ? state.undoStack : state.redoStack;
@@ -1260,6 +1276,7 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
     sourceWithRouting,
     projectSource,
     reflowSelectedGroup,
+    removeStaleLines,
     openFileSession,
     prefetchFile,
     settleSave,

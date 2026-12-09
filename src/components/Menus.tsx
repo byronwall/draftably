@@ -455,6 +455,9 @@ function EditMenu() {
       <MenuItem command="add-node" />
       <MenuItem command="add-connected" />
       <MenuItem command="quick-build" />
+      <MenuItem command="add-note" />
+      <MenuItem command="add-footnote" />
+      <MenuItem command="add-legend-row" />
       <hr />
       <MenuItem command="duplicate" />
       <MenuItem command="copy-image" />
