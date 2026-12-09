@@ -353,7 +353,7 @@ const refused: [string, object | string, number][] = [
   ['not JSON', '{', 400],
   ['a note over 2,000 characters', report({ note: 'n'.repeat(2001) }), 400],
   ['101 marks', report({ marks: Array(101).fill(report().marks[0]) }), 400],
-  ['a source that does not compile', report({ source: 'node a "unclosed' }), 400],
+  ['a source that does not compile', report({ source: 'node a "quillbroken' }), 400],
   ['a Mermaid source', report({ source: mermaid }), 400],
   ['a source over 64 KB', report({ source: huge }), 400],
   ['a body over 256 KB', report({ note: pad }), 413],
@@ -568,6 +568,12 @@ assert.deepEqual(
   'listing new again gives the rest, whatever offset is sent',
 );
 console.log('Paging: 51 new reports; after the first 50 are grouped, listing new gives the last.');
+
+// The service log names a report by id and size, never by its text, stored or refused.
+assert.ok(svc.out.log.includes(`report: '${first.body.id}'`), 'the log names a stored report');
+for (const words of ['quillnote', 'quillmark', 'quillsource', 'quillbroken'])
+  assert.ok(!svc.out.log.includes(words), `the service log holds ${words}`);
+console.log('Log: it names a stored report by id and holds no report text.');
 svc.stop();
 
 const off = await startService('.wrangler/proof-boundary-off', { REPORTS: 'off' });
@@ -581,17 +587,34 @@ assert.equal(offPost.status, 404);
 assert.equal(off.sql(`SELECT count(*) AS n FROM reports`)[0].n, 0);
 for (const path of ['/account/reports', one])
   assert.equal((await fetch(`${off.base}${path}`, { headers: auth(ADMIN) })).status, 404);
-const offTools = await fetch(`${off.base}/mcp`, {
-  method: 'POST',
-  headers: {
-    'Content-Type': 'application/json',
-    Accept: 'application/json, text/event-stream',
-    ...auth(ADMIN),
-  },
-  body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
-});
+const offRpc = (method: string, params: object = {}) =>
+  fetch(`${off.base}/mcp`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json, text/event-stream',
+      ...auth(ADMIN),
+    },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
+  });
+const offTools = await offRpc('tools/list');
 const offNames = ((await offTools.json()) as { result: ToolReply }).result.tools.map(t => t.name);
 assert.ok(offNames.includes('render_diagram') && !offNames.some(n => TOOLS.includes(n)));
-console.log('REPORTS=off: status false, POST and pages 404, no report tool listed.');
+// An admin who calls one by name anyway gets "not found", and a stored report stays unread.
+const hidden = 'aaaaaaaaaaaa';
+off.sql(
+  `INSERT INTO reports (id, created, source, marks, note, version, layout, ip_hash)
+   VALUES ('${hidden}', '2026-01-01', 'node a', '[]', 'quilloff', 'v', 'same', 'x')`,
+);
+const named = { id: hidden, report: hidden, report_ids: [hidden], title: 't', state: 'fixed' };
+for (const name of TOOLS) {
+  const reply = await (await offRpc('tools/call', { name, arguments: named })).text();
+  assert.match(reply, new RegExp(`Tool ${name} not found`));
+  assert.ok(!reply.includes('quilloff'), `${name} read a report while off`);
+}
+assert.equal(off.sql(`SELECT count(*) AS n FROM reports WHERE state = 'new'`)[0].n, 1);
+console.log(
+  'REPORTS=off: status false, POST and pages 404, report tools neither listed nor found.',
+);
 
 off.stop();
