@@ -292,6 +292,13 @@ function codeMarkup(
   return out.join('');
 }
 
+/**
+ * A line width at the look's scale. A slide's diagram (`look.scale` above 1) thickens its lines by
+ * the root of the scale, as its line ends grow; at scale 1 every width is as written.
+ */
+const thick = (look: ResolvedAppearance, w: number) =>
+  look.scale === 1 ? w : Math.round(w * Math.sqrt(look.scale) * 100) / 100;
+
 /** A range's band and its bar in the left margin. */
 function rangeMarkup(m: RangeMark, r: Rect, frame: number) {
   const fade = m.opacity < 1 ? ` opacity="${m.opacity}"` : '';
@@ -311,8 +318,8 @@ function tagMarkup(m: RangeMark, r: Rect, look: ResolvedAppearance) {
   return (
     `<g class="code-range-tag"${fade}>` +
     (l
-      ? `<path d="M${r.x + l.x1},${r.y + l.y1}H${r.x + l.bend}V${r.y + l.y}H${r.x + l.x2}" fill="none" stroke="${m.bar}" stroke-width="1.25"/>` +
-        `<circle cx="${r.x + l.x1}" cy="${r.y + l.y1}" r="${LEADER_DOT_R}" fill="${m.bar}"/>`
+      ? `<path d="M${r.x + l.x1},${r.y + l.y1}H${r.x + l.bend}V${r.y + l.y}H${r.x + l.x2}" fill="none" stroke="${m.bar}" stroke-width="${thick(look, 1.25)}"/>` +
+        `<circle cx="${r.x + l.x1}" cy="${r.y + l.y1}" r="${thick(look, LEADER_DOT_R)}" fill="${m.bar}"/>`
       : `<rect x="${r.x + t.x}" y="${r.y + t.y}" width="${t.w}" height="${t.h}" rx="3" fill="${m.band}"/>`) +
     `<text x="${r.x + t.x + t.w / 2}" y="${r.y + t.y + t.h / 2}" text-anchor="middle" dominant-baseline="central" ${font(look.annotation)} fill="${t.ink}">${esc(t.text)}</text>` +
     '</g>'
@@ -438,7 +445,7 @@ function sceneMarkup(
         [
           `<g data-id="${esc(g.id)}"${fade(p)}>`,
           p.halo ? haloMarkup('box', r, { ...look, radius: Math.min(10, look.radius + 4) }) : '',
-          `<rect class="shape" x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" rx="${cells ? Math.min(4, look.radius) : Math.min(10, look.radius + 4)}" fill="${c.fill}" stroke="${c.stroke}" stroke-width="${p.width ?? 1}" stroke-opacity="${p.stroke ? 1 : 0.65}"${p.dash ? ` stroke-dasharray="${p.dash}"` : ''}/>`,
+          `<rect class="shape" x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" rx="${cells ? Math.min(4, look.radius) : Math.min(10, look.radius + 4)}" fill="${c.fill}" stroke="${c.stroke}" stroke-width="${thick(look, p.width ?? 1)}" stroke-opacity="${p.stroke ? 1 : 0.65}"${p.dash ? ` stroke-dasharray="${p.dash}"` : ''}/>`,
           cells
             ? ''
             : g.icon
@@ -535,7 +542,7 @@ function sceneMarkup(
           'stroke',
         ),
       ),
-      `<path d="${route.path}" class="edge-stroke" fill="none" stroke="${ink}" stroke-width="${p.width ? p.width - 0.5 : 1.4}" stroke-linecap="round" stroke-linejoin="round"${dash ? ` stroke-dasharray="${dash}"` : ''}${head === 'none' ? '' : ` marker-end="url(#${marker(head, ink)})"`}${tail === 'none' ? '' : ` marker-start="url(#${marker(tail, ink, true)})"`}/>`,
+      `<path d="${route.path}" class="edge-stroke" fill="none" stroke="${ink}" stroke-width="${thick(look, p.width ? p.width - 0.5 : 1.4)}" stroke-linecap="round" stroke-linejoin="round"${dash ? ` stroke-dasharray="${dash}"` : ''}${head === 'none' ? '' : ` marker-end="url(#${marker(head, ink)})"`}${tail === 'none' ? '' : ` marker-start="url(#${marker(tail, ink, true)})"`}/>`,
     );
     const l = route.label,
       message = doc.layout.edges[route.id]?.row !== undefined,
@@ -545,7 +552,7 @@ function sceneMarkup(
       out.push(
         ...(l.leader
           ? [
-              `<path data-edge-label-leader="" d="${l.leader.path}" fill="none" stroke="${ink}" stroke-width="1"/>`,
+              `<path data-edge-label-leader="" d="${l.leader.path}" fill="none" stroke="${ink}" stroke-width="${thick(look, 1)}"/>`,
             ]
           : []),
         ...paintSurface(
@@ -573,7 +580,7 @@ function sceneMarkup(
       ink = inside ? c.ink : look.text,
       detail = `font-size="${look.detail.size}" font-weight="${look.detail.weight}" fill="${inside ? detailInk(look, c) : look.muted}"`,
       accent = participantAccent(doc, look, n.id),
-      paint = `class="shape" fill="${c.fill}" stroke="${c.stroke}" stroke-width="${p.width ?? (accent ? 1.5 : 1.2)}"${p.dash ? ` stroke-dasharray="${p.dash}"` : ''}`;
+      paint = `class="shape" fill="${c.fill}" stroke="${c.stroke}" stroke-width="${thick(look, p.width ?? (accent ? 1.5 : 1.2))}"${p.dash ? ` stroke-dasharray="${p.dash}"` : ''}`;
     const badge = n.count ? countText(n.count) : '',
       bw = measureText(badge, look.annotation) + 12,
       bh = look.annotation.lineHeight + 4;
@@ -639,7 +646,7 @@ function sceneMarkup(
       [a, b] = route.cross;
     out.push(
       `<g${fade(p)}>`,
-      `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="${ink}" stroke-width="${p.width ? p.width - 0.5 : 1.4}"${p.dash || edge.dashed ? ` stroke-dasharray="${p.dash ?? '5 5'}"` : ''}/>`,
+      `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="${ink}" stroke-width="${thick(look, p.width ? p.width - 0.5 : 1.4)}"${p.dash || edge.dashed ? ` stroke-dasharray="${p.dash ?? '5 5'}"` : ''}/>`,
       `<circle cx="${b.x}" cy="${b.y}" r="3.5" fill="${ink}"/>`,
       '</g>',
     );

@@ -31,12 +31,12 @@ export const ICON_ROOM = ICON_SIZE + ICON_GAP;
 export const ICON_TILE_ROOM = ICON_TILE + ICON_TILE_GAP;
 
 /** Line width an object's icon takes from its title: only an icon before the title takes any. */
-export const iconRoom = (o: { icon?: string; iconPos?: string }) =>
-  o.icon && o.iconPos !== 'top' ? ICON_ROOM : 0;
+export const iconRoom = (o: { icon?: string; iconPos?: string }, scale = 1) =>
+  o.icon && o.iconPos !== 'top' ? ICON_ROOM * scale : 0;
 
 /** Height an object's icon adds over its title: only a tile icon adds any. */
-export const iconLift = (o: { icon?: string; iconPos?: string }) =>
-  o.icon && o.iconPos === 'top' ? ICON_TILE_ROOM : 0;
+export const iconLift = (o: { icon?: string; iconPos?: string }, scale = 1) =>
+  o.icon && o.iconPos === 'top' ? ICON_TILE_ROOM * scale : 0;
 
 /** `icon`: true for the editor's glyph inside a box, or the width an icon before the title takes. */
 export function titleArea(
@@ -170,8 +170,11 @@ export function nodeLabel(doc: Diagram, id: string, title: string, r: Rect): Nod
   // A file's `icon=` sits before the title, or as a tile over it (`icon-pos=top`).
   const node = findNode(doc, id),
     named = mode === 'center' && node?.icon ? node : undefined,
-    room = named ? iconRoom(named) : 0,
-    lift = named ? iconLift(named) : 0;
+    room = named ? iconRoom(named, look.scale) : 0,
+    lift = named ? iconLift(named, look.scale) : 0,
+    // A slide's diagram (`look.scale`) grows its icons with its type.
+    tile = ICON_TILE * look.scale,
+    small = ICON_SIZE * look.scale;
   let x = r.w / 2 + (iconInside ? 15 : room / 2),
     y = r.h / 2 + lift / 2,
     width =
@@ -197,14 +200,14 @@ export function nodeLabel(doc: Diagram, id: string, title: string, r: Rect): Nod
   let icon: NodeLabel['icon'];
   if (node?.icon && !named)
     // A label outside the shape leaves the shape to the icon.
-    icon = { x: r.w / 2 - ICON_TILE / 2, y: r.h / 2 - ICON_TILE / 2, size: ICON_TILE };
-  else if (lift) icon = { x: x - ICON_TILE / 2, y: y - height / 2 - lift, size: ICON_TILE };
+    icon = { x: r.w / 2 - tile / 2, y: r.h / 2 - tile / 2, size: tile };
+  else if (lift) icon = { x: x - tile / 2, y: y - height / 2 - lift, size: tile };
   else if (room) {
     const text = Math.max(0, ...lines.map(l => measureText(l.text, lineType(l, look))));
     icon = {
-      x: x - text / 2 - ICON_ROOM,
-      y: y + (offsets[0] ?? 0) - ICON_SIZE / 2,
-      size: ICON_SIZE,
+      x: x - text / 2 - room,
+      y: y + (offsets[0] ?? 0) - small / 2,
+      size: small,
     };
   }
   return {
