@@ -481,3 +481,22 @@ it('follows the disk when the same file is clicked again while it is still drawi
   await settle(s);
   expect(s.currentSource()).toBe(src('B from outside'));
 });
+
+it('never reloads the page for a removed file when a newer navigation came during its save wait', async () => {
+  let land = () => {};
+  const { fs, s, page, asked, go, launchView, startUrl, fileUrl } = await served(
+    () => new Promise(resolve => (land = () => resolve(Response.json({ revision: 'a2' })))),
+  );
+  const older = go(fileUrl('gone.draft'));
+  await asked(1);
+  void s.typeSource(src('My edit'), 1);
+  for (let i = 0; i < 200 && s.fileStatus() !== 'saving'; i++) await tick();
+  expect(s.fileStatus()).toBe('saving');
+  fs.held[0].fail(); // the removed file: the older navigation now waits for the save to land
+  for (let i = 0; i < 20; i++) await tick();
+  const start = go(startUrl());
+  land();
+  await Promise.all([older, start]);
+  expect(page.assign).not.toHaveBeenCalled();
+  expect(launchView()).toBe('start');
+});

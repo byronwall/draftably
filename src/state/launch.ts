@@ -241,7 +241,7 @@ export async function go(url: string, { push = true } = {}) {
       // The reload replaces the open file: an edit made meanwhile lands first, and one that is
       // held or failed keeps the file on screen with its actions.
       await activeSession().settleSave();
-      if (activeSession().leaveBlocked()) return;
+      if (mine !== turn || activeSession().leaveBlocked()) return;
       return location.assign(url);
     }
     // A later navigation opened another file first: that one owns the URL and the view.
