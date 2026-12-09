@@ -522,7 +522,10 @@ describe('a deck', () => {
     // The dense slide fits alone only under the deck's body: it continues, and the deck keeps
     // its size.
     const deck = parseDeck(source, files),
-      alone = await layoutSlide(deck, deck.slides.find(x => x.id === 'runbook')!);
+      alone = await layoutSlide(
+        deck,
+        deck.slides.find(x => x.id === 'runbook')!,
+      );
     expect(alone.type.body).toBeLessThan(STEPS[laid.body]);
     const runbook = laid.slides.filter(l => l.slide.id === 'runbook');
     expect(runbook.length).toBeGreaterThan(1);
