@@ -650,12 +650,17 @@ function AppearanceMenu() {
         />
         <button
           type="button"
-          class="button ghost"
+          class="button ghost color-clear"
           aria-label={`Clear ${label.toLowerCase()} color`}
+          {...tip(
+            `Clear ${label.toLowerCase()} color`,
+            undefined,
+            'Back to the theme’s own color.',
+          )}
           disabled={s.doc.appearance.overrides[key] === undefined}
           onClick={() => s.setAppearanceOverrides({ [key]: undefined })}
         >
-          Clear
+          ×
         </button>
       </span>
     </Field>
@@ -667,16 +672,16 @@ function AppearanceMenu() {
         <For each={THEME_IDS}>{id => <ThemeOption id={id} />}</For>
       </div>
       <hr />
-      <Heading>Node padding</Heading>
-      <div class="fields-2">
-        {num('paddingX', 'Horizontal padding')}
-        {num('paddingY', 'Vertical padding')}
+      <Heading>Nodes</Heading>
+      <div class="fields-3">
+        {num('paddingX', 'Pad X')}
+        {num('paddingY', 'Pad Y')}
+        {num('radius', 'Radius')}
       </div>
-      <Heading>Corners and type</Heading>
+      <Heading>Type</Heading>
       <div class="fields-2">
-        {num('radius', 'Corner radius')}
-        {font('titleFont', 'Title font')}
-        {font('annotationFont', 'Annotation font')}
+        {font('titleFont', 'Titles')}
+        {font('annotationFont', 'Annotations')}
       </div>
       <Heading>Colors</Heading>
       <div class="fields-3">

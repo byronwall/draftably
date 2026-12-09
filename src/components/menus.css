@@ -208,20 +208,55 @@
   width: 100%;
 }
 
-.appearance-menu .fields-3 {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 8px;
-}
-
-.appearance-color .color-row {
+.appearance-menu {
   display: flex;
   flex-direction: column;
+  gap: 1px;
+}
+
+/* The fields line up with the menu items, not the heading text. */
+.appearance-menu .fields-2,
+.appearance-menu .fields-3 {
+  display: grid;
+  gap: 6px;
+  padding: 2px 8px 6px;
+}
+
+.appearance-menu .fields-2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.appearance-menu .fields-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.appearance-menu .segmented,
+.appearance-menu .button.full {
+  margin: 2px 8px 6px;
+  width: auto;
+}
+
+.appearance-menu input,
+.appearance-menu select {
+  min-width: 0;
+}
+
+/* A swatch and its clear button on one row. */
+.appearance-color .color-row {
+  display: flex;
   gap: 4px;
 }
 
 .appearance-color input[type='color'] {
-  width: 100%;
+  flex: 1;
+  min-width: 0;
   height: 28px;
   padding: 0;
+}
+
+.appearance-color .color-clear {
+  padding: 0;
+  flex: none;
+  width: 24px;
+  height: 28px;
 }
