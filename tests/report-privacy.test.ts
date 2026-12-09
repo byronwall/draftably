@@ -116,7 +116,9 @@ describe('a report from a browser', () => {
 
   // Google's script reads the whole address, and a handed-over diagram is in the fragment.
   it('never loads Google Analytics on /report', () => {
-    const tags = (analytics('G-TEST')!.transformIndexHtml as () => { children: string }[])();
+    const tags = (
+      analytics('G-TEST')!.transformIndexHtml as unknown as () => { children: string }[]
+    )();
     const scripts = (pathname: string) => {
       const added: unknown[] = [];
       const document = {
