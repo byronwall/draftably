@@ -443,6 +443,11 @@ async function checkDeck(file: string, source: string, tag: string, quiet: boole
 /** `10 slides, 14 pages`: slides, and pages when build steps add some. */
 function deckSize(slides: SlideLayout[]) {
   const pages = slides.reduce((n, l) => n + Math.max(1, l.steps.length), 0);
+  if (slides[0]?.panels)
+    return `${counted(slides.length, 'page')}, ${counted(
+      slides.reduce((n, l) => n + l.panels!.length, 0),
+      'panel',
+    )}`;
   return (
     counted(slides.length, 'slide') + (pages > slides.length ? `, ${counted(pages, 'page')}` : '')
   );
@@ -452,26 +457,38 @@ function deckSize(slides: SlideLayout[]) {
 function outlineText(laid: Awaited<ReturnType<typeof layoutDeck>>) {
   const { deck } = laid,
     out = [`${deck.title ?? 'Untitled deck'} · ${deckSize(laid.slides)}`, ''];
-  laid.slides.forEach((l, i) => {
+  const words = (spans: { text: string }[]) => spans.map(x => x.text).join('');
+  const entry = (l: SlideLayout, head: string, pad: string) => {
     const steps = l.steps.length ? `  (${counted(l.steps.length, 'step')})` : '';
-    out.push(`${String(i + 1).padStart(2)}. ${l.name}: ${l.slide.title}${steps}`);
-    if (l.slide.subtitle) out.push(`    ${l.slide.subtitle}`);
-    if (l.slide.view) out.push(`    shows: ${viewSummary(l.slide.view)}`);
-    const words = (spans: { text: string }[]) => spans.map(x => x.text).join('');
+    out.push(`${head}${l.name}: ${l.slide.title}${steps}`);
+    if (l.slide.subtitle) out.push(`${pad}${l.slide.subtitle}`);
+    if (l.slide.view) out.push(`${pad}shows: ${viewSummary(l.slide.view)}`);
     for (const b of l.slide.blocks)
       if (b.kind === 'stat')
-        out.push(`    stat: ${b.value}${b.delta ? ` (${b.delta})` : ''} ${b.label}`);
+        out.push(`${pad}stat: ${b.value}${b.delta ? ` (${b.delta})` : ''} ${b.label}`);
       else if (b.kind === 'quote')
-        out.push(`    quote: “${words(b.spans)}”${b.by ? ` — ${b.by}` : ''}`);
+        out.push(`${pad}quote: “${words(b.spans)}”${b.by ? ` — ${b.by}` : ''}`);
       else if (b.kind === 'table')
         out.push(
-          `    table: ${b.caption ? `${b.caption}, ` : ''}${counted(b.rows.length, 'row')} × ${counted(b.head.length, 'column')}`,
+          `${pad}table: ${b.caption ? `${b.caption}, ` : ''}${counted(b.rows.length, 'row')} × ${counted(b.head.length, 'column')}`,
         );
       else if (b.kind === 'image')
         out.push(
-          `    image: ${b.src}${b.alt ? ` (${b.alt})` : ''}${b.caption ? `, “${b.caption}”` : ''}`,
+          `${pad}image: ${b.src}${b.alt ? ` (${b.alt})` : ''}${b.caption ? `, “${b.caption}”` : ''}`,
         );
-    for (const say of l.slide.say) out.push(`    say: ${say}`);
+    for (const say of l.slide.say) out.push(`${pad}say: ${say}`);
+  };
+  laid.slides.forEach((l, i) => {
+    const n = `${String(i + 1).padStart(2)}. `;
+    if (!l.panels) return entry(l, n, '    ');
+    // A print page: its panels in source order, each with the column it starts in.
+    out.push(`${n}page ${i + 1}`);
+    for (const p of l.panels)
+      entry(
+        p.layout,
+        `    - ${l.panels.length > 1 && laid.deck.page.columns ? `col ${p.column + 1}${p.span > 1 ? `-${p.column + p.span}` : ''} ` : ''}`,
+        '      ',
+      );
   });
   return out.join('\n');
 }

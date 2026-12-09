@@ -1,0 +1,91 @@
+# A handout: the checkout rewrite as an A4 document that a reader takes away.
+deck "Checkout rewrite: orders persist before payment"
+page a4 document footer="Checkout rewrite · Platform team · {n}/{total}"
+subtitle "Platform team review · December 2026"
+
+node api "API gateway"
+node orders "Orders" color=green
+node payments "Payments"
+node q "Retry queue" icon=inbox
+node db "Postgres" icon=database
+edge e1 api -> orders "create"
+edge e2 orders -> db "write first"
+edge e3 orders -> payments "authorize"
+edge e4 payments -> q "retry" kind=async
+legend green "Holds the order of record"
+legend line dashed "a retry, later"
+
+panel summary "Summary"
+text <<MD
+  Before March, checkout charged the card first and saved the order after. A declined card dropped the cart, and two cron jobs retried failed charges on their own schedules. The rewrite saves the order first and sends every retry through one queue.
+MD
+stat "68%" "fewer failed checkouts"
+stat "1.4%" "of orders were duplicates, now none"
+stat "3 → 1" "pages a night, median"
+
+panel design "Orders persist first"
+text <<MD
+  - [Orders](@orders) saves to [Postgres](@db) first
+  - Then [Payments](@payments) charges the card
+  - A decline keeps the cart
+  - Retries use one [queue](@q)
+MD
+show api orders payments q db
+
+panel results "What changed after the March rollout"
+table "Four weeks before and after" <<T
+  | Measure | Before | After |
+  |---------|-------:|------:|
+  | Failed checkouts | 2.7% | 0.9% |
+  | Carts lost to a decline | 1,840 | 0 |
+  | Duplicate orders | 1.4% | 0% |
+  | Pages a night, median | 3 | 1 |
+T
+image "Failed checkouts per day, March" src="img/failures.png" alt="Line chart: failed checkouts near 2.7 percent, then near 0.9 percent after the release"
+
+panel runbook "The on-call runbook for a stuck retry"
+text <<MD
+  1. Find the order in the support tool
+     - Search by order number or by the customer's email
+     - Open the History tab, which lists every retry in order
+     - Note the last error code and the time of the last try
+     - Copy the order number into the incident channel
+     - Check whether the customer tried a second card
+  2. Check the queue before touching the order
+     - Open the retry queue dashboard for the order's region
+     - A depth over 500 means the queue is behind, not stuck
+     - The oldest retry older than 30 minutes means it is stuck
+     - Compare the depth with the same hour last week
+     - Look for a deploy in the last hour in the deploy log
+  3. Decide whether the card or the provider failed
+     - A decline code means the card: email the customer
+     - A timeout or a 5xx code means the provider: wait for it
+     - The provider status page lists current incidents
+     - A fraud code means the risk team: hand the order over
+     - An unknown code: file it, then treat it as a timeout
+  4. Retry by hand only after the provider recovers
+     - Use Retry now in the support tool, never the database
+     - The tool keeps the idempotency key, so it charges once
+     - Write the reason in the note field for the audit log
+     - Retry one order first, and check that it charged
+     - Then retry the rest in batches of fifty at most
+  5. Give up on a retry that cannot succeed
+     - Use Stop retrying, and pick the reason from the list
+     - The order moves to Needs attention for the support team
+     - The customer gets the cart link to try another card
+     - The stock held for the order is released after an hour
+     - A refund is never needed, because nothing was charged
+  6. Close the page and write down what happened
+     - Link the order and the error code in the incident channel
+     - File a ticket when the same error hits more than ten orders
+     - Hand over open retries at the end of the shift
+     - Add a line to the weekly review for any new error code
+     - Update this runbook when a step was wrong or missing
+MD
+
+panel next "Next"
+text <<MD
+  - Refunds move to the same queue and stop using the nightly billing batch
+  - Queue depth goes on the status page
+  - The runbook loses its manual retry steps
+MD

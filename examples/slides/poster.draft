@@ -1,0 +1,69 @@
+# Design task 8: an A1 research poster in three columns.
+deck "Checkout rewrite: orders persist before payment"
+page a1 portrait columns=3 footer="{title} · Platform team · December 2026"
+subtitle "How one retry queue cut failed checkouts by two thirds"
+subtitle "Platform team · Payments and Orders · December 2026"
+
+group platform "Commerce platform"
+node api "API gateway" in=platform
+node orders "Orders" in=platform color=green
+node payments "Payments" in=platform
+node q "Retry queue" in=platform icon=inbox
+node db "Postgres" in=platform icon=database
+edge e3 api -> orders "create"
+edge e4 orders -> db "write first"
+edge e5 orders -> payments "authorize"
+edge e6 payments -> q "retry" kind=async
+layout platform flow direction=right
+legend green "Holds the order of record"
+legend line dashed "a retry, later"
+
+panel problem "A failed charge lost the cart"
+text <<MD
+  - Payment ran first, so a decline dropped the cart and its discount
+  - Two cron jobs retried failed charges on their own schedules
+  - A missed run lost the retry; two runs could charge one order twice
+MD
+
+panel goal "What we set out to change"
+text <<MD
+  1. Save the order before any charge
+  2. Retry from the stored order, in one place
+  3. Charge each order at most once
+MD
+
+panel method "How we measured"
+text <<MD
+  - Four weeks before and after the March release
+  - All regions, every payment provider
+  - A failed checkout is a cart that reached payment and made no order
+MD
+
+panel design "Orders persist first, and one queue retries" span=2
+show platform
+text <<MD
+  - [Orders](@orders) writes to [Postgres](@db) before [Payments](@payments) is called
+  - Every retry goes through the [retry queue](@q) and reads the stored order
+MD
+
+panel results "Failed checkouts fell by two thirds"
+stat "68%" "fewer failed checkouts"
+stat "3 → 1" "pages a night, median"
+image "Failed checkouts per day, March" src="img/failures.png" alt="Line chart: failed checkouts near 2.7 percent, then near 0.9 percent after the release"
+
+panel codes "Most failures now come from the card"
+table <<T
+  | Code | Cause | Share |
+  |------|-------|------:|
+  | 51 | Card declined | 58% |
+  | 05 | Do not honor | 20% |
+  | 504 | Provider timeout | 11% |
+  | 59 | Suspected fraud | 7% |
+T
+
+panel next "Next: refunds move to the same queue"
+text <<MD
+  - Refunds stop using the nightly billing batch
+  - Queue depth goes on the status page
+  - The runbook loses its manual retry steps
+MD

@@ -507,12 +507,12 @@ async function layoutDocument(deck: Deck): Promise<DeckLayout> {
     let start = 0,
       part = 1;
     const name = () => (part === 1 ? slide.id : `${slide.id}~${part}`),
-      lay = (k: number) =>
+      lay = (k: number, h = full) =>
         panelAt(
           deck,
           units.length ? partOf(slide, units.slice(start, start + k), start === 0) : slide,
           b,
-          { x: frame.x, y, w: frame.w, h: full },
+          { x: frame.x, y, w: frame.w, h },
           name(),
         );
     for (;;) {
@@ -522,6 +522,14 @@ async function layoutDocument(deck: Deck): Promise<DeckLayout> {
       if (heightOf(whole) <= room) {
         place(whole);
         break;
+      }
+      // The whole section in the room left: the ladder may set a diagram beside its text.
+      if (y > pages.at(-1)!.top + 0.5) {
+        const snug = await lay(left, bottom - y);
+        if (!overflows(snug) && heightOf(snug) <= room) {
+          place(snug);
+          break;
+        }
       }
       // The most units that fit what is left of the page: heights grow with the units.
       let lo = 0,

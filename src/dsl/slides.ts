@@ -2269,7 +2269,8 @@ async function arrange(
         room = region.h - fixed - flexible.length * t.body * 3;
       let stats = statsAt(t.display);
       if (statBands.length)
-        for (const top of statSteps(t)) {
+        // On a print page the room is the page's: a value stops at the kind's display size.
+        for (const top of statSteps(t).filter(x => !flow || x <= t.display + 1e-9)) {
           stats = statsAt(top);
           if (tallOf(stats) <= room) break;
         }
@@ -3287,9 +3288,14 @@ function pointNotesOf(slide: Slide): Diagnostic[] {
  */
 export function pickLayout(deck: DeckLayout, target?: string) {
   const [name, at] = (target ?? '').split('@');
-  const layout = name ? deck.slides.find(l => l.name === name) : deck.slides[0];
+  // On a print page, a panel's name draws the page that holds it.
+  const layout = name
+    ? deck.slides.find(l => l.name === name || l.panels?.some(p => p.layout.name === name))
+    : deck.slides[0];
   if (!layout)
-    throw new DslError(`No slide ${name}. Slides: ${deck.slides.map(l => l.name).join(', ')}.`);
+    throw new DslError(
+      `No slide ${name}. ${deck.slides[0]?.panels ? 'Pages and panels' : 'Slides'}: ${deck.slides.flatMap(l => [l.name, ...(l.panels ?? []).map(p => p.layout.name)]).join(', ')}.`,
+    );
   if (at === undefined) return { layout, step: undefined };
   const k = Number(at);
   if (!Number.isInteger(k) || k < 1 || k > layout.steps.length)
