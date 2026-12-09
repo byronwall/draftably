@@ -109,6 +109,44 @@ export function Field(props: {
   );
 }
 
+/**
+ * Key handling every text-like field shares: Enter saves (the input's own change event), Escape
+ * puts the saved value back and leaves the field. Escape that undoes something stays in the field.
+ */
+export const fieldKeys = (saved: () => string | number | undefined) => (e: KeyboardEvent) => {
+  const input = e.currentTarget as HTMLInputElement;
+  if (e.key !== 'Escape') return;
+  const was = String(saved() ?? '');
+  if (input.value !== was) {
+    e.stopPropagation();
+    input.value = was;
+  }
+  input.blur();
+};
+
+/** A section that shows a summary line and opens to its fields. */
+export function Disclosure(props: {
+  title: string;
+  summary?: JSX.Element;
+  open?: boolean;
+  onToggle?: (open: boolean) => void;
+  children: JSX.Element;
+}) {
+  return (
+    <details
+      class="disclosure"
+      open={props.open}
+      onToggle={e => props.onToggle?.(e.currentTarget.open)}
+    >
+      <summary>
+        <span>{props.title}</span>
+        <small>{props.summary}</small>
+      </summary>
+      <div class="disclosure-body">{props.children}</div>
+    </details>
+  );
+}
+
 export type Option<T extends string | number> = readonly [T, string] | T;
 
 export function Select<T extends string | number>(props: {
@@ -245,6 +283,7 @@ export function NumberField(props: {
         min={props.min}
         max={props.max}
         disabled={props.disabled}
+        onKeyDown={fieldKeys(() => props.value)}
         onChange={e => {
           const raw = e.currentTarget.value,
             n = Number(raw);
