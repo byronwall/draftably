@@ -13,7 +13,12 @@
  */
 import { PROSE_FACES } from '../model/font-faces';
 import { measureText, type FaceId } from '../model/fonts';
-import { DEFAULT_THEME, resolveAppearance, type ResolvedAppearance } from '../model/appearance';
+import {
+  DEFAULT_THEME,
+  isBuiltInFamily,
+  resolveAppearance,
+  type ResolvedAppearance,
+} from '../model/appearance';
 import { compile } from './compile';
 import { CURATED_WORDS, KEYWORDS, RESERVED, STOPWORDS } from './garble-words';
 import { canonicalGeometry, projectScene } from './project';
@@ -180,6 +185,7 @@ type Grammar = 'label' | 'code' | 'regex' | 'href';
 /** Visit every slot of `doc`, writing each visit's answer back. Drops comments. */
 function walk(doc: SourceDoc, v: Visit) {
   doc.lines = doc.lines.filter(l => l.kind !== 'comment');
+  renameFamilies(doc);
   for (const s of doc.lines) {
     if (s.kind !== 'statement') continue;
     s.comment = undefined;
@@ -199,6 +205,30 @@ function walk(doc: SourceDoc, v: Visit) {
       for (let n = 2; lines.some(l => l.trim() === tag); n++) tag = `END${n}`;
       s.body = { tag, lines, close: tag };
     }
+  }
+}
+
+/**
+ * A color family the file defines (`theme-color pemberton …`) is a word of the writer's: name it
+ * `color1`, `color2`… in order, in the `theme-color` line, a legend row and every `color=` (or
+ * `theme` value) that uses it. Built-in families stay. Colors place nothing, so the names need no
+ * width or order.
+ */
+function renameFamilies(doc: SourceDoc) {
+  const statements = doc.lines.filter((l): l is Statement => l.kind === 'statement'),
+    names = new Map<string, string>();
+  for (const s of statements) {
+    const family = s.command === 'theme-color' ? s.args[0]?.value : undefined;
+    if (family && !isBuiltInFamily(family) && !names.has(family))
+      names.set(family, `color${names.size + 1}`);
+  }
+  if (!names.size) return;
+  const rename = (w: Word): Word =>
+    !w.quoted && names.has(w.value) ? { ...w, value: names.get(w.value)! } : w;
+  for (const s of statements) {
+    if (s.command === 'theme-color' || (s.command === 'legend' && s.args[0]?.value !== 'line'))
+      s.args = s.args.map((w, i) => (i === 0 ? rename(w) : w));
+    s.attrs = s.attrs.map(([k, w]) => [k, k === 'color' || s.command === 'theme' ? rename(w) : w]);
   }
 }
 

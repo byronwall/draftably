@@ -192,6 +192,21 @@ PEMBERTON
     expect(g.source).toMatch(/<<END2\nEND\nEND2\n/);
   });
 
+  it('renames the colors a file defines and keeps the built-in ones', async () => {
+    const g = await garble(`diagram "Colors" version=1
+theme-color pembertonblue shade=500 fill="#405D48" stroke="#244431" ink="#FFFFFF"
+node a "Alpha" color=pembertonblue
+node b "Beta" color=mint
+legend pembertonblue "Customers"
+`);
+    expect(g.source).not.toMatch(/pemberton/i);
+    expect(g.source).toMatch(/^theme-color color1 /m);
+    expect(g.source).toMatch(/color=color1/);
+    expect(g.source).toMatch(/color=mint/);
+    expect(g.source).toMatch(/^legend color1 "/m);
+    expect(g.layout.state).toBe('same');
+  });
+
   it('keeps the layout of the checkout example', async () => {
     const source = fs.readFileSync('examples/checkout.draft', 'utf8'),
       g = await garble(source);
