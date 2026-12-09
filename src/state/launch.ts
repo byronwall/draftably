@@ -230,7 +230,13 @@ export async function go(url: string, { push = true } = {}) {
   if (file) {
     const switching = activeSession().fileSession()?.file !== file;
     const opened = switching ? await activeSession().openFileSession(file) : true;
-    if (opened === false) return location.assign(url);
+    if (opened === false) {
+      // The reload replaces the open file: an edit made meanwhile lands first, and one that is
+      // held or failed keeps the file on screen with its actions.
+      await activeSession().settleSave();
+      if (activeSession().leaveBlocked()) return;
+      return location.assign(url);
+    }
     // A later navigation opened another file first: that one owns the URL and the view.
     if (opened === null || activeSession().fileSession()?.file !== file) return;
     if (push) history.pushState(null, '', next.href);
@@ -243,6 +249,8 @@ export async function go(url: string, { push = true } = {}) {
     }
     state.setView('file');
   } else {
+    // The start page hides the file: a held or failed edit keeps it open, with its actions.
+    if (activeSession().leaveBlocked()) return;
     activeSession().closeFileSession();
     if (push) history.pushState(null, '', next.href);
     document.title = 'draftably';

@@ -62,6 +62,7 @@ function server(onPut: (url: string, body: { source: string; base: string }) => 
       puts.push({ url, source: body.source, base: body.base });
       return onPut(url, body);
     }
+    if (url.includes('api/workspace')) return Response.json({ name: '', root: '/', files: [] });
     const file = decodeURIComponent(url.split('file=')[1] ?? '');
     if (url.includes('file=') && !disk[file])
       return Response.json({ error: 'No such file.' }, { status: 404 });
@@ -202,4 +203,55 @@ it('#739: Source text typed in one file is never saved to the file opened after 
   expect(fs.puts).toEqual([]);
   expect(s.currentSource()).toBe(src('B on disk'));
   expect(s.sourceDraft()).toBeNull();
+});
+
+/** The app shell around a session: a served folder, the page address and in-place navigation. */
+async function shell(s: DiagramSession) {
+  const assign = vi.fn(),
+    pushState = vi.fn();
+  vi.stubGlobal('location', {
+    href: 'http://draft.test/?file=a.draft',
+    origin: 'http://draft.test',
+    pathname: '/',
+    assign,
+  });
+  vi.stubGlobal('history', { pushState });
+  (await import('../src/state/workspace')).setWorkspace({ name: '', root: '/', files: [] });
+  (await import('../src/state/active-session')).setActiveSession(s);
+  const { go, launchView } = await import('../src/state/launch');
+  return { go, launchView, assign, pushState };
+}
+
+it('#761: a link to a removed file does not reload the page over a held edit', async () => {
+  server(conflictInA);
+  const s = await session();
+  const { go, assign } = await shell(s);
+  await heldEditInA(s);
+  await go('http://draft.test/?file=gone.draft');
+  expect(assign).not.toHaveBeenCalled();
+  expect(s.fileSession()?.file).toBe('a.draft');
+  expect(s.conflictProposal()).toBe(src('My edit to A'));
+  // Once the edit is resolved, the same link reloads as before.
+  s.keepDiskVersion();
+  await go('http://draft.test/?file=gone.draft');
+  expect(assign).toHaveBeenCalledWith('http://draft.test/?file=gone.draft');
+});
+
+it('#761: the start page link keeps a file with a held edit open, with its actions', async () => {
+  server(conflictInA);
+  const s = await session();
+  const { go, launchView, pushState } = await shell(s);
+  await heldEditInA(s);
+  await go('http://draft.test/');
+  expect(s.fileSession()?.file).toBe('a.draft');
+  expect(s.fileMode()).toBe(true); // the banner and its actions draw only in file mode
+  expect(s.conflictProposal()).toBe(src('My edit to A'));
+  expect(launchView()).not.toBe('start');
+  expect(pushState).not.toHaveBeenCalled();
+  // Once the edit is resolved, the start page opens and another file is not refused.
+  s.keepDiskVersion();
+  await go('http://draft.test/');
+  expect(launchView()).toBe('start');
+  expect(s.fileSession()).toBeNull();
+  expect(await s.openFileSession('b.draft')).toBe(true);
 });
