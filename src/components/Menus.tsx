@@ -236,7 +236,7 @@ const Heading = (props: { children: JSX.Element }) => (
 );
 
 /** Hands over to another menu, anchored where that menu usually opens. */
-const openFrom = (id: MenuState['id'], selector: string) => () => {
+export const openFrom = (id: MenuState['id'], selector: string) => () => {
   const anchor = document.querySelector<HTMLElement>(selector);
   if (anchor) openMenu(id, anchor);
 };
