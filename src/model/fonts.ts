@@ -250,7 +250,11 @@ export function wrapLines(
 }
 
 /** Shorten text with an ellipsis so it fits in `width`. */
-export function truncateText(text: string, width: number, profile: TypeProfile) {
+export function truncateText(
+  text: string,
+  width: number,
+  profile: Pick<TypeProfile, 'face' | 'size'>,
+) {
   if (measureText(text, profile) <= width) return text;
   let out = text;
   while (out && measureText(out + '…', profile) > width) out = out.slice(0, -1);

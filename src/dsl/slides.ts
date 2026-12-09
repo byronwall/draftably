@@ -23,28 +23,48 @@ import {
 } from './syntax';
 import type { CodeFiles } from '../model/code-src';
 import {
+  CONTRAST,
+  ensureContrast,
   linkInk,
   resolveAppearance,
   swatchFor,
   type DiagramAppearance,
   type ResolvedAppearance,
 } from '../model/appearance';
-import type { FaceId } from '../model/fonts';
+import { measureText as measureWidth, truncateText, type FaceId } from '../model/fonts';
 import { FRAME_PAD } from '../model/frame';
-import { layoutProse, proseSvg, readProse, type ProseItem, type ProseLayout } from '../model/prose';
-import type { Rect } from '../model/types';
+import {
+  layoutProse,
+  proseSvg,
+  readProse,
+  readSpans,
+  proseRefs,
+  badgeAt,
+  fontAttrs,
+  type ProseItem,
+  type ProseLayout,
+} from '../model/prose';
+import { unsafeLinks } from '../model/rich-text';
+import { rangeRect } from '../model/ranges';
+import { route } from '../graph-api/route';
+import type { Diagram, Rect } from '../model/types';
 import { renderSvg } from '../runtime/svg-renderer';
+import { CONTEXT_FADE, withState } from '../model/status';
 
 /** Limits, so a large file reports a problem instead of hanging. */
 const MAX_SLIDES = 200,
   MAX_BLOCKS = 12,
   MAX_BODY_LINES = 120,
   MAX_BODY_CHARS = 12_000;
+/** A PDF of a deck holds at most this many pages: slides and build steps. */
+export const MAX_PAGES = 1000;
 
 export interface Page {
   w: number;
   h: number;
   line: number;
+  /** `footer="{title} · {n}/{total}"`: a line under each slide but the title slide. */
+  footer?: string;
 }
 
 export interface TextBlock {
@@ -55,6 +75,8 @@ export interface TextBlock {
   /** `color=`: a card in that family. `frame=box` alone: a card on the node surface. */
   color?: string;
   card: boolean;
+  /** Link targets in the body that draw as plain text (`safeHref`), for `check`. */
+  unsafe: string[];
   line: number;
 }
 
@@ -68,6 +90,26 @@ export interface DiagramBlock {
 
 export type Block = TextBlock | DiagramBlock;
 
+/** A `state` line in a slide: one step that puts `ids` in focus. */
+export interface SlideState {
+  id: string;
+  label: string;
+  /** Diagram ids, text block ids and `<text>.<anchor>` line ids. */
+  ids: string[];
+  rest: 'dim' | 'plain';
+  line: number;
+}
+
+/** An `edge` with a text block or one of its lines at an end; the slide draws it. */
+export interface TextLink {
+  id: string;
+  from: string;
+  to: string;
+  label?: string;
+  dashed: boolean;
+  line: number;
+}
+
 export interface Slide {
   id: string;
   title: string;
@@ -75,6 +117,13 @@ export interface Slide {
   blocks: Block[];
   /** `layout <slideId> row|column`. */
   arrange?: { mode: 'row' | 'column'; line: number };
+  /** `say` lines: speaker notes, never drawn. */
+  say: string[];
+  /** `build`: a step per top-level bullet, or per block; with no `by=`, bullets when there are any. */
+  build?: { by?: 'bullet' | 'block'; line: number };
+  /** `state` lines: a step each, in file order. */
+  states: SlideState[];
+  links: TextLink[];
   line: number;
 }
 
@@ -83,6 +132,8 @@ export interface Deck {
   page: Page;
   appearance: DiagramAppearance;
   slides: Slide[];
+  /** `config fit=strict`: smaller type than the preferred body, or a continued slide, is an error. */
+  strict: boolean;
 }
 
 /** Whether a source is a deck: it has a `slide` line. */
@@ -102,17 +153,29 @@ function readPage(s: Statement): Page {
     throw new DslError(message, s.line);
   };
   if (s.args.length !== 1) fail('page takes one size: page 16:9, 4:3, 1:1, 9:16 or 1200x630.');
-  if (s.attrs.length)
-    fail(`Unknown page attribute: ${s.attrs[0][0]}. page takes a size only in this version.`);
-  const v = s.args[0].value;
-  if (RATIOS[v]) return { w: RATIOS[v][0], h: RATIOS[v][1], line: s.line };
+  let footer: string | undefined;
+  for (const [key, w] of s.attrs) {
+    if (key !== 'footer')
+      fail(`Unknown page attribute: ${key}. page takes a size and footer="{title} · {n}/{total}".`);
+    if (!w.quoted || w.value.length > 120)
+      fail('footer takes quoted text of at most 120 characters: footer="{title} · {n}/{total}".');
+    footer = w.value;
+  }
+  const v = s.args[0].value,
+    sized = (w: number, h: number): Page => ({
+      w,
+      h,
+      line: s.line,
+      ...(footer !== undefined ? { footer } : {}),
+    });
+  if (RATIOS[v]) return sized(RATIOS[v][0], RATIOS[v][1]);
   const px = /^(\d{2,5})x(\d{2,5})$/.exec(v);
   if (px) {
     const w = Number(px[1]),
       h = Number(px[2]);
     if (w < 320 || h < 320 || w > 8000 || h > 8000)
       fail(`Expected a page from 320 to 8000 pixels on each side; got ${v}.`);
-    return { w, h, line: s.line };
+    return sized(w, h);
   }
   if (PRINT.test(v))
     fail(`Print pages (${v}) come in a later version. Use a ratio (16:9) or pixels (1200x630).`);
@@ -130,7 +193,9 @@ export function parseDeck(source: string | SourceDoc, files?: CodeFiles): Deck {
   const doc = typeof source === 'string' ? readSource(source) : source;
   const statements = doc.lines.filter((l): l is Statement => l.kind === 'statement');
   const shared: Statement[] = [];
-  let page: Page | undefined, title: string | undefined;
+  let page: Page | undefined,
+    title: string | undefined,
+    strict = false;
   const sections: Array<{ head: Statement; lines: Statement[] }> = [];
   for (const s of statements) {
     const fail = (message: string): never => {
@@ -156,7 +221,15 @@ export function parseDeck(source: string | SourceDoc, files?: CodeFiles): Deck {
     else if (SHARED.includes(s.command)) {
       if (sections.length)
         fail(`${s.command} applies to the whole file: move it above the first slide.`);
-      shared.push(s);
+      // `config fit=` is the deck's own setting; the rest of the line is the diagram's.
+      const fit = s.command === 'config' ? s.attrs.find(([k]) => k === 'fit') : undefined;
+      if (fit) {
+        if (fit[1].value !== 'strict' && fit[1].value !== 'auto')
+          fail(`Expected config fit=strict|auto; got ${fit[1].value}.`);
+        strict = fit[1].value === 'strict';
+        const rest = s.attrs.filter(a => a !== fit);
+        if (rest.length || s.args.length) shared.push({ ...s, attrs: rest });
+      } else shared.push(s);
     } else if (!sections.length)
       fail(
         `${s.command} lines before the first slide are a shared model, which slides show in a later version. Move this line into a slide.`,
@@ -176,6 +249,7 @@ export function parseDeck(source: string | SourceDoc, files?: CodeFiles): Deck {
     page: page ?? { w: 1920, h: 1080, line: 0 },
     appearance,
     slides,
+    strict,
   };
 }
 
@@ -190,21 +264,87 @@ function readSlide(head: Statement, lines: Statement[], shared: Statement[], fil
     fail('slide takes an id and one quoted title: slide why "Orders persist before payment".');
   const id = idWord.value,
     diagramId = `${id}.diagram`;
-  const slide: Slide = { id, title: titleWord?.value ?? '', blocks: [], line: head.line };
-  const diagramLines: Statement[] = [];
+  const slide: Slide = {
+    id,
+    title: titleWord?.value ?? '',
+    blocks: [],
+    say: [],
+    states: [],
+    links: [],
+    line: head.line,
+  };
+  // Text blocks first, so an edge, note or state above a text line can name it.
+  const texts = new Map<Statement, TextBlock>();
+  for (const s of lines)
+    if (s.command === 'text') texts.set(s, readText(s, `${id}.text${texts.size + 1}`));
+  const textOf = (ref: string) =>
+    [...texts.values()].find(b => ref === b.id || ref.startsWith(b.id + '.'));
+  const diagramLines: Statement[] = [],
+    asides: Array<{ text: string; near: string; line: number }> = [];
   let diagramAt = -1,
-    order: { ids: string[]; line: number } | undefined,
-    texts = 0;
+    order: { ids: string[]; line: number } | undefined;
   for (const s of lines) {
-    const scope = s.args[0]?.value;
+    const scope = s.args[0]?.value,
+      quoted = (message: string) => {
+        if (s.args.length !== 1 || !s.args[0].quoted || !s.args[0].value.trim() || s.attrs.length)
+          fail(message, s.line);
+        return s.args[0].value;
+      };
     if (s.command === 'subtitle') {
       if (slide.subtitle !== undefined) fail('A slide has one subtitle.', s.line);
-      if (s.args.length !== 1 || !s.args[0].quoted || !s.args[0].value.trim() || s.attrs.length)
-        fail('subtitle takes one quoted line: subtitle "The one-line takeaway".', s.line);
-      slide.subtitle = s.args[0].value;
+      slide.subtitle = quoted('subtitle takes one quoted line: subtitle "The one-line takeaway".');
     } else if (s.command === 'text') {
-      texts++;
-      slide.blocks.push(readText(s, `${id}.text${texts}`));
+      slide.blocks.push(texts.get(s)!);
+    } else if (s.command === 'say') {
+      slide.say.push(quoted('say takes one quoted line: say "What to tell the room".'));
+    } else if (s.command === 'build') {
+      if (slide.build) fail('A slide has one build line.', s.line);
+      const by = s.attrs.find(([k]) => k === 'by')?.[1].value;
+      if (
+        s.args.length ||
+        s.attrs.some(([k]) => k !== 'by') ||
+        (by && by !== 'bullet' && by !== 'block')
+      )
+        fail('build takes by=bullet or by=block: build by=bullet.', s.line);
+      slide.build = { ...(by ? { by: by as 'bullet' | 'block' } : {}), line: s.line };
+    } else if (s.command === 'state') {
+      slide.states.push(...readState(s, slide.states));
+    } else if (
+      s.command === 'edge' &&
+      (textOf(s.args[1]?.value ?? '') || textOf(s.args[3]?.value ?? ''))
+    ) {
+      const [eid, from, arrow, to, label, ...more] = s.args;
+      if (
+        !eid ||
+        eid.quoted ||
+        !from ||
+        !to ||
+        arrow?.value !== '->' ||
+        more.length ||
+        (label && !label.quoted)
+      )
+        fail('Edges use: edge id source -> target "label".', s.line);
+      if (s.attrs.some(([k, w]) => k !== 'kind' || (w.value !== 'async' && w.value !== 'sync')))
+        fail('An edge from a text line takes only kind=async.', s.line);
+      slide.links.push({
+        id: eid.value,
+        from: from.value,
+        to: to.value,
+        ...(label ? { label: label.value } : {}),
+        dashed: s.attrs.some(([, w]) => w.value === 'async'),
+        line: s.line,
+      });
+    } else if (
+      s.command === 'note' &&
+      textOf(s.attrs.find(([k]) => k === 'near')?.[1].value ?? '')
+    ) {
+      const near = s.attrs.find(([k]) => k === 'near')![1].value;
+      if (s.args.length !== 1 || !s.args[0].quoted || s.attrs.length !== 1)
+        fail(
+          `A note on a text line takes its text and near= only: note "Why" near=${near}.`,
+          s.line,
+        );
+      asides.push({ text: s.args[0].value, near, line: s.line });
     } else if (s.command === 'layout' && scope === id) {
       const mode = s.args[1]?.value;
       if ((mode !== 'row' && mode !== 'column') || s.args.length !== 2 || s.attrs.length)
@@ -226,6 +366,11 @@ function readSlide(head: Statement, lines: Statement[], shared: Statement[], fil
       );
     }
   }
+  if (slide.build && slide.states.length)
+    fail(
+      `Slide ${id} has a build line and state lines. Use one: build makes the steps from the bullets, state lines name each step.`,
+      slide.build.line,
+    );
   if (diagramLines.length) {
     const model = parseModel({ lines: [...shared, ...diagramLines] }, files);
     if (!model.objects.length)
@@ -244,9 +389,8 @@ function readSlide(head: Statement, lines: Statement[], shared: Statement[], fil
     fail(
       `Limit: ${MAX_BLOCKS} blocks on a slide; slide ${id} has ${slide.blocks.length}. Split it.`,
     );
-  const objects = new Set(
-    slide.blocks.flatMap(b => (b.kind === 'diagram' ? b.model.objects.map(o => o.id) : [])),
-  );
+  const model = slide.blocks.find((b): b is DiagramBlock => b.kind === 'diagram')?.model,
+    objects = new Set(model?.objects.map(o => o.id) ?? []);
   for (const b of slide.blocks)
     if (
       b.kind === 'text' &&
@@ -256,6 +400,53 @@ function readSlide(head: Statement, lines: Statement[], shared: Statement[], fil
         `Duplicate id ${b.id} on slide ${id}: a text block's id must differ from every other id.`,
         b.line,
       );
+  // A line id names a text block, or one of its `{#id}` lines.
+  const known = (ref: string) => {
+    const b = textOf(ref);
+    return b && (ref === b.id || b.items.some(it => `${b.id}.${it.anchor}` === ref));
+  };
+  const diagramIds = new Set([
+    ...objects,
+    ...(model?.edges.map(e => e.id) ?? []),
+    ...(model?.objects.flatMap(o => o.code?.ranges?.map(r => `${o.id}.${r.name}`) ?? []) ?? []),
+  ]);
+  const lineIds = () =>
+    [...texts.values()].flatMap(b => [
+      b.id,
+      ...b.items.flatMap(it => (it.anchor ? [`${b.id}.${it.anchor}`] : [])),
+    ]);
+  for (const a of asides) {
+    if (!known(a.near))
+      fail(`Unknown text line ${a.near} in note near=. Lines: ${lineIds().join(', ')}.`, a.line);
+    const b = textOf(a.near)!,
+      at = b.items.findIndex(it => `${b.id}.${it.anchor}` === a.near);
+    // The note goes under its line and the lines nested in it.
+    let end = at < 0 ? b.items.length : at + 1;
+    while (at >= 0 && end < b.items.length && b.items[end].level > b.items[at].level) end++;
+    b.items.splice(end, 0, {
+      kind: 'note',
+      level: at < 0 ? 0 : b.items[at].level + 1,
+      spans: readSpans(a.text),
+      line: 0,
+    });
+  }
+  for (const l of slide.links) {
+    for (const end of [l.from, l.to])
+      if (!known(end) && !objects.has(end))
+        fail(
+          `Unknown ${end} in edge ${l.id}. An edge on a slide joins a text line (${lineIds().join(', ')}) and a box (${[...objects].join(', ') || 'none'}).`,
+          l.line,
+        );
+    if (!!textOf(l.from) === !!textOf(l.to) && known(l.from) && known(l.to))
+      fail(`Edge ${l.id} joins two text lines. Join a text line and a box.`, l.line);
+  }
+  for (const st of slide.states)
+    for (const x of st.ids)
+      if (!known(x) && !diagramIds.has(x))
+        fail(
+          `Unknown id ${x} in state ${st.id}. A slide state names boxes, lines, code ranges, text blocks or text lines.`,
+          st.line,
+        );
   if (order) {
     const by = new Map(slide.blocks.map(b => [b.id, b]));
     for (const x of order.ids)
@@ -268,6 +459,29 @@ function readSlide(head: Statement, lines: Statement[], shared: Statement[], fil
     slide.blocks = [...listed, ...slide.blocks.filter(b => !listed.includes(b))];
   }
   return slide;
+}
+
+/** A `state` line in a slide; a second line with the same id adds to its ids. */
+function readState(s: Statement, states: SlideState[]): SlideState[] {
+  const fail = (message: string): never => {
+    throw new DslError(message, s.line);
+  };
+  const [sid, maybeLabel] = s.args;
+  if (!sid || sid.quoted || !isIdentifier(sid.value))
+    fail('A state needs an id: state s1 "Orders first" orders points.first.');
+  const label = maybeLabel?.quoted ? maybeLabel.value : undefined,
+    ids = s.args.slice(label === undefined ? 1 : 2).map(w => w.value);
+  for (const [k, w] of s.attrs)
+    if (k !== 'rest' || (w.value !== 'dim' && w.value !== 'plain'))
+      fail(`A state takes rest=dim|plain only; got ${k}=${w.value}.`);
+  const rest = s.attrs.find(([k]) => k === 'rest')?.[1].value as 'dim' | 'plain' | undefined;
+  const had = states.find(x => x.id === sid.value);
+  if (had) {
+    had.ids.push(...ids);
+    if (rest) had.rest = rest;
+    return [];
+  }
+  return [{ id: sid.value, label: label ?? sid.value, ids, rest: rest ?? 'dim', line: s.line }];
 }
 
 function readText(s: Statement, auto: string): TextBlock {
@@ -299,13 +513,27 @@ function readText(s: Statement, auto: string): TextBlock {
     fail(
       `Limit: ${MAX_BODY_LINES} lines and ${MAX_BODY_CHARS.toLocaleString('en-US')} characters in a text body. A slide holds far less; split it.`,
     );
+  const items = readProse(body),
+    anchors = new Map<string, number>();
+  for (const it of items) {
+    if (!it.anchor) continue;
+    const at = s.line + it.line,
+      first = anchors.get(it.anchor);
+    if (first !== undefined)
+      throw new DslError(
+        `Duplicate anchor {#${it.anchor}} in text ${id}: lines ${first} and ${at} both have it. Give each line its own anchor.`,
+        at,
+      );
+    anchors.set(it.anchor, at);
+  }
   return {
     kind: 'text',
     id,
     ...(heading !== undefined ? { heading } : {}),
-    items: readProse(body),
+    items,
     ...(color && color !== 'auto' ? { color } : {}),
     card: frame === 'box' || (frame !== 'none' && !!color && color !== 'auto'),
+    unsafe: unsafeLinks(body.join('\n')),
     line: s.line,
   };
 }
@@ -339,6 +567,10 @@ export function typeScale(page: Pick<Page, 'w' | 'h'>, b: number, appearance: Di
     /** Title slide. */
     cover: at(step(72)),
     coverSub: at(step(36)),
+    /** A reference badge's number, and the footer: the floor, or a little under the body. */
+    badge: Math.max(STEPS[0] * s, at(b) * 0.55),
+    /** Nested points and notes: a step under the body, never under the floor. */
+    nested: at(b - 1),
   };
 }
 
@@ -356,8 +588,14 @@ export function labelStep(page: Pick<Page, 'w' | 'h'>, appearance: DiagramAppear
 
 /** The widest a diagram's gaps grow on a slide with room to spare. */
 const ROOMY = 1.4;
-/** A row of cards stands at least this share of the free height, so a short row still fills. */
-const ROW_FILL = 0.6;
+
+/**
+ * The narrowest comfortable text column: about 28 characters of body text a line, at the 0.49 em
+ * an average character of running text takes in Inter. A larger diagram label that leaves the text
+ * narrower than this loses to a smaller label that does not.
+ */
+const MEASURE_CHARS = 28,
+  EM_PER_CHAR = 0.49;
 
 /** Where a band of blocks shorter than its region sits: this share of the room goes above it. */
 const LIFT = 0.38;
@@ -394,6 +632,8 @@ export interface PlacedDiagram extends Rect {
   /** Type size of the diagram's node titles. */
   label: number;
   scene: Scene;
+  /** The drawing it was cut from: a build step draws it again in an emphasis state. */
+  drawn: Drawn;
 }
 
 export type Placed = PlacedText | PlacedDiagram;
@@ -415,12 +655,63 @@ export interface SlideLayout {
   /** The fit search's diagram compiles and routed drawings: both bounded by count. */
   work: { compiles: number; routed: number };
   diagnostics: Diagnostic[];
+  /** The slide it draws: the source slide, or one part of a continued one. */
+  slide: Slide;
+  /** `why`, or `why~2` for the second part of a continued slide. */
+  name: string;
+  /** The steps a build or state lines make; none when the slide is one picture. */
+  steps: Step[];
+  /** Each reference's number and colors, by object id. */
+  refs: Map<string, RefMark>;
+  /** Where each referenced object's badge sits on the slide. */
+  marks: Array<{ id: string; x: number; y: number }>;
+  links: PlacedLink[];
+  footer?: { text: string; x: number; y: number; size: number };
+}
+
+/** A reference's number and colors: its phrase, its badge's disc and the number on it. */
+export interface RefMark {
+  n: number;
+  text: string;
+  fill: string;
+  on: string;
+}
+
+/** An `edge` from a text line, routed on the slide. */
+export interface PlacedLink {
+  id: string;
+  /** Text block and line it leaves from, and the object it reaches. */
+  block: string;
+  item?: number;
+  to: string;
+  path: string;
+  head: { x: number; y: number; angle: number };
+  label?: { text: string; x: number; y: number; w: number };
+  dashed: boolean;
+}
+
+/**
+ * One build step or state. Hidden content keeps its space; `focus` names what the step is about,
+ * and with `rest=dim` everything else fades, as `state` does in a diagram.
+ */
+export interface Step {
+  label: string;
+  /** Text items not yet shown, by block id; and whole blocks not yet shown. */
+  hidden: Map<string, Set<number>>;
+  hiddenBlocks: Set<string>;
+  /** Diagram ids in focus; none means the diagram draws as it is. */
+  focus: string[];
+  /** Text items in focus by block id, when the step fades the text round them. */
+  textFocus?: Map<string, Set<number>>;
+  rest: 'dim' | 'plain';
 }
 
 /** A drawn diagram at one spacing and one root variant, with its drawing's size. */
-interface Drawn {
+export interface Drawn {
   /** The drawing's markup, once it is routed; until then its box is an estimate. */
   svg?: string;
+  doc?: Diagram;
+  prefix?: string;
   w: number;
   h: number;
   /** The frame's corner in the drawing's own coordinates. */
@@ -514,13 +805,9 @@ function atSlideType(
  * `tight` closes its gaps a step; otherwise it is drawn at its gaps and at `ROOMY` times them,
  * so a sparse slide can spread it. The drawings are sized from their boxes, not routed.
  */
-async function drawDiagram(
-  block: DiagramBlock,
-  label: number,
-  tight: boolean,
-  search: Search,
-): Promise<Drawn[]> {
-  const key = `${label}:${tight}`;
+async function drawDiagram(block: DiagramBlock, label: number, tight: boolean): Promise<Drawn[]> {
+  const search = searchOf(block),
+    key = `${label}:${tight}`;
   if (!search.drawings.has(key))
     search.drawings.set(
       key,
@@ -549,7 +836,7 @@ async function drawDiagram(
             const scene = await compileParsed(atSlideType(m, k, gaps, widths, v.layout)),
               d: Drawn = { ...boxOf(scene), scene, label, variant: v.label };
             // The first drawing is routed, to learn what a frame adds round the boxes.
-            if (!search.margin) route(d, block.id, search);
+            if (!search.margin) routeDrawing(d, block.id, search);
             out.push(sized(d, search));
           }
         return out;
@@ -588,7 +875,7 @@ function sized(d: Drawn, search: Search): Drawn {
 }
 
 /** Route `d` and take its real frame. The first routed drawing sets the search's margin. */
-function route(d: Drawn, id: string, search: Search) {
+function routeDrawing(d: Drawn, id: string, search: Search) {
   if (d.svg) return d;
   search.routed++;
   const f = frameOf(d.scene, id),
@@ -603,20 +890,39 @@ function route(d: Drawn, id: string, search: Search) {
   return Object.assign(d, f);
 }
 
+/**
+ * The fit search by block. A drawing depends on its block alone, so the parts of a continued
+ * slide and every body size tried share its drawings, and its count of work.
+ */
+const searches = new WeakMap<DiagramBlock, Search>();
+
+const searchOf = (block: DiagramBlock) => {
+  if (!searches.has(block)) searches.set(block, { drawings: new Map(), compiles: 0, routed: 0 });
+  return searches.get(block)!;
+};
+
+/**
+ * The renderer paints a canvas rect FRAME_PAD past the drawing. The slide paints the page, and
+ * that rect would cover the text next to a cropped drawing (break-it C3), so it goes.
+ */
+const dropCanvas = (svg: string) =>
+  svg.replace(
+    /(<\/defs>\s*)<rect x="[-\d.]+" y="[-\d.]+" width="[\d.]+" height="[\d.]+" fill="[^"]+"\/>/,
+    '$1',
+  );
+
 /** The drawing of a compiled diagram as markup, cropped to its content (no frame padding). */
 function frameOf(scene: Scene, id: string) {
   const doc = projectScene(scene),
-    // The slide paints the page; the drawing's own canvas rect reaches FRAME_PAD past the crop
-    // and would cover the text next to it (break-it C3), so it goes.
-    svg = renderSvg(doc, { idPrefix: `slide-${id.replace(/[^A-Za-z0-9_-]/g, '-')}` }).replace(
-      /(<\/defs>\s*)<rect x="[-\d.]+" y="[-\d.]+" width="[\d.]+" height="[\d.]+" fill="[^"]+"\/>/,
-      '$1',
-    ),
+    prefix = `slide-${id.replace(/[^A-Za-z0-9_-]/g, '-')}`,
+    svg = dropCanvas(renderSvg(doc, { idPrefix: prefix })),
     box = /viewBox="([-\d.]+) ([-\d.]+) ([\d.]+) ([\d.]+)"/.exec(svg)!.slice(1).map(Number),
     keyed = !!doc.appearance.legend?.length || !!doc.appearance.footnotes?.length,
     bottom = keyed ? 0 : FRAME_PAD;
   return {
     svg,
+    doc,
+    prefix,
     scene,
     x: box[0] + FRAME_PAD,
     y: box[1] + FRAME_PAD,
@@ -633,6 +939,7 @@ function measureText(
   tight: boolean,
   asCard: boolean,
   look: ResolvedAppearance,
+  badges?: ReadonlyMap<string, number>,
 ): Omit<PlacedText, 'x' | 'y'> {
   const pad = asCard ? t.body * (tight ? 0.8 : 1.05) : 0,
     inner = width - 2 * pad,
@@ -644,6 +951,7 @@ function measureText(
           tight,
           headingFace: face,
           floor: t.floor,
+          nested: t.nested,
         })
       : undefined,
     body = layoutProse(b.items, inner, {
@@ -652,6 +960,8 @@ function measureText(
       tight,
       headingFace: face,
       floor: t.floor,
+      nested: t.nested,
+      ...(badges?.size ? { badges, badgeSize: t.badge } : {}),
     }),
     gap = heading ? t.body * (tight ? 0.35 : 0.55) : 0,
     card = asCard
@@ -692,6 +1002,8 @@ interface Candidate {
   over: Array<{ id: string; px: number; side: 'tall' | 'wide' }>;
   /** Share of the content area no block covers. */
   white: number;
+  /** A text column beside the diagram holds fewer than `MEASURE_CHARS` characters a line. */
+  cramped?: boolean;
   variant?: string;
   /** The drawing the diagram block uses. */
   drawn?: Drawn;
@@ -716,143 +1028,201 @@ function arrangementsFor(blocks: Block[]): Arrangement[] {
   return ['column'];
 }
 
-/**
- * Lay out one slide: the fit ladder of the design. 1. Try the arrangements. 2. Tighten spacing a
- * step. 3. Take the body type down a step, to the floor. A slide that still does not fit draws at
- * the floor and reports `overflow` for each block that runs out of its slot.
- */
-export async function layoutSlide(deck: Deck, slide: Slide): Promise<SlideLayout> {
+/** The title and subtitle at body step `b`, and the height they take. */
+function headerOf(deck: Deck, slide: Slide, b: number, tight: boolean) {
   const page = deck.page,
     look = resolveAppearance(deck.appearance),
     s = pageScale(page),
-    diagnostics: Diagnostic[] = [],
-    search: Search = { drawings: new Map(), compiles: 0, routed: 0 };
-  const header = (b: number, tight: boolean) => {
-    const t = typeScale(page, b, deck.appearance),
-      sp = spacing(s, tight),
-      width = page.w - 2 * sp.margin,
-      face = look.title.face as FaceId,
-      cover = !slide.blocks.length,
-      title = slide.title
-        ? layoutProse(
-            [{ kind: 'heading', level: 0, spans: [{ text: slide.title }], line: 0 }],
-            width * (cover ? 0.82 : 1),
-            {
-              size: t.body,
-              heading: cover ? t.cover : t.title,
-              tight: true,
-              headingFace: face,
-            },
-          )
-        : undefined,
-      sub = slide.subtitle
-        ? layoutProse(
-            [{ kind: 'para', level: 0, spans: [{ text: slide.subtitle }], line: 0 }],
-            width * (cover ? 0.82 : 1),
-            {
-              size: cover ? t.coverSub : t.subtitle,
-              heading: t.heading,
-              tight: true,
-            },
-          )
-        : undefined,
-      titleH = title ? title.h - t.body * 0.15 : 0,
-      subGap = title && sub ? (cover ? 28 : 18) * s : 0;
-    return { t, sp, title, sub, titleH, subGap, h: titleH + subGap + (sub?.h ?? 0) };
-  };
+    t = typeScale(page, b, deck.appearance),
+    sp = spacing(s, tight),
+    width = page.w - 2 * sp.margin,
+    face = look.title.face as FaceId,
+    cover = !slide.blocks.length,
+    title = slide.title
+      ? layoutProse(
+          [{ kind: 'heading', level: 0, spans: [{ text: slide.title }], line: 0 }],
+          width * (cover ? 0.82 : 1),
+          { size: t.body, heading: cover ? t.cover : t.title, tight: true, headingFace: face },
+        )
+      : undefined,
+    sub = slide.subtitle
+      ? layoutProse(
+          [{ kind: 'para', level: 0, spans: [{ text: slide.subtitle }], line: 0 }],
+          width * (cover ? 0.82 : 1),
+          { size: cover ? t.coverSub : t.subtitle, heading: t.heading, tight: true },
+        )
+      : undefined,
+    titleH = title ? title.h - t.body * 0.15 : 0,
+    subGap = title && sub ? (cover ? 28 : 18) * s : 0;
+  return { t, sp, title, sub, titleH, subGap, h: titleH + subGap + (sub?.h ?? 0) };
+}
 
-  const frame = (sp: ReturnType<typeof spacing>) => ({
-    x: sp.margin,
-    y: sp.top,
-    w: page.w - 2 * sp.margin,
-    h: page.h - sp.top - sp.margin * 0.85,
-  });
+const frameOn = (page: Pick<Page, 'w' | 'h'>, sp: ReturnType<typeof spacing>) => ({
+  x: sp.margin,
+  y: sp.top,
+  w: page.w - 2 * sp.margin,
+  h: page.h - sp.top - sp.margin * 0.85,
+});
 
-  const regionOf = (h: ReturnType<typeof header>) => {
-    const f = frame(h.sp),
-      top = f.y + (h.h ? h.h + h.sp.belowHeader : 0);
-    return { x: f.x, y: top, w: f.w, h: f.y + f.h - top };
-  };
+const regionOf = (page: Pick<Page, 'w' | 'h'>, h: ReturnType<typeof headerOf>) => {
+  const f = frameOn(page, h.sp),
+    top = f.y + (h.h ? h.h + h.sp.belowHeader : 0);
+  return { x: f.x, y: top, w: f.w, h: f.y + f.h - top };
+};
 
-  const modes: Arrangement[] = slide.arrange ? [slide.arrange.mode] : arrangementsFor(slide.blocks);
-  type Pick = { c: Candidate; b: number; tight: boolean; label: number };
-  let chosen: Pick | undefined, worst: Pick | undefined;
-  const diagram = slide.blocks.find((x): x is DiagramBlock => x.kind === 'diagram');
-  const total = (c: Candidate) => c.over.reduce((sum, o) => sum + o.px, 0),
-    best = (cs: Candidate[]) => cs.reduce((a, c) => (c.white < a.white - 1e-6 ? c : a)),
-    least = (cs: Candidate[]) => cs.reduce((a, c) => (total(c) < total(a) ? c : a));
-  /** Every arrangement at one rung of the ladder. */
-  const rung = async (b: number, tight: boolean, label: number) => {
-    const h = header(b, tight),
-      t = { ...h.t, label },
-      cands: Candidate[] = [];
-    for (const mode of modes)
-      cands.push(...(await arrange(mode, slide, regionOf(h), t, tight, look, s, search)));
-    return cands;
-  };
-  ladder: for (let b = BODY; b >= 0; b--)
-    for (const tight of [false, true]) {
-      const h = header(b, tight);
-      // The diagram takes the largest label step that fits, from LABEL_TOP and one step under
-      // the body down to the least step its annotations allow.
-      const labels = diagram
-        ? STEPS.filter(x => x <= LABEL_TOP)
-            .map(x => x * s)
-            .filter(x => x >= h.t.label - 1e-9 && x < h.t.body - 1e-9)
-            .reverse()
-        : [];
-      for (const label of labels.length ? labels : [h.t.label]) {
-        let cands = await rung(b, tight, label);
-        // Each rung tries every reading direction and fold until half the compiles are spent;
-        // then the best so far is kept, and the rest of the ladder only steps type.
-        if (diagram && !search.variant && search.compiles >= MAX_COMPILES / 2) {
-          const fits = cands.filter(c => !c.over.length);
-          search.variant = (fits.length ? best(fits) : least(cands)).drawn!.variant;
-        }
-        // A fit on estimated sizes holds once its drawing is routed, or the rung is tried again.
-        // A near miss is routed too: the estimate can run a little large.
-        for (;;) {
-          const fits = cands.filter(c => !c.over.length);
-          if (!fits.length) {
-            const near = least(cands),
-              d = near.drawn;
-            if (
-              !d ||
-              d.svg ||
-              search.routed >= MAX_ROUTED ||
-              total(near) > 0.15 * Math.max(d.w, d.h)
-            )
-              break;
-            route(d, diagram!.id, search);
-            cands = await rung(b, tight, label);
-            continue;
-          }
-          const top = best(fits);
-          if (!top.drawn || top.drawn.svg || search.routed >= MAX_ROUTED) {
-            chosen = { c: top, b, tight, label };
-            break ladder;
-          }
-          route(top.drawn, diagram!.id, search);
-          cands = await rung(b, tight, label);
-        }
-        worst = { c: least(cands), b, tight, label };
-        if (search.compiles >= MAX_COMPILES) break ladder;
+/** A slide placed at one body step, spacing and label size. */
+interface Fit {
+  c: Candidate;
+  b: number;
+  tight: boolean;
+  label: number;
+}
+
+/**
+ * Fit ladder steps 1 and 2 at body step `b`: each arrangement and diagram label size, then the
+ * same with tighter spacing. A fit with a cramped text column waits for a smaller label with a
+ * comfortable one. `worst` is the candidate that misses by least, for `overflow`.
+ */
+async function fitAt(deck: Deck, slide: Slide, b: number): Promise<{ fit?: Fit; worst: Fit }> {
+  const s = pageScale(deck.page),
+    diagram = slide.blocks.find((x): x is DiagramBlock => x.kind === 'diagram'),
+    search = diagram ? searchOf(diagram) : undefined;
+  let worst: Fit | undefined;
+  for (const tight of [false, true]) {
+    const h = headerOf(deck, slide, b, tight);
+    // The diagram takes the largest label step that fits, from LABEL_TOP and one step under the
+    // body down to the least step its annotations allow.
+    const labels = diagram
+      ? STEPS.filter(x => x <= LABEL_TOP)
+          .map(x => x * s)
+          .filter(x => x >= h.t.label - 1e-9 && x < h.t.body - 1e-9)
+          .reverse()
+      : [];
+    let cramped: Fit | undefined;
+    for (const label of labels.length ? labels : [h.t.label]) {
+      let cands = await rungAt(deck, slide, b, tight, label);
+      // Each rung tries every reading direction and fold until half the compiles are spent;
+      // then the best so far is kept, and the rest of the ladder only steps type.
+      if (search && !search.variant && search.compiles >= MAX_COMPILES / 2) {
+        const fits = cands.filter(c => !c.over.length);
+        search.variant = (fits.length ? best(fits) : least(cands)).drawn!.variant;
       }
+      // A fit on estimated sizes holds once its drawing is routed, or the rung is tried again.
+      // A near miss is routed too: the estimate can run a little large.
+      for (;;) {
+        const fits = cands.filter(c => !c.over.length),
+          roomy = fits.filter(c => !c.cramped);
+        if (!roomy.length) {
+          if (fits.length) {
+            cramped ??= { c: best(fits), b, tight, label };
+            break;
+          }
+          const near = least(cands),
+            d = near.drawn;
+          if (
+            !d ||
+            d.svg ||
+            search!.routed >= MAX_ROUTED ||
+            total(near) > 0.15 * Math.max(d.w, d.h)
+          )
+            break;
+          routeDrawing(d, diagram!.id, search!);
+          cands = await rungAt(deck, slide, b, tight, label);
+          continue;
+        }
+        const top = best(roomy);
+        if (!top.drawn || top.drawn.svg || search!.routed >= MAX_ROUTED)
+          return { fit: { c: top, b, tight, label }, worst: worst! };
+        routeDrawing(top.drawn, diagram!.id, search!);
+        cands = await rungAt(deck, slide, b, tight, label);
+      }
+      worst = { c: least(cands), b, tight, label };
+      if (search && search.compiles >= MAX_COMPILES) return { fit: cramped, worst };
     }
-  let pick = chosen ?? worst!;
-  // The pick's drawing is routed, and the slide laid out again with its real frame.
-  if (pick.c.drawn && !pick.c.drawn.svg) {
-    const d = route(pick.c.drawn, diagram!.id, search),
-      again = (await rung(pick.b, pick.tight, pick.label)).find(
-        c => c.drawn === d && c.arrangement === pick.c.arrangement,
-      )!;
-    pick = { ...pick, c: again };
+    if (cramped) return { fit: cramped, worst: worst! };
   }
-  pick.c.blocks = pick.c.blocks.map(p =>
-    p.kind === 'diagram' ? { ...p, svg: nested(pick.c.drawn!, p.x, p.y) } : p,
-  );
-  const h = header(pick.b, pick.tight),
-    f = frame(h.sp),
+  return { worst: worst! };
+}
+
+const total = (c: Candidate) => c.over.reduce((sum, o) => sum + o.px, 0),
+  best = (cs: Candidate[]) => cs.reduce((a, c) => (c.white < a.white - 1e-6 ? c : a)),
+  least = (cs: Candidate[]) => cs.reduce((a, c) => (total(c) < total(a) ? c : a));
+
+/** Every arrangement of `slide` at one rung of the ladder. */
+async function rungAt(deck: Deck, slide: Slide, b: number, tight: boolean, label: number) {
+  const look = resolveAppearance(deck.appearance),
+    s = pageScale(deck.page),
+    modes: Arrangement[] = slide.arrange ? [slide.arrange.mode] : arrangementsFor(slide.blocks),
+    h = headerOf(deck, slide, b, tight),
+    region = regionOf(deck.page, h),
+    t = { ...h.t, label },
+    cands: Candidate[] = [];
+  for (const mode of modes) cands.push(...(await arrange(mode, slide, region, t, tight, look, s)));
+  return cands;
+}
+
+/**
+ * The fit with its drawing routed: the slide laid out again at the same rung with the real
+ * frame, and the diagram's markup placed.
+ */
+async function routed(deck: Deck, slide: Slide, pick: Fit): Promise<Fit> {
+  const d = pick.c.drawn;
+  if (!d) return pick;
+  let c = pick.c;
+  if (!d.svg) {
+    const block = slide.blocks.find((x): x is DiagramBlock => x.kind === 'diagram')!;
+    routeDrawing(d, block.id, searchOf(block));
+    c = (await rungAt(deck, slide, pick.b, pick.tight, pick.label)).find(
+      x => x.drawn === d && x.arrangement === pick.c.arrangement,
+    )!;
+  }
+  return {
+    ...pick,
+    c: {
+      ...c,
+      blocks: c.blocks.map(p =>
+        p.kind === 'diagram' ? { ...p, svg: nested(d.svg!, d, p.x, p.y) } : p,
+      ),
+    },
+  };
+}
+
+/** The largest body step at which `slide` fits by the ladder, or -1 when none does. */
+async function largestBody(deck: Deck, slide: Slide) {
+  if (!slide.blocks.length) return BODY;
+  for (let b = BODY; b >= 0; b--) if ((await fitAt(deck, slide, b)).fit) return b;
+  return -1;
+}
+
+/**
+ * Lay out one slide: the fit ladder of the design. 1. Try the arrangements. 2. Tighten spacing a
+ * step. 3. Take the body type down a step, to the floor. With `body` (a step of `STEPS`), only
+ * that body size is tried: the size `layoutDeck` chose for the deck. A slide that does not fit
+ * reports `overflow` for each block that runs out of its slot.
+ */
+export async function layoutSlide(
+  deck: Deck,
+  slide: Slide,
+  body?: number,
+  name = slide.id,
+): Promise<SlideLayout> {
+  const page = deck.page,
+    look = resolveAppearance(deck.appearance),
+    diagnostics: Diagnostic[] = [];
+  let pick: Fit | undefined;
+  if (body === undefined) {
+    const b = await largestBody(deck, slide);
+    pick = (await fitAt(deck, slide, Math.max(0, b))).fit;
+    pick ??= (await fitAt(deck, slide, 0)).worst;
+  } else {
+    const r = await fitAt(deck, slide, body);
+    pick = r.fit ?? r.worst;
+  }
+  pick = await routed(deck, slide, pick);
+  const diagram = slide.blocks.find((x): x is DiagramBlock => x.kind === 'diagram'),
+    work = diagram ? searchOf(diagram) : { compiles: 0, routed: 0 };
+  const h = headerOf(deck, slide, pick.b, pick.tight),
+    f = frameOn(page, h.sp),
     cover = !slide.blocks.length,
     // A title slide stands a little above the middle; any other heading sits at the top.
     headY = cover ? f.y + Math.max(0, (f.h - h.h) * 0.42) : f.y;
@@ -870,7 +1240,7 @@ export async function layoutSlide(deck: Deck, slide: Slide): Promise<SlideLayout
     diagnostics.push({
       level: 'warning',
       code: 'overflow',
-      message: `Slide ${slide.id}: ${o.id} is ${Math.ceil(o.px)} px too ${o.side} at the floor size. ${
+      message: `Slide ${name}: ${o.id} is ${Math.ceil(o.px)} px too ${o.side} at ${pick.b ? `body ${Math.round(h.t.body)} px` : 'the floor size'}. ${
         o.id.endsWith('.diagram')
           ? 'Remove boxes, or move text to another slide.'
           : 'Remove a bullet or split the slide.'
@@ -882,44 +1252,55 @@ export async function layoutSlide(deck: Deck, slide: Slide): Promise<SlideLayout
     diagnostics.push({
       level: 'info',
       code: 'arrangement',
-      message: arrangementNote(slide, pick.c, h.t.body),
+      message: arrangementNote(slide, name, pick.c, h.t.body),
       line: slide.arrange?.line ?? slide.line,
       ids: [slide.id],
     });
   for (const p of pick.c.blocks)
     if (p.kind === 'diagram')
       diagnostics.push(...p.scene.diagnostics.filter(d => d.level !== 'info' || d.code !== 'fit'));
-  return {
+  const layout: SlideLayout = {
     id: slide.id,
+    name,
+    slide,
     page: { w: page.w, h: page.h },
     look,
     type: { ...h.t, label: pick.label },
     frame: f,
-    region: regionOf(h),
+    region: regionOf(page, h),
     ...(h.title ? { title: { layout: h.title, x: f.x, y: headY } } : {}),
     ...(h.sub ? { subtitle: { layout: h.sub, x: f.x, y: headY + h.titleH + h.subGap } } : {}),
     blocks: pick.c.blocks,
     arrangement: pick.c.arrangement,
     tight: pick.tight,
-    work: { compiles: search.compiles, routed: search.routed },
+    work: { compiles: work.compiles, routed: work.routed },
     diagnostics,
+    steps: [],
+    refs: new Map(),
+    marks: [],
+    links: [],
   };
+  layout.refs = refMarks(slide, look);
+  layout.marks = objectMarks(layout);
+  layout.links = placeLinks(slide, layout);
+  layout.steps = stepsOf(slide);
+  return layout;
 }
 
 /** `check`'s line for the chosen arrangement, with the `layout` line that changes it. */
-function arrangementNote(slide: Slide, c: Candidate, body: number) {
+function arrangementNote(slide: Slide, name: string, c: Candidate, body: number) {
   const id = slide.id,
     size = `body ${Math.round(body)} px`;
   switch (c.arrangement) {
     case 'text-left':
     case 'text-right':
-      return `Slide ${id}: text ${c.arrangement === 'text-left' ? 'left' : 'right'} of the diagram, ${size}${c.variant ? `, diagram ${c.variant}` : ''}. To stack them, write: layout ${id} column`;
+      return `Slide ${name}: text ${c.arrangement === 'text-left' ? 'left' : 'right'} of the diagram, ${size}${c.variant ? `, diagram ${c.variant}` : ''}. To stack them, write: layout ${id} column`;
     case 'text-above':
-      return `Slide ${id}: text above the diagram, ${size}${c.variant ? `, diagram ${c.variant}` : ''}. To set them side by side, write: layout ${id} row`;
+      return `Slide ${name}: text above the diagram, ${size}${c.variant ? `, diagram ${c.variant}` : ''}. To set them side by side, write: layout ${id} row`;
     case 'row':
-      return `Slide ${id}: blocks in a row, ${size}. To stack them, write: layout ${id} column`;
+      return `Slide ${name}: blocks in a row, ${size}. To stack them, write: layout ${id} column`;
     default:
-      return `Slide ${id}: blocks stacked, ${size}. To set them side by side, write: layout ${id} row`;
+      return `Slide ${name}: blocks stacked, ${size}. To set them side by side, write: layout ${id} row`;
   }
 }
 
@@ -932,20 +1313,20 @@ async function arrange(
   tight: boolean,
   look: ResolvedAppearance,
   s: number,
-  search: Search,
 ): Promise<Candidate[]> {
   if (mode === 'title') return [{ arrangement: 'title', blocks: [], over: [], white: 0 }];
   const sp = spacing(s, tight),
     texts = slide.blocks.filter((b): b is TextBlock => b.kind === 'text'),
     diagram = slide.blocks.find((b): b is DiagramBlock => b.kind === 'diagram'),
-    drawings = diagram ? await drawDiagram(diagram, t.label, tight, search) : [undefined],
+    drawings = diagram ? await drawDiagram(diagram, t.label, tight) : [undefined],
+    badges = refNumbers(slide),
     // In a row with a card, every block draws as a card, so their text and edges line up.
     rowCards = texts.some(b => b.card),
     // A line of body text reads best under about 80 characters.
     measure = Math.min(region.w, t.body * 40),
     minText = t.body * 9;
   const textStack = (width: number) => {
-    const placed = texts.map(b => measureText(b, width, t, tight, b.card, look));
+    const placed = texts.map(b => measureText(b, width, t, tight, b.card, look, badges));
     return {
       placed,
       h: placed.reduce((sum, p) => sum + p.h, 0) + sp.stack * Math.max(0, placed.length - 1),
@@ -955,6 +1336,7 @@ async function arrange(
   for (const d of drawings) {
     const over: Candidate['over'] = [],
       blocks: Placed[] = [];
+    let cramped = false;
     const place = (p: Omit<PlacedText, 'x' | 'y'>, x: number, y: number) =>
       blocks.push({ ...p, x, y });
     const placeDiagram = (x: number, y: number) =>
@@ -967,7 +1349,8 @@ async function arrange(
         h: d!.h,
         label: d!.label,
         scene: d!.scene,
-        // Filled in once the slide's pick is routed.
+        drawn: d!,
+        // Filled in once the slide's pick is routed (`routed`).
         svg: '',
       });
     const stackAt = (placed: Array<Omit<PlacedText, 'x' | 'y'>>, x: number, y: number) => {
@@ -982,6 +1365,7 @@ async function arrange(
       const dw = d!.w,
         tw = Math.min(region.w - sp.column - dw, t.body * 40);
       if (tw < minText) over.push({ id: diagram!.id, px: minText - tw, side: 'wide' });
+      cramped = tw < t.body * EM_PER_CHAR * MEASURE_CHARS;
       const stack = textStack(Math.max(tw, minText)),
         band = Math.max(stack.h, d!.h),
         y0 = region.y + Math.max(0, (region.h - band) * LIFT),
@@ -1006,8 +1390,9 @@ async function arrange(
       const n = slide.blocks.length,
         dw = d ? Math.min(d.w, region.w * 0.6) : 0,
         tw = (region.w - dw - sp.column * (n - 1)) / Math.max(1, texts.length),
-        placed = texts.map(b => measureText(b, tw, t, tight, rowCards, look)),
-        band = Math.max(d?.h ?? 0, ...placed.map(p => p.h), rowCards ? region.h * ROW_FILL : 0),
+        placed = texts.map(b => measureText(b, tw, t, tight, rowCards, look, badges)),
+        // Cards hug their text: as tall as the tallest card's content, equal across the row.
+        band = Math.max(d?.h ?? 0, ...placed.map(p => p.h)),
         y0 = region.y + Math.max(0, (region.h - band) * LIFT);
       let x = region.x,
         i = 0;
@@ -1030,12 +1415,16 @@ async function arrange(
       if (d && d.h > region.h) over.push({ id: diagram!.id, px: d.h - region.h, side: 'tall' });
     } else {
       // A stack, in block order: text at a readable measure, the diagram centred.
-      const placed = new Map(texts.map(b => [b, measureText(b, measure, t, tight, b.card, look)]));
+      const placed = new Map(
+        texts.map(b => [b, measureText(b, measure, t, tight, b.card, look, badges)]),
+      );
       const band =
         [...placed.values()].reduce((sum, p) => sum + p.h, 0) +
         (d?.h ?? 0) +
         sp.stack * (slide.blocks.length - 1);
-      let y = region.y + Math.max(0, (region.h - band) * LIFT);
+      // Text alone starts under the title; a stack with a diagram or a card centres optically.
+      const plain = !d && !texts.some(b => b.card);
+      let y = region.y + (plain ? 0 : Math.max(0, (region.h - band) * LIFT));
       for (const b of slide.blocks) {
         if (b.kind === 'diagram') {
           placeDiagram(region.x + Math.max(0, (region.w - d!.w) / 2), y);
@@ -1061,6 +1450,7 @@ async function arrange(
       blocks,
       over: dedupe(over),
       white: 1 - covered / (region.w * region.h),
+      ...(cramped ? { cramped } : {}),
       ...(d && d.variant !== 'as written' ? { variant: d.variant } : {}),
       ...(d ? { drawn: d } : {}),
     });
@@ -1099,14 +1489,545 @@ function dedupe(over: Candidate['over']) {
 }
 
 /** A drawing's root `<svg>` turned into a nested one placed at x, y, cropped to its content. */
-function nested(d: Drawn, x: number, y: number) {
-  return d.svg!.replace(
+function nested(svg: string, d: Drawn, x: number, y: number) {
+  return svg.replace(
     /^<svg [^>]*>/,
     `<svg x="${round(x)}" y="${round(y)}" width="${round(d.w)}" height="${round(d.h)}" viewBox="${d.x} ${d.y} ${d.w} ${d.h}" overflow="visible">`,
   );
 }
 
 const round = (n: number) => Math.round(n * 100) / 100;
+
+// --- References, links and steps --------------------------------------------------------------
+
+/** The ids a reference may name on a slide: its diagram's boxes and code ranges. */
+function referable(slide: Slide) {
+  const m = slide.blocks.find((b): b is DiagramBlock => b.kind === 'diagram')?.model;
+  return new Set([
+    ...(m?.objects.map(o => o.id) ?? []),
+    ...(m?.objects.flatMap(o => o.code?.ranges?.map(r => `${o.id}.${r.name}`) ?? []) ?? []),
+  ]);
+}
+
+const textBlocks = (slide: Slide) => slide.blocks.filter((b): b is TextBlock => b.kind === 'text');
+
+/** Each referenced object's number, in the order the slide's text first names them. */
+function refNumbers(slide: Slide) {
+  const ok = referable(slide),
+    out = new Map<string, number>();
+  for (const b of textBlocks(slide))
+    for (const id of proseRefs(b.items)) if (ok.has(id) && !out.has(id)) out.set(id, out.size + 1);
+  return out;
+}
+
+/** A reference's colors: its object's color family, or the theme's link ink. */
+function refMarks(slide: Slide, look: ResolvedAppearance) {
+  const m = slide.blocks.find((b): b is DiagramBlock => b.kind === 'diagram')?.model,
+    out = new Map<string, RefMark>();
+  for (const [id, n] of refNumbers(slide)) {
+    const o = m?.objects.find(x => x.id === id),
+      range = m?.objects
+        .flatMap(x => x.code?.ranges?.map(r => ({ id: `${x.id}.${r.name}`, color: r.color })) ?? [])
+        .find(r => r.id === id),
+      family = o ? (o.color !== 'auto' ? o.color : undefined) : range?.color;
+    if (family) {
+      const fill = swatchFor(look, family, look.dark ? 400 : 600).fill;
+      out.set(id, {
+        n,
+        text: ensureContrast(
+          swatchFor(look, family, look.dark ? 300 : 700).fill,
+          look.canvas,
+          CONTRAST.connection,
+        ),
+        fill,
+        on: ensureContrast(look.canvas, fill, 4.5),
+      });
+    } else {
+      const ink = linkInk(look, look.canvas);
+      out.set(id, { n, text: ink, fill: ink, on: look.canvas });
+    }
+  }
+  return out;
+}
+
+/** Where each referenced object's badge sits: a box's top-left corner, a code range's left edge. */
+function objectMarks(layout: SlideLayout) {
+  const p = layout.blocks.find((b): b is PlacedDiagram => b.kind === 'diagram');
+  if (!p) return [];
+  const rects = new Map<string, Rect>(p.scene.objects.map(o => [o.id, o])),
+    at = (x: number, y: number) => ({ x: p.x + x - p.drawn.x, y: p.y + y - p.drawn.y });
+  return [...layout.refs.keys()].flatMap(id => {
+    const o = p.scene.byId.get(id);
+    if (o) return [{ id, ...at(o.x, o.y) }];
+    const r = rangeRect(p.drawn.doc!, p.scene.look, rects, id);
+    return r ? [{ id, ...at(r.x, r.y + r.h / 2) }] : [];
+  });
+}
+
+/** The text block an id names, alone or as `<text>.<anchor>`, and the item the anchor marks. */
+function lineOf(slide: Slide, ref: string) {
+  const b = textBlocks(slide).find(x => ref === x.id || ref.startsWith(x.id + '.'));
+  if (!b) return undefined;
+  const item = b.items.findIndex(it => `${b.id}.${it.anchor}` === ref);
+  return { block: b, item: item < 0 ? undefined : item };
+}
+
+/** An item and the deeper items under it. */
+function itemWithChildren(items: ProseItem[], at: number) {
+  const out = [at];
+  for (let i = at + 1; i < items.length && items[i].level > items[at].level; i++) out.push(i);
+  return out;
+}
+
+/**
+ * Route each `edge` between a text line and a box on the slide, with the router `route()` uses:
+ * the text block and every box of the diagram are obstacles, so the line leaves the text from the
+ * side that faces the box and goes round what is in the way.
+ */
+function placeLinks(slide: Slide, layout: SlideLayout): PlacedLink[] {
+  const d = layout.blocks.find((b): b is PlacedDiagram => b.kind === 'diagram');
+  if (!d || !slide.links.length) return [];
+  const boxes = d.scene.objects
+    .filter(o => o.type === 'node')
+    .map(o => ({
+      id: o.id,
+      x: d.x + o.x - d.drawn.x,
+      y: d.y + o.y - d.drawn.y,
+      width: o.w,
+      height: o.h,
+    }));
+  const out: PlacedLink[] = [];
+  for (const l of slide.links) {
+    const fromText = !!lineOf(slide, l.from),
+      line = lineOf(slide, fromText ? l.from : l.to),
+      other = fromText ? l.to : l.from,
+      p = layout.blocks.find((b): b is PlacedText => b.kind === 'text' && b.id === line?.block.id),
+      box = boxes.find(b => b.id === other);
+    if (!line || !p || !box) continue;
+    const first = p.body.lines.find(x => x.item === line.item),
+      at = first ? p.bodyY + first.y + first.h / 2 : p.h / 2,
+      cx = box.x + box.width / 2,
+      inkW = Math.min(p.w, p.body.w + 2 * p.pad),
+      side = cx >= p.x + inkW ? 'right' : cx <= p.x ? 'left' : undefined,
+      // The text as drawn, its widest line and a little room, not the whole column it was given.
+      text = { id: '__text', x: p.x, y: p.y, width: inkW + layout.type.body * 0.4, height: p.h };
+    const routed = route({
+      nodes: [text, ...boxes],
+      edges: [
+        {
+          id: l.id,
+          source: fromText ? '__text' : other,
+          target: fromText ? other : '__text',
+          ...(l.label ? { label: l.label } : {}),
+          ...(side && fromText ? { sourceSide: side, sourceAt: at } : {}),
+          ...(side && !fromText ? { targetSide: side, targetAt: at } : {}),
+        },
+      ],
+    }).edges[l.id];
+    if (!routed?.points.length) continue;
+    const [a, b] = routed.points.slice(-2);
+    out.push({
+      id: l.id,
+      block: p.id,
+      ...(line.item !== undefined ? { item: line.item } : {}),
+      to: other,
+      path: routed.path,
+      head: { x: b.x, y: b.y, angle: Math.atan2(b.y - a.y, b.x - a.x) },
+      ...(l.label && routed.label
+        ? {
+            label: {
+              text: l.label,
+              x: routed.label.x + routed.label.width / 2,
+              y: routed.label.y + routed.label.height / 2,
+              w:
+                measureWidth(l.label, { face: 'sans-400', size: layout.type.floor }) +
+                12 * pageScale(layout.page),
+            },
+          }
+        : {}),
+      dashed: l.dashed,
+    });
+  }
+  return out;
+}
+
+const isList = (it: ProseItem) => it.kind === 'bullet' || it.kind === 'number';
+
+/**
+ * A text block's top-level points: each starts at a top-level bullet or numbered item and holds
+ * the items under it. `lead` is what comes before the first point.
+ */
+function pointsOf(items: ProseItem[]) {
+  const points: number[][] = [],
+    lead: number[] = [];
+  items.forEach((it, i) => {
+    if (isList(it) && it.level === 0) points.push([i]);
+    else (points.at(-1) ?? lead).push(i);
+  });
+  return { lead, points };
+}
+
+/**
+ * The steps of a slide. State lines: one step each, everything shown, the named ids in focus.
+ * `build`: step k shows points (or blocks) 1 to k and puts the references of point k in focus.
+ * Nothing moves between steps: hidden content keeps its space.
+ */
+function stepsOf(slide: Slide): Step[] {
+  const texts = textBlocks(slide),
+    ok = referable(slide);
+  if (slide.states.length)
+    return slide.states.map(st => {
+      const textFocus = new Map<string, Set<number>>(texts.map(b => [b.id, new Set<number>()]));
+      for (const x of st.ids) {
+        const line = lineOf(slide, x);
+        if (!line) continue;
+        const items =
+          line.item === undefined
+            ? line.block.items.map((_, i) => i)
+            : itemWithChildren(line.block.items, line.item);
+        for (const i of items) textFocus.get(line.block.id)!.add(i);
+      }
+      return {
+        label: st.label,
+        hidden: new Map(),
+        hiddenBlocks: new Set(),
+        focus: st.ids.filter(x => !lineOf(slide, x)),
+        textFocus,
+        rest: st.rest,
+      };
+    });
+  if (!slide.build) return [];
+  const bullets = texts.some(b => pointsOf(b.items).points.length),
+    by = slide.build.by ?? (bullets ? 'bullet' : 'block');
+  const refsIn = (b: TextBlock, items: number[]) =>
+    [...new Set(proseRefs(items.map(i => b.items[i])))].filter(id => ok.has(id));
+  if (by === 'block')
+    return slide.blocks.map((block, k) => ({
+      label: `${k + 1} of ${slide.blocks.length}`,
+      hidden: new Map(),
+      hiddenBlocks: new Set(slide.blocks.slice(k + 1).map(b => b.id)),
+      focus:
+        block.kind === 'text'
+          ? refsIn(
+              block,
+              block.items.map((_, i) => i),
+            )
+          : [],
+      rest: 'dim' as const,
+    }));
+  const units = texts.flatMap(b => pointsOf(b.items).points.map(items => ({ b, items })));
+  return units.map((u, k) => {
+    const hidden = new Map<string, Set<number>>();
+    for (const later of units.slice(k + 1)) {
+      if (!hidden.has(later.b.id)) hidden.set(later.b.id, new Set());
+      for (const i of later.items) hidden.get(later.b.id)!.add(i);
+    }
+    return {
+      label: `${k + 1} of ${units.length}`,
+      hidden,
+      hiddenBlocks: new Set<string>(),
+      focus: refsIn(u.b, u.items),
+      rest: 'dim' as const,
+    };
+  });
+}
+
+// --- The deck ----------------------------------------------------------------------------------
+
+/**
+ * The deck's body stays between these steps (30 and 40 px at 1080 high): the median slide sets
+ * it, and a slide that needs less continues instead of pulling the deck down.
+ */
+export const DECK_BODY = { least: STEPS.indexOf(30), most: STEPS.indexOf(40) };
+
+export interface DeckLayout {
+  deck: Deck;
+  /** The deck's body step, an index into `STEPS`. */
+  body: number;
+  /** Every slide in order, a continued slide as its parts. */
+  slides: SlideLayout[];
+  diagnostics: Diagnostic[];
+}
+
+/**
+ * A slide's units of continuation: its text blocks, each cut at its top-level points. The diagram
+ * is not one: every part of a continued slide shows it, so the points keep walking the picture.
+ */
+interface Unit {
+  block: Block;
+  items: number[];
+}
+
+function unitsOf(slide: Slide): Unit[] {
+  return slide.blocks.flatMap((block): Unit[] => {
+    if (block.kind === 'diagram') return [];
+    const { lead, points } = pointsOf(block.items);
+    if (!points.length) return [{ block, items: block.items.map((_, i) => i) }];
+    points[0].unshift(...lead);
+    return points.map(items => ({ block, items }));
+  });
+}
+
+/** Part `n` of a continued slide: its units, with "(continued)" after the title from part 2. */
+function partOf(slide: Slide, units: Unit[], n: number): Slide {
+  const blocks = slide.blocks.flatMap((block): Block[] => {
+    if (block.kind === 'diagram') return [block];
+    const mine = units.filter(u => u.block === block);
+    if (!mine.length) return [];
+    const items = mine.flatMap(u => u.items).sort((a, b) => a - b),
+      first = items[0] === unitsOf({ ...slide, blocks: [block] })[0].items[0];
+    return [
+      {
+        ...block,
+        items: items.map(i => block.items[i]),
+        ...(first && block.heading !== undefined
+          ? { heading: block.heading }
+          : { heading: undefined }),
+      },
+    ];
+  });
+  const part = { ...slide, blocks };
+  // An edge or a state that names a `{#id}` line belongs to the part that holds that line.
+  const gone = (ref: string) =>
+    lineOf(slide, ref)?.item !== undefined && lineOf(part, ref)?.item === undefined;
+  return {
+    ...part,
+    title: n > 1 ? `${slide.title} (continued)` : slide.title,
+    ...(n > 1 ? { subtitle: undefined, say: [] } : {}),
+    links: slide.links.filter(l => !gone(l.from) && !gone(l.to)),
+    states: slide.states.map(st => ({ ...st, ids: st.ids.filter(x => !gone(x)) })),
+  };
+}
+
+/**
+ * Fit ladder step 4: a slide that does not fit at the floor continues on the next slide at a
+ * block or top-level bullet boundary. Each part takes as many units as fit at body step `body`.
+ */
+async function continueSlide(deck: Deck, slide: Slide, body: number) {
+  const units = unitsOf(slide);
+  if (units.length < 2) return [{ part: slide, name: slide.id }];
+  const parts: Slide[] = [],
+    // A part is cut where it still fits at normal spacing; tight spacing is for slides that must.
+    roomy = async (part: Slide) => (await fitAt(deck, part, body)).fit?.tight === false;
+  let cur: Unit[] = [];
+  for (const u of units) {
+    const trial = [...cur, u];
+    if (!cur.length || (await roomy(partOf(slide, trial, parts.length + 1)))) cur = trial;
+    else {
+      parts.push(partOf(slide, cur, parts.length + 1));
+      cur = [u];
+    }
+  }
+  parts.push(partOf(slide, cur, parts.length + 1));
+  // The greedy cut fills the first parts to the brim; the same number of parts, evened out by
+  // lines, reads better when each still fits.
+  const even = balanced(units, parts.length).map((us, i) => partOf(slide, us, i + 1));
+  let fits = even.length === parts.length;
+  for (const part of even) fits &&= await roomy(part);
+  return (fits ? even : parts).map((part, i) => ({
+    part,
+    name: i ? `${slide.id}~${i + 1}` : slide.id,
+  }));
+}
+
+/** Units cut into `n` runs with about the same number of items. */
+function balanced(units: Unit[], n: number): Unit[][] {
+  const size = (u: Unit) => u.items.length,
+    total = units.reduce((sum, u) => sum + size(u), 0),
+    out: Unit[][] = [[]];
+  let used = 0;
+  for (const [i, u] of units.entries()) {
+    const left = units.length - i;
+    // Start the next run when this one has its share, keeping a unit for every run still to come.
+    if (
+      out.at(-1)!.length &&
+      out.length < n &&
+      (used + size(u) / 2 > (total * out.length) / n || left <= n - out.length)
+    )
+      out.push([]);
+    out.at(-1)!.push(u);
+    used += size(u);
+  }
+  return out;
+}
+
+/**
+ * Lay out a deck with one body size for every slide. Each slide with blocks finds the largest
+ * step at which it fits by the ladder; the deck takes the median of those, kept between
+ * `DECK_BODY.least` and `.most`. A slide that does not fit at the deck's body continues on
+ * further slides, so one dense slide does not shrink the rest. Title slides and slide titles keep
+ * their fixed roles. With `config fit=strict`, a slide that would continue is an error instead.
+ */
+export async function layoutDeck(deck: Deck): Promise<DeckLayout> {
+  const diagnostics: Diagnostic[] = [],
+    best: number[] = [];
+  for (const slide of deck.slides) best.push(await largestBody(deck, slide));
+  const own = best.filter((_, i) => deck.slides[i].blocks.length).sort((a, b) => a - b),
+    // The lower median of an even count: the deck leans small rather than continue more slides.
+    median = own.length ? own[Math.floor((own.length - 1) / 2)] : DECK_BODY.most,
+    body = Math.max(DECK_BODY.least, Math.min(DECK_BODY.most, median));
+  const parts: Array<{ part: Slide; name: string; source: Slide }> = [];
+  for (const [i, slide] of deck.slides.entries()) {
+    if (best[i] >= body || !slide.blocks.length || deck.strict)
+      parts.push({ part: slide, name: slide.id, source: slide });
+    else
+      for (const p of await continueSlide(deck, slide, body)) parts.push({ ...p, source: slide });
+    if (parts.length > MAX_SLIDES)
+      throw new DslError(
+        `Limit: ${MAX_SLIDES} slides. Slide ${slide.id} continues past it; split the deck.`,
+        slide.line,
+      );
+  }
+  const slides: SlideLayout[] = [];
+  for (const p of parts) slides.push(await layoutSlide(deck, p.part, body, p.name));
+  const t = typeScale(deck.page, body, deck.appearance);
+  for (const [i, slide] of deck.slides.entries()) {
+    if (!deck.strict || !slide.blocks.length || best[i] >= body) continue;
+    diagnostics.push({
+      level: 'error',
+      code: 'overflow',
+      message:
+        best[i] < 0
+          ? `Slide ${slide.id} does not fit at the ${STEPS[0]} px floor, and fit=strict does not continue a slide. Remove a bullet or split the slide.`
+          : `Slide ${slide.id} fits only at body ${STEPS[best[i]]} px, under the deck's ${STEPS[body]} px, and fit=strict does not continue a slide. Remove a bullet or split the slide.`,
+      line: slide.line,
+      ids: [slide.id],
+    });
+  }
+  let cut = 0;
+  for (const [i, l] of slides.entries()) {
+    const n = i + 1;
+    diagnostics.push(...l.diagnostics, ...pointNotes(l));
+    if (deck.page.footer && l.arrangement !== 'title') {
+      const text = fitFooter(
+        expandFooter(deck.page.footer, deck.title, n, slides.length),
+        l.frame.w,
+        t.floor,
+      );
+      if (text.cut) cut++;
+      l.footer = {
+        text: text.text,
+        x: l.frame.x,
+        y: (l.frame.y + l.frame.h + l.page.h) / 2,
+        size: t.floor,
+      };
+    }
+  }
+  if (cut) diagnostics.push(footerLong(deck.page, cut, 'slide'));
+  for (const slide of deck.slides) diagnostics.push(...slideNotes(slide));
+  // A continued slide's parts share its diagram, and with it the diagram's notes: say each once.
+  const said = new Set<string>();
+  const once = diagnostics.filter(d => {
+    const key = `${d.level}|${d.code}|${d.line}|${d.message}`;
+    return !said.has(key) && !!said.add(key);
+  });
+  return { deck, body, slides, diagnostics: once };
+}
+
+/** A footer with `{title}`, `{n}` and `{total}` filled in. */
+export const expandFooter = (footer: string, title: string | undefined, n: number, total: number) =>
+  footer
+    .replace(/\{title\}/g, title ?? '')
+    .replace(/\{n\}/g, String(n))
+    .replace(/\{total\}/g, String(total));
+
+/** The footer as drawn: cut with an ellipsis when it is wider than `width` at `size`. */
+export function fitFooter(text: string, width: number, size: number) {
+  const fitted = truncateText(text, width, { face: 'sans-400', size });
+  return { text: fitted, cut: fitted !== text };
+}
+
+/** `footer-long`: the expanded footer is wider than the content on `count` pages. */
+export const footerLong = (page: Page, count: number, noun: string): Diagnostic => ({
+  level: 'warning',
+  code: 'footer-long',
+  message: `The footer is wider than the page's content on ${count} ${noun}${count === 1 ? '' : 's'}, so it ends in an ellipsis. Shorten footer= or the title it expands.`,
+  line: page.line,
+  ids: [],
+});
+
+/** `title-wraps` and `long-point` on a laid-out slide. */
+function pointNotes(l: SlideLayout): Diagnostic[] {
+  const out: Diagnostic[] = [];
+  const titleLines = l.title?.layout.lines.length ?? 0;
+  if (titleLines > 2)
+    out.push({
+      level: 'warning',
+      code: 'title-wraps',
+      message: `Slide ${l.name}: the title runs to ${titleLines} lines. Say the claim in fewer words, and move the rest to the subtitle.`,
+      line: l.slide.line,
+      ids: [l.slide.id],
+    });
+  for (const p of l.blocks) {
+    if (p.kind !== 'text') continue;
+    const b = textBlocks(l.slide).find(x => x.id === p.id)!,
+      counts = new Map<number, number>(),
+      points = pointsOf(b.items).points;
+    for (const line of p.body.lines) counts.set(line.item, (counts.get(line.item) ?? 0) + 1);
+    for (const [i, n] of counts) {
+      const it = b.items[i];
+      if (!isList(it) || n <= 2) continue;
+      out.push({
+        level: 'warning',
+        code: 'long-point',
+        message: `Slide ${l.name}: ${it.level ? 'a line under ' : ''}point ${points.findIndex(pt => pt.includes(i)) + 1} of ${b.id} runs to ${n} lines. Keep a point to two lines: cut words, or move detail to a nested bullet or a say line.`,
+        line: b.line + it.line,
+        ids: [l.slide.id, b.id],
+      });
+    }
+  }
+  return out;
+}
+
+/** `many-points` and `ref-missing` on a source slide. */
+function slideNotes(slide: Slide): Diagnostic[] {
+  const out: Diagnostic[] = [],
+    texts = textBlocks(slide),
+    points = texts.reduce((n, b) => n + pointsOf(b.items).points.length, 0);
+  if (points > 6)
+    out.push({
+      level: 'warning',
+      code: 'many-points',
+      message: `Slide ${slide.id} has ${points} points. Keep six or fewer: merge points, or split the slide.`,
+      line: slide.line,
+      ids: [slide.id],
+    });
+  const ok = referable(slide);
+  for (const b of texts)
+    for (const it of b.items)
+      for (const sp of it.spans)
+        if (sp.ref && !ok.has(sp.ref))
+          out.push({
+            level: 'warning',
+            code: 'ref-missing',
+            message: `Slide ${slide.id}: [${sp.text}](@${sp.ref}) names ${sp.ref}, which is not on this slide. ${
+              ok.size ? `Name one of ${[...ok].join(', ')}, ` : 'Add a node with that id, '
+            }or write the phrase without @.`,
+            line: b.line + it.line,
+            ids: [slide.id, b.id],
+          });
+  return out;
+}
+
+/**
+ * The slide `name` names in a laid-out deck (`why`, `why~2`), and its step from `why@2`
+ * (1-based); the first slide when there is no name.
+ */
+export function pickLayout(deck: DeckLayout, target?: string) {
+  const [name, at] = (target ?? '').split('@');
+  const layout = name ? deck.slides.find(l => l.name === name) : deck.slides[0];
+  if (!layout)
+    throw new DslError(`No slide ${name}. Slides: ${deck.slides.map(l => l.name).join(', ')}.`);
+  if (at === undefined) return { layout, step: undefined };
+  const k = Number(at);
+  if (!Number.isInteger(k) || k < 1 || k > layout.steps.length)
+    throw new DslError(
+      layout.steps.length
+        ? `Slide ${layout.name} has steps 1 to ${layout.steps.length}; got @${at}.`
+        : `Slide ${layout.name} has no build or state steps; draw it without @${at}.`,
+    );
+  return { layout, step: k - 1 };
+}
 
 // --- Drawing -----------------------------------------------------------------------------------
 
@@ -1124,18 +2045,26 @@ export function slideFaces(layout: SlideLayout): FaceId[] {
   return [...faces];
 }
 
-/** The slide as one SVG: the page in the theme's canvas color, the heading, and each block. */
-export function slideSvg(layout: SlideLayout, fontCss = ''): string {
+/**
+ * The slide as one SVG: the page in the theme's canvas color, the heading, each block, badges,
+ * lines from text and the footer. With `step`, it draws that build step or state: hidden content
+ * is left out where it stands and the diagram draws in the step's emphasis state, so nothing moves.
+ */
+export function slideSvg(layout: SlideLayout, fontCss = '', step?: number): string {
   const { w, h } = layout.page,
     look = layout.look,
+    at = step === undefined ? undefined : layout.steps[step],
+    refInk = (id: string) =>
+      layout.refs.get(id) ?? { text: look.text, fill: look.muted, on: look.canvas },
     ink = {
       text: look.text,
       muted: look.muted,
       link: linkInk(look, look.canvas),
       code: swatchFor(look, 'slate', look.dark ? 800 : 100, 'group').fill,
+      ref: refInk,
     },
     out = [
-      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" data-slide="${esc(layout.id)}" data-theme="${look.theme}">`,
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" data-slide="${esc(layout.name)}"${at ? ` data-step="${step! + 1}"` : ''} data-theme="${look.theme}">`,
       `<defs><style>${fontCss}text.code-text{font-variant-ligatures:none}</style></defs>`,
       `<rect width="${w}" height="${h}" fill="${look.canvas}"/>`,
     ];
@@ -1154,11 +2083,22 @@ export function slideSvg(layout: SlideLayout, fontCss = ''): string {
         text: look.muted,
       }),
     );
+  // What this step shows: references in shown text draw their badges on the diagram.
+  const shown = (block: string, item: number) =>
+    !at?.hiddenBlocks.has(block) && !at?.hidden.get(block)?.has(item);
+  const fadeText = (block: string, item: number) =>
+    at?.rest === 'dim' && !!at.textFocus && !at.textFocus.get(block)?.has(item);
+  const visibleRefs = new Set<string>();
   for (const b of layout.blocks) {
     if (b.kind === 'diagram') {
-      out.push(`<g data-block="${esc(b.id)}">${b.svg}</g>`);
+      if (at?.hiddenBlocks.has(b.id)) continue;
+      out.push(`<g data-block="${esc(b.id)}">${at ? stepDrawing(b, at) : b.svg}</g>`);
       continue;
     }
+    if (at?.hiddenBlocks.has(b.id)) continue;
+    for (const line of b.body.lines)
+      if (shown(b.id, line.item))
+        for (const r of line.runs) if (r.mark === 'badge' && r.ref) visibleRefs.add(r.ref);
     out.push(`<g data-block="${esc(b.id)}">`);
     if (b.card)
       out.push(
@@ -1168,10 +2108,60 @@ export function slideSvg(layout: SlideLayout, fontCss = ''): string {
       out.push(
         proseSvg(b.heading, b.x + b.pad, b.y + b.pad, { ...ink, text: b.card?.ink ?? look.text }),
       );
-    out.push(proseSvg(b.body, b.x + b.pad, b.y + b.bodyY, ink), '</g>');
+    out.push(
+      proseSvg(b.body, b.x + b.pad, b.y + b.bodyY, ink, {
+        hidden: i => !shown(b.id, i),
+        faded: i => fadeText(b.id, i),
+        fade: CONTEXT_FADE,
+      }),
+      '</g>',
+    );
   }
+  const s = pageScale(layout.page),
+    stroke = round(Math.max(1.5, 2 * s));
+  for (const l of layout.links) {
+    if (!shown(l.block, l.item ?? -1) || at?.hiddenBlocks.has(`${layout.slide.id}.diagram`))
+      continue;
+    const a = l.head,
+      len = 14 * s,
+      wing = (sign: number) => ({
+        x: a.x - len * Math.cos(a.angle) + sign * len * 0.45 * Math.sin(a.angle),
+        y: a.y - len * Math.sin(a.angle) - sign * len * 0.45 * Math.cos(a.angle),
+      }),
+      [p, q] = [wing(1), wing(-1)];
+    out.push(
+      `<g data-link="${esc(l.id)}"${fadeText(l.block, l.item ?? -1) ? ` opacity="${CONTEXT_FADE}"` : ''}>`,
+      `<path d="${l.path}" fill="none" stroke="${look.connection}" stroke-width="${stroke}"${l.dashed ? ` stroke-dasharray="${round(8 * s)} ${round(6 * s)}"` : ''}/>`,
+      `<path d="M${round(p.x)},${round(p.y)} L${round(a.x)},${round(a.y)} L${round(q.x)},${round(q.y)} Z" fill="${look.connection}"/>`,
+    );
+    if (l.label)
+      out.push(
+        `<rect x="${round(l.label.x - l.label.w / 2)}" y="${round(l.label.y - layout.type.floor * 0.7)}" width="${round(l.label.w)}" height="${round(layout.type.floor * 1.4)}" fill="${look.canvas}"/>`,
+        `<text x="${round(l.label.x)}" y="${round(l.label.y)}" dominant-baseline="central" text-anchor="middle" ${fontAttrs('sans-400', layout.type.floor)} fill="${look.muted}">${esc(l.label.text)}</text>`,
+      );
+    out.push('</g>');
+  }
+  // A referenced object carries its phrase's badge once the phrase is on the slide.
+  for (const m of layout.marks) {
+    const ref = layout.refs.get(m.id);
+    if (!ref || (at && !visibleRefs.has(m.id))) continue;
+    out.push(badgeAt(m.x, m.y, ref.n, layout.type.badge, ref, look.canvas));
+  }
+  if (layout.footer)
+    out.push(
+      `<text x="${round(layout.footer.x)}" y="${round(layout.footer.y)}" dominant-baseline="central" ${fontAttrs('sans-400', layout.footer.size)} fill="${look.muted}" data-footer="">${esc(layout.footer.text)}</text>`,
+    );
   out.push('</svg>\n');
   return out.join('\n');
+}
+
+/** The diagram drawn in a step's emphasis state, by `withState`, at the same place and size. */
+function stepDrawing(b: PlacedDiagram, step: Step) {
+  if (!step.focus.length && !step.textFocus) return b.svg;
+  const doc = b.drawn.doc!,
+    state = { id: '__step', label: step.label, ids: step.focus, rest: step.rest },
+    focused = withState({ ...doc, appearance: { ...doc.appearance, states: [state] } }, '__step');
+  return nested(dropCanvas(renderSvg(focused, { idPrefix: b.drawn.prefix })), b.drawn, b.x, b.y);
 }
 
 const esc = (s: string) =>

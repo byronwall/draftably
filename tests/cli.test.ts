@@ -93,7 +93,7 @@ describe('check --metrics', () => {
     expect((await run('inspect', deck, '--png', png)).code).toBe(0);
     const checked = await run('check', png);
     expect(checked.code).toBe(0);
-    expect(checked.out).toContain('OK: 1 slide.');
+    expect(checked.out).toMatch(/OK: 1 slide\b/);
     expect((await run('inspect', png, '--json')).out).toContain('"slide":"why"');
   });
 });

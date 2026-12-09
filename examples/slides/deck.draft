@@ -1,0 +1,143 @@
+deck "Checkout rewrite"
+page 16:9 footer="{title} · {n}/{total}"
+
+slide open "Checkout rewrite: orders persist before payment"
+subtitle "Platform team review · December 2026"
+say "Twenty minutes, then questions. The numbers are from the March rollout."
+
+slide agenda "Four changes cut failed checkouts by two thirds"
+text <<MD
+  1. Orders are written before the card is charged
+  2. One retry queue replaces two cron jobs
+  3. Duplicate clicks make one order, not two
+  4. Alerts page on trends, not on each failed charge
+MD
+say "Each change gets one slide. The runbook slide is the long one."
+
+slide why "A failed charge no longer loses the cart"
+text points <<MD
+  - [Orders](@orders) are saved first, so a decline keeps the cart {#saved}
+  - [Payments](@payments) retries read the stored order
+  - One [retry queue](@q) holds every retry until it ends
+MD
+node api "API gateway"
+node orders "Orders" color=green
+node payments "Payments" shape=pill
+node q "Retry queue" icon=inbox
+edge e1 api -> orders "create"
+edge e2 orders -> payments "authorize"
+edge e3 payments -> q "retry" kind=async
+legend green "Holds the order of record"
+footnote "Before March, a decline dropped the cart."
+build
+say "Walk the three boxes left to right."
+
+slide retry "Two ways to retry a failed charge"
+text "Two cron jobs" <<MD
+  - Two schedules to keep in step
+  - A missed run drops the retry
+  - The same order can be charged twice in one night
+MD
+text "One queue" color=green <<MD
+  - One place to look for a stuck retry
+  - A retry survives a deploy or a restart
+  - Each order is charged at most once
+MD
+say "Green is what we shipped."
+
+slide slow "The nightly report scanned orders twice"
+node sql "orders_report.sql" shape=code src="queries/orders_report.sql#L1-L9" numbers=on
+range sql.scan1 lines=3-5 color=red "scan 1"
+range sql.scan2 lines=6-8 color=red "scan 2"
+text <<MD
+  - [The first subquery](@sql.scan1) reads every order row
+  - [The second](@sql.scan2) reads them all again
+MD
+build
+say "One pass with two aggregates now does both jobs."
+
+slide dupes "A double click now makes one order"
+text flow <<MD
+  - The gateway sets an idempotency key from the cart and the session {#key}
+  - A repeat create with the same key returns the first order {#repeat}
+MD
+node api "API gateway"
+node orders "Orders" color=green
+node db "Postgres" icon=database
+edge e1 api -> orders "create"
+edge e2 orders -> db "insert once"
+edge k1 flow.key -> api
+state s1 "The key" api flow.key
+state s2 "The repeat" orders db flow.repeat
+say "This removed 1.4% of orders that were duplicates."
+
+slide runbook "The on-call runbook for a stuck retry"
+text steps <<MD
+  1. Find the order in the support tool
+     - Search by order number or by the customer's email
+     - Open the History tab, which lists every retry in order
+     - Note the last error code and the time of the last try
+     - Copy the order number into the incident channel
+     - Check whether the customer tried a second card
+  2. Check the queue before touching the order
+     - Open the retry queue dashboard for the order's region
+     - A depth over 500 means the queue is behind, not stuck
+     - The oldest retry older than 30 minutes means it is stuck
+     - Compare the depth with the same hour last week
+     - Look for a deploy in the last hour in the deploy log
+  3. Decide whether the card or the provider failed
+     - A decline code means the card: email the customer
+     - A timeout or a 5xx code means the provider: wait for it
+     - The provider status page lists current incidents
+     - A fraud code means the risk team: hand the order over
+     - An unknown code: file it, then treat it as a timeout
+  4. Retry by hand only after the provider recovers
+     - Use Retry now in the support tool, never the database
+     - The tool keeps the idempotency key, so it charges once
+     - Write the reason in the note field for the audit log
+     - Retry one order first, and check that it charged
+     - Then retry the rest in batches of fifty at most
+  5. Give up on a retry that cannot succeed
+     - Use Stop retrying, and pick the reason from the list
+     - The order moves to Needs attention for the support team
+     - The customer gets the cart link to try another card
+     - The stock held for the order is released after an hour
+     - A refund is never needed, because nothing was charged
+  6. Close the page and write down what happened
+     - Link the order and the error code in the incident channel
+     - File a ticket when the same error hits more than ten orders
+     - Hand over open retries at the end of the shift
+     - Add a line to the weekly review for any new error code
+     - Update this runbook when a step was wrong or missing
+MD
+say "This slide is long on purpose: it continues on the next one."
+
+slide results "What changed after the March rollout"
+text "Failed checkouts" <<MD
+  - **0.9%** failed, was 2.7%
+  - No cart lost to a decline
+MD
+text "On-call" <<MD
+  - **3** pages a week, was 19
+  - Four manual pages gone
+MD
+text "Next" color=blue <<MD
+  - Move refunds to the same queue
+  - Queue depth on the status page
+MD
+
+slide refunds "Refunds move to the same queue next quarter"
+text plan <<MD
+  - [Refunds](@refunds) stop using the nightly billing batch
+  - The [retry queue](@q) takes refunds as a second kind of job
+  - [Billing](@billing) only reads the result, after the audit
+MD
+node refunds "Refunds"
+node q "Retry queue" icon=inbox
+node billing "Billing" color=slate
+edge r1 refunds -> q "enqueue"
+edge r2 q -> billing "result" kind=async
+build by=block
+
+slide end "Questions"
+subtitle "Design notes and the runbook are in the platform wiki."

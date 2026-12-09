@@ -654,6 +654,8 @@ const SLIDE_WORDS: Record<string, string> = {
   page: 'page sets the frame of slides. Add a slide line (slide id "title"), or remove the page line.',
   deck: 'deck names a file of slides. Add a slide line, or write diagram "title" for a diagram.',
   text: 'A text block belongs to a slide. Add a slide line above it (slide id "title").',
+  say: 'say is a speaker note on a slide. Add a slide line above it (slide id "title").',
+  build: 'build makes the steps of a slide. Add a slide line above it (slide id "title").',
   slide:
     'This file is a slide deck, which this view cannot draw or edit yet. Draw a slide with draftably inspect file.draft#<slide> --png.',
 };

@@ -4,6 +4,7 @@ import {
   coverage,
   hasSlides,
   labelStep,
+  layoutDeck,
   layoutSlide,
   MAX_COMPILES,
   MAX_ROUTED,
@@ -14,8 +15,13 @@ import {
 } from '../src/dsl/slides';
 import { formatSource, parseModel, readSource } from '../src/dsl/syntax';
 import { removeIds, renameId, setFields } from '../src/cli/edit';
-import { layoutProse, readProse } from '../src/model/prose';
+import { layoutProse, readProse, readSpans } from '../src/model/prose';
 import { measureText } from '../src/model/fonts';
+import { compile } from '../src/dsl/compile';
+import { projectScene } from '../src/dsl/project';
+import { renderSvg } from '../src/runtime/svg-renderer';
+import { schemeNotes } from '../src/cli/links';
+import { buildPdf } from '../src/cli/pdf';
 
 const dir = 'examples/slides';
 const read = (name: string) => fs.readFileSync(`${dir}/${name}.draft`, 'utf8');
@@ -63,9 +69,19 @@ describe.each(['title', 'why', 'opts', 'slow'])('task fixture %s', name => {
 
 // A sparse slide takes larger type and a roomier diagram until its content fills the space under
 // the title. Before the fit search went up, why, slow and opts covered 46%, 51% and 20%.
-it.each(['why', 'slow', 'opts'])('%s fills at least half the space under its title', async name => {
+it.each(['why', 'slow'])('%s fills at least half the space under its title', async name => {
   const deck = parseDeck(read(name), files);
   expect(coverage(await layoutSlide(deck, deck.slides[0]))).toBeGreaterThanOrEqual(0.5);
+});
+
+it('draws a row of cards as tall as the tallest card text, the same on each card', async () => {
+  const deck = parseDeck(read('opts'), files),
+    l = await layoutSlide(deck, deck.slides[0]),
+    cards = l.blocks.filter(b => b.kind === 'text');
+  expect(cards).toHaveLength(2);
+  expect(cards[0].h).toBe(cards[1].h);
+  // Two short points and a heading: well under half the space, not stretched to fill it.
+  expect(cards[0].h).toBeLessThan(l.region.h * 0.4);
 });
 
 // The fit rules, swept: when check reports no overflow, the slide keeps them (break-it claim 2).
@@ -352,6 +368,22 @@ describe('slides', () => {
     expect(layout.title!.y).toBeGreaterThanOrEqual(layout.frame.y);
   });
 
+  // A note on any diagram and a slide's text read links through one filter (`safeHref`).
+  it('draws a javascript: link as plain text in a note and in slide text, and check warns', async () => {
+    const bad = '[run](javascript:alert(1)) and [docs](https://example.com)';
+    const scene = await compile(`node a "A"\nnote "${bad}" near=a`),
+      noteSvg = renderSvg(projectScene(scene));
+    const deck = parseDeck(`slide x "X"\ntext <<MD\n  - ${bad}\nMD`),
+      slide = slideSvg(await layoutSlide(deck, deck.slides[0]));
+    for (const svg of [noteSvg, slide]) {
+      expect(svg).not.toMatch(/javascript:/);
+      expect(svg).toMatch(/href="https:\/\/example.com"/);
+      expect(svg).toMatch(/>run[ )<]/);
+    }
+    expect(schemeNotes(scene.model).map(d => [d.code, d.line])).toEqual([['link-scheme', 2]]);
+    expect(deck.slides[0].blocks[0]).toMatchObject({ unsafe: ['javascript:alert(1'] });
+  });
+
   it('refuses a text body past its limit instead of laying it out', () => {
     const body = Array.from({ length: 200 }, (_, i) => `  - point ${i}`).join('\n');
     expect(() => parseDeck(`slide x "X"\ntext <<MD\n${body}\nMD`)).toThrow(/Limit: 120 lines/);
@@ -429,6 +461,26 @@ describe('prose wrapping', () => {
     expect(layout.w).toBeLessThanOrEqual(320);
   });
 
+  it('draws an unclosed mark literally and a code span as one chip', () => {
+    expect(readSpans('a **b and c')).toEqual([{ text: 'a **b and c' }]);
+    expect(readSpans('2 * 3 and *x')).toEqual([{ text: '2 * 3 and *x' }]);
+    expect(readSpans('**b** *i*').map(s => [s.text, !!s.bold, !!s.italic])).toEqual([
+      ['b', true, false],
+      [' ', false, false],
+      ['i', false, true],
+    ]);
+    const code = (width: number) =>
+      layoutProse(readProse(['run `git push --force-with-lease` now']), width, {
+        size: 20,
+        heading: 22,
+        tight: false,
+      }).lines.map(l => l.runs.filter(r => r.mark === 'code').map(r => r.text));
+    expect(code(1000)).toEqual([['git push --force-with-lease']]);
+    // Narrower than the chip: it splits at its spaces, never inside a word.
+    expect(code(200).flat().join(' ')).toBe('git push --force-with-lease');
+    expect(code(200).flat().length).toBeGreaterThan(1);
+  });
+
   it('reads anchors, references and nesting', () => {
     const items = readProse([
       '  ## Why now',
@@ -454,5 +506,176 @@ describe('prose wrapping', () => {
       'code',
       'link',
     ]);
+  });
+});
+
+describe('a deck', () => {
+  const source = read('deck');
+
+  it('sets body text at one size on every slide, and continues the long slide in parts that fit', async () => {
+    const laid = await layoutDeck(parseDeck(source, files)),
+      bodies = new Set(laid.slides.filter(l => l.arrangement !== 'title').map(l => l.type.body));
+    // Design, "Fit": body text is one size on every slide, the median slide's, 30 to 40 px.
+    expect([...bodies]).toEqual([STEPS[laid.body]]);
+    expect(STEPS[laid.body]).toBeGreaterThanOrEqual(30);
+    expect(STEPS[laid.body]).toBeLessThanOrEqual(40);
+    // The dense slide fits alone only under the deck's body: it continues, and the deck keeps
+    // its size.
+    const deck = parseDeck(source, files),
+      alone = await layoutSlide(
+        deck,
+        deck.slides.find(x => x.id === 'runbook')!,
+      );
+    expect(alone.type.body).toBeLessThan(STEPS[laid.body]);
+    const runbook = laid.slides.filter(l => l.slide.id === 'runbook');
+    expect(runbook.length).toBeGreaterThan(1);
+    expect(runbook.map(l => l.name)).toEqual(
+      runbook.map((_, i) => (i ? `runbook~${i + 1}` : 'runbook')),
+    );
+    expect(runbook.slice(1).map(l => l.slide.title)).toEqual(
+      runbook.slice(1).map(() => 'The on-call runbook for a stuck retry (continued)'),
+    );
+    // Every part fits: no overflow, and each block lies inside the frame.
+    expect(laid.diagnostics.filter(d => d.level !== 'info')).toEqual([]);
+    for (const l of runbook)
+      for (const b of l.blocks) expect(inside(b, l.frame), l.name).toBe(true);
+    // The parts hold the six points between them, each once and in order.
+    const markers = runbook.flatMap(l =>
+      l.blocks.flatMap(b =>
+        b.kind === 'text' ? b.body.lines.flatMap(x => x.marker?.text ?? []) : [],
+      ),
+    );
+    expect(markers.filter(m => /^\d/.test(m))).toEqual(['1.', '2.', '3.', '4.', '5.', '6.']);
+  });
+
+  it('moves nothing between build steps: each step draws a subset of the slide in place', async () => {
+    const laid = await layoutDeck(parseDeck(source, files)),
+      texts = (svg: string) =>
+        // A line of text by place and words; a step may fade its paint, never move it.
+        new Set(
+          [...svg.matchAll(/<text x="([^"]+)" y="([^"]+)"[^>]*>([^<]*)</g)].map(
+            m => `${m[1]},${m[2]}:${m[3]}`,
+          ),
+        ),
+      nested = (svg: string) =>
+        [...svg.matchAll(/<svg x="[^"]+" y="[^"]+" width="[^"]+" height="[^"]+"/g)].map(m => m[0]);
+    const built = laid.slides.filter(l => l.steps.length);
+    // Design tasks 2 and 7 in full: a step per bullet; states and by=block make steps too.
+    expect(Object.fromEntries(built.map(l => [l.name, l.steps.length]))).toEqual({
+      why: 3,
+      slow: 2,
+      dupes: 2,
+      refunds: 2,
+    });
+    for (const l of built) {
+      const whole = slideSvg(l),
+        all = texts(whole);
+      for (const [k] of l.steps.entries()) {
+        const step = slideSvg(l, '', k);
+        // The diagram sits in the same box, and every line of text drawn is where it is on the
+        // whole slide: a step only leaves things out.
+        expect(nested(step), `${l.name}@${k + 1}`).toEqual(
+          nested(whole).slice(0, nested(step).length),
+        );
+        for (const t of texts(step)) expect(all.has(t), `${l.name}@${k + 1}: ${t}`).toBe(true);
+      }
+    }
+  });
+
+  it('reports ref-missing, many-points, long-point and title-wraps on a bad slide, none on deck.draft', async () => {
+    const bad = [
+      'slide bad "A title that goes on and on about every single thing the team changed in the checkout this year, one by one, from the order form to the receipt email and the nightly report"',
+      'text points <<MD',
+      '  - [Orders](@orderz) write first',
+      ...['two', 'three', 'four', 'five', 'six'].map(w => `  - point ${w}`),
+      '  - a seventh point that keeps going with many more words than any slide should ever hold on one line, and then still more words after that so that it wraps to a third line',
+      'MD',
+      'node orders "Orders"',
+    ].join('\n');
+    const codes = async (src: string) =>
+      new Set((await layoutDeck(parseDeck(src, files))).diagnostics.map(d => d.code));
+    const found = await codes(bad);
+    for (const code of ['ref-missing', 'many-points', 'long-point', 'title-wraps'])
+      expect(found, code).toContain(code);
+    const clean = await codes(source);
+    for (const code of ['ref-missing', 'many-points', 'long-point', 'title-wraps', 'overflow'])
+      expect(clean, code).not.toContain(code);
+  });
+
+  it('draws an edge or a state from a {#id} line only on the part that holds that line (break-it C10)', async () => {
+    const steps = Array.from({ length: 7 }, (_, i) =>
+      [
+        `  ${i + 1}. Step R0${i + 1} does a long thing that takes room on the slide, and more words here${i ? '' : ' {#first}'}`,
+        ...[0, 1, 2, 3].map(k => `     - Sub detail line ${k} under step ${i + 1} with words`),
+      ].join('\n'),
+    );
+    const src = [
+      'slide rb "Runbook"',
+      'text steps <<MD',
+      ...steps,
+      'MD',
+      'node support "Support tool"',
+      'edge a1 steps.first -> support',
+      'state s1 "First" steps.first',
+    ].join('\n');
+    const parts = (await layoutDeck(parseDeck(src))).slides;
+    expect(parts.length).toBeGreaterThan(1);
+    expect(parts.map(l => l.links.map(x => x.id))).toEqual(parts.map((_, i) => (i ? [] : ['a1'])));
+    // A later part has no line in focus: the state names a line it does not hold.
+    for (const l of parts.slice(1))
+      expect(
+        [...(l.steps[0].textFocus?.values() ?? [])].every(s => s.size === 0),
+        l.name,
+      ).toBe(true);
+  });
+
+  it('warns footer-long and ends a footer wider than the content in an ellipsis (break-it C11)', async () => {
+    const title =
+      'Checkout rewrite: orders persist before payment, and the retry queue replaces both nightly cron jobs';
+    const src = (page: string) =>
+      `deck "${title}"\npage ${page} footer="{title} · Platform team review · December 2026 · slide {n} of {total}"\nslide a "One"\ntext <<MD\n  - Hello world\nMD`;
+    for (const page of ['9:16', '1:1', '4:3']) {
+      const laid = await layoutDeck(parseDeck(src(page))),
+        l = laid.slides[0];
+      expect(
+        laid.diagnostics.map(d => d.code),
+        page,
+      ).toContain('footer-long');
+      expect(l.footer!.text.endsWith('…'), page).toBe(true);
+      expect(
+        measureText(l.footer!.text, { face: 'sans-400', size: l.footer!.size }),
+        page,
+      ).toBeLessThanOrEqual(l.frame.w);
+    }
+    const wide = await layoutDeck(parseDeck(src('16:9')));
+    expect(wide.diagnostics.map(d => d.code)).not.toContain('footer-long');
+    expect(wide.slides[0].footer!.text).toContain('slide 1 of 1');
+  });
+
+  it('refuses two lines with the same {#anchor} in one text, naming both lines (break-it C13)', () => {
+    expect(() =>
+      parseDeck('slide a "Refs"\ntext t <<MD\n  - First {#k}\n  - Second {#k}\nMD\nnode api "API"'),
+    ).toThrow(/Duplicate anchor \{#k\} in text t: lines 3 and 4/);
+  });
+
+  it('makes a continued slide an error under config fit=strict', async () => {
+    const laid = await layoutDeck(parseDeck(`config fit=strict\n${source}`, files));
+    expect(laid.slides.some(l => l.name.includes('~'))).toBe(false);
+    expect(
+      laid.diagnostics.filter(d => d.level === 'error').map(d => [d.code, d.ids]),
+    ).toContainEqual(['overflow', ['runbook']]);
+  });
+
+  it('prints a PDF page per slide and per build step, and refuses more than 1000 pages', async () => {
+    const laid = await layoutDeck(parseDeck(source, files)),
+      { pages } = await buildPdf([{ name: 'deck.draft', source, files }]);
+    expect(pages).toBe(laid.slides.reduce((n, l) => n + Math.max(1, l.steps.length), 0));
+    const big = Array.from(
+      { length: 200 },
+      (_, i) => `slide s${i} "Slide ${i}"\ntext <<MD\n${'  - a point\n'.repeat(6)}MD\nbuild`,
+    ).join('\n');
+    await expect(buildPdf([{ name: 'big.draft', source: big }])).rejects.toThrow(
+      /Limit: 1000 pages/,
+    );
   });
 });

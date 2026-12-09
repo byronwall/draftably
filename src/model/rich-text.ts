@@ -16,6 +16,23 @@ export interface Run {
   w: number;
 }
 
+/** A scheme such as `https:`; a Windows drive letter (`C:`) is not one. */
+const SCHEME = /^[a-z][a-z0-9+.-]+:/i;
+/** The schemes a drawn link may use. A link with no scheme is relative and also allowed. */
+const SAFE = /^(https?|mailto):/i;
+
+/**
+ * `href` when a drawing may link to it: http, https, mailto or a relative path. Any other scheme
+ * (`javascript:`, `data:`) gives undefined, and the link draws as plain text. Notes, footnotes and
+ * slide text all read links through here; `check` warns on the rest (`unsafeLinks`).
+ */
+export const safeHref = (href: string) =>
+  !SCHEME.test(href) || SAFE.test(href) ? href : undefined;
+
+/** Each link target in `text` that `safeHref` refuses. */
+export const unsafeLinks = (text: string) =>
+  [...text.matchAll(LINK)].map(m => m[2]).filter(h => !h.startsWith('@') && !safeHref(h));
+
 /** The text as drawn, with every link written as its label. */
 export const plainText = (text: string) => text.replace(LINK, '$1');
 
@@ -33,7 +50,7 @@ export function richLines(text: string, width: number, type: TypeProfile): Run[]
     plain += before + m[1];
     hrefs.push(
       ...Array<undefined>(before.length).fill(undefined),
-      ...Array(m[1].length).fill(m[2]),
+      ...Array(m[1].length).fill(safeHref(m[2])),
     );
     at = m.index + m[0].length;
   }
@@ -71,9 +88,6 @@ export function richLines(text: string, width: number, type: TypeProfile): Run[]
 
 const esc = (s: string) =>
   s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-
-/** A scheme such as `https:`, which opens in a new tab. */
-const SCHEME = /^[a-z][a-z0-9+.-]+:/i;
 
 /**
  * One line's content inside its `<text>`: plain runs as text, links as an underlined `<tspan>` in

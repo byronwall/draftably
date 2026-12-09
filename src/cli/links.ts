@@ -6,6 +6,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Diagnostic, Scene } from '../dsl/compile';
 import { baseUrl, linkTarget, staticHref } from '../model/link';
+import { unsafeLinks } from '../model/rich-text';
+import type { Model } from '../dsl/syntax';
 import { gitRoot } from '../server/file-session';
 
 /** Folders a search for a misplaced link never enters. */
@@ -45,13 +47,34 @@ export const svgHref = (scene: Scene, file: string) => {
   return (href: string) => staticHref(href, base, folder);
 };
 
+/** A `link-scheme` warning for each note or footnote link that draws as plain text. */
+export function schemeNotes(m: Model): Diagnostic[] {
+  const texts = [
+    ...(m.appearance.notes ?? []).map((n, i) => ({ text: n.text, line: m.noteLines[i] })),
+    ...(m.appearance.footnotes ?? []).map((n, i) => ({ text: n.text, line: m.footnoteLines[i] })),
+  ];
+  return texts.flatMap(({ text, line }) =>
+    unsafeLinks(text).map(href => schemeNote(href, line, [])),
+  );
+}
+
+/** The warning for a link `safeHref` refuses. */
+export const schemeNote = (href: string, line: number | undefined, ids: string[]): Diagnostic => ({
+  level: 'warning',
+  code: 'link-scheme',
+  message: `The link to ${href} draws as plain text: links may use http, https, mailto or a relative path.`,
+  ...(line ? { line } : {}),
+  ids,
+});
+
 export function linkNotes(scene: Scene, file: string): Diagnostic[] {
+  const schemes = schemeNotes(scene.model);
   // Links joined to a URL base aren't on disk to check.
-  if (baseUrl('x', scene.model.appearance.config?.linkBase)) return [];
+  if (baseUrl('x', scene.model.appearance.config?.linkBase)) return schemes;
   const dir = path.dirname(path.resolve(file)),
     repo = gitRoot(dir),
     base = linkBase(scene, file),
-    notes: Diagnostic[] = [];
+    notes: Diagnostic[] = schemes;
   let files: string[] | undefined;
   for (const o of scene.objects) {
     if (!o.href) continue;

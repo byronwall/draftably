@@ -31,7 +31,9 @@ import { FACES, type FaceId } from '../model/fonts';
 import { withState } from '../model/status';
 import { svgHref } from './links';
 import { fontFiles } from './raster-fonts';
-import { renderSvg } from './svg';
+import { renderSlideSvg, renderSvg } from './svg';
+import { hasSlides, layoutDeck, MAX_PAGES, parseDeck } from '../dsl/slides';
+import { readSource } from '../dsl/syntax';
 
 export type PdfOrder = 'name' | 'title' | 'given';
 export type PdfPage = 'fit' | 'letter' | 'a4' | 'slide';
@@ -120,6 +122,10 @@ async function sheets(inputs: PdfInput[], opts: PdfOptions) {
     const fail = (lines: string[]) => {
       throw Error(`${input.name} has errors; fix them or leave it out. ${lines.join(' ')}`);
     };
+    if (hasSlides(readSource(input.source))) {
+      drawn.push(await deckSheets(input, fail));
+      continue;
+    }
     const scene = await compile(input.source, input.files).catch((e: Error) => fail([e.message]));
     const errors = scene.diagnostics.filter(d => d.level === 'error');
     if (errors.length) fail(errors.map(d => `${d.line ? `Line ${d.line}: ` : ''}${d.message}`));
@@ -136,10 +142,44 @@ async function sheets(inputs: PdfInput[], opts: PdfOptions) {
     });
     drawn.push({ input, title, pages });
   }
+  const pages = drawn.reduce((n, d) => n + d.pages.length, 0);
+  if (pages > MAX_PAGES)
+    throw Error(`Limit: ${MAX_PAGES} pages in a PDF; these files make ${pages}. Print fewer.`);
   if (opts.order === 'name')
     drawn.sort((a, b) => path.basename(a.input.name).localeCompare(path.basename(b.input.name)));
   else if (opts.order === 'title') drawn.sort((a, b) => a.title.localeCompare(b.title));
   return drawn;
+}
+
+/**
+ * A deck's pages: one per slide, and one per build step of a slide that has steps, each at the
+ * deck's page size, from the one layout `inspect` and `check` use.
+ */
+async function deckSheets(input: PdfInput, fail: (lines: string[]) => never) {
+  const deck = (() => {
+    try {
+      return parseDeck(input.source, input.files);
+    } catch (e) {
+      return fail([(e as Error).message]);
+    }
+  })();
+  const laid = await layoutDeck(deck),
+    errors = laid.diagnostics.filter(d => d.level === 'error');
+  if (errors.length) fail(errors.map(d => `${d.line ? `Line ${d.line}: ` : ''}${d.message}`));
+  const pages = laid.slides.reduce((n, l) => n + Math.max(1, l.steps.length), 0);
+  if (pages > MAX_PAGES)
+    fail([`Limit: ${MAX_PAGES} pages in a PDF; the deck makes ${pages}. Use fewer build steps.`]);
+  const title = deck.title || path.basename(input.name, '.draft'),
+    { w, h } = deck.page;
+  const sheets: Sheet[] = laid.slides.flatMap(l =>
+    (l.steps.length ? l.steps.map((_, k) => k) : [undefined]).map(k => ({
+      title: `${l.slide.title || l.name}${k === undefined ? '' : ` (${k + 1}/${l.steps.length})`}`,
+      svg: renderSlideSvg(l, k),
+      w,
+      h,
+    })),
+  );
+  return { input, title, pages: sheets };
 }
 
 /** A page's size: the diagram's own, or the fixed size turned to the diagram's orientation. */
@@ -229,7 +269,8 @@ async function draw(pages: Sheet[], opts: PdfOptions, starts: number[], count: n
     );
     SVGtoPDF(doc, svg, (w - p.w * scale) / 2, (h - p.h * scale) / 2, {
       assumePt: true,
-      fontCallback: (family: string, bold: boolean) => faceId(family, bold),
+      fontCallback: (family: string, bold: boolean, italic: boolean) =>
+        faceId(family, bold, italic),
     });
   });
   doc.end();
@@ -238,10 +279,11 @@ async function draw(pages: Sheet[], opts: PdfOptions, starts: number[], count: n
 }
 
 /** The bundled face an SVG `font-family` and weight name, as PDFKit registered it. */
-function faceId(family: string, bold: boolean): FaceId {
+function faceId(family: string, bold: boolean, italic = false): FaceId {
   const ids = Object.keys(FACES) as FaceId[];
   const named = ids.filter(id => family.includes(FACES[id].family));
   return (
+    named.find(id => FACES[id].weight >= 600 === bold && !!FACES[id].style === italic) ??
     named.find(id => FACES[id].weight >= 600 === bold) ??
     named[0] ??
     (bold ? 'sans-600' : 'sans-500')

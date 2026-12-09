@@ -1789,7 +1789,12 @@ edge e2 orders -> payments "authorize"
 | Statement                         | Meaning                                                                                                                                                                                 |
 | --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `page 16:9`                       | The slide frame: `16:9` (the default, 1920×1080), `4:3`, `1:1`, `9:16`, or pixels such as `1200x630` (320–8000 on each side). Print sizes such as `a4` are an error in this version.    |
-| `deck "title"`                    | Names the deck. Optional.                                                                                                                                                               |
+| `deck "title"`                    | Names the deck. Optional. `{title}` in the footer is this name.                                                                                                                         |
+| `page ... footer="…"`             | A footer on every slide but a title slide, at the floor size. `{title}`, `{n}` and `{total}` are the deck name, the slide number and the slide count. At most 120 characters.           |
+| `config fit=strict`               | The deck must fit at body 30 px or more, with no continued slide. Anything else is an error. The default is `fit=auto`.                                                                 |
+| `say "text"`                      | Speaker notes. Kept, and printed by `outline`; never drawn.                                                                                                                             |
+| `build [by=bullet\|block]`        | Shows the slide in steps. See [Build steps](#build-steps).                                                                                                                              |
+| `state id ["label"] ids...`       | A step that puts these objects and text lines in focus. A slide's states are its steps, in file order. `rest=dim` (the default) fades the rest; `rest=plain` rings the focus.           |
 | `slide id "title"`                | Starts a slide. A slide with a title and no blocks is a title slide.                                                                                                                    |
 | `subtitle "text"`                 | Inside a slide, the line under its title.                                                                                                                                               |
 | `text [id] ["heading"] <<TAG`     | A text block. The body is kept as written. With no id, the block is `<slide>.text<N>`. `color=` draws it as a tinted card; `frame=box` draws a plain card; `frame=none` is the default. |
@@ -1810,14 +1815,44 @@ Rules:
   object before a slide; `slide.orders` names the slide when it also holds a node `orders`. The
   id a slide gives a text block, such as `opts.text1`, works too: `set` gives it a heading, and
   `mv` writes the new id on its line.
-- Limits: 200 slides, 12 blocks on a slide, 120 lines or 12,000 characters in a text body.
+- `build` and `state` lines on the same slide are an error.
+- Limits: 200 slides (continued parts count), 1000 PDF pages, 12 blocks on a slide, 120 lines or
+  12,000 characters in a text body.
 
 ### Text bodies
 
 A text body is a small part of Markdown: paragraphs, `-` bullets (two spaces nest a level),
 `1.` numbered items, `##` headings, `**bold**`, `*italic*`, `` `code` ``, and `[links](url)`.
-`[words](@id)` refers to an object, and `{#id}` at the end of an item gives it an anchor. This
-version draws a reference as colored text.
+Links take `http:`, `https:`, `mailto:` or a relative path. A link with any other scheme draws as
+plain text, and `check` warns `[link-scheme]`. A `**` or `*` with no closing mark draws as written.
+A code span is one chip: it breaks between its words only when it is wider than the line.
+
+`[words](@id)` refers to an object of the slide's diagram: a node, a group or a range such as
+`sql.scan1`. The phrase and the object get the same numbered badge, in the object's accent
+color, numbered in reading order. A reference to an id that is not there is drawn as plain text,
+and `check` warns `[ref-missing]`.
+
+`{#id}` at the end of an item gives that line an anchor, `<text id>.<anchor>`. An anchor works in
+`edge` (from a text line to an object), in `note "text" near=<text id>.<anchor>` (the note sits
+under that line and its nested lines) and in `state`. An edge from a text line routes around the
+text block.
+
+```text
+slide dupes "A double click now makes one order"
+text flow <<MD
+  - The gateway sets an idempotency key from the cart and the session {#key}
+  - A repeat create with the same key returns the first order {#repeat}
+MD
+node api "API gateway"
+node orders "Orders"
+edge e1 api -> orders "create"
+edge k1 flow.key -> api
+state s1 "The key" api flow.key
+state s2 "The repeat" orders flow.repeat
+```
+
+The slide's diagram takes `legend`, `note near=` and `footnote` lines as a diagram file does. They
+draw at the slide's label size.
 
 ### Type and fit
 
@@ -1833,19 +1868,66 @@ step it tries the arrangements (text beside the diagram, text above it, or a row
 diagram's directions and gap widths, and keeps the one that leaves the least empty area. The
 floor is 20 px at 1080 pixels high. Below that, `check` reports overflow.
 
-The blocks sit as one band in the space under the title. When the band is shorter than that
-space, 38% of the spare height goes above it and the rest below. A row of cards stands at
-least 60% of the space.
+Text alone starts under the title, at the normal gap, so a text slide has no empty band
+between its title and its first line. Blocks with a diagram or a card sit as one band in the
+space under the title: when the band is shorter than that space, 38% of the spare height goes
+above it and the rest below. A row of cards is as tall as the tallest card's text, and each card in
+the row has that height.
+
+A text column beside a diagram holds at least about 28 characters a line. When a larger diagram
+label leaves it narrower, the layout takes a smaller label or puts the text above.
+
+### One size for the deck
+
+Body text is one size on every slide, and so is the diagram label policy. Each slide with blocks
+finds the largest body step at which it fits. The deck takes the median of those steps, the lower
+one of an even count, and keeps it between 30 and 40 px. Title slides do not count. A slide that
+does not fit at the deck's body does not pull the deck down: it continues on the next slide.
+Nested points draw one step under the body.
+
+A continued slide breaks between blocks or between top-level points, never inside a point. Each
+part takes " (continued)" after the title, and the parts hold about the same number of points.
+Every part shows the slide's diagram. The parts are named `<slide>~2`, `<slide>~3`, and so on.
+
+With `config fit=strict`, a slide that fits only under the deck's body, or does not fit at all,
+is an `[overflow]` error. Nothing continues.
+
+### Build steps
+
+`build` shows a slide in steps. `by=bullet` (the default when the slide has bullets) makes a step
+per top-level point: step k shows points 1 to k and puts the objects that point k refers to in
+focus. `by=block` makes a step per block. `state` lines make a step each instead, in file order.
+
+Nothing moves between steps. A step lays out the whole slide once and then hides the later items
+and fades what is not in focus. A PDF has a page for each step, and `inspect deck.draft#why@2`
+draws step 2.
+
+### Checks
+
+`check` prints each slide's arrangement, and these warnings with a code and a fix:
+
+| Code          | When                                                                                      |
+| ------------- | ----------------------------------------------------------------------------------------- |
+| `overflow`    | A slide does not fit, and continuation cannot help (one point too tall), or `fit=strict`. |
+| `many-points` | A slide has more than 6 top-level points.                                                 |
+| `long-point`  | A point runs to more than 2 lines.                                                        |
+| `title-wraps` | A title runs to more than 2 lines.                                                        |
+| `ref-missing` | `[words](@id)` names an id the slide's diagram does not have.                             |
 
 `check` prints the chosen arrangement and the layout line that changes it:
 
 ```text
-info    line 3: Slide why: text left of the diagram, body 40 px. To stack them, write: layout why column
-warning line 5: Slide crowded: points is 414 px too tall at the floor size. Remove a bullet or split the slide. [overflow]
+info    line 3: Slide why: text left of the diagram, body 30 px. To stack them, write: layout why column
+warning line 6: Slide crowded: point 1 of points runs to 4 lines. Keep a point to two lines: cut words, or move detail to a nested bullet or a say line. [long-point]
+warning line 4: Slide crowded has 12 points. Keep six or fewer: merge points, or split the slide. [many-points]
 ```
 
 `inspect file.draft#slide --png out.png` draws one slide at the page size; `--svg` writes it with
-its fonts. With no `#slide`, it draws the first slide. `open` shows a deck as read-only: the
+its fonts. With no `#slide`, it draws the first slide. `#slide@k` draws build step k, and
+`#slide~2` draws the second part of a continued slide. `inspect deck.draft --sheet sheet.png`
+draws every slide on one contact sheet. `draftably pdf deck.draft -o deck.pdf` writes a page per
+slide and per build step, at the page size, with the fonts embedded. `draftably outline
+deck.draft` prints each slide's title, subtitle, step count and `say` lines. `open` shows a deck as read-only: the
 start page shows its first slide, and the Editor says that it cannot draw or edit a deck yet.
 
 ## Command line

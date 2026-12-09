@@ -8,6 +8,7 @@
  * line anchor `{#id}` at the end of a line.
  */
 import { FACES, FALLBACK, measureText, type FaceId, type FontRole } from './fonts';
+import { safeHref } from './rich-text';
 
 export interface Style {
   bold?: true;
@@ -23,7 +24,8 @@ export interface Span extends Style {
 }
 
 export interface ProseItem {
-  kind: 'heading' | 'para' | 'bullet' | 'number';
+  /** `note`: a `note near=<text>.<anchor>` line, drawn under its anchor in the muted ink. */
+  kind: 'heading' | 'para' | 'bullet' | 'number' | 'note';
   /** Bullets and numbered items: depth, 0 at the left. */
   level: number;
   /** Numbered items: the number as written. */
@@ -85,6 +87,31 @@ export function readProse(body: string[]): ProseItem[] {
 
 const LINK = /^\[([^\]\n]+)\]\(([^)\s]+)\)/;
 
+/**
+ * Whether a `*` or `**` at `i` opens a mark that `text` closes later: an unclosed one is a
+ * literal asterisk, so it never sets the rest of the line in bold or italic.
+ */
+function closes(text: string, i: number, mark: '*' | '**') {
+  if (!/\S/.test(text[i + mark.length] ?? '')) return false;
+  for (let j = i + mark.length + 1; j < text.length; j++) {
+    if (text[j] === '`') {
+      const end = text.indexOf('`', j + 1);
+      if (end > 0) j = end;
+      continue;
+    }
+    if (mark === '**' && text.startsWith('**', j) && /\S/.test(text[j - 1])) return true;
+    if (mark === '*' && text[j] === '*') {
+      // `**` inside an italic run is bold, not the italic's end.
+      if (text[j + 1] === '*') {
+        j++;
+        continue;
+      }
+      if (/\S/.test(text[j - 1])) return true;
+    }
+  }
+  return false;
+}
+
 /** Inline marks: `**bold**` and `*italic*` toggle; code and links are read whole. */
 export function readSpans(text: string): Span[] {
   const out: Span[] = [];
@@ -101,11 +128,14 @@ export function readSpans(text: string): Span[] {
   };
   for (let i = 0; i < text.length;) {
     const rest = text.slice(i);
-    if (rest.startsWith('**')) {
+    if (rest.startsWith('**') && (bold || closes(text, i, '**'))) {
       flush();
       bold = !bold;
       i += 2;
-    } else if (rest[0] === '*' && (italic || /^\*\S/.test(rest))) {
+    } else if (rest.startsWith('**')) {
+      buf += '**';
+      i += 2;
+    } else if (rest[0] === '*' && (italic || closes(text, i, '*'))) {
       flush();
       italic = !italic;
       i += 1;
@@ -117,7 +147,8 @@ export function readSpans(text: string): Span[] {
     } else if (LINK.test(rest)) {
       flush();
       const m = LINK.exec(rest)!;
-      const target = m[2].startsWith('@') ? { ref: m[2].slice(1) } : { href: m[2] };
+      const href = safeHref(m[2]),
+        target = m[2].startsWith('@') ? { ref: m[2].slice(1) } : href ? { href } : {};
       out.push({ text: m[1], ...style(), ...target });
       i += m[0].length;
     } else {
@@ -142,7 +173,17 @@ export interface ProseType {
   headingFace?: FaceId;
   /** The least size any text draws at; code, which reads a little smaller, stops here. */
   floor?: number;
+  /** References that draw a numbered badge after their phrase, by id. */
+  badges?: ReadonlyMap<string, number>;
+  /** Type size of a badge's number. */
+  badgeSize?: number;
+  /** Nested list items and notes read a step under the body: a plain type hierarchy. */
+  nested?: number;
 }
+
+/** A badge's circle against its number's size, and the gap before it. */
+const BADGE = 1.5,
+  BADGE_GAP = 0.14;
 
 export interface ProseRun {
   text: string;
@@ -151,10 +192,12 @@ export interface ProseRun {
   w: number;
   face: FaceId;
   size: number;
-  /** `code` draws on a tint; `link` underlined; `ref` in the accent ink. */
-  mark?: 'code' | 'link' | 'ref';
+  /** `code` draws on a tint; `link` underlined; `ref` in the accent ink; `badge` a numbered disc. */
+  mark?: 'code' | 'link' | 'ref' | 'badge';
   href?: string;
   ref?: string;
+  /** A badge's number. */
+  badge?: number;
 }
 
 export interface ProseLine {
@@ -166,6 +209,10 @@ export interface ProseLine {
   marker?: ProseRun;
   heading?: true;
   anchor?: string;
+  /** Index of the item the line belongs to. */
+  item: number;
+  /** A note line: where its bar is drawn. */
+  note?: number;
 }
 
 export interface ProseLayout {
@@ -192,28 +239,59 @@ interface Piece extends Style {
   face: FaceId;
   size: number;
   w: number;
+  badge?: number;
 }
 
 /** A span's words: each a list of pieces with no space between them (`**3**,`). */
-function words(spans: Span[], size: number, heading: FaceId | undefined, floor = 0) {
+function words(spans: Span[], size: number, heading: FaceId | undefined, type?: ProseType) {
   const out: Piece[][] = [[]];
-  for (const s of spans) {
+  for (const [i, s] of spans.entries()) {
     const face = faceOf(s, heading),
-      at = s.code ? Math.min(size, Math.max(size * CODE_SIZE, floor)) : size;
+      at = s.code ? Math.min(size, Math.max(size * CODE_SIZE, type?.floor ?? 0)) : size;
+    if (s.code) {
+      // A code span is one chip, glued to the text round it; `breakLines` splits it at its spaces
+      // only when it is wider than the line.
+      const text = s.text.trim().replace(/\s+/g, ' ');
+      if (text)
+        out.at(-1)!.push({
+          ...s,
+          text,
+          face,
+          size: at,
+          w: measureText(text, { face, size: at }) + 2 * CODE_PAD * at,
+        });
+      continue;
+    }
     for (const part of s.text.split(/(\s+)/)) {
       if (!part) continue;
       if (/^\s+$/.test(part)) {
         if (out.at(-1)!.length) out.push([]);
         continue;
       }
-      const pad = s.code ? 2 * CODE_PAD * at : 0;
       out
         .at(-1)!
-        .push({ ...s, text: part, face, size: at, w: measureText(part, { face, size: at }) + pad });
+        .push({ ...s, text: part, face, size: at, w: measureText(part, { face, size: at }) });
+    }
+    // A reference's badge follows its last word, glued to it.
+    const n = s.ref && spans[i + 1]?.ref !== s.ref ? type?.badges?.get(s.ref) : undefined;
+    if (n !== undefined) {
+      const b = type!.badgeSize ?? size;
+      out.at(-1)!.push({
+        text: String(n),
+        ref: s.ref,
+        badge: n,
+        face: 'sans-700',
+        size: b,
+        w: size * BADGE_GAP + badgeWidth(n, b),
+      });
     }
   }
   return out.filter(w => w.length);
 }
+
+/** The disc a badge draws: round for one digit, a pill for more. */
+const badgeWidth = (n: number, size: number) =>
+  Math.max(size * BADGE, measureText(String(n), { face: 'sans-700', size }) + size * 0.8);
 
 const widthOf = (word: Piece[]) => word.reduce((sum, p) => sum + p.w, 0);
 
@@ -248,12 +326,38 @@ function cut(word: Piece[], width: number): Piece[][] {
   return out;
 }
 
+/**
+ * A word wider than the line with a code chip in it: the chip split at its spaces into chips that
+ * each fit, greedily. The text before the chip stays on its first piece, the text after on its last.
+ */
+function splitChips(word: Piece[], width: number): Piece[][] {
+  const at = word.findIndex(p => p.code && p.text.includes(' '));
+  if (at < 0) return [word];
+  const p = word[at],
+    pad = 2 * CODE_PAD * p.size,
+    chip = (text: string): Piece => ({ ...p, text, w: measureText(text, p) + pad }),
+    parts: string[] = [];
+  for (const w of p.text.split(' ')) {
+    const last = parts.at(-1);
+    if (last !== undefined && measureText(`${last} ${w}`, p) + pad <= width)
+      parts[parts.length - 1] = `${last} ${w}`;
+    else parts.push(w);
+  }
+  const out = parts.map(t => [chip(t)]);
+  out[0].unshift(...word.slice(0, at));
+  out.at(-1)!.push(...word.slice(at + 1));
+  return out.flatMap(w => (widthOf(w) > width ? splitChips(w, width) : [w]));
+}
+
 /** Greedy line breaks; each space is measured in the face of the word before it. */
 function breakLines(ws: Piece[][], width: number): Piece[][][] {
   const lines: Piece[][][] = [];
   let line: Piece[][] = [],
     used = 0;
-  for (const word of ws.flatMap(w => (widthOf(w) > width ? cut(w, width) : [w]))) {
+  const fitted = ws
+    .flatMap(w => (widthOf(w) > width ? splitChips(w, width) : [w]))
+    .flatMap(w => (widthOf(w) > width ? cut(w, width) : [w]));
+  for (const word of fitted) {
     const w = widthOf(word),
       space = line.length ? spaceAfter(line.at(-1)!) : 0;
     if (line.length && used + space + w > width) {
@@ -268,8 +372,8 @@ function breakLines(ws: Piece[][], width: number): Piece[][][] {
   return lines.length ? lines : [[]];
 }
 
-const markOf = (p: Style): ProseRun['mark'] =>
-  p.code ? 'code' : p.ref ? 'ref' : p.href ? 'link' : undefined;
+const markOf = (p: Piece): ProseRun['mark'] =>
+  p.badge !== undefined ? 'badge' : p.code ? 'code' : p.ref ? 'ref' : p.href ? 'link' : undefined;
 const sameRun = (a: ProseRun, p: Piece) =>
   a.face === p.face &&
   a.size === p.size &&
@@ -286,7 +390,7 @@ function runsOf(line: Piece[][], x0: number): ProseRun[] {
     word.forEach((p, j) => {
       const last = runs.at(-1);
       // Within a word, or across a space between two words of one style, the run goes on.
-      if (last && sameRun(last, p) && last.mark !== 'code') {
+      if (last && sameRun(last, p) && last.mark !== 'code' && last.mark !== 'badge') {
         const glue = j === 0 ? ' ' : '';
         last.text += glue + p.text;
         last.w = x + p.w - last.x;
@@ -300,6 +404,7 @@ function runsOf(line: Piece[][], x0: number): ProseRun[] {
           ...(markOf(p) ? { mark: markOf(p) } : {}),
           ...(p.href ? { href: p.href } : {}),
           ...(p.ref ? { ref: p.ref } : {}),
+          ...(p.badge !== undefined ? { badge: p.badge } : {}),
         });
       x += p.w;
     });
@@ -321,24 +426,29 @@ export function layoutProse(items: ProseItem[], width: number, type: ProseType):
   let y = 0,
     prev: ProseItem | undefined,
     right = 0;
-  for (const item of items) {
+  for (const [index, item] of items.entries()) {
     const heading = item.kind === 'heading',
-      at = heading ? type.heading : size,
+      note = item.kind === 'note',
+      at = heading ? type.heading : item.level && type.nested ? type.nested : size,
       lh = Math.round(at * (heading ? 1.2 : 1.32)),
       list = item.kind === 'bullet' || item.kind === 'number';
     if (prev) {
-      const inList = list && (prev.kind === 'bullet' || prev.kind === 'number');
+      const inList =
+        (list || note) &&
+        (prev.kind === 'bullet' || prev.kind === 'number' || prev.kind === 'note');
       y +=
         size * (inList ? (tight ? 0.2 : 0.4) : heading ? (tight ? 0.6 : 0.9) : tight ? 0.45 : 0.7);
     }
     // Nesting past MAX_DEPTH draws at that depth, so deep lists keep to their column.
     const indent = list ? Math.min(item.level, MAX_DEPTH) * step : 0,
       marker = list ? (item.kind === 'bullet' ? (item.level ? '–' : '•') : `${item.n}.`) : '',
-      markW = marker ? measureText(marker, { face: 'sans-400', size }) : 0,
-      hang = list ? Math.max(size * 1.05, markW + size * 0.45) : 0,
-      x0 = indent + hang,
+      markW = marker ? measureText(marker, { face: 'sans-400', size: at }) : 0,
+      hang = list ? Math.max(at * 1.05, markW + at * 0.45) : 0,
+      // A note hangs under the text of the item it is anchored to, after a bar.
+      bar = note ? Math.max(0, item.level - 1) * step + (item.level ? size * 1.05 : 0) : 0,
+      x0 = note ? bar + size * 0.6 : indent + hang,
       broken = breakLines(
-        words(item.spans, at, heading ? (type.headingFace ?? 'sans-700') : undefined, type.floor),
+        words(item.spans, at, heading ? (type.headingFace ?? 'sans-700') : undefined, type),
         Math.max(size * 4, width - x0),
       );
     broken.forEach((line, i) => {
@@ -354,17 +464,17 @@ export function layoutProse(items: ProseItem[], width: number, type: ProseType):
                 text: marker,
                 // A bullet centres in its hang; a number sits flush against the text.
                 x:
-                  item.kind === 'bullet'
-                    ? indent + (size * 0.9 - markW) / 2
-                    : x0 - size * 0.45 - markW,
+                  item.kind === 'bullet' ? indent + (at * 0.9 - markW) / 2 : x0 - at * 0.45 - markW,
                 w: markW,
                 face: 'sans-400' as FaceId,
-                size,
+                size: at,
               },
             }
           : {}),
         ...(heading ? { heading: true as const } : {}),
         ...(i === 0 && item.anchor ? { anchor: item.anchor } : {}),
+        item: index,
+        ...(note ? { note: bar } : {}),
       });
       y += lh;
     });
@@ -381,12 +491,23 @@ export interface ProseInk {
   link: string;
   /** Tint behind code. */
   code: string;
+  /** A reference's colors: its phrase, its badge's disc and the badge's number. */
+  ref?: (id: string) => { text: string; fill: string; on: string };
+}
+
+/** Which lines a build step or state draws: by item index, hidden ones keep their space. */
+export interface ProseShow {
+  hidden?: (item: number) => boolean;
+  /** Faded lines draw at this opacity. */
+  faded?: (item: number) => boolean;
+  fade?: number;
 }
 
 const esc = (s: string) =>
   s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
-const fontAttrs = (face: FaceId, size: number) => {
+/** SVG font attributes for a face at a size. */
+export const fontAttrs = (face: FaceId, size: number) => {
   const f = FACES[face];
   // Face ids start with their role (sans-, serif-, mono-), which names the fallback stack.
   const stack = `'${f.family}', ${FALLBACK[face.split('-')[0] as FontRole]}`;
@@ -396,25 +517,84 @@ const fontAttrs = (face: FaceId, size: number) => {
 const round = (n: number) => Math.round(n * 100) / 100;
 
 /** The lines of `layout` drawn with their top-left corner at `x`, `y`. */
-export function proseSvg(layout: ProseLayout, x: number, y: number, ink: ProseInk) {
+export function proseSvg(
+  layout: ProseLayout,
+  x: number,
+  y: number,
+  ink: ProseInk,
+  show: ProseShow = {},
+) {
   const out: string[] = [];
   for (const line of layout.lines) {
-    const mid = round(y + line.y + line.h / 2);
+    if (show.hidden?.(line.item)) continue;
+    const mid = round(y + line.y + line.h / 2),
+      faded = show.faded?.(line.item),
+      text = line.note !== undefined ? ink.muted : ink.text;
+    if (faded) out.push(`<g opacity="${show.fade ?? 0.45}">`);
+    if (line.note !== undefined)
+      out.push(
+        `<rect x="${round(x + line.note)}" y="${round(y + line.y)}" width="${round(Math.max(2, line.h * 0.07))}" height="${line.h}" fill="${ink.muted}" opacity="0.5"/>`,
+      );
     if (line.marker)
       out.push(
         `<text x="${round(x + line.marker.x)}" y="${mid}" dominant-baseline="central" ${fontAttrs(line.marker.face, line.marker.size)} fill="${ink.muted}">${esc(line.marker.text)}</text>`,
       );
     for (const r of line.runs) {
+      if (r.mark === 'badge') {
+        out.push(badgeSvg(x + r.x + r.w, mid, r, ink));
+        continue;
+      }
       if (r.mark === 'code')
         out.push(
           `<rect x="${round(x + r.x)}" y="${round(mid - r.size * 0.72)}" width="${round(r.w)}" height="${round(r.size * 1.44)}" rx="${round(r.size * 0.2)}" fill="${ink.code}"/>`,
         );
       const tx = x + r.x + (r.mark === 'code' ? CODE_PAD * r.size : 0),
-        fill = r.mark === 'link' || r.mark === 'ref' ? ink.link : ink.text,
+        fill =
+          r.mark === 'ref'
+            ? (ink.ref?.(r.ref!).text ?? ink.link)
+            : r.mark === 'link'
+              ? ink.link
+              : text,
         under = r.mark === 'link' ? ' text-decoration="underline"' : '',
-        text = `<text x="${round(tx)}" y="${mid}" dominant-baseline="central" ${fontAttrs(r.face, r.size)} fill="${fill}"${under}${r.ref ? ` data-ref="${esc(r.ref)}"` : ''}>${esc(r.text)}</text>`;
-      out.push(r.href ? `<a href="${esc(r.href)}">${text}</a>` : text);
+        t = `<text x="${round(tx)}" y="${mid}" dominant-baseline="central" ${fontAttrs(r.face, r.size)} fill="${fill}"${under}${r.ref ? ` data-ref="${esc(r.ref)}"` : ''}>${esc(r.text)}</text>`;
+      out.push(r.href ? `<a href="${esc(r.href)}">${t}</a>` : t);
     }
+    if (faded) out.push('</g>');
   }
   return out.join('');
+}
+
+/**
+ * A numbered badge whose right edge is at `right`, centred on `mid`: the same disc a reference's
+ * object carries (`badgeAt`).
+ */
+function badgeSvg(right: number, mid: number, r: ProseRun, ink: ProseInk) {
+  const w = badgeWidth(r.badge!, r.size);
+  return badgeAt(
+    right - w / 2,
+    mid,
+    r.badge!,
+    r.size,
+    ink.ref?.(r.ref!) ?? {
+      fill: ink.link,
+      on: '#FFFFFF',
+    },
+  );
+}
+
+/** A numbered disc centred at `cx`, `cy`, its number at `size`. */
+export function badgeAt(
+  cx: number,
+  cy: number,
+  n: number,
+  size: number,
+  ink: { fill: string; on: string },
+  ring?: string,
+) {
+  const w = badgeWidth(n, size),
+    h = size * BADGE;
+  return (
+    `<g class="slide-badge" data-badge="${n}"><rect x="${round(cx - w / 2)}" y="${round(cy - h / 2)}" width="${round(w)}" height="${round(h)}" rx="${round(h / 2)}" fill="${ink.fill}"${ring ? ` stroke="${ring}" stroke-width="${round(size * 0.14)}"` : ''}/>` +
+    `<text x="${round(cx)}" y="${round(cy)}" dominant-baseline="central" text-anchor="middle" ${fontAttrs('sans-700', size)} fill="${ink.on}">${n}</text></g>`
+  );
 }
