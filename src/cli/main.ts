@@ -130,6 +130,10 @@ Commands:
                             --base points it at another server, such as a local one.
   extract <image>           Print the .draft source embedded in a PNG, SVG or PDF export.
        [--write <file>]     Save it instead of printing it.
+  report <file>             Hide the words and open the file on draftably.dev/report, to mark
+       [--no-open]          what is drawn badly and send it. The hidden copy travels after
+                            the # of the link, which reaches no server. --no-open only prints
+                            the link.
   report <file> --dry       Print the file with its words hidden, as a report would send it,
                             and whether hiding them changed the layout.
   report <file> --send      Hide the words and send the file to draftably as a bad drawing.
@@ -914,10 +918,8 @@ export async function main(argv: string[]): Promise<number> {
         return 0;
       }
       case 'report': {
-        if (!flag('--dry') && !flag('--send')) {
-          console.log(usage('report'));
-          return 1;
-        }
+        if (!flag('--send') && (flag('-m') || flag('--message')))
+          throw new UsageError('A note goes with --send. Without it, type the note on the page.');
         // Reports hold draftably source only; another tool's file goes through `import` first.
         if (/\.(mmd|mermaid|dot|gv|d2)$/i.test(file ?? ''))
           throw new UsageError(
@@ -934,6 +936,7 @@ export async function main(argv: string[]): Promise<number> {
             asIs: flag('--as-is'),
             original: flag('--original'),
             images: imageFiles(file!, source),
+            noOpen: flag('--no-open'),
           },
           reportIO(),
         );
