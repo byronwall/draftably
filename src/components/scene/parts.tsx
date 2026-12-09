@@ -27,6 +27,13 @@ import { useSessionIfAny } from '../session-context';
 import type { DiagramSession } from '../../state/session';
 
 /** A shape's title: its name lines, then its detail lines a step smaller in `detailFill`. */
+/**
+ * The style that slides a box aside during a reorder drag. The CSS `translate` property adds to the
+ * box's own `transform` position, and the stylesheet gives it a short transition.
+ */
+export const shiftStyle = (shift?: { dx: number; dy: number }) =>
+  shift ? { translate: `${shift.dx}px ${shift.dy}px` } : undefined;
+
 export function NodeTitle(props: {
   label: NodeLabel;
   look: ResolvedAppearance;

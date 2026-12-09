@@ -76,7 +76,7 @@ describe('translating editor edits', () => {
       d.layout.nodes.db.y = api.y + 200;
     });
     expect(text).toMatch(/^near db platform side=right gap=40 offset=\d+$/m);
-    expect(result.notes[0]).toBe('db right of platform');
+    expect(result.notes[0]).toBe('Placed Postgres right of Commerce platform');
     const platform = scene.byId.get('platform')!,
       db = scene.byId.get('db')!;
     expect(db.x).toBe(platform.x + platform.w + 40);
@@ -104,7 +104,7 @@ describe('translating editor edits', () => {
       d.layout.nodes.ok.y = req.y;
     });
     expect(text).toMatch(/^near ok err side=below gap=29$/m);
-    expect(result.notes[0]).toBe('ok below err');
+    expect(result.notes[0]).toBe('Placed paid below declined (try again)');
     const req = scene.byId.get('req')!;
     expect(scene.byId.get('ok')).toMatchObject({ x: req.x + req.w + 24, y: req.y });
     expect(result.drops).toEqual([expect.objectContaining({ id: 'ok', x: req.x + req.w + 24 })]);
@@ -280,7 +280,7 @@ describe('drops that change structure', () => {
     });
     expect(text).toMatch(/^order clients mobile web$/m);
     expect(hints(text)).toEqual([]);
-    expect(result.notes).toEqual(['reordered clients']);
+    expect(result.notes).toEqual(['Moved Web app after Mobile app']);
     expect(scene.byId.get('mobile')!.y).toBeLessThan(scene.byId.get('web')!.y);
     // No refinement gives way: the file has none.
     expect(scene.diagnostics.filter(d => /gave way|ignored/.test(d.message))).toEqual([]);

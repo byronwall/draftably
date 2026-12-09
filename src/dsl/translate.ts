@@ -620,6 +620,7 @@ export function translateEdit(input: EditInput): EditResult {
   moveEvents(source, before, after);
   const drops: Drop[] = [];
   placeSelection(input, sid, notes, drops);
+  describeEdit(input, notes);
   return { source, ids, notes, drops };
 }
 
@@ -973,6 +974,7 @@ function reorderLine(
   scope: string,
   moved: Map<string, Rect>,
   along: 'x' | 'y',
+  said?: { place?: string },
 ): boolean | null {
   // The boxes dropped in this scope move as one block; the others keep their places.
   const kids = scene.objects
@@ -991,11 +993,19 @@ function reorderLine(
     place = lineInsertion(kids, block, along);
   if (!place) return null;
   const order = place.line.map(o => o.id);
-  order.splice(
-    place.index,
-    0,
-    ...[...moved].sort((p, q) => p[1][along] - q[1][along]).map(([o]) => o),
-  );
+  const block_ = [...moved].sort((p, q) => p[1][along] - q[1][along]).map(([o]) => o);
+  order.splice(place.index, 0, ...block_);
+  if (said) {
+    const title = (id: string) => scene.byId.get(id)?.label || id,
+      names = block_.map(title).join(', '),
+      prev = order[place.index - 1],
+      next = order[place.index + block_.length];
+    said.place = prev
+      ? `Moved ${names} after ${title(prev)}`
+      : next
+        ? `Moved ${names} before ${title(next)}`
+        : `Moved ${names}`;
+  }
   // What the file draws without a new line: its `order` line, or the declarations as written.
   const written = statements(source).find(s => s.command === 'order' && s.args[0]?.value === scope),
     members = new Set(order),
@@ -1028,12 +1038,16 @@ function placeSelection(
         ? 'x'
         : 'y'
       : 'y';
+  // The words for an object in a message: its label, or its id when it has none.
+  const titleOf = (id: string) =>
+    [...after.graph.nodes, ...after.graph.groups].find(o => o.id === id)?.title || id;
   let keptLane = false,
     keptStep = false;
   // Objects whose drop was saved as structure (an order or a container), which need no anchors.
   const structural = new Set<string>(),
     // Whether a row or column's order was rewritten by this drop (null: the drop left the line).
     reordered = new Map<string, boolean | null>(),
+    said: { place?: string } = {},
     // Containers an object was moved out of: their other children close the gap it left.
     left = new Set<string>();
   // Positions are written in the containers that lay objects out, so soft groups drop out: a
@@ -1059,7 +1073,7 @@ function placeSelection(
     // A dragged cell is a new order for its group's cells, not a position.
     if (isCell(after, id)) {
       if (reorderCells(input, sid, id))
-        notes.push(`reordered ${sid(findNode(after, id)!.parentId!)}`);
+        notes.push(`Reordered ${titleOf(findNode(after, id)!.parentId!)}`);
       continue;
     }
     if (!soft.has(id)) {
@@ -1123,14 +1137,14 @@ function placeSelection(
       (Math.abs(is.x - was.x) > 0.5 || Math.abs(is.y - was.y) > 0.5)
     ) {
       if (!reorderLanes(input, compiled.parent)) keptLane = true;
-      else notes.push('reordered the lanes');
+      else notes.push('Reordered the lanes');
     }
     if (label === 'Clear manual markers' && compiled) {
       removeWhere(
         source,
         s => ['near', 'nudge', 'stay'].includes(s.command) && s.args[0]?.value === sourceId,
       );
-      notes.push(`released ${sourceId}`);
+      notes.push(`Released ${titleOf(id)}`);
       continue;
     }
     if (!lanes && !!was?.pinned !== !!is.pinned) {
@@ -1142,7 +1156,7 @@ function placeSelection(
         ['y', num(Math.max(0, at.y))],
       ];
       addRefinement(source, statement(is.pinned ? 'pin' : 'stay', [bare(sourceId)], xy));
-      notes.push(is.pinned ? `pinned ${sourceId}` : `released the pin on ${sourceId}`);
+      notes.push(is.pinned ? `Pinned ${titleOf(id)}` : `Released the pin on ${titleOf(id)}`);
     } else if (moved && now) {
       clearPosition(source, sourceId);
       if (is.pinned) {
@@ -1157,7 +1171,7 @@ function placeSelection(
             ],
           ),
         );
-        notes.push(`moved the pin on ${sourceId}`);
+        notes.push(`Moved the pin on ${titleOf(id)}`);
       } else if (carried.has(id)) {
         addRefinement(
           source,
@@ -1170,10 +1184,10 @@ function placeSelection(
             ],
           ),
         );
-        notes.push(`placed ${sourceId}`);
+        notes.push(`Placed ${titleOf(id)}`);
       } else if (swim && sid(parentOf(id)) !== 'root') {
         // The step's `in=` is already written; inside a lane its rank comes from its connections.
-        if (parentChanged) notes.push(`moved ${sourceId} to ${sid(parentOf(id))}`);
+        if (parentChanged) notes.push(`Moved ${titleOf(id)} to ${titleOf(parentOf(id) ?? 'root')}`);
         else keptStep = true;
         structural.add(sourceId);
       } else if (
@@ -1199,7 +1213,7 @@ function placeSelection(
               ? null
               : reordered.has(scope)
                 ? reordered.get(scope)!
-                : reorderLine(source, scene, scope, dropped, along);
+                : reorderLine(source, scene, scope, dropped, along, said);
           reordered.set(scope, changed);
           if (changed === null) return false;
           // An unchanged place in the same line falls through, so a small move is still saved.
@@ -1212,7 +1226,11 @@ function placeSelection(
             s => ['near', 'nudge', 'stay'].includes(s.command) && members.has(s.args[0]?.value),
           );
           clearPosition(source, sourceId);
-          notes.push(changed ? `reordered ${scope}` : `moved ${sourceId} to ${scope}`);
+          notes.push(
+            changed
+              ? (said.place ?? `reordered ${titleOf(scope)}`)
+              : `moved ${titleOf(sourceId)} to ${titleOf(scope)}`,
+          );
           structural.add(sourceId);
           return true;
         })()
@@ -1257,7 +1275,7 @@ function placeSelection(
           );
           drops.push({ id: sourceId, x: is.x, y: is.y, local: { x: now.x, y: now.y } });
           notes.push(
-            `${sourceId} ${pick.side === 'above' || pick.side === 'below' ? pick.side : pick.side + ' of'} ${pick.ref}`,
+            `Placed ${titleOf(id)} ${pick.side === 'above' || pick.side === 'below' ? pick.side : pick.side + ' of'} ${titleOf(pick.ref)}`,
           );
         } else if (compiled && !parentChanged) {
           addRefinement(
@@ -1271,7 +1289,7 @@ function placeSelection(
               ],
             ),
           );
-          notes.push(`nudged ${sourceId}`);
+          notes.push(`Nudged ${titleOf(id)}`);
         } else {
           addRefinement(
             source,
@@ -1284,7 +1302,7 @@ function placeSelection(
               ],
             ),
           );
-          notes.push(`placed ${sourceId}`);
+          notes.push(`Placed ${titleOf(id)}`);
         }
       }
     }
@@ -1324,7 +1342,7 @@ function placeSelection(
         setAttr(s, 'min-width', num(Math.min(10_000, is.w)));
         setAttr(s, 'min-height', num(Math.min(10_000, is.h)));
       }
-      notes.push(`resized ${sourceId} to ${Math.round(is.w)}×${Math.round(is.h)}`);
+      notes.push(`Resized ${titleOf(id)} to ${Math.round(is.w)}×${Math.round(is.h)}`);
     }
     if (notes.length > noted && !structural.has(sourceId)) placed.push(sourceId);
   }
@@ -1447,4 +1465,50 @@ export function movedOutsideEdit(
   }
   // Report unmentioned objects that moved on their own, not because a container carried them.
   return [...moved].filter(id => !mentioned.has(id) && !moved.has(next.byId.get(id)!.parent));
+}
+
+/**
+ * Words for the toast of an edit whose placement notes would say little: a copy, a reconnect or a
+ * moved message. The notes name objects by their labels, as the diagram shows them.
+ */
+function describeEdit({ before, after, label }: EditInput, notes: string[]) {
+  const title = (id: string) =>
+    [...after.graph.nodes, ...after.graph.groups].find(o => o.id === id)?.title || id;
+  if (label === 'Paste objects') {
+    const old = new Set([...before.graph.nodes, ...before.graph.groups].map(o => o.id)),
+      made = [...after.graph.nodes, ...after.graph.groups].filter(o => !old.has(o.id));
+    if (made.length)
+      notes.splice(
+        0,
+        notes.length,
+        made.length > 3
+          ? `Added ${made.length} copies`
+          : `Added ${made.map(o => o.title || o.id).join(', ')}`,
+      );
+  } else if (label === 'Reconnect') {
+    const e = after.graph.edges.find(x => {
+      const b = before.graph.edges.find(y => y.id === x.id);
+      return b && (b.from !== x.from || b.to !== x.to);
+    });
+    if (e) notes.splice(0, notes.length, `Reconnected ${title(e.from)} → ${title(e.to)}`);
+  } else if (label.startsWith('Move message')) {
+    const edges = after.graph.edges,
+      was = before.graph.edges.map(e => e.id),
+      // The message that, taken out of both orders, leaves them the same.
+      at = edges.findIndex(x => {
+        const a = edges.filter(e => e !== x).map(e => e.id),
+          b = was.filter(id => id !== x.id);
+        return a.length === b.length && a.every((id, i) => id === b[i]);
+      });
+    if (at >= 0) {
+      const e = edges[at],
+        prev = edges[at - 1],
+        name = (x: typeof e) => `“${x.label || x.id}”`;
+      notes.splice(
+        0,
+        notes.length,
+        `Moved ${name(e)} ${prev ? `after ${name(prev)}` : 'to the top'}`,
+      );
+    }
+  }
 }

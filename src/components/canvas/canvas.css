@@ -69,11 +69,11 @@
 }
 
 /* Anything a drag would move shows it on hover: shapes lift, containers and lines take the accent. */
-.stage[data-tool='select']:not(.is-dragging) .node:hover .selection-ring {
+.stage[data-tool='select']:not(.is-dragging):not(.is-gesture) .node:hover .selection-ring {
   opacity: 0.6;
 }
 
-.stage[data-tool='select']:not(.is-dragging) .node:hover .node-shape {
+.stage[data-tool='select']:not(.is-dragging):not(.is-gesture) .node:hover .node-shape {
   filter: drop-shadow(0 2px 6px color-mix(in srgb, var(--accent) 22%, transparent));
 }
 
@@ -153,7 +153,9 @@
   cursor: grab;
 }
 
-.stage[data-tool='select']:not(.is-dragging) .group:not(.selected):hover .group-bg {
+.stage[data-tool='select']:not(.is-dragging):not(.is-gesture)
+  .group:not(.selected):hover
+  .group-bg {
   stroke-opacity: 1;
   stroke: color-mix(in srgb, var(--accent) 85%, transparent);
   stroke-width: 2;
@@ -221,7 +223,9 @@
   pointer-events: stroke;
 }
 
-.stage[data-tool='select']:not(.is-dragging) .edge:not(.selected):hover .edge-line {
+.stage[data-tool='select']:not(.is-dragging):not(.is-gesture)
+  .edge:not(.selected):hover
+  .edge-line {
   stroke: color-mix(in srgb, var(--accent) 70%, transparent);
   stroke-width: 2.2;
 }
@@ -307,6 +311,75 @@
   stroke-linecap: round;
   vector-effect: non-scaling-stroke;
   pointer-events: none;
+}
+
+/* Reorder drag: siblings slide apart to open the slot, and the carried boxes lift over them. */
+.node,
+.group {
+  transition: translate 160ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.scene .edge {
+  transition: opacity 160ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.scene.reflowing .edge {
+  opacity: 0.25;
+}
+
+.node.lifted .node-shape,
+.group.lifted .group-bg {
+  filter: drop-shadow(0 8px 14px color-mix(in srgb, var(--ink, #000) 28%, transparent));
+}
+
+.node.lifted .selection-ring {
+  opacity: 1;
+}
+
+.reorder-slot {
+  fill: color-mix(in srgb, var(--accent) 9%, transparent);
+  stroke: var(--accent);
+  stroke-width: 1.5;
+  stroke-dasharray: 5 4;
+  vector-effect: non-scaling-stroke;
+  pointer-events: none;
+}
+
+.reorder-slot.refused,
+.insertion-mark.refused {
+  fill: color-mix(in srgb, var(--danger) 9%, transparent);
+  stroke: var(--danger);
+}
+
+.refused-chip {
+  pointer-events: none;
+}
+
+.refused-chip rect {
+  fill: var(--danger-soft);
+  stroke: var(--danger);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+.refused-chip text {
+  fill: var(--danger);
+  font:
+    500 12px/1 system-ui,
+    sans-serif;
+}
+
+.stage.drop-refused,
+.stage.drop-refused * {
+  cursor: not-allowed !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .node,
+  .group,
+  .scene .edge {
+    transition: none;
+  }
 }
 
 .connection-preview {

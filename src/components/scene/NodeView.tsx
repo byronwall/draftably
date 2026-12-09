@@ -21,6 +21,7 @@ import {
   PositionBadge,
   RemovedMarker,
   ResizeHandles,
+  shiftStyle,
   TableRowText,
 } from './parts';
 
@@ -47,6 +48,10 @@ export interface NodeViewProps {
   editing?: boolean;
   /** A dragged connection end would land here. */
   dropTarget?: boolean;
+  /** A reorder drag slides this box aside to open the slot. */
+  shift?: { dx: number; dy: number };
+  /** The box is being carried by a drag. */
+  lifted?: boolean;
   /** Comparison candidates: focusable so a keyboard user can choose the anchor. */
   focusable?: boolean;
   idPrefix?: string;
@@ -58,6 +63,13 @@ export interface NodeViewProps {
  * The ports and resize handles of a node with a host body, drawn in the editor's top layer so the
  * body never hides them. Pointer input on them reaches the canvas's own handlers.
  */
+/**
+ * The port's hit circle sits mostly outside the box: it reaches 2px inside, so a press meant to
+ * drag the box near an edge midpoint still drags it (screen pixels, the same at every zoom).
+ */
+const PORT_HIT_OFFSET = 4.5;
+const PORT_HIT_R = 6.5;
+
 export function NodeChrome(props: NodeViewProps) {
   const style = () => styleOf(props.doc, props.id);
   return (
@@ -77,9 +89,9 @@ export function NodeChrome(props: NodeViewProps) {
               <circle
                 class="port-hit"
                 data-port={side}
-                cx={p().x + OUT[side].x * (3 / (props.zoom ?? 1))}
-                cy={p().y + OUT[side].y * (3 / (props.zoom ?? 1))}
-                r={7 / (props.zoom ?? 1)}
+                cx={p().x + OUT[side].x * (PORT_HIT_OFFSET / (props.zoom ?? 1))}
+                cy={p().y + OUT[side].y * (PORT_HIT_OFFSET / (props.zoom ?? 1))}
+                r={PORT_HIT_R / (props.zoom ?? 1)}
               />
               <circle class="port" data-port={side} cx={p().x} cy={p().y} r={4.5} />
             </>
@@ -154,12 +166,14 @@ export function NodeView(props: NodeViewProps) {
         focused: props.focused,
         editing: props.editing,
         'drop-target': props.dropTarget,
+        lifted: props.lifted,
       }}
       data-kind="node"
       data-id={props.id}
       data-href={node().href}
       data-draft-body={props.body ? '' : undefined}
       transform={`translate(${props.rect.x},${props.rect.y})`}
+      style={shiftStyle(props.shift)}
       opacity={paint().opacity < 1 ? paint().opacity : undefined}
       tabindex={props.interactive || props.focusable ? 0 : undefined}
       role={props.interactive || props.focusable ? 'button' : undefined}
@@ -389,9 +403,9 @@ export function NodeView(props: NodeViewProps) {
                 <circle
                   class="port-hit"
                   data-port={side}
-                  cx={p().x + OUT[side].x * (3 / (props.zoom ?? 1))}
-                  cy={p().y + OUT[side].y * (3 / (props.zoom ?? 1))}
-                  r={7 / (props.zoom ?? 1)}
+                  cx={p().x + OUT[side].x * (PORT_HIT_OFFSET / (props.zoom ?? 1))}
+                  cy={p().y + OUT[side].y * (PORT_HIT_OFFSET / (props.zoom ?? 1))}
+                  r={PORT_HIT_R / (props.zoom ?? 1)}
                 />
                 <circle
                   class="port"

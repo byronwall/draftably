@@ -101,6 +101,9 @@ export function Canvas(props: CanvasProps) {
   const pairedBars = () =>
     (shown().layout.sequence?.activations ?? []).filter(b => paired().has(b.call));
   const empty = () => !s.nodeIds().length && !s.groupIds().length;
+  // Memos hold each answer by reference, so a pointer move that changes neither redraws no box.
+  const shifts = createMemo(() => s.drag()?.shift);
+  const lifted = createMemo(() => new Set(s.drag()?.lifted));
 
   const onPointerUp = (e: PointerEvent) => {
     s.onPointerUp(e);
@@ -126,6 +129,9 @@ export function Canvas(props: CanvasProps) {
       class="stage"
       classList={{
         'is-dragging': !!s.drag() && s.drag()!.kind === 'pan',
+        // While a gesture runs, nothing under the pointer takes a hover look.
+        'is-gesture': !!s.drag() && s.drag()!.kind !== 'pan',
+        'drop-refused': !!s.drag()?.refused,
         'space-held': s.spaceHeld(),
         'has-timeline': s.timelineOpen(),
         'has-brush': s.brushActive(),
@@ -178,7 +184,7 @@ export function Canvas(props: CanvasProps) {
         <g
           ref={world}
           class="scene"
-          classList={{ connecting: s.tool() === 'connect' }}
+          classList={{ connecting: s.tool() === 'connect', reflowing: !!s.drag()?.shift }}
           transform={`translate(${camera().x},${camera().y}) scale(${camera().k})`}
         >
           <Show when={!empty()}>
@@ -194,6 +200,8 @@ export function Canvas(props: CanvasProps) {
                   rect={s.sceneRects().get(id)!}
                   selected={isSelected(id)}
                   dropTarget={s.drag()?.dropTargetId === id}
+                  shift={shifts()?.[id]}
+                  lifted={lifted().has(id)}
                   editing={s.inlineEditId() === id}
                   interactive
                   zoom={camera().k}
@@ -238,6 +246,8 @@ export function Canvas(props: CanvasProps) {
                   selected={isSelected(id)}
                   editing={s.inlineEditId() === id}
                   dropTarget={s.drag()?.dropTargetId === id}
+                  shift={shifts()?.[id]}
+                  lifted={lifted().has(id)}
                   interactive
                   zoom={camera().k}
                   body={props.bodies?.().has(id)}
