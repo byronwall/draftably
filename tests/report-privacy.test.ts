@@ -4,6 +4,7 @@
  */
 import { runInNewContext } from 'node:vm';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { readPastedText } from '../site/reopen';
 import { sendReport, stopAnalytics } from '../site/report/report';
 import { STOPWORDS } from '../src/dsl/garble-words';
 import { readReportLink } from '../src/lib/report-link';
@@ -139,5 +140,13 @@ describe('a report from a browser', () => {
     expect(scripts).toBe(1);
     stopAnalytics(page);
     expect(page['ga-disable-G-TEST']).toBe(true);
+  });
+
+  // The page takes pasted text only when it knows it for a diagram, and then hides its words.
+  it('knows pasted .draft text from ordinary text', async () => {
+    const drafts = [SOURCE, `# no diagram line\n${SOURCE.split('\n').slice(2).join('\n')}`];
+    expect(await Promise.all(drafts.map(readPastedText))).toEqual(drafts);
+    const other = ['Meeting moved to 3pm.\nSee you there.', '## Only a heading', 'node server.js'];
+    expect(await Promise.all(other.map(readPastedText))).toEqual([null, null, null]);
   });
 });
