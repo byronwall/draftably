@@ -1,0 +1,308 @@
+{
+  "schema_version": "0.5.0",
+  "initiative": {
+    "title": "Slides, decks and posters",
+    "slug": "slides",
+    "scale": "program",
+    "current_phase": "plan",
+    "last_updated": "2026-12-08",
+    "summary": "One .draft file makes a slide, a deck, a poster or a card. A slide shows a view of a model at slide type size; the tool picks the arrangement and proves the fit.",
+    "status": "planned",
+    "next_action": "Build milestone 1: one slide with text and a diagram."
+  },
+  "artifacts": {
+    "intent_brief": {
+      "path": "intent-brief.md",
+      "status": "current",
+      "updated_at": "2026-12-08"
+    },
+    "brainstorm": {
+      "path": "brainstorm.md",
+      "status": "not-requested",
+      "updated_at": null
+    },
+    "shape_brief": {
+      "path": "shape-brief.md",
+      "status": "current",
+      "updated_at": "2026-12-08"
+    },
+    "implementation_plan": {
+      "path": "implementation-plan.md",
+      "status": "current",
+      "updated_at": "2026-12-08"
+    }
+  },
+  "sources": [
+    {
+      "id": "S1",
+      "type": "transcript",
+      "location": "conversation, 2026-12-08, planning task TASK-0132",
+      "anchor": "draftably is within reach of being a general purpose idea -> media generator",
+      "authority": "user"
+    },
+    {
+      "id": "qa-round-1",
+      "type": "qa",
+      "location": "conversation",
+      "anchor": "output, author, first target",
+      "authority": "user"
+    },
+    {
+      "id": "S2",
+      "type": "doc",
+      "location": "docs/intent/slides/design.md",
+      "anchor": "Decisions; accepted 2026-12-08",
+      "authority": "user"
+    },
+    {
+      "id": "S3",
+      "type": "repo",
+      "location": "examples/*.draft at cb47be96",
+      "anchor": "draftably check <file> --metrics --quiet; 3 of 40 and 12 of 40",
+      "authority": "repo"
+    },
+    {
+      "id": "S4",
+      "type": "repo",
+      "location": "src/dsl/compile.ts",
+      "anchor": "leafSize, fitWidth, layoutModel, compileFit",
+      "authority": "repo"
+    },
+    {
+      "id": "S5",
+      "type": "repo",
+      "location": "src/model/fonts.ts",
+      "anchor": "measureText, wrapLines, FACES",
+      "authority": "repo"
+    },
+    {
+      "id": "S6",
+      "type": "repo",
+      "location": "src/cli/pdf.ts",
+      "anchor": "PdfPage, SIZES",
+      "authority": "repo"
+    }
+  ],
+  "intent": {
+    "claims": [
+      {
+        "id": "C1",
+        "statement": "draftably should turn an idea into slides, decks, posters and framed text content, not only diagrams.",
+        "kind": "goal",
+        "sources": ["S1"],
+        "confidence": "high"
+      },
+      {
+        "id": "C2",
+        "statement": "Text, container and bullet primitives must work with the diagram features.",
+        "kind": "requirement",
+        "sources": ["S1"],
+        "confidence": "high"
+      },
+      {
+        "id": "C3",
+        "statement": "Existing tools are context, not a model to copy.",
+        "kind": "constraint",
+        "sources": ["S1"],
+        "confidence": "high"
+      },
+      {
+        "id": "C4",
+        "statement": "Output is SVG, PNG and PDF; no PowerPoint file.",
+        "kind": "decision",
+        "sources": ["qa-round-1"],
+        "confidence": "high"
+      },
+      {
+        "id": "C5",
+        "statement": "Agents write most of the source.",
+        "kind": "decision",
+        "sources": ["qa-round-1"],
+        "confidence": "high"
+      },
+      {
+        "id": "C6",
+        "statement": "Start with one slide that holds a diagram, then make a deck; posters and print are wanted.",
+        "kind": "decision",
+        "sources": ["qa-round-1", "S1"],
+        "confidence": "high"
+      },
+      {
+        "id": "C7",
+        "statement": "The language in design.md is accepted with its eight decisions at their defaults.",
+        "kind": "decision",
+        "sources": ["S2"],
+        "confidence": "high"
+      }
+    ],
+    "themes": [
+      "fit that is proven",
+      "text joined to diagram parts",
+      "views of one model",
+      "one source, many formats"
+    ],
+    "conflicts": [],
+    "human_questions": []
+  },
+  "brainstorm": {
+    "status": "not-requested",
+    "requested_count": 7,
+    "options": [],
+    "selected_option": null
+  },
+  "shape": {
+    "status": "current",
+    "appetite": "Five milestones; the first is one slide and stands alone.",
+    "problem": "draftably sizes from content upward and has one-line labels, so it cannot fill a fixed frame with text and a readable diagram.",
+    "recommended_shape": "A slide layer outside the compiler: sections, text blocks with roles, an inferred arrangement, a deck-wide fit ladder, and diagrams as views of a model compiled at slide type size.",
+    "success_moves": [
+      "Keep src/dsl/compile.ts a black box that takes a type size; the slide layer is a new module.",
+      "Make the `slide` statement the only entry, so files without it cannot change.",
+      "Use the nine tasks in design.md as fixtures whose expected results come from the design.",
+      "Reuse `layout`, `state`, `order`, `group` and the link syntax instead of new layout words.",
+      "Measure before building: the 40-example scale test ruled out a scaled diagram block."
+    ],
+    "first_proof": {
+      "question": "Do slides fit and stay readable with no layout written by the author?",
+      "artifact": "tests/slides.test.ts over tasks 1, 2, 4 and 7 in examples/slides/",
+      "decision_rule": "Four of four with no layout line, no overflow and all text at 20 px or more continues to decks; fewer changes the arrangement rules or the width budget first."
+    },
+    "rabbit_holes": [
+      "Restructuring compile.ts for two-way sizing",
+      "Markdown beyond the subset",
+      "Fonts beyond Latin",
+      "Editing slides in the viewer"
+    ],
+    "open_decisions": []
+  },
+  "implementation": {
+    "status": "planned",
+    "repository_snapshot": {
+      "root": "/Users/byronwall/Projects/diagram-studio-worktrees/slides-intent",
+      "revision": "cb47be96",
+      "worktree_status": "Clean; planning files only.",
+      "subsystems": [
+        "dsl/syntax",
+        "dsl/compile",
+        "dsl/slides (new)",
+        "model/prose (new)",
+        "model/fonts",
+        "cli/svg",
+        "cli/pdf",
+        "cli/main"
+      ],
+      "test_commands": ["pnpm vitest run tests/slides.test.ts", "pnpm test:engines", "pnpm test"],
+      "deployment_surfaces": []
+    },
+    "dependencies": [
+      {
+        "id": "compiler",
+        "name": "The diagram compiler (src/dsl/compile.ts layoutModel)",
+        "material": true,
+        "application_seam": "layoutSlide in src/dsl/slides.ts calls layoutModel with a type size and a slot",
+        "first_proof_role": {
+          "mode": "real",
+          "rationale": "Only the real compiler shows whether a diagram fills a slot at slide type."
+        },
+        "failure_modes": [
+          "A diagram does not fill its slot",
+          "A diagram is wider than its slot",
+          "Existing examples change"
+        ],
+        "proof_rungs": [
+          "tests/slides.test.ts",
+          "inspect --png picture",
+          "pnpm test:engines parity"
+        ],
+        "local_proof": "pnpm vitest run tests/slides.test.ts",
+        "live_proof": "None needed; no external service.",
+        "rollout": "Fallback: a maxWidth in foldRanks behind the slide path only."
+      }
+    ],
+    "fast_local_loop": {
+      "command": "pnpm vitest run tests/slides.test.ts"
+    },
+    "milestones": [
+      {
+        "id": "m1",
+        "title": "One slide with text and a diagram",
+        "status": "planned",
+        "outcome": "`page`, `slide`, `text` and a local diagram at slide type draw one readable slide.",
+        "done_when": "Tasks 1, 2 (no build), 4 and 7 pass with no layout line, no overflow, text at 20 px or more; pnpm test:engines unchanged.",
+        "dependencies_introduced": ["compiler"],
+        "proof": "tests/slides.test.ts and an inspect --png picture.",
+        "valid_intermediate_state": "Files with no `slide` line compile exactly as before.",
+        "rollback": "Revert the PR; the `slide` parser case is the only entry.",
+        "evidence": []
+      },
+      {
+        "id": "m2",
+        "title": "A deck",
+        "status": "planned",
+        "outcome": "Many slides, deck-wide fit, references, builds, PDF pages and outline.",
+        "done_when": "Tasks 2 and 7 pass in full; block rectangles are equal between build steps; a 10-slide fixture has one body size.",
+        "dependencies_introduced": [],
+        "proof": "tests/slides.test.ts and a PDF.",
+        "valid_intermediate_state": "Files with no `slide` line compile exactly as before.",
+        "rollback": "Revert the PR; the `slide` parser case is the only entry.",
+        "evidence": []
+      },
+      {
+        "id": "m3",
+        "title": "Views of a model",
+        "status": "planned",
+        "outcome": "`show` with collapse, focus, context and like draws readable parts of a shared model.",
+        "done_when": "Task 6 passes; the 28 examples that fail at full slide split into views with no crowded-view.",
+        "dependencies_introduced": [],
+        "proof": "tests/slides.test.ts and a count of views per example.",
+        "valid_intermediate_state": "Files with no `slide` line compile exactly as before.",
+        "rollback": "Revert the PR; the `slide` parser case is the only entry.",
+        "evidence": []
+      },
+      {
+        "id": "m4",
+        "title": "Other blocks",
+        "status": "planned",
+        "outcome": "`stat`, `quote`, `table` and `image`.",
+        "done_when": "Tasks 3, 5 and 9 pass; a 1200x630 card renders as one PNG.",
+        "dependencies_introduced": [],
+        "proof": "tests/slides.test.ts and PNG pictures.",
+        "valid_intermediate_state": "Files with no `slide` line compile exactly as before.",
+        "rollback": "Revert the PR; the `slide` parser case is the only entry.",
+        "evidence": []
+      },
+      {
+        "id": "m5",
+        "title": "Print",
+        "status": "planned",
+        "outcome": "Print pages, column flow, `panel` and `span`.",
+        "done_when": "Task 8 passes at A1 with no overflow; the task 6 source draws as a poster.",
+        "dependencies_introduced": [],
+        "proof": "tests/slides.test.ts and a PDF at A1.",
+        "valid_intermediate_state": "Files with no `slide` line compile exactly as before.",
+        "rollback": "Revert the PR; the `slide` parser case is the only entry.",
+        "evidence": []
+      }
+    ],
+    "cut_line": [
+      "Markdown deck import",
+      "Charts from data",
+      "Templates filled from a data file",
+      "Editing slides in the viewer",
+      "Change marks in text bodies",
+      "Fonts beyond Latin",
+      "A presenter view"
+    ],
+    "open_decisions": [
+      "Whether the width-budget spike needs a change in compile.ts, which then waits for PRs #784 to #788",
+      "Poster type sizes from viewing distance"
+    ]
+  },
+  "history": [
+    {
+      "date": "2026-12-08",
+      "event": "Initiative created from planning task TASK-0132. Byron accepted the design and its eight decisions; intent, shape and plan written together."
+    }
+  ],
+  "closure": null
+}
