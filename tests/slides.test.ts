@@ -509,16 +509,21 @@ describe('a deck', () => {
     expect([...bodies]).toEqual([STEPS[laid.body]]);
     const runbook = laid.slides.filter(l => l.slide.id === 'runbook');
     expect(runbook.length).toBeGreaterThan(1);
-    expect(runbook.map(l => l.name)).toEqual(runbook.map((_, i) => (i ? `runbook~${i + 1}` : 'runbook')));
+    expect(runbook.map(l => l.name)).toEqual(
+      runbook.map((_, i) => (i ? `runbook~${i + 1}` : 'runbook')),
+    );
     expect(runbook.slice(1).map(l => l.slide.title)).toEqual(
       runbook.slice(1).map(() => 'The on-call runbook for a stuck retry (continued)'),
     );
     // Every part fits: no overflow, and each block lies inside the frame.
     expect(laid.diagnostics.filter(d => d.level !== 'info')).toEqual([]);
-    for (const l of runbook) for (const b of l.blocks) expect(inside(b, l.frame), l.name).toBe(true);
+    for (const l of runbook)
+      for (const b of l.blocks) expect(inside(b, l.frame), l.name).toBe(true);
     // The parts hold the six points between them, each once and in order.
     const markers = runbook.flatMap(l =>
-      l.blocks.flatMap(b => (b.kind === 'text' ? b.body.lines.flatMap(x => x.marker?.text ?? []) : [])),
+      l.blocks.flatMap(b =>
+        b.kind === 'text' ? b.body.lines.flatMap(x => x.marker?.text ?? []) : [],
+      ),
     );
     expect(markers.filter(m => /^\d/.test(m))).toEqual(['1.', '2.', '3.', '4.', '5.', '6.']);
   });
@@ -527,8 +532,13 @@ describe('a deck', () => {
     const laid = await layoutDeck(parseDeck(source, files)),
       texts = (svg: string) =>
         // A line of text by place and words; a step may fade its paint, never move it.
-        new Set([...svg.matchAll(/<text x="([^"]+)" y="([^"]+)"[^>]*>([^<]*)</g)].map(m => `${m[1]},${m[2]}:${m[3]}`)),
-      nested = (svg: string) => [...svg.matchAll(/<svg x="[^"]+" y="[^"]+" width="[^"]+" height="[^"]+"/g)].map(m => m[0]);
+        new Set(
+          [...svg.matchAll(/<text x="([^"]+)" y="([^"]+)"[^>]*>([^<]*)</g)].map(
+            m => `${m[1]},${m[2]}:${m[3]}`,
+          ),
+        ),
+      nested = (svg: string) =>
+        [...svg.matchAll(/<svg x="[^"]+" y="[^"]+" width="[^"]+" height="[^"]+"/g)].map(m => m[0]);
     const built = laid.slides.filter(l => l.steps.length);
     // Design tasks 2 and 7 in full: a step per bullet; states and by=block make steps too.
     expect(Object.fromEntries(built.map(l => [l.name, l.steps.length]))).toEqual({
@@ -544,7 +554,9 @@ describe('a deck', () => {
         const step = slideSvg(l, '', k);
         // The diagram sits in the same box, and every line of text drawn is where it is on the
         // whole slide: a step only leaves things out.
-        expect(nested(step), `${l.name}@${k + 1}`).toEqual(nested(whole).slice(0, nested(step).length));
+        expect(nested(step), `${l.name}@${k + 1}`).toEqual(
+          nested(whole).slice(0, nested(step).length),
+        );
         for (const t of texts(step)) expect(all.has(t), `${l.name}@${k + 1}: ${t}`).toBe(true);
       }
     }
@@ -586,6 +598,8 @@ describe('a deck', () => {
       { length: 200 },
       (_, i) => `slide s${i} "Slide ${i}"\ntext <<MD\n${'  - a point\n'.repeat(6)}MD\nbuild`,
     ).join('\n');
-    await expect(buildPdf([{ name: 'big.draft', source: big }])).rejects.toThrow(/Limit: 1000 pages/);
+    await expect(buildPdf([{ name: 'big.draft', source: big }])).rejects.toThrow(
+      /Limit: 1000 pages/,
+    );
   });
 });

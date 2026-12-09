@@ -391,7 +391,9 @@ async function checkDeck(file: string, source: string, tag: string, quiet: boole
 /** `10 slides, 14 pages`: slides, and pages when build steps add some. */
 function deckSize(slides: SlideLayout[]) {
   const pages = slides.reduce((n, l) => n + Math.max(1, l.steps.length), 0);
-  return counted(slides.length, 'slide') + (pages > slides.length ? `, ${counted(pages, 'page')}` : '');
+  return (
+    counted(slides.length, 'slide') + (pages > slides.length ? `, ${counted(pages, 'page')}` : '')
+  );
 }
 
 /** `outline`: each slide's title, subtitle and speaker notes, from the same layout as the pictures. */
