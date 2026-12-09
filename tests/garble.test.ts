@@ -166,6 +166,22 @@ END
     expect(new Set(renamed).size).toBe(100);
   });
 
+  it('changes every digit in text and keeps the numbers that place things', async () => {
+    const g = await garble(`diagram "Support line" version=1
+node desk "Call 555-867-5309"
+note "Ticket 4471 opened" near=desk width=201
+`);
+    expect(g.source).toContain('width=201');
+    const runs = (s: string) => s.match(/[0-9]+/g) ?? [];
+    const label = /node \S+ "([^"]*)"/.exec(g.source)![1];
+    expect(label).toMatch(/^[A-Za-z]{4} [0-9]{3}-[0-9]{3}-[0-9]{4}$/);
+    expect(runs(g.source).filter(r => ['555', '867', '5309', '4471'].includes(r))).toEqual([]);
+    // No digit stays in place.
+    expect([...label.slice(5)].some((c, i) => c === '555-867-5309'[i] && /[0-9]/.test(c))).toBe(
+      false,
+    );
+  });
+
   it('keeps the layout of the checkout example', async () => {
     const source = fs.readFileSync('examples/checkout.draft', 'utf8'),
       g = await garble(source);

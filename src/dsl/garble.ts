@@ -254,6 +254,7 @@ function bodyLines(lines: string[], body: Body, owner: string, v: Visit): string
 
 /** A word's pieces: `getUserID` → get, User, ID; a letter outside ASCII is a piece alone. */
 const PIECE = /[A-Z]+(?![a-z])|[A-Z]?[a-z]+|(?![A-Za-z])\p{L}/gu;
+const PIECE_OR_DIGITS = new RegExp(`[0-9]+|${PIECE.source}`, 'gu');
 /** A link, an anchor, or a page footer's field (`pages.ts`: `{title} · {n}/{total}`). */
 const LINK = /\[([^\]\n]+)\]\(([^)\s]+)\)|\{#([A-Za-z_][A-Za-z0-9_-]*)\}|\{(?:title|n|total)\}/g;
 const SCHEME = /^[a-z][a-z0-9+.-]+:(?:\/\/)?/i;
@@ -267,20 +268,24 @@ const kept = (piece: string, code: boolean) => {
 /**
  * `text` with each piece that does not stay replaced by `swap`. Links and anchors in prose and
  * notes (`[label](href)`, `[label](@id)`, `{#id}`) keep their shape: the label is text, the
- * target an href or an id.
+ * target an href or an id. With `digits`, a run of digits goes to `swap` too, except in a
+ * pattern, where it must still match the code.
  */
 function letters(
   text: string,
   grammar: Grammar,
   swap: (piece: string, drawn: boolean) => string,
   idOf: (value: string) => string,
+  digits = false,
 ): string {
-  const plain = (s: string, code: boolean, drawn = true) =>
-    s.replace(PIECE, p => (kept(p, code) ? p : swap(p, drawn)));
+  const plain = (s: string, code: boolean, drawn = true, numbers = digits) =>
+    s.replace(numbers ? PIECE_OR_DIGITS : PIECE, p => (kept(p, code) ? p : swap(p, drawn)));
   if (grammar === 'code') return plain(text, true);
   if (grammar === 'regex')
     // An escape (`\d`, `\b`) is syntax, not a word.
-    return text.replace(/\\.|[^\\]+/gs, part => (part[0] === '\\' ? part : plain(part, true)));
+    return text.replace(/\\.|[^\\]+/gs, part =>
+      part[0] === '\\' ? part : plain(part, true, true, false),
+    );
   if (grammar === 'href') {
     // The scheme is not a word: `https://…` keeps it.
     const scheme = SCHEME.exec(text)?.[0] ?? '';
@@ -296,7 +301,9 @@ function letters(
         : m[3] !== undefined
           ? `{#${idOf(m[3])}}`
           : `[${plain(m[1], false)}](${
-              m[2].startsWith('@') ? '@' + idOf(m[2].slice(1)) : letters(m[2], 'href', swap, idOf)
+              m[2].startsWith('@')
+                ? '@' + idOf(m[2].slice(1))
+                : letters(m[2], 'href', swap, idOf, digits)
             })`;
     at = m.index + m[0].length;
   }
@@ -510,6 +517,31 @@ function drawnWord(pool: Pool, piece: string, faces: FaceId[], acc: number[]): s
 }
 
 /** A letter outside ASCII: another letter near it in the same script, of the same width. */
+/**
+ * A run of digits with every digit changed: numbers in text are data (a phone number, a total).
+ * Each digit takes the width nearest to closing the line's error, as `drawnWord` does; ties go
+ * by the run's hash, so one digit does not always become the same other digit.
+ */
+function otherDigits(run: string, faces: FaceId[], acc: number[]): string {
+  const h = hash(run);
+  return [...run]
+    .map((o, i) => {
+      let best = '',
+        score = Infinity;
+      for (let k = 0; k < 10; k++) {
+        const d = String((h + i * 7 + k) % 10);
+        if (d === o) continue;
+        let c = 0;
+        for (let f = 0; f < faces.length; f++)
+          c += Math.abs(acc[f] + width(d, faces[f]) - width(o, faces[f]));
+        if (c < score) [best, score] = [d, c];
+      }
+      faces.forEach((f, j) => (acc[j] += width(best, f) - width(o, f)));
+      return best;
+    })
+    .join('');
+}
+
 function otherLetter(c: string, faces: FaceId[]): string {
   const lower = c === c.toLowerCase(),
     code = c.codePointAt(0)!,
@@ -671,12 +703,15 @@ function rewrite(source: string, found: Found, pool: Pool, faces: Faces) {
             line,
             grammar,
             (p, shown) =>
-              !shown || !drawn.length
-                ? hidden(p)
-                : ascii(p)
-                  ? drawnWord(pool, p, drawn, acc)
-                  : otherLetter(p, drawn),
+              /^[0-9]/.test(p)
+                ? otherDigits(p, shown ? drawn : [], acc)
+                : !shown || !drawn.length
+                  ? hidden(p)
+                  : ascii(p)
+                    ? drawnWord(pool, p, drawn, acc)
+                    : otherLetter(p, drawn),
             mapId,
+            true,
           );
         })
         .join('\n'),

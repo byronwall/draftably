@@ -2,7 +2,8 @@
 // Garble every tracked .draft file the way a report does and check three things:
 //   exact   the garbled copy lays out like the original (garble's own layout check)
 //   errors  the garbled copy compiles
-//   leaks   no original word of 4+ letters is left in a text slot of the garbled copy
+//   leaks   no original word of 4+ letters, and no run of 4+ digits, is left in a text slot of
+//           the garbled copy
 // About 16 minutes. `pnpm prove:garble [--only <path part>] [--out <folder>]`.
 // Writes results.json and the garbled sources to the out folder (default tmp/prove-garble).
 import { execFileSync } from 'node:child_process';
@@ -70,10 +71,12 @@ function textWords(source: string): Set<string> {
       const w = p.toLowerCase();
       if (w.length >= 4 && !STOPWORDS.has(w) && !KEYWORDS.has(w)) out.add(w);
     }
+    // Numbers in text are data; a `match=` pattern keeps its digits so it still matches.
+    for (const d of s.match(/[0-9]{4,}/g) ?? []) out.add(d);
   };
   for (const l of readSource(source).lines as Line[]) {
     if (l.kind !== 'statement') continue;
-    for (const w of [...l.args!, ...l.attrs!.map(([, v]) => v)])
+    for (const w of [...l.args!, ...l.attrs!.filter(([k]) => k !== 'match').map(([, v]) => v)])
       if (w.quoted && !/^#[0-9a-f]{3,8}$/i.test(w.value)) add(w.value);
     for (const b of l.body?.lines ?? []) add(b);
   }
