@@ -86,6 +86,31 @@ describe('workspace server', () => {
     expect((await fetch(`${base}/api/session?file=../escape.draft`)).status).toBe(404);
   });
 
+  it('exports a PDF with the same images as the CLI (break-it C19)', async () => {
+    const png = Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+      'base64',
+    );
+    fs.writeFileSync(path.join(root, 'docs/pic.png'), png);
+    fs.writeFileSync(
+      path.join(root, 'docs/poster.draft'),
+      'slide s "Pictures"\nimage a src="pic.png" alt="A picture"\n',
+    );
+    const res = await fetch(`${base}/api/workspace/pdf`, {
+      method: 'POST',
+      body: JSON.stringify({ files: ['docs/poster.draft'] }),
+    });
+    expect(res.status).toBe(200);
+    const images = (bytes: Uint8Array) =>
+      Buffer.from(bytes)
+        .toString('latin1')
+        .match(/\/Subtype\s*\/Image/g)?.length ?? 0;
+    const { buildPdf, pdfInputs } = await import('../src/cli/pdf');
+    const cli = await buildPdf(pdfInputs([path.join(root, 'docs/poster.draft')]));
+    expect(images(cli.bytes)).toBeGreaterThan(0);
+    expect(images(new Uint8Array(await res.arrayBuffer()))).toBe(images(cli.bytes));
+  });
+
   it('draws thumbnails without fonts, revalidates them, and refuses broken files', async () => {
     const url = `${base}/api/workspace/thumbnail?file=docs/flow.draft`;
     const res = await fetch(url);

@@ -189,16 +189,9 @@ export function createWorkspace(root: string): Workspace {
     if (!files.length || files.some(f => !f || !fs.existsSync(f)))
       return json(res, 400, { error: 'Choose .draft files inside this folder.' });
     try {
-      const { buildPdf } = await import('../cli/pdf');
+      const { buildPdf, pdfInput } = await import('../cli/pdf');
       const { bytes } = await buildPdf(
-        files.map(f => {
-          const source = fs.readFileSync(f!, 'utf8');
-          return {
-            name: path.relative(root, f!).split(path.sep).join('/'),
-            source,
-            files: readCodeFiles(source, f!, root),
-          };
-        }),
+        files.map(f => pdfInput(path.relative(root, f!).split(path.sep).join('/'), f!, root)),
         request,
       );
       res.writeHead(200, { 'content-type': 'application/pdf', 'cache-control': 'no-store' });

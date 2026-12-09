@@ -7,7 +7,8 @@ import { inlineSources } from '../src/dsl/inline-sources';
 import { canonicalGeometry, projectScene } from '../src/dsl/project';
 import { readCodeFiles } from '../src/server/code-files';
 import { main } from '../src/cli/main';
-import { embedSvgSource } from '../src/model/embed';
+import { embedPngSource, embedSvgSource } from '../src/model/embed';
+import { buildPdf } from '../src/cli/pdf';
 
 const SQL = ['SELECT 1;', '', '-- orders', 'SELECT id,', '       total', 'FROM orders', ''].join(
   '\n',
@@ -75,24 +76,43 @@ describe('code src=', () => {
     );
   });
 
-  it('never reads files for a source embedded in an image', async () => {
+  it('never reads files for a source embedded in an SVG, a PNG or a PDF (break-it C8)', async () => {
     const { root } = folder();
     fs.writeFileSync(path.join(root, 'secret.env'), 'TOKEN=hunter2');
-    const svg = path.join(root, 'evil.svg');
+    // A picture beside the export that a deck's image line names: its bytes must not be read.
+    const tiny = Buffer.from(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+        'base64',
+      ),
+      photo = Buffer.from(await embedPngSource(tiny, 'private photo'));
+    fs.writeFileSync(path.join(root, 'photo.png'), photo);
+    const deck = [
+      'slide s "Innocent"',
+      'image i src="photo.png" alt="x"',
+      'node q "orders" shape=code src="secret.env"',
+    ].join('\n');
+    const svg = path.join(root, 'evil.svg'),
+      png = path.join(root, 'evil.png'),
+      pdf = path.join(root, 'evil.pdf');
     fs.writeFileSync(
       svg,
       embedSvgSource('<svg xmlns="http://www.w3.org/2000/svg"></svg>', draft('secret.env')),
     );
-    let out = '';
-    vi.spyOn(process.stdout, 'write').mockImplementation(chunk => ((out += chunk), true));
-    vi.spyOn(console, 'log').mockImplementation(() => {});
-    try {
-      expect(await main(['inspect', svg, '--svg'])).toBe(0);
-    } finally {
-      vi.restoreAllMocks();
+    fs.writeFileSync(png, await embedPngSource(tiny, deck));
+    fs.writeFileSync(pdf, (await buildPdf([{ name: 'x.draft', source: deck }])).bytes);
+    for (const target of [svg, png, `${pdf}#x.draft`]) {
+      let out = '';
+      vi.spyOn(process.stdout, 'write').mockImplementation(chunk => ((out += chunk), true));
+      vi.spyOn(console, 'log').mockImplementation(() => {});
+      try {
+        expect(await main(['inspect', target, '--svg']), target).toBe(0);
+      } finally {
+        vi.restoreAllMocks();
+      }
+      expect(out, target).toContain('<svg');
+      expect(out, target).not.toContain('hunter2');
+      expect(out, target).not.toContain(photo.toString('base64').slice(0, 40));
     }
-    expect(out).toContain('src=');
-    expect(out).not.toContain('hunter2');
   });
 
   it('refuses an export whose inlined source could not be read back', () => {

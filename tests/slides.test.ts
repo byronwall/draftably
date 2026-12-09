@@ -980,6 +980,39 @@ describe('other blocks', () => {
     expect((await layoutDeck(deck)).diagnostics.map(d => d.code)).toContain('image-format');
   });
 
+  it('refuses a PDF whose images decode past the budget, from headers alone (break-it C6)', async () => {
+    // 29 bytes that claim 7000×7000 (49 megapixels); byte 11, the background colour, tells
+    // them apart.
+    const gif = (k: number) => {
+      const bytes = Uint8Array.from(
+        Buffer.from(
+          '474946383961581b581b0000002c00000000581b581b000202440100 3b'.replace(/ /g, ''),
+          'hex',
+        ),
+      );
+      bytes[11] = k;
+      return bytes;
+    };
+    const deckOf = (n: number, distinct: boolean) => {
+      const images = Object.fromEntries(
+        Array.from({ length: n }, (_, i) => [`g${i}.gif`, { bytes: gif(distinct ? i : 0) }]),
+      );
+      const source = Array.from(
+        { length: n },
+        (_, i) => `slide s${i} "Image ${i}"\nimage src="g${i}.gif" alt="a"`,
+      ).join('\n');
+      return { name: 'gifs.draft', source, images };
+    };
+    // Five distinct files: 245 megapixels, refused before any is decoded.
+    const started = performance.now();
+    await expect(buildPdf([deckOf(5, true)])).rejects.toThrow(
+      /past 200 megapixels, the budget of one export.*\[image-src\]/,
+    );
+    expect(performance.now() - started).toBeLessThan(5000);
+    // Twelve slides of one file decode it once: 49 megapixels, inside the budget.
+    expect((await buildPdf([deckOf(12, false)])).pages).toBe(12);
+  });
+
   it('never splits a quote: a continued slide draws it whole, once', async () => {
     const points = Array.from({ length: 16 }, (_, i) => `  - Point ${i + 1} with a few words`);
     const { laid } = await laidOut(

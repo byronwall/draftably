@@ -217,13 +217,23 @@ async function readStripSource(bytes: Uint8Array) {
 class UsageError extends Error {}
 
 /**
+ * Whether `file` is a `.draft` file on disk, the only input whose `src=` lines read files. The
+ * test is on the path `read` opens and its kind, not on the label: a PDF's source is named
+ * `x.pdf#name.draft`, and that label ends in `.draft` too.
+ */
+function draftOnDisk(file: string) {
+  if (/\.pdf(#|$)/i.test(file) || isImageName(file) || !/\.draft$/i.test(file)) return false;
+  return !!fs.statSync(path.resolve(file), { throwIfNoEntry: false })?.isFile();
+}
+
+/**
  * The files `source`'s `src=` code nodes name, read from beside `file`. They must stay inside the
  * file's git root, or its folder outside a repository, as the viewer requires. Only a `.draft`
  * file reads them: a source embedded in a PNG, SVG or PDF may come from anyone, and an export
  * already carries its code inline.
  */
 function codeFiles(file: string, source: string) {
-  if (!/\.draft$/i.test(file)) return undefined;
+  if (!draftOnDisk(file)) return undefined;
   const draft = path.resolve(file);
   const root = gitRoot(path.dirname(draft));
   return readCodeFiles(source, draft, root, cliRootName(root));
@@ -234,7 +244,7 @@ function codeFiles(file: string, source: string) {
  * them, never a source embedded in an exported image.
  */
 function imageFiles(file: string, source: string) {
-  if (!/\.draft$/i.test(file)) return undefined;
+  if (!draftOnDisk(file)) return undefined;
   const draft = path.resolve(file);
   const root = gitRoot(path.dirname(draft));
   return readImageFiles(source, draft, root, cliRootName(root));
@@ -607,8 +617,11 @@ export async function main(argv: string[]): Promise<number> {
           const deck = parseDeck(source, codeFiles(path, source), imageFiles(path, source)),
             laid = await layoutDeck(deck);
           const sheet = option(rest, '--sheet'),
-            { exportHref } = await import('./slide-images'),
-            href = await exportHref(sheet || option(rest, '--png') ? 'png' : 'svg');
+            { deckImages, exportHref } = await import('./slide-images'),
+            href = await exportHref(
+              sheet || option(rest, '--png') ? 'png' : 'svg',
+              deckImages(deck),
+            );
           if (sheet) {
             if (target.slide) throw new UsageError('--sheet draws every slide; leave out #slide.');
             const { writePng } = await import('./png'),

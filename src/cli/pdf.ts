@@ -27,7 +27,7 @@ import { formatSource } from '../dsl/syntax';
 import type { CodeFiles } from '../model/code-src';
 import { cliRootName, readCodeFiles, readImageFiles } from '../server/code-files';
 import type { ImageFiles } from '../model/image-file';
-import { exportHref } from './slide-images';
+import { deckImages, exportHref } from './slide-images';
 import { gitRoot } from '../server/file-session';
 import { FACES, type FaceId } from '../model/fonts';
 import { withState } from '../model/status';
@@ -101,15 +101,23 @@ export function pdfInputs(args: string[]): PdfInput[] {
   );
   return files.map(f => {
     const full = path.resolve(f),
-      source = fs.readFileSync(full, 'utf8'),
       root = gitRoot(path.dirname(full));
-    return {
-      name: f,
-      source,
-      files: readCodeFiles(source, full, root, cliRootName(root)),
-      images: readImageFiles(source, full, root, cliRootName(root)),
-    };
+    return pdfInput(f, full, root, cliRootName(root));
   });
+}
+
+/**
+ * One `.draft` file on disk as a PDF input: its source, and the code and image files its `src=`
+ * lines name inside `root`. The CLI and the viewer's PDF export both read a file this way.
+ */
+export function pdfInput(name: string, full: string, root: string, rootName?: string): PdfInput {
+  const source = fs.readFileSync(full, 'utf8');
+  return {
+    name,
+    source,
+    files: readCodeFiles(source, full, root, rootName),
+    images: readImageFiles(source, full, root, rootName),
+  };
 }
 
 interface Sheet {
@@ -176,7 +184,7 @@ async function deckSheets(input: PdfInput, fail: (lines: string[]) => never) {
     fail([`Limit: ${MAX_PAGES} pages in a PDF; the deck makes ${pages}. Use fewer build steps.`]);
   const title = deck.title || path.basename(input.name, '.draft'),
     { w, h } = deck.page,
-    href = await exportHref('pdf');
+    href = await exportHref('pdf', deckImages(deck));
   const sheets: Sheet[] = laid.slides.flatMap(l =>
     (l.steps.length ? l.steps.map((_, k) => k) : [undefined]).map(k => ({
       title: `${l.slide.title || l.name}${k === undefined ? '' : ` (${k + 1}/${l.steps.length})`}`,
