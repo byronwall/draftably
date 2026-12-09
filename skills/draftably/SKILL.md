@@ -491,6 +491,7 @@ edge e1 api -> orders "create"
 | `text [id] ["heading"] <<TAG` | Markdown-subset body, kept verbatim. Default id `<slide>.text<N>`. `color=` or `frame=box` draws a card.    |
 | `node`, `edge`, ... in slide  | The slide's diagram block, `<slide>.diagram`. Ids are local to the slide.                                   |
 | `layout <slide> row\|column`  | Force side by side or stacked. `order <slide> id...` orders blocks. `layout <slide>.diagram ...` = diagram. |
+| `show ids...` in slide        | Draw objects of the model (the lines above the first slide). See Views below.                               |
 
 Text bodies take paragraphs, `-` bullets (indent two spaces to nest), `1.` items, `##` headings,
 bold, italic, code, links (http, https, mailto or relative), `[words](@id)` references and
@@ -509,9 +510,53 @@ it, and warnings with a code: `many-points` (more than 6), `long-point` (more th
 `draftably inspect deck.draft#why --png why.png` (`#why@2` for build step 2,
 `--sheet sheet.png` for every slide), print with `draftably pdf deck.draft -o deck.pdf`, and list
 the slides and notes with `draftably outline deck.draft`.
-`page`, `deck` or `text` in a file with no `slide` line is an error; nodes above the first slide
-are an error too. The viewer shows a deck read-only. Ids are local to a slide: `set`, `rm` and
-`mv` change one slide, and an id two slides share is named with its slide (`retry.e1`).
+`page`, `deck`, `text` or `show` in a file with no `slide` line is an error. The viewer shows a
+deck read-only. Ids written in a slide are local to it: `set`, `rm` and `mv` change one slide,
+and an id two slides share is named with its slide (`retry.e1`).
+
+#### Views of a model
+
+A slide holds about 8 to 12 boxes at readable type. Draw a larger system once, as the model
+above the first slide, and show a part of it on each slide. Model lines draw only where a `show`
+asks for them.
+
+```draft
+deck "Platform tour"
+group platform "Commerce platform"
+node api "API gateway" in=platform
+node orders "Orders" in=platform
+group data "Data"
+node db "Postgres" in=data
+node lake "Lakehouse" in=data
+edge e1 api -> orders
+edge e2 orders -> db
+edge e3 db -> lake
+
+slide all "Two layers"
+show platform data collapse=data
+
+slide plat "Inside the platform"
+show platform context=1 map=on
+
+slide write "A write touches three boxes"
+show platform data like=plat focus=api,orders,db
+```
+
+- `show ids...` draws groups (with their members) and nodes; `show all` draws the whole model.
+  Edges between drawn objects come with them. Several `show` lines add up. A slide's own `node`
+  and `edge` lines join the same diagram and may connect to shown objects, but may not reuse a
+  model id.
+- `collapse=a,b` draws each group as one box with its node count; edges to members end on it.
+- `focus=a,b` fades the rest and moves nothing. `state=id` applies a model `state` line.
+- `context=1` (or `2`) adds the objects one (or two) edges away as dashed stubs.
+- `like=slide` keeps each box it shares with that earlier slide in place: same page position
+  when both slides hold only their diagram, else the same places relative to each other. It is
+  never implied; `check` suggests it when two slides in a row share boxes.
+- `map=on` adds a small locator of the whole model with this view filled in.
+- `check` warns `unshown` for a model object no slide shows, and `crowded-view` when a view does
+  not fit at the floor, with a fix (`collapse=` a group, or two slides). An unknown id is an
+  error that names the nearest one. `set`, `rm` and `mv` on a model object change every slide;
+  `rm` says which slides showed it. `outline` lists what each slide shows.
 
 ## Guidance
 
