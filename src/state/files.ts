@@ -21,12 +21,13 @@ import {
   pngScale,
   fileName,
 } from '../lib/svg-export';
-import { decodeStrip, withSourceStrip } from '../model/strip';
+import { withSourceStrip } from '../model/strip';
 import { embedPngSource, readImageSource, embedSvgSource } from '../model/embed';
 import { inlineSources } from '../dsl/inline-sources';
 import { exportHref } from './links';
 import { drawingBounds } from '../model/bounds';
 import { FRAME_PAD } from '../model/frame';
+import { readStripSource } from './strip-source';
 import { toast } from './toast';
 import { confirmAction, openDialog, showError } from './ui';
 import type { PdfOptions } from '../cli/pdf';
@@ -114,19 +115,6 @@ export async function openImageSource(file: File) {
   activeSession().fitView();
   toast('Opened the diagram in ' + (file.name || 'the pasted image'));
   return true;
-}
-
-/** The source in a PNG's pixel strip, for a host that dropped the metadata chunk; else null. */
-async function readStripSource(file: Blob) {
-  try {
-    const bitmap = await createImageBitmap(file);
-    const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
-    const ctx = canvas.getContext('2d')!;
-    ctx.drawImage(bitmap, 0, 0);
-    return (await decodeStrip(ctx.getImageData(0, 0, bitmap.width, bitmap.height))).source;
-  } catch {
-    return null;
-  }
 }
 
 /** The `<g>` that holds the active session's drawn diagram. */
