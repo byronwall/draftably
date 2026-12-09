@@ -10,6 +10,7 @@ import {
   MAX_ROUTED,
   pageScale,
   parseDeck,
+  readLabelFloor,
   slideSvg,
   STEPS,
 } from '../src/dsl/slides';
@@ -61,7 +62,7 @@ describe.each(['title', 'why', 'opts', 'slow'])('task fixture %s', name => {
       if (b.kind === 'diagram') {
         // The diagram is laid out at the slide's label step, never scaled after layout.
         expect(b.scene.look.title.size).toBeCloseTo(layout.type.label, 6);
-        expect(layout.type.label).toBeGreaterThanOrEqual(labelStep(deck.page, deck.appearance));
+        expect(layout.type.label).toBeGreaterThanOrEqual(labelStep(deck.page));
         expect(STEPS.map(x => x * pageScale(deck.page))).toContainEqual(layout.type.label);
       }
   });
@@ -180,9 +181,17 @@ describe('fit sweep', () => {
     for (const b of boxes) expect(inside(b, pageBox), b.id).toBe(true);
     for (const [i, a] of boxes.entries())
       for (const b of boxes.slice(i + 1)) expect(overlap(a, b), `${a.id} ${b.id}`).toBe(false);
-    // No text, the diagram's included, draws under the floor.
-    const sizes = [...slideSvg(l).matchAll(/font-size="([\d.]+)"/g)].map(m => Number(m[1]));
-    expect(Math.min(...sizes)).toBeGreaterThanOrEqual(l.type.floor - 0.01);
+    // Slide text and node titles draw at the floor or above (W11: 20 px at 1080p). A theme's
+    // annotations run under its titles, so they are the only text under the floor.
+    const sizes = [...slideSvg(l).matchAll(/font-size="([\d.]+)"/g)].map(m => Number(m[1])),
+      looks = l.blocks.flatMap(b => (b.kind === 'diagram' ? [b.scene.look] : []));
+    for (const look of looks) {
+      expect(look.title.size).toBeGreaterThanOrEqual(l.type.floor - 0.01);
+      expect(look.annotation.size).toBeLessThan(look.title.size);
+    }
+    expect(Math.min(...sizes)).toBeGreaterThanOrEqual(
+      Math.min(l.type.floor, ...looks.map(x => x.annotation.size)) - 0.01,
+    );
   });
 });
 
@@ -676,6 +685,248 @@ describe('a deck', () => {
     ).join('\n');
     await expect(buildPdf([{ name: 'big.draft', source: big }])).rejects.toThrow(
       /Limit: 1000 pages/,
+    );
+  });
+});
+
+// Milestone 3: views of a model. Expected values come from design.md task 6 and "Views of a model".
+describe('views of a model', () => {
+  const tour = read('tour'),
+    diagramOf = (l: { blocks: Array<{ kind: string }> }) =>
+      l.blocks.find(b => b.kind === 'diagram') as Extract<
+        Awaited<ReturnType<typeof layoutSlide>>['blocks'][number],
+        { kind: 'diagram' }
+      >,
+    /** Each object's rectangle on the page. */
+    rects = (l: Awaited<ReturnType<typeof layoutSlide>>) => {
+      const p = diagramOf(l);
+      return new Map(
+        p.scene.objects.map(o => [
+          o.id,
+          { x: p.x + o.x - p.drawn.x, y: p.y + o.y - p.drawn.y, w: o.w, h: o.h, o },
+        ]),
+      );
+    },
+    nodes = (l: Awaited<ReturnType<typeof layoutSlide>>) =>
+      diagramOf(l)
+        .scene.objects.filter(o => o.type === 'node')
+        .map(o => o.id)
+        .sort();
+
+  it('keeps every box slides plat and write share at the same page coordinates (like=)', async () => {
+    const laid = await layoutDeck(parseDeck(tour)),
+      [plat, write] = ['plat', 'write'].map(id => laid.slides.find(l => l.name === id)!),
+      a = rects(plat),
+      b = rects(write),
+      shared = [...a.keys()].filter(id => b.has(id) && a.get(id)!.o.parent === b.get(id)!.o.parent);
+    expect(shared.sort()).toEqual(['api', 'orders', 'payments', 'platform']);
+    for (const id of shared) {
+      expect(b.get(id)!.x, id).toBeCloseTo(a.get(id)!.x, 0);
+      expect(b.get(id)!.y, id).toBeCloseTo(a.get(id)!.y, 0);
+    }
+    // Neither diagram leaves its frame to get there.
+    for (const l of [plat, write]) expect(inside(diagramOf(l), l.frame), l.name).toBe(true);
+  });
+
+  // Milestone 1's bar: content covers at least half the space under the title. Before diagram
+  // labels grew past 32 px on a slide of its own, tour's all, plat and write covered 51%, 46%
+  // and 31%, and cluster's ops 49%.
+  it.each(['tour', 'cluster'])('fills at least half of every %s slide', async name => {
+    const laid = await layoutDeck(parseDeck(read(name)));
+    for (const l of laid.slides) expect(coverage(l), l.name).toBeGreaterThanOrEqual(0.5);
+  });
+
+  it('moves nothing with focus=: the rectangles are the same with and without it', async () => {
+    const plain = tour.replace(' focus=api,orders,db', '');
+    expect(plain).not.toBe(tour);
+    const [a, b] = await Promise.all(
+      [tour, plain].map(async s =>
+        rects((await layoutDeck(parseDeck(s))).slides.find(l => l.name === 'write')!),
+      ),
+    );
+    for (const [id, r] of a) expect({ ...b.get(id)!, o: 0 }, id).toEqual({ ...r, o: 0 });
+    // The faded boxes draw faded; nothing else changes.
+    const svg = slideSvg((await layoutDeck(parseDeck(tour))).slides.find(l => l.name === 'write')!);
+    expect(svg).toMatch(/opacity="0\.45"/);
+  });
+
+  it('draws a collapsed group as one box with its member count, and its members not at all', async () => {
+    const all = (await layoutDeck(parseDeck(tour))).slides.find(l => l.name === 'all')!,
+      scene = diagramOf(all).scene;
+    expect(nodes(all)).toEqual(['data', 'mobile', 'platform', 'web']);
+    expect(scene.byId.get('platform')!.count).toBe(3);
+    expect(scene.byId.get('data')!.count).toBe(2);
+    // web -> api and mobile -> api end on the platform box; orders -> db is one platform -> data.
+    expect(scene.edges.map(e => `${e.source}->${e.target}`).sort()).toEqual([
+      'mobile->platform',
+      'platform->data',
+      'web->platform',
+    ]);
+  });
+
+  it('adds exactly the objects one edge away as stubs with context=1', async () => {
+    const deck = parseDeck(tour),
+      plat = deck.slides.find(x => x.id === 'plat')!;
+    expect([...plat.view!.stubs].sort()).toEqual(['db', 'mobile', 'web']);
+    const l = (await layoutDeck(deck)).slides.find(x => x.name === 'plat')!;
+    expect(nodes(l)).toEqual(['api', 'db', 'mobile', 'orders', 'payments', 'web']);
+    // A stub never counts as shown: drop the slides that show clients and data, and both warn.
+    const only = parseDeck(
+        tour.replace(/\nslide all[^]*?(?=\nslide plat)/, '').replace(/\nslide write[^]*$/, ''),
+      ),
+      unshown = (await layoutDeck(only)).diagnostics.filter(d => d.code === 'unshown');
+    expect(unshown.map(d => d.ids[0]).sort()).toEqual([
+      'clients',
+      'data',
+      'db',
+      'lake',
+      'mobile',
+      'web',
+    ]);
+  });
+
+  it('keeps every edge when the printed split is pasted, and warns edge-unshown for a cut edge (break-it C27)', async () => {
+    // Not a chain: each step also skips one ahead, so runs that share an end box cut edges.
+    const model = Array.from({ length: 24 }, (_, i) => `node n${i} "Check the step number ${i}"`)
+      .concat(Array.from({ length: 23 }, (_, i) => `edge e${i} n${i} -> n${i + 1}`))
+      .concat(Array.from({ length: 22 }, (_, i) => `edge s${i} n${i} -> n${i + 2}`))
+      .join('\n');
+    const whole = await layoutDeck(parseDeck(`${model}\nslide all "All"\nshow all\n`)),
+      cut = whole.diagnostics.find(d => d.code === 'crowded-view')!.message,
+      lines = [...cut.matchAll(/`(show [^`]+)`/g)].map(m => m[1]);
+    expect(lines.length).toBeGreaterThanOrEqual(2);
+    for (const l of lines) expect(l).toMatch(/ context=1$/);
+    const deckOf = (ls: string[]) =>
+      `${model}\n${ls.map((l, i) => `slide p${i} "Part ${i}"\n${l}`).join('\n')}\n`;
+    // Pasted as printed: every edge is drawn on some slide, as a line or a stub.
+    const pasted = await layoutDeck(parseDeck(deckOf(lines)));
+    const drawn = new Set(pasted.slides.flatMap(l => [...(l.slide.view?.edges ?? [])]));
+    expect(drawn.size).toBe(45);
+    expect(pasted.diagnostics.map(d => d.code)).not.toContain('edge-unshown');
+    // Without context=1 the skip edges between runs are drawn nowhere, and check says so once.
+    const bare = await layoutDeck(parseDeck(deckOf(lines.map(l => l.replace(' context=1', ''))))),
+      notes = bare.diagnostics.filter(d => d.code === 'edge-unshown');
+    expect(notes).toHaveLength(1);
+    expect(notes[0].message).toMatch(/^\d+ edges of the model join boxes the deck shows/);
+    expect(notes[0].ids.length).toBe(
+      45 - new Set(bare.slides.flatMap(l => [...l.slide.view!.edges])).size,
+    );
+  });
+
+  it('takes DRAFTABLY_LABEL_FLOOR only as an integer from 16 to 24 (break-it C29)', () => {
+    expect(['16', '18', '24'].map(readLabelFloor)).toEqual([16, 18, 24]);
+    for (const v of ['8', '1', '-5', '0.1', '17.5', '25', 'abc', '', undefined])
+      expect(readLabelFloor(v), String(v)).toBe(0);
+  });
+
+  it('takes no larger label that breaks a word the least label keeps whole (break-it C28)', async () => {
+    const src = (word: string) =>
+      `deck "Seq"\nslide s1 "Part"\nnode user "User"\nnode app "Web app"\nedge m1 user -> app "sign in"\nedge m3 app -> user "${word}" kind=async\nlayout s1.diagram sequence`;
+    // The pieces a message label is drawn in: one <text>, or its <tspan> lines.
+    const pieces = (svg: string, word: string) =>
+      [...svg.matchAll(/<text[^>]*>([^]*?)<\/text>/g)]
+        .map(m =>
+          m[1].includes('<tspan') ? [...m[1].matchAll(/>([^<]+)</g)].map(x => x[1]) : [m[1]],
+        )
+        .find(p => p.join('') === word)!;
+    // "welcome" is whole at the least label, so it is whole at the label the slide takes. The
+    // least label breaks "acknowledgement" once; a larger one may not break it more.
+    for (const [word, most] of [
+      ['welcome', 1],
+      ['acknowledgement', 2],
+    ] as const) {
+      const l = (await layoutDeck(parseDeck(src(word)))).slides[0];
+      expect(pieces(slideSvg(l), word).length, word).toBeLessThanOrEqual(most);
+    }
+  });
+
+  it('warns unshown, crowded-view and an unknown id on bad decks, and none of them on tour.draft', async () => {
+    const tourNotes = (await layoutDeck(parseDeck(tour))).diagnostics;
+    expect(tourNotes.filter(d => ['unshown', 'crowded-view'].includes(d.code))).toEqual([]);
+    expect(tourNotes.filter(d => d.level !== 'info')).toEqual([]);
+    // A model node no slide shows.
+    const orphan = await layoutDeck(
+      parseDeck(tour.replace('group data', 'node orphan "Orphan"\ngroup data')),
+    );
+    expect(orphan.diagnostics.filter(d => d.code === 'unshown').map(d => d.ids)).toEqual([
+      ['orphan'],
+    ]);
+    // The whole cluster on one slide: the warning names the boxes, the size and a fix.
+    const cluster = fs
+      .readFileSync('examples/kubernetes-cluster.draft', 'utf8')
+      .replace(/^diagram .*$/m, '');
+    const crowded = await layoutDeck(parseDeck(`${cluster}\nslide all "Everything"\nshow all\n`));
+    const note = crowded.diagnostics.find(d => d.code === 'crowded-view')!;
+    expect(note.message).toMatch(
+      /show draws 13 boxes; at slide type \(\d+ px labels\) they need \d+×\d+/,
+    );
+    expect(note.message).toMatch(/collapse=/);
+    // A chain with no group to collapse is cut in rank order, each part starting on the box the
+    // one before it ended on.
+    const chain = Array.from({ length: 24 }, (_, i) => `node n${i} "Check the step number ${i}"`)
+      .concat(Array.from({ length: 23 }, (_, i) => `edge e${i} n${i} -> n${i + 1}`))
+      .join('\n');
+    const long = await layoutDeck(parseDeck(`${chain}\nslide all "All"\nshow all\n`)),
+      cut = long.diagnostics.find(d => d.code === 'crowded-view')!.message,
+      parts = [...cut.matchAll(/`show ([^`]+)`/g)].map(m => m[1].split(' '));
+    expect(cut).toMatch(new RegExp(`show it on ${parts.length} slides: \`show n0 `));
+    expect(parts.length).toBeGreaterThanOrEqual(2);
+    for (let i = 1; i < parts.length; i++) expect(parts[i][0]).toBe(parts[i - 1].at(-1));
+    expect(new Set(parts.flat())).toEqual(new Set(Array.from({ length: 24 }, (_, i) => `n${i}`)));
+    // Each part, shown as its own slide, fits.
+    const split = await layoutDeck(
+      parseDeck(
+        `${chain}\n${parts.map((p, i) => `slide s${i} "Part ${i}"\nshow ${p.join(' ')}`).join('\n')}\n`,
+      ),
+    );
+    expect(split.diagnostics.filter(d => d.code === 'crowded-view')).toEqual([]);
+    // A timeline draws whole.
+    expect(() =>
+      parseDeck(
+        `layout root timeline\nnode a "A" at=2025-01-01\nnode b "B" at=2025-02-01\nslide one "One"\nshow a\n`,
+      ),
+    ).toThrow(/A timeline draws whole: use show all, or zoom/);
+    // An unknown id names the nearest one.
+    expect(() =>
+      parseDeck(tour.replace('show platform context=1', 'show platfrom context=1')),
+    ).toThrow(/Unknown id platfrom in show\. The nearest model id is platform\./);
+    expect(() => parseDeck(tour.replace('like=plat', 'like=plt'))).toThrow(
+      /plt.*nearest slide above this one is plat/,
+    );
+    expect(() => parseDeck(tour.replace('focus=api,orders,db', 'focus=api,order'))).toThrow(
+      /order.*nearest model id is orders/,
+    );
+    expect(() =>
+      parseDeck(tour.replace('collapse=platform,data', 'collapse=platform,dta')),
+    ).toThrow(/dta.*nearest model id is data/);
+  });
+
+  it('ends a large model in a diagnostic within seconds', async () => {
+    const lines = ['group big "Big"'];
+    for (let i = 0; i < 499; i++) lines.push(`node n${i} "Node ${i}" in=big`);
+    for (let i = 1; i < 499; i++) lines.push(`edge e${i} n${i - 1} -> n${i}`);
+    const start = Date.now(),
+      laid = await layoutDeck(parseDeck(`${lines.join('\n')}\nslide all "All"\nshow all\n`));
+    expect(laid.diagnostics.map(d => d.code)).toContain('crowded-view');
+    expect(Date.now() - start).toBeLessThan(5000);
+    // Thousands of nodes stop at the parser's limit, as a diagram file does.
+    const more = Array.from({ length: 3000 }, (_, i) => `node m${i} "M"`).join('\n');
+    expect(() => parseDeck(`${more}\nslide all "All"\nshow all\n`)).toThrow(/Limit: 500 nodes/);
+  });
+
+  it('removes a model node from every show list, and renames it in every list', () => {
+    const source = `node api "API"\nnode orders "Orders"\nnode db "DB"\nedge e1 api -> orders\nedge e2 orders -> db\n\nslide a "A"\nshow api orders focus=api\n\nslide b "B"\nshow api db orders\n`;
+    const removed = removeIds(source, ['api']);
+    expect(removed).not.toMatch(/\bapi\b/);
+    expect(removed).toMatch(/^show orders$/m);
+    expect(removed).toMatch(/^show db orders$/m);
+    const renamed = renameId(source, 'orders', 'order_svc');
+    expect(renamed).toMatch(/^show api order_svc focus=api$/m);
+    expect(renamed).toMatch(/^edge e1 api -> order_svc$/m);
+    expect(setFields(source, 'db', ['label=Postgres'])).toMatch(/^node db "Postgres"$/m);
+    // An edit keeps the author's unquoted id lists.
+    expect(removeIds(tour, ['lake'])).toMatch(
+      /^show clients platform data collapse=platform,data$/m,
     );
   });
 });

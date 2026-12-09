@@ -194,6 +194,7 @@ TypeScript shared by the browser and the command line.
 | `project.ts`        | A compiled scene as an editor `Diagram`, and the canonical geometry the CLI prints.             |
 | `inline-sources.ts` | Exports: each `src=` on a code node becomes an inline `<<TAG` body, so the export stands alone. |
 | `slides.ts`         | Decks: reads `page`/`slide`/`text`, lays out the deck and draws each slide as SVG (see below).  |
+| `views.ts`          | Views of a deck's model: turns a slide's `show` lines into the statements of its diagram.       |
 
 ### The slide layer
 
@@ -207,7 +208,9 @@ A file with a `slide` line is a deck. `slides.ts` reads it with `parseDeck`; `sy
   `scale` override (`model/appearance.ts`), so titles, padding, code type and line ends are laid
   out at the slide's label size. A drawing is never scaled after layout.
 - **Fit.** `layoutSlide` takes the largest type that fits: body steps from 40 px down to the
-  20 px floor (at 1080 high), and at each body the diagram label from 32 px down, normal then
+  20 px floor (at 1080 high), and at each body the diagram label from 32 px down (from up to 48 px
+  for a diagram alone on its slide, `aloneLabels`, which starts from its size at the floor scaled
+  to the slot), normal then
   tight spacing. At each step it tries every arrangement, the root's direction and fold
   variants, and normal or roomy diagram gaps, and keeps the fit with the least empty area. Past the floor it reports `overflow` with the block
   id and pixels.
@@ -216,6 +219,24 @@ A file with a `slide` line is a deck. `slides.ts` reads it with `parseDeck`; `sy
   fit at the floor goes through `continueSlide`, which cuts it at top-level points into parts
   that each fit at normal spacing. `layoutDeck` also adds the footer and the deck checks
   (`pointNotes`, `slideNotes`). `fit=strict` turns a continuation into an `overflow` error.
+- **Views.** The lines above the first slide are the deck's model (`Deck.model`). A slide's
+  `show` lines go through `viewOf` in `views.ts`, a filter on the model's statements: shown
+  groups with their members, `collapse=` groups rewritten as `count=` nodes with their members'
+  edges moved onto them, `context=` neighbours as root-level stub nodes, and the model's
+  refinements, ranges, notes and legend entries that name what is drawn. The result joins the
+  slide's own lines in one `parseModel`, so the compiler sees an ordinary diagram and
+  `compile.ts` has no view code. Drawing a view adds paint only: `paintView` dashes stubs and
+  fades the lines to them, `emphasized` applies `focus=` and `state=` through `withState`, and
+  `locatorSvg` draws `map=on` from one compile of the whole model (`modelMap`). `settleLikes`
+  holds a `like=` run to one label, gap scale and reading (`DiagramBlock.fix`), writes each shared
+  object as a `stay` hint at the place the named slide drew it, and moves the diagrams so the
+  shared boxes land at one page position (`moveDiagram`). `modelNotes` warns `unshown`; a view
+  that overflows at the floor reports `crowded-view` (`crowdedNote`), and one past `MAX_VIEW`
+  boxes is reported without a layout (`crowdedEstimate`). A crowded view with no group to
+  collapse gets a cut in edge order from `splitNote`. A timeline or lanes root draws whole, so
+  `viewOf` refuses a part of it. `DRAFTABLY_LABEL_FLOOR` (an integer from 16 to 24; any other
+  value is ignored) lowers the label floor for `scripts/slide-views.ts` to measure; it is not part
+  of the language.
 - **Steps and references.** `stepsOf` lists a slide's build steps: which items show and which
   ids are in focus. A step reuses the one layout: `slideSvg(layout, css, k)` hides later items,
   fades the rest with `CONTEXT_FADE`, and draws the diagram through `withState`

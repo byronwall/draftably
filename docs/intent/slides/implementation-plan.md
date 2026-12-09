@@ -87,6 +87,78 @@ images or `show`.
 
 - Task 6 draws three slides; shared boxes are in the same place on slides 2 and 3.
 
+### Result: every example as slides
+
+`node scripts/slide-views.ts` wraps each `examples/*.draft` as a model with one `show all` slide,
+and runs `check`. A file that does not fit gets an overview with each top-level group collapsed,
+then one slide per top-level group with `context=1`. A slide that is still crowded is split
+again: a group slide with groups inside one level down, any other slide as its `crowded-view`
+line says (drop `context=`, or the parts it prints). A timeline or lanes model draws whole, so it
+counts as "whole only". 26 files do not fit on one slide, not 28: the fit search turns and folds
+more drawings than the estimate assumed.
+
+| Example                     | Nodes | One `show all` slide | Slides as views | Still fails                                                                                                                                                                            |
+| --------------------------- | ----- | -------------------- | --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| aws-vpc-network.draft       | 11    | crowded              | 6               | —                                                                                                                                                                                      |
+| billing-schema.draft        | 0     | fits                 | 1               | —                                                                                                                                                                                      |
+| bug-timeline.draft          | 22    | crowded              | whole only      | —                                                                                                                                                                                      |
+| checkout-change.draft       | 7     | crowded              | 3               | —                                                                                                                                                                                      |
+| checkout-icons.draft        | 8     | crowded              | 4               | —                                                                                                                                                                                      |
+| checkout-sequence.draft     | 6     | crowded              | 4               | —                                                                                                                                                                                      |
+| checkout.draft              | 6     | fits                 | 1               | —                                                                                                                                                                                      |
+| ci-cd-pipeline.draft        | 13    | crowded              | 5               | —                                                                                                                                                                                      |
+| code-review.draft           | 3     | crowded              | 2               | —                                                                                                                                                                                      |
+| company-history.draft       | 6     | fits                 | 1               | —                                                                                                                                                                                      |
+| data-lakehouse.draft        | 13    | crowded              | 6               | —                                                                                                                                                                                      |
+| emphasis.draft              | 8     | fits                 | 1               | —                                                                                                                                                                                      |
+| hexagonal-billing.draft     | 14    | crowded              | 7               | —                                                                                                                                                                                      |
+| incident-response.draft     | 11    | crowded              | 5               | —                                                                                                                                                                                      |
+| kubernetes-cluster.draft    | 13    | crowded              | 5               | —                                                                                                                                                                                      |
+| label-history.draft         | 4     | crowded              | 2               | —                                                                                                                                                                                      |
+| launch-plan.draft           | 13    | crowded              | 4               | —                                                                                                                                                                                      |
+| login-sequence.draft        | 4     | crowded              | 2               | —                                                                                                                                                                                      |
+| monorepo-packages.draft     | 11    | crowded              | 5               | —                                                                                                                                                                                      |
+| multi-region-failover.draft | 12    | crowded              | 9               | —                                                                                                                                                                                      |
+| observability-stack.draft   | 13    | crowded              | 5               | —                                                                                                                                                                                      |
+| order-lifecycle.draft       | 9     | fits                 | 1               | —                                                                                                                                                                                      |
+| order-pipeline.draft        | 12    | fits                 | 1               | —                                                                                                                                                                                      |
+| order-saga.draft            | 9     | fits                 | 1               | —                                                                                                                                                                                      |
+| org-chart.draft             | 23    | crowded              | 5               | —                                                                                                                                                                                      |
+| png-file.draft              | 13    | fits                 | 1               | —                                                                                                                                                                                      |
+| prompt-request.draft        | 8     | fits                 | 1               | —                                                                                                                                                                                      |
+| rag-assistant.draft         | 13    | crowded              | 5               | —                                                                                                                                                                                      |
+| release-investigation.draft | 10    | crowded              | 3               | —                                                                                                                                                                                      |
+| roadmap.draft               | 8     | fits                 | 1               | —                                                                                                                                                                                      |
+| sign-in-overview.draft      | 2     | fits                 | 1               | —                                                                                                                                                                                      |
+| slipping-accounts.draft     | 2     | fits                 | 1               | —                                                                                                                                                                                      |
+| store-domain.draft          | 10    | fits                 | 1               | —                                                                                                                                                                                      |
+| support-lanes.draft         | 10    | crowded              | whole only      | —                                                                                                                                                                                      |
+| support-triage.draft        | 10    | crowded              | 2               | —                                                                                                                                                                                      |
+| tcp-header.draft            | 18    | fits                 | 1               | —                                                                                                                                                                                      |
+| theme-proof.draft           | 9     | crowded              | 3               | —                                                                                                                                                                                      |
+| web-app-components.draft    | 13    | crowded              | 7               | —                                                                                                                                                                                      |
+| webhook-delivery.draft      | 3     | crowded              | 2               | Slide all_2: show draws 2 boxes; at slide type (24 px labels) they need 699×976, and the space under the title is 1744×825. Show a part: show each id on its own slide. [crowded-view] |
+| worker-pool-change.draft    | 5     | crowded              | 3               | —                                                                                                                                                                                      |
+
+40 examples: 14 fit on one slide, 23 pass as views, 2 draw whole only, 1 still fail.
+Views: aws-vpc-network 6, checkout-change 3, checkout-icons 4, checkout-sequence 4, ci-cd-pipeline 5, code-review 2, data-lakehouse 6, hexagonal-billing 7, incident-response 5, kubernetes-cluster 5, label-history 2, launch-plan 4, login-sequence 2, monorepo-packages 5, multi-region-failover 9, observability-stack 5, org-chart 5, rag-assistant 5, release-investigation 3, support-triage 2, theme-proof 3, web-app-components 7, worker-pool-change 3.
+Whole only: bug-timeline, support-lanes.
+
+`webhook-delivery` still fails: one code listing is 976 px tall at 24 px labels, more than the
+825 px under the title, and a box cannot be split.
+
+The label floor, measured with `node scripts/slide-views.ts --floors 24,20,18,16` (the floor is
+the node title size; annotations run about 5/6 of it). Byron picked 20 px (W11), so node titles
+ship at 20 px and annotations draw at about 15 to 18 px. At 20 px the sweep gives 21 / 17 / 2 / 0,
+and `webhook-delivery` passes as 2 views.
+
+| Label floor | Fit as one slide | As views | Whole only | Still fail          |
+| ----------- | ---------------- | -------- | ---------- | ------------------- |
+| 24 px       | 14               | 23       | 2          | 1: webhook-delivery |
+| 20 px       | 21               | 17       | 2          | 0                   |
+| 18 px       | 28               | 11       | 1          | 0                   |
+| 16 px       | 30               | 9        | 1          | 0                   |
+
 ## Milestone 4: Other blocks
 
 - **Change — `stat`, `quote`, `table`**: `table` reuses `src/model/code-table.ts`.

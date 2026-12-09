@@ -31,7 +31,13 @@ import {
   type DiagramAppearance,
   type ResolvedAppearance,
 } from '../model/appearance';
-import { measureText as measureWidth, truncateText, type FaceId } from '../model/fonts';
+import {
+  measureText as measureWidth,
+  truncateText,
+  type FaceId,
+  type TypeProfile,
+} from '../model/fonts';
+import { edgeLabelType, LABEL_WRAP, MESSAGE_WRAP, PHASE_WRAP } from '../model/labels';
 import { FRAME_PAD } from '../model/frame';
 import {
   layoutProse,
@@ -50,6 +56,8 @@ import { route } from '../graph-api/route';
 import type { Diagram, Rect } from '../model/types';
 import { renderSvg } from '../runtime/svg-renderer';
 import { CONTEXT_FADE, withState } from '../model/status';
+import { styleOf } from '../model/graph';
+import { MAX_VIEW, membersOf, readShow, viewOf, type ModelSource, type View } from './views';
 
 /** Limits, so a large file reports a problem instead of hanging. */
 const MAX_SLIDES = 200,
@@ -86,6 +94,19 @@ export interface DiagramBlock {
   id: string;
   model: Model;
   line: number;
+  /** What the slide's `show` lines draw of the deck's model. */
+  view?: View;
+  /** `map=on`: the whole model, for the locator. */
+  whole?: Model;
+  /** `like=`: the label, gap scale and reading the slide it matches drew at. */
+  fix?: Fix;
+}
+
+/** A drawing held to one label size, and to one gap scale and root variant when they are set. */
+export interface Fix {
+  label: number;
+  gaps?: number;
+  variant?: string;
 }
 
 export type Block = TextBlock | DiagramBlock;
@@ -124,6 +145,10 @@ export interface Slide {
   /** `state` lines: a step each, in file order. */
   states: SlideState[];
   links: TextLink[];
+  /** The slide's `show` lines: what it draws of the deck's model. */
+  view?: View;
+  /** A view past `MAX_VIEW` boxes: the slide draws no diagram, and `check` says it is crowded. */
+  crowded?: boolean;
   line: number;
 }
 
@@ -134,6 +159,8 @@ export interface Deck {
   slides: Slide[];
   /** `config fit=strict`: smaller type than the preferred body, or a continued slide, is an error. */
   strict: boolean;
+  /** The lines above the first slide that declare objects: the model the slides show. */
+  model?: ModelSource;
 }
 
 /** Whether a source is a deck: it has a `slide` line. */
@@ -192,7 +219,8 @@ const SHARED = ['theme', 'theme-color', 'config'];
 export function parseDeck(source: string | SourceDoc, files?: CodeFiles): Deck {
   const doc = typeof source === 'string' ? readSource(source) : source;
   const statements = doc.lines.filter((l): l is Statement => l.kind === 'statement');
-  const shared: Statement[] = [];
+  const shared: Statement[] = [],
+    modelLines: Statement[] = [];
   let page: Page | undefined,
     title: string | undefined,
     strict = false;
@@ -230,16 +258,30 @@ export function parseDeck(source: string | SourceDoc, files?: CodeFiles): Deck {
         const rest = s.attrs.filter(a => a !== fit);
         if (rest.length || s.args.length) shared.push({ ...s, attrs: rest });
       } else shared.push(s);
-    } else if (!sections.length)
-      fail(
-        `${s.command} lines before the first slide are a shared model, which slides show in a later version. Move this line into a slide.`,
-      );
-    else sections.at(-1)!.lines.push(s);
+    } else if (!sections.length) {
+      // Lines above the first slide are the model, drawn where a slide's `show` asks.
+      if (SLIDE_ONLY.includes(s.command))
+        fail(
+          `${s.command} belongs to a slide. Lines above the first slide are the model: nodes, groups, edges and their layout. Move this line under a slide line.`,
+        );
+      modelLines.push(s);
+    } else sections.at(-1)!.lines.push(s);
   }
   const appearance = parseModel({ lines: shared }).appearance;
+  let model: ModelSource | undefined;
+  if (modelLines.length) {
+    // The model parser's own limits (500 nodes and groups) bound the model.
+    const m = parseModel({ lines: [...shared, ...modelLines] }, files);
+    if (!m.objects.length)
+      throw new DslError(
+        'The lines above the first slide are the model, and it has no node or group. Add nodes, or move these lines into a slide.',
+        modelLines[0].line,
+      );
+    model = { model: m, lines: modelLines };
+  }
   const ids = new Set<string>();
   const slides = sections.map(({ head, lines }) => {
-    const slide = readSlide(head, lines, shared, files);
+    const slide = readSlide(head, lines, shared, files, model, [...ids]);
     if (ids.has(slide.id)) throw new DslError(`Duplicate slide ${slide.id}.`, head.line);
     ids.add(slide.id);
     return slide;
@@ -250,10 +292,21 @@ export function parseDeck(source: string | SourceDoc, files?: CodeFiles): Deck {
     appearance,
     slides,
     strict,
+    ...(model ? { model } : {}),
   };
 }
 
-function readSlide(head: Statement, lines: Statement[], shared: Statement[], files?: CodeFiles) {
+/** Words that belong to a slide and never to the model above the first one. */
+const SLIDE_ONLY = ['text', 'show', 'build', 'say', 'subtitle'];
+
+function readSlide(
+  head: Statement,
+  lines: Statement[],
+  shared: Statement[],
+  files?: CodeFiles,
+  src?: ModelSource,
+  earlier: string[] = [],
+) {
   const fail = (message: string, line = head.line): never => {
     throw new DslError(message, line);
   };
@@ -280,6 +333,7 @@ function readSlide(head: Statement, lines: Statement[], shared: Statement[], fil
   const textOf = (ref: string) =>
     [...texts.values()].find(b => ref === b.id || ref.startsWith(b.id + '.'));
   const diagramLines: Statement[] = [],
+    shows: Statement[] = [],
     asides: Array<{ text: string; near: string; line: number }> = [];
   let diagramAt = -1,
     order: { ids: string[]; line: number } | undefined;
@@ -355,6 +409,9 @@ function readSlide(head: Statement, lines: Statement[], shared: Statement[], fil
       slide.arrange = { mode: mode as 'row' | 'column', line: s.line };
     } else if (s.command === 'order' && scope === id) {
       order = { ids: s.args.slice(1).map(w => w.value), line: s.line };
+    } else if (s.command === 'show') {
+      if (diagramAt < 0) diagramAt = slide.blocks.length;
+      shows.push(s);
     } else {
       // The diagram block: `layout why.diagram …` is its root layout.
       if (diagramAt < 0 && ['node', 'group', 'edge', 'milestone', 'action'].includes(s.command))
@@ -371,18 +428,47 @@ function readSlide(head: Statement, lines: Statement[], shared: Statement[], fil
       `Slide ${id} has a build line and state lines. Use one: build makes the steps from the bullets, state lines name each step.`,
       slide.build.line,
     );
-  if (diagramLines.length) {
-    const model = parseModel({ lines: [...shared, ...diagramLines] }, files);
+  // Model ids name one object in every slide, so a slide's own lines may not reuse them.
+  const modelIds = new Set([
+    ...(src?.model.objects.map(o => o.id) ?? []),
+    ...(src?.model.edges.map(e => e.id) ?? []),
+  ]);
+  for (const s of diagramLines)
+    if (
+      ['node', 'group', 'edge', 'milestone', 'action'].includes(s.command) &&
+      modelIds.has(s.args[0]?.value ?? '')
+    )
+      fail(
+        `${s.command} ${s.args[0].value} on slide ${id} has the id of a model object. Draw the model's with show ${s.args[0].value}, or give this one another id.`,
+        s.line,
+      );
+  let viewLines: Statement[] = [];
+  if (shows.length) {
+    if (!src)
+      fail(
+        'show draws objects of the model, and this file has none. Write node, group and edge lines above the first slide.',
+        shows[0].line,
+      );
+    const made = viewOf(readShow(shows), src!, id, earlier);
+    slide.view = made.view;
+    // A view far past what a slide holds is crowded without a fit search (`MAX_VIEW`).
+    if (made.view.boxes > MAX_VIEW) slide.crowded = true;
+    else viewLines = made.lines;
+  }
+  if (viewLines.length || diagramLines.length) {
+    const model = parseModel({ lines: [...shared, ...viewLines, ...diagramLines] }, files);
     if (!model.objects.length)
       fail(
         `Slide ${id} has diagram lines but no node or group. Add a node, or remove the lines.`,
-        diagramLines[0].line,
+        (shows[0] ?? diagramLines[0]).line,
       );
     slide.blocks.splice(diagramAt < 0 ? slide.blocks.length : diagramAt, 0, {
       kind: 'diagram',
       id: diagramId,
       model,
-      line: diagramLines[0].line,
+      line: Math.min(...[...shows, ...diagramLines].map(s => s.line)),
+      ...(slide.view ? { view: slide.view } : {}),
+      ...(slide.view?.map ? { whole: src!.model } : {}),
     });
   }
   if (slide.blocks.length > MAX_BLOCKS)
@@ -544,8 +630,10 @@ function readText(s: Statement, auto: string): TextBlock {
 export const STEPS = [20, 22, 24, 27, 30, 32, 36, 40, 48, 56, 72] as const;
 /** The largest body step. A slide takes the largest body that fits, down to the floor (20). */
 const BODY = STEPS.indexOf(40);
-/** The largest diagram label step; the label also stays at least one step under the body. */
+/** The largest diagram label step beside text; the label also stays at least one step under the body. */
 const LABEL_TOP = 32;
+/** The largest label of a diagram that is the slide's only block: one step under the title. */
+const ALONE_TOP = 48;
 /** The step of a fixed role. */
 const step = (px: (typeof STEPS)[number]) => STEPS.indexOf(px);
 
@@ -553,7 +641,7 @@ const step = (px: (typeof STEPS)[number]) => STEPS.indexOf(px);
 export const pageScale = (page: Pick<Page, 'w' | 'h'>) => Math.min(page.w, page.h) / 1080;
 
 /** The sizes a slide draws in, at body step `b`. */
-export function typeScale(page: Pick<Page, 'w' | 'h'>, b: number, appearance: DiagramAppearance) {
+export function typeScale(page: Pick<Page, 'w' | 'h'>, b: number) {
   const s = pageScale(page),
     at = (i: number) => STEPS[Math.max(0, Math.min(STEPS.length - 1, i))] * s;
   return {
@@ -563,7 +651,7 @@ export function typeScale(page: Pick<Page, 'w' | 'h'>, b: number, appearance: Di
     subtitle: at(b),
     body: at(b),
     heading: at(b + 1),
-    label: labelStep(page, appearance),
+    label: labelStep(page),
     /** Title slide. */
     cover: at(step(72)),
     coverSub: at(step(36)),
@@ -575,16 +663,33 @@ export function typeScale(page: Pick<Page, 'w' | 'h'>, b: number, appearance: Di
 }
 
 /**
- * The diagram's label step: the smallest step at which every type the diagram draws, its
- * annotations included, is at or above the floor. The theme's annotation runs smaller than its
- * titles, so the step is about 24 px at 1080p.
+ * The diagram's least label: node titles at the floor, 20 px at 1080p (Byron's call, W11). A
+ * theme's annotations run smaller than its titles (0.73 to 0.88 of them), so they draw at about
+ * 15 to 18 px and still read under the titles.
  */
-export function labelStep(page: Pick<Page, 'w' | 'h'>, appearance: DiagramAppearance) {
-  const s = pageScale(page),
-    base = resolveAppearance(appearance),
-    least = Math.min(base.annotation.size, base.detail.size, 12) / base.title.size;
-  return (STEPS.find(step => step * least >= STEPS[0] - 1e-9) ?? STEPS.at(-1)!) * s;
+export function labelStep(page: Pick<Page, 'w' | 'h'>) {
+  return (LABEL_FLOOR || STEPS[0]) * pageScale(page);
 }
+
+/**
+ * A measurement knob, not part of the language: `DRAFTABLY_LABEL_FLOOR=18` sets the least diagram
+ * label in px at 1080p, for `scripts/slide-views.ts` to measure how many examples another floor
+ * would fit. It takes an integer from 16 to 24; any other value is ignored, so `check` never
+ * passes labels under 16 px. Unset, the floor is `labelStep`'s.
+ */
+export const readLabelFloor = (raw: string | undefined) => {
+  const n = Number(raw);
+  return raw && Number.isInteger(n) && n >= 16 && n <= 24 ? n : 0;
+};
+const LABEL_FLOOR = readLabelFloor(
+  typeof process !== 'undefined' ? process.env?.DRAFTABLY_LABEL_FLOOR : undefined,
+);
+
+/** The label sizes from `top` down to `least`, largest first: the scale's steps, and `least`. */
+const labelsDown = (top: number, least: number, s: number) => {
+  const out = STEPS.map(x => x * s).filter(x => x <= top + 1e-9 && x > least + 1e-9);
+  return [least, ...out].reverse();
+};
 
 /** The widest a diagram's gaps grow on a slide with room to spare. */
 const ROOMY = 1.4;
@@ -634,6 +739,8 @@ export interface PlacedDiagram extends Rect {
   scene: Scene;
   /** The drawing it was cut from: a build step draws it again in an emphasis state. */
   drawn: Drawn;
+  /** `map=on`: the whole model, drawn small at `drawn.map`. */
+  locator?: ModelMap;
 }
 
 export type Placed = PlacedText | PlacedDiagram;
@@ -720,6 +827,10 @@ export interface Drawn {
   scene: Scene;
   label: number;
   variant: string;
+  /** The gap scale it was laid out with. */
+  gaps: number;
+  /** `map=on`: where the locator sits, in the drawing's coordinates, inside `x, y, w, h`. */
+  map?: Rect;
 }
 
 /**
@@ -728,7 +839,12 @@ export interface Drawn {
  * from their boxes and routes only the ones a fit depends on, and both are bounded by count.
  */
 interface Search {
+  block: DiagramBlock;
   drawings: Map<string, Promise<Drawn[]>>;
+  /** `map=on`: the whole model's drawing, height over width, once it is compiled. */
+  map?: number;
+  /** `map=on`: the page's least label step, which sets the locator's one size on the page. */
+  unit?: number;
   /** Node widths at normal type, compiled once. */
   widths?: Promise<Map<string, number>>;
   /** The root variant the first rung picked; later rungs draw only it. */
@@ -828,15 +944,19 @@ async function drawDiagram(block: DiagramBlock, label: number, tight: boolean): 
         });
         const widths = await search.widths,
           out: Drawn[] = [];
-        for (const gaps of tight ? [0.75] : [1, ROOMY])
+        if (block.whole && search.map === undefined)
+          search.map = (await modelMap(block.whole)).aspect;
+        if (block.fix?.variant) search.variant ??= block.fix.variant;
+        const scales = block.fix?.gaps ? [block.fix.gaps] : tight ? [0.75] : [1, ROOMY];
+        for (const gaps of scales)
           for (const v of rootVariants(m)) {
             if (search.variant && v.label !== search.variant) continue;
             if (search.compiles >= MAX_COMPILES && out.length) break;
             search.compiles++;
             const scene = await compileParsed(atSlideType(m, k, gaps, widths, v.layout)),
-              d: Drawn = { ...boxOf(scene), scene, label, variant: v.label };
+              d: Drawn = { ...boxOf(scene), scene, label, variant: v.label, gaps };
             // The first drawing is routed, to learn what a frame adds round the boxes.
-            if (!search.margin) routeDrawing(d, block.id, search);
+            if (!search.margin) routeDrawing(d, search);
             out.push(sized(d, search));
           }
         return out;
@@ -865,20 +985,23 @@ function sized(d: Drawn, search: Search): Drawn {
   const m = search.margin,
     box = boxOf(d.scene),
     l = d.label;
-  return {
-    ...d,
-    x: box.x - m.l * l,
-    y: box.y - m.t * l,
-    w: box.w + (m.l + m.r) * l,
-    h: box.h + (m.t + m.b) * l,
-  };
+  return withMap(
+    {
+      ...d,
+      x: box.x - m.l * l,
+      y: box.y - m.t * l,
+      w: box.w + (m.l + m.r) * l,
+      h: box.h + (m.t + m.b) * l,
+    },
+    search,
+  );
 }
 
 /** Route `d` and take its real frame. The first routed drawing sets the search's margin. */
-function routeDrawing(d: Drawn, id: string, search: Search) {
+function routeDrawing(d: Drawn, search: Search) {
   if (d.svg) return d;
   search.routed++;
-  const f = frameOf(d.scene, id),
+  const f = frameOf(d.scene, search.block),
     box = boxOf(d.scene),
     l = d.label;
   search.margin ??= {
@@ -887,7 +1010,50 @@ function routeDrawing(d: Drawn, id: string, search: Search) {
     r: (f.x + f.w - box.x - box.w) / l,
     b: (f.y + f.h - box.y - box.h) / l,
   };
-  return Object.assign(d, f);
+  return withMap(Object.assign(d, f, { map: undefined }), search);
+}
+
+/**
+ * `map=on`: the locator goes in a corner of the drawing that no box comes near, or, when every
+ * corner is taken, just outside it: below a wide drawing, right of a tall one. Mutates `d`.
+ */
+function withMap(d: Drawn, search: Search): Drawn {
+  if (search.map === undefined) return d;
+  const { w, h } = mapBox(search.map, search.unit ?? d.label),
+    pad = d.label * 0.8,
+    clear = (r: Rect) =>
+      d.scene.objects.every(
+        o =>
+          o.x > r.x + r.w + pad ||
+          o.x + o.w < r.x - pad ||
+          o.y > r.y + r.h + pad ||
+          o.y + o.h < r.y - pad,
+      );
+  const right = d.x + d.w - w,
+    bottom = d.y + d.h - h;
+  for (const [x, y] of [
+    [right, bottom],
+    [right, d.y],
+    [d.x, bottom],
+    [d.x, d.y],
+  ]) {
+    const r = { x, y, w, h };
+    if (w < d.w && h < d.h && clear(r)) return Object.assign(d, { map: r });
+  }
+  if (d.w >= d.h * 1.6) {
+    const width = Math.max(d.w, w);
+    return Object.assign(d, {
+      map: { x: d.x + width - w, y: d.y + d.h + pad, w, h },
+      w: width,
+      h: d.h + pad + h,
+    });
+  }
+  const height = Math.max(d.h, h);
+  return Object.assign(d, {
+    map: { x: d.x + d.w + pad, y: d.y + height - h, w, h },
+    w: d.w + pad + w,
+    h: height,
+  });
 }
 
 /**
@@ -897,7 +1063,8 @@ function routeDrawing(d: Drawn, id: string, search: Search) {
 const searches = new WeakMap<DiagramBlock, Search>();
 
 const searchOf = (block: DiagramBlock) => {
-  if (!searches.has(block)) searches.set(block, { drawings: new Map(), compiles: 0, routed: 0 });
+  if (!searches.has(block))
+    searches.set(block, { block, drawings: new Map(), compiles: 0, routed: 0 });
   return searches.get(block)!;
 };
 
@@ -912,10 +1079,10 @@ const dropCanvas = (svg: string) =>
   );
 
 /** The drawing of a compiled diagram as markup, cropped to its content (no frame padding). */
-function frameOf(scene: Scene, id: string) {
-  const doc = projectScene(scene),
-    prefix = `slide-${id.replace(/[^A-Za-z0-9_-]/g, '-')}`,
-    svg = dropCanvas(renderSvg(doc, { idPrefix: prefix })),
+function frameOf(scene: Scene, block: DiagramBlock) {
+  const doc = paintView(projectScene(scene), block.view),
+    prefix = `slide-${block.id.replace(/[^A-Za-z0-9_-]/g, '-')}`,
+    svg = dropCanvas(renderSvg(emphasized(doc, block.view), { idPrefix: prefix })),
     box = /viewBox="([-\d.]+) ([-\d.]+) ([\d.]+) ([\d.]+)"/.exec(svg)!.slice(1).map(Number),
     keyed = !!doc.appearance.legend?.length || !!doc.appearance.footnotes?.length,
     bottom = keyed ? 0 : FRAME_PAD;
@@ -929,6 +1096,86 @@ function frameOf(scene: Scene, id: string) {
     w: box[2] - 2 * FRAME_PAD,
     h: box[3] - FRAME_PAD - bottom,
   };
+}
+
+/**
+ * A view's stubs: the lines to them fade, so the reader sees where a line goes without taking the
+ * stub for part of the view. The stub boxes themselves are dashed and neutral (`stubOf`).
+ */
+function paintView(doc: Diagram, view?: View): Diagram {
+  if (!view?.stubs.length) return doc;
+  const stubs = new Set(view.stubs),
+    styles = { ...doc.styles };
+  // Dashed and with faded ink, as a vacant role draws, but with no "Open role" line.
+  for (const id of stubs) styles[id] = { ...styleOf(doc, id), role: 'vacant' };
+  return {
+    ...doc,
+    styles,
+    graph: {
+      ...doc.graph,
+      edges: doc.graph.edges.map(e =>
+        stubs.has(e.from) || stubs.has(e.to) ? { ...e, spot: 'dim' as const } : e,
+      ),
+    },
+  };
+}
+
+/** `focus=` and `state=`: the view's own emphasis, drawn as a `state` draws it. Moves nothing. */
+function emphasized(doc: Diagram, view?: View): Diagram {
+  if (!view?.emphasis.length && !view?.state) return doc;
+  const named = view.state ? doc.appearance.states?.find(x => x.id === view.state) : undefined,
+    state = {
+      id: '__view',
+      label: '',
+      ids: [...(named?.ids ?? []), ...view.emphasis],
+      rest: view.emphasis.length ? ('dim' as const) : (named?.rest ?? ('dim' as const)),
+    };
+  return withState({ ...doc, appearance: { ...doc.appearance, states: [state] } }, '__view');
+}
+
+/** Most model objects the `map=on` locator draws; a larger model draws no locator. */
+const MAP_LIMIT = 400;
+
+/** The whole model drawn once at normal type: what the `map=on` locator shrinks. */
+export interface ModelMap {
+  /** Height over width of the drawing; undefined when the model is past `MAP_LIMIT`. */
+  aspect?: number;
+  box: Rect;
+  objects: Array<{ id: string; type: 'node' | 'group'; parent: string; rect: Rect }>;
+}
+
+const maps = new WeakMap<Model, Promise<ModelMap>>();
+
+function modelMap(whole: Model): Promise<ModelMap> {
+  if (!maps.has(whole))
+    maps.set(
+      whole,
+      (async () => {
+        if (whole.objects.length > MAP_LIMIT)
+          return { box: { x: 0, y: 0, w: 1, h: 1 }, objects: [] };
+        const scene = await compileParsed(whole),
+          box = boxOf(scene);
+        return {
+          aspect: box.w ? Math.min(3, Math.max(0.3, box.h / box.w)) : 1,
+          box,
+          objects: scene.objects.map(o => ({
+            id: o.id,
+            type: o.type,
+            parent: o.parent,
+            rect: { x: o.x, y: o.y, w: o.w, h: o.h },
+          })),
+        };
+      })(),
+    );
+  return maps.get(whole)!;
+}
+
+/** The locator's size at a label size: about nine labels wide, at most five and a half tall. */
+function mapBox(aspect: number, label: number) {
+  let w = label * 9,
+    h = w * aspect;
+  if (h > label * 5.5) [h, w] = [label * 5.5, (label * 5.5) / aspect];
+  return { w: Math.max(w, label * 3), h };
 }
 
 /** A text block measured at `width`. */
@@ -1033,7 +1280,7 @@ function headerOf(deck: Deck, slide: Slide, b: number, tight: boolean) {
   const page = deck.page,
     look = resolveAppearance(deck.appearance),
     s = pageScale(page),
-    t = typeScale(page, b, deck.appearance),
+    t = typeScale(page, b),
     sp = spacing(s, tight),
     width = page.w - 2 * sp.margin,
     face = look.title.face as FaceId,
@@ -1088,18 +1335,36 @@ async function fitAt(deck: Deck, slide: Slide, b: number): Promise<{ fit?: Fit; 
     diagram = slide.blocks.find((x): x is DiagramBlock => x.kind === 'diagram'),
     search = diagram ? searchOf(diagram) : undefined;
   let worst: Fit | undefined;
+  if (search) search.unit = typeScale(deck.page, b).label;
   for (const tight of [false, true]) {
     const h = headerOf(deck, slide, b, tight);
     // The diagram takes the largest label step that fits, from LABEL_TOP and one step under the
-    // body down to the least step its annotations allow.
-    const labels = diagram
-      ? STEPS.filter(x => x <= LABEL_TOP)
-          .map(x => x * s)
-          .filter(x => x >= h.t.label - 1e-9 && x < h.t.body - 1e-9)
-          .reverse()
-      : [];
+    // body down to the least step its annotations allow. A diagram alone on its slide grows to
+    // ALONE_TOP: its size at the least step, scaled to the slot, says where to start, since a
+    // drawing grows close to linearly with its type. `like=` holds the label to the one the
+    // matched slide drew at.
+    const labels = diagram?.fix
+      ? [diagram.fix.label]
+      : diagram && slide.blocks.length === 1
+        ? await aloneLabels(diagram, h.t.label, regionOf(deck.page, h), tight, s)
+        : diagram
+          ? labelsDown(Math.min(LABEL_TOP * s, h.t.body - 1e-6), h.t.label, s).filter(
+              x => x < h.t.body - 1e-9,
+            )
+          : [];
     let cramped: Fit | undefined;
+    const floor = labels.at(-1);
     for (const label of labels.length ? labels : [h.t.label]) {
+      // A larger label that breaks a word its least step keeps whole is no fit: the wrap widths
+      // of line labels and phases do not grow with the type.
+      if (
+        diagram &&
+        !diagram.fix &&
+        floor !== undefined &&
+        label > floor + 1e-9 &&
+        (await brokenAt(diagram, label, tight)) > (await brokenAt(diagram, floor, tight))
+      )
+        continue;
       let cands = await rungAt(deck, slide, b, tight, label);
       // Each rung tries every reading direction and fold until half the compiles are spent;
       // then the best so far is kept, and the rest of the ladder only steps type.
@@ -1126,14 +1391,14 @@ async function fitAt(deck: Deck, slide: Slide, b: number): Promise<{ fit?: Fit; 
             total(near) > 0.15 * Math.max(d.w, d.h)
           )
             break;
-          routeDrawing(d, diagram!.id, search!);
+          routeDrawing(d, search!);
           cands = await rungAt(deck, slide, b, tight, label);
           continue;
         }
         const top = best(roomy);
         if (!top.drawn || top.drawn.svg || search!.routed >= MAX_ROUTED)
           return { fit: { c: top, b, tight, label }, worst: worst! };
-        routeDrawing(top.drawn, diagram!.id, search!);
+        routeDrawing(top.drawn, search!);
         cands = await rungAt(deck, slide, b, tight, label);
       }
       worst = { c: least(cands), b, tight, label };
@@ -1142,6 +1407,43 @@ async function fitAt(deck: Deck, slide: Slide, b: number): Promise<{ fit?: Fit; 
     if (cramped) return { fit: cramped, worst: worst! };
   }
   return { worst: worst! };
+}
+
+/** Mid-word breaks in the diagram's line and phase labels at `label` type. */
+async function brokenAt(block: DiagramBlock, label: number, tight: boolean) {
+  const [d] = await drawDiagram(block, label, tight);
+  return d ? brokenWords(d.scene) : 0;
+}
+
+/**
+ * Mid-word breaks in a drawing's line and phase labels: a word wider than the width its label
+ * wraps to breaks about once per wrap width it runs past.
+ */
+function brokenWords(scene: Scene) {
+  const look = scene.look;
+  let n = 0;
+  const count = (text: string, width: number, type: TypeProfile) => {
+    for (const word of text.split(/\s+/))
+      if (word) n += Math.max(0, Math.ceil(measureWidth(word, type) / width - 1e-6) - 1);
+  };
+  for (const e of scene.edges) {
+    const message = e.row !== undefined;
+    if (e.label) count(e.label, message ? MESSAGE_WRAP : LABEL_WRAP, edgeLabelType(look, message));
+  }
+  for (const ph of scene.model.phases) count(ph.label, PHASE_WRAP, look.annotation);
+  return n;
+}
+
+/**
+ * The label steps to try, largest first, for a diagram alone on its slide: from one step past
+ * the size its drawing at the least step scales to in the slot, down to the least step.
+ */
+async function aloneLabels(block: DiagramBlock, least: number, r: Rect, tight: boolean, s: number) {
+  const drawn = await drawDiagram(block, least, tight),
+    grow = Math.max(...drawn.map(d => Math.min(r.w / d.w, r.h / d.h))),
+    steps = labelsDown(ALONE_TOP * s, least, s).reverse(),
+    above = steps.find(x => x > least * grow + 1e-9);
+  return steps.filter(x => above === undefined || x <= above + 1e-9).reverse();
 }
 
 const total = (c: Candidate) => c.over.reduce((sum, o) => sum + o.px, 0),
@@ -1171,7 +1473,7 @@ async function routed(deck: Deck, slide: Slide, pick: Fit): Promise<Fit> {
   let c = pick.c;
   if (!d.svg) {
     const block = slide.blocks.find((x): x is DiagramBlock => x.kind === 'diagram')!;
-    routeDrawing(d, block.id, searchOf(block));
+    routeDrawing(d, searchOf(block));
     c = (await rungAt(deck, slide, pick.b, pick.tight, pick.label)).find(
       x => x.drawn === d && x.arrangement === pick.c.arrangement,
     )!;
@@ -1221,6 +1523,9 @@ export async function layoutSlide(
   pick = await routed(deck, slide, pick);
   const diagram = slide.blocks.find((x): x is DiagramBlock => x.kind === 'diagram'),
     work = diagram ? searchOf(diagram) : { compiles: 0, routed: 0 };
+  for (const p of pick.c.blocks)
+    if (p.kind === 'diagram' && p.drawn.map && diagram?.whole)
+      p.locator = await modelMap(diagram.whole);
   const h = headerOf(deck, slide, pick.b, pick.tight),
     f = frameOn(page, h.sp),
     cover = !slide.blocks.length,
@@ -1236,18 +1541,25 @@ export async function layoutSlide(
       line: slide.line,
       ids: [slide.id],
     });
+  let crowded = false;
   for (const o of pick.c.over)
-    diagnostics.push({
-      level: 'warning',
-      code: 'overflow',
-      message: `Slide ${name}: ${o.id} is ${Math.ceil(o.px)} px too ${o.side} at ${pick.b ? `body ${Math.round(h.t.body)} px` : 'the floor size'}. ${
-        o.id.endsWith('.diagram')
-          ? 'Remove boxes, or move text to another slide.'
-          : 'Remove a bullet or split the slide.'
-      }`,
-      line: slide.blocks.find(b => b.id === o.id)?.line ?? slide.line,
-      ids: [slide.id, o.id],
-    });
+    if (diagram?.view && o.id === diagram.id) {
+      // A view that does not fit says which part to show instead.
+      if (!crowded && pick.c.drawn)
+        diagnostics.push(crowdedNote(slide, name, diagram, pick.c.drawn, regionOf(page, h)));
+      crowded = true;
+    } else
+      diagnostics.push({
+        level: 'warning',
+        code: 'overflow',
+        message: `Slide ${name}: ${o.id} is ${Math.ceil(o.px)} px too ${o.side} at ${pick.b ? `body ${Math.round(h.t.body)} px` : 'the floor size'}. ${
+          o.id.endsWith('.diagram')
+            ? 'Remove boxes, or move text to another slide.'
+            : 'Remove a bullet or split the slide.'
+        }`,
+        line: slide.blocks.find(b => b.id === o.id)?.line ?? slide.line,
+        ids: [slide.id, o.id],
+      });
   if (!cover)
     diagnostics.push({
       level: 'info',
@@ -1258,7 +1570,12 @@ export async function layoutSlide(
     });
   for (const p of pick.c.blocks)
     if (p.kind === 'diagram')
-      diagnostics.push(...p.scene.diagnostics.filter(d => d.level !== 'info' || d.code !== 'fit'));
+      // Line 0 is a line the slide wrote (a `like=` stay), not one the author can change.
+      diagnostics.push(
+        ...p.scene.diagnostics.filter(
+          d => (d.level !== 'info' || d.code !== 'fit') && d.line !== 0,
+        ),
+      );
   const layout: SlideLayout = {
     id: slide.id,
     name,
@@ -1285,6 +1602,141 @@ export async function layoutSlide(
   layout.links = placeLinks(slide, layout);
   layout.steps = stepsOf(slide);
   return layout;
+}
+
+/**
+ * `crowded-view`: a view that does not fit at the floor. It names the boxes, the size they need at
+ * slide type and the room there is, and a fix: collapse the largest group, or split the groups
+ * between two slides.
+ */
+function crowdedNote(
+  slide: Slide,
+  name: string,
+  block: DiagramBlock,
+  d: { w: number; h: number; label: number; scene: Scene },
+  region: Rect,
+): Diagnostic {
+  const m = block.model,
+    boxes = d.scene.objects.filter(o => o.type === 'node').length,
+    nodes = (id: string) => membersOf(m, id).filter(o => o.type === 'node').length,
+    groups = m.objects
+      .filter(o => o.type === 'group' && nodes(o.id) > 1)
+      .sort((a, b) => nodes(b.id) - nodes(a.id)),
+    top = groups.filter(o => o.parent === 'root'),
+    halves: string[][] = [[], []],
+    sizes = [0, 0];
+  for (const g of top) {
+    const k = sizes[0] <= sizes[1] ? 0 : 1;
+    halves[k].push(g.id);
+    sizes[k] += nodes(g.id);
+  }
+  // One group shown: collapse the groups inside it, and give each its own slide.
+  const inner = top.length === 1 ? groups.filter(o => o.parent === top[0].id) : [];
+  const fixes =
+    top.length >= 2
+      ? [
+          `collapse=${groups[0].id} (${nodes(groups[0].id)} boxes as one)`,
+          `show ${halves[0].join(' ')} and ${halves[1].join(' ')} on two slides`,
+        ]
+      : inner.length
+        ? [
+            `collapse=${inner.map(g => g.id).join(',')}, then show ${inner.length > 1 ? `each of ${inner.map(g => g.id).join(', ')}` : inner[0].id} on its own slide`,
+          ]
+        : [splitNote(slide, d, region)];
+  return {
+    level: 'warning',
+    code: 'crowded-view',
+    message: `Slide ${name}: show draws ${boxes} boxes; at slide type (${Math.round(d.label)} px labels) they need ${Math.ceil(d.w)}×${Math.ceil(d.h)}, and the space under the title is ${Math.floor(region.w)}×${Math.floor(region.h)}. Show a part: ${fixes.join(', or ')}.`,
+    line: slide.view?.line ?? block.line,
+    ids: [slide.id, block.id],
+  };
+}
+
+/**
+ * A view with no group to collapse, cut in rank order: its shown boxes sorted by their step along
+ * the edges (sources first), in as many runs as the drawing is too large for the space, each run
+ * starting with the box the one before it ended on, so the reader keeps their place. A drawing
+ * grows about in proportion to its boxes, so the count comes from the size: the larger of how far
+ * it overflows on its worse side and how far its area does, with room to spare: a part's drawing
+ * folds where the whole did, so it shrinks less than its count of boxes.
+ */
+const SPLIT_ROOM = 1.5;
+
+function splitNote(
+  slide: Slide,
+  d: { w: number; h: number; label: number; scene: Scene },
+  region: Rect,
+) {
+  const view = slide.view!,
+    boxes = d.scene.objects.filter(
+      o => o.type === 'node' && view.covers.has(o.id) && !view.stubs.includes(o.id),
+    );
+  // Stubs crowd a part as much as its own boxes: drop them first.
+  const stubs = view.stubs.length ? `drop context= (${view.stubs.length} stubs), or ` : '';
+  if (boxes.length < 3) return `${stubs}show each id on its own slide`;
+  // Each box's step: the longest run of edges into it from a box with none.
+  const ids = new Set(boxes.map(o => o.id)),
+    edges = d.scene.edges.filter(
+      e => ids.has(e.source) && ids.has(e.target) && e.source !== e.target,
+    ),
+    rank = new Map(boxes.map(o => [o.id, 0]));
+  for (let pass = 0; pass < boxes.length; pass++) {
+    let changed = false;
+    for (const e of edges)
+      if (rank.get(e.target)! < rank.get(e.source)! + 1 && rank.get(e.source)! < boxes.length) {
+        rank.set(e.target, rank.get(e.source)! + 1);
+        changed = true;
+      }
+    if (!changed) break;
+  }
+  const order = [...boxes].sort(
+      (a, b) => rank.get(a.id)! - rank.get(b.id)! || a.y - b.y || a.x - b.x,
+    ),
+    room = { w: region.w - 2 * d.label, h: region.h - 2 * d.label },
+    over = Math.max(d.w / room.w, d.h / room.h, (d.w * d.h) / (room.w * room.h)),
+    k = Math.max(2, Math.min(Math.ceil(over * SPLIT_ROOM), Math.floor(order.length / 2))),
+    size = Math.ceil((order.length + k - 1) / k),
+    parts: Scene['objects'][] = [];
+  for (let i = 0; i < order.length - 1; i += size - 1)
+    parts.push(order.slice(i, Math.min(order.length, i + size)));
+  // Runs share their end boxes, so a chain keeps every edge. Any other edge joins two runs, and
+  // `context=1` draws it on each as a stub to the box the other run shows.
+  const at = new Map(order.map((o, i) => [o.id, i])),
+    chain = edges.every(e => Math.abs(at.get(e.source)! - at.get(e.target)!) === 1);
+  const line = (part: Scene['objects']) => {
+    const shown = part.map(o => o.id),
+      folded = shown.filter(id => view.collapsed.has(id));
+    return `\`show ${shown.join(' ')}${folded.length ? ` collapse=${folded.join(',')}` : ''}${chain ? '' : ' context=1'}\``;
+  };
+  return `${stubs}show it on ${parts.length} slides: ${parts.map(line).join(' then ')}`;
+}
+
+/** `crowded-view` for a view past `MAX_VIEW` boxes, which is never laid out: its size is estimated. */
+function crowdedEstimate(deck: Deck, slide: Slide): Diagnostic {
+  const view = slide.view!,
+    label = labelStep(deck.page),
+    m = deck.model!.model,
+    drawn = new Set([...view.shown, ...view.stubs]),
+    widths = m.objects
+      .filter(o => drawn.has(o.id) && (o.type === 'node' || view.collapsed.has(o.id)))
+      .map(o => measureWidth(o.label, { face: 'sans-400', size: label }) + label * 2),
+    across = Math.ceil(Math.sqrt(view.boxes * 1.8)),
+    w = Math.round(
+      (widths.reduce((a, b) => a + b, 0) / Math.max(1, widths.length) + label * 3) * across,
+    ),
+    h = Math.round(Math.ceil(view.boxes / across) * label * 5),
+    top = m.objects.filter(o => o.type === 'group' && o.parent === 'root' && drawn.has(o.id));
+  return {
+    level: 'warning',
+    code: 'crowded-view',
+    message: `Slide ${slide.id}: show draws ${view.boxes} boxes, past the ${MAX_VIEW} a slide can lay out; at slide type they need about ${w}×${h}. Show a part: ${
+      top.length >= 2
+        ? `collapse=${top.map(o => o.id).join(',')}, or show each of ${top.map(o => o.id).join(', ')} on its own slide`
+        : 'collapse its groups, or show fewer ids on each of several slides'
+    }.`,
+    line: view.line,
+    ids: [slide.id],
+  };
 }
 
 /** `check`'s line for the chosen arrangement, with the `layout` line that changes it. */
@@ -1866,12 +2318,15 @@ export async function layoutDeck(deck: Deck): Promise<DeckLayout> {
     // The lower median of an even count: the deck leans small rather than continue more slides.
     median = own.length ? own[Math.floor((own.length - 1) / 2)] : DECK_BODY.most,
     body = Math.max(DECK_BODY.least, Math.min(DECK_BODY.most, median));
+  const likes = await settleLikes(deck, body);
+  diagnostics.push(...likes.notes);
   const parts: Array<{ part: Slide; name: string; source: Slide }> = [];
-  for (const [i, slide] of deck.slides.entries()) {
-    if (best[i] >= body || !slide.blocks.length || deck.strict)
-      parts.push({ part: slide, name: slide.id, source: slide });
-    else
-      for (const p of await continueSlide(deck, slide, body)) parts.push({ ...p, source: slide });
+  for (const [i, own] of deck.slides.entries()) {
+    const slide = likes.slides.get(own) ?? own,
+      fits = slide === own ? best[i] >= body : !!(await fitAt(deck, slide, body)).fit;
+    if (fits || !slide.blocks.length || deck.strict)
+      parts.push({ part: slide, name: slide.id, source: own });
+    else for (const p of await continueSlide(deck, slide, body)) parts.push({ ...p, source: own });
     if (parts.length > MAX_SLIDES)
       throw new DslError(
         `Limit: ${MAX_SLIDES} slides. Slide ${slide.id} continues past it; split the deck.`,
@@ -1879,8 +2334,13 @@ export async function layoutDeck(deck: Deck): Promise<DeckLayout> {
       );
   }
   const slides: SlideLayout[] = [];
-  for (const p of parts) slides.push(await layoutSlide(deck, p.part, body, p.name));
-  const t = typeScale(deck.page, body, deck.appearance);
+  for (const p of parts) {
+    const l = await layoutSlide(deck, p.part, body, p.name),
+      shift = likes.shifts.get(p.source);
+    if (shift && p.name === p.source.id) moveDiagram(l, shift.dx, shift.dy);
+    slides.push(l);
+  }
+  const t = typeScale(deck.page, body);
   for (const [i, slide] of deck.slides.entries()) {
     if (!deck.strict || !slide.blocks.length || best[i] >= body) continue;
     diagnostics.push({
@@ -1915,6 +2375,9 @@ export async function layoutDeck(deck: Deck): Promise<DeckLayout> {
   }
   if (cut) diagnostics.push(footerLong(deck.page, cut, 'slide'));
   for (const slide of deck.slides) diagnostics.push(...slideNotes(slide));
+  for (const slide of deck.slides)
+    if (slide.crowded) diagnostics.push(crowdedEstimate(deck, slide));
+  diagnostics.push(...modelNotes(deck));
   // A continued slide's parts share its diagram, and with it the diagram's notes: say each once.
   const said = new Set<string>();
   const once = diagnostics.filter(d => {
@@ -1945,6 +2408,320 @@ export const footerLong = (page: Page, count: number, noun: string): Diagnostic 
   line: page.line,
   ids: [],
 });
+
+// --- like= --------------------------------------------------------------------------------------
+
+/**
+ * `like=`: slides that keep another slide's places. A slide and every slide that names it (or a
+ * slide that names it) draw their diagrams at one label size, with the first slide's gap scale and
+ * reading, and each shared object written as a `stay` where the slide it names drew it. When every
+ * slide in the run holds only its diagram, the run is placed as one picture: the shared boxes land
+ * at the same page coordinates, and the union of the drawings sits where one drawing would.
+ *
+ * The label is tried from the largest any slide of the run takes alone, down to the floor; each
+ * try lays out each slide once, so the work is bounded by the label steps times the run's length.
+ * Returns the slides to lay out in place of the written ones, how far to move each diagram, and
+ * `check` notes.
+ */
+async function settleLikes(deck: Deck, body: number) {
+  const slides = new Map<Slide, Slide>(),
+    shifts = new Map<Slide, { dx: number; dy: number }>(),
+    notes: Diagnostic[] = [];
+  const byId = new Map(deck.slides.map(x => [x.id, x])),
+    target = (x: Slide) => (x.view?.like ? byId.get(x.view.like) : undefined),
+    rootOf = (x: Slide): Slide => {
+      const t = target(x);
+      return t ? rootOf(t) : x;
+    },
+    runs = new Map<Slide, Slide[]>();
+  for (const x of deck.slides)
+    if (target(x) && diagramOf(x) && diagramOf(rootOf(x))) {
+      const r = rootOf(x);
+      if (!runs.has(r)) runs.set(r, [r]);
+      runs.get(r)!.push(x);
+    }
+  const s = pageScale(deck.page),
+    t = typeScale(deck.page, body);
+  for (const run of runs.values()) {
+    // Each slide's own label at the deck's body: the run starts at the smallest of them.
+    // A run of diagrams alone on their slides grows as each of them does (see fitAt).
+    const alone = run.every(x => x.blocks.length === 1);
+    let top = (alone ? ALONE_TOP : LABEL_TOP) * s;
+    for (const x of run) top = Math.min(top, (await fitAt(deck, x, body)).fit?.label ?? t.label);
+    // Largest first: the run takes the largest label at which it is one picture.
+    const labels = labelsDown(top, t.label, s).filter(x => alone || x < t.body - 1e-9);
+    let fallback: Awaited<ReturnType<typeof tryRun>> | undefined,
+      done = false;
+    for (const label of labels.length ? labels : [t.label]) {
+      const tried = await tryRun(deck, body, run, label, target);
+      if (!tried) continue;
+      fallback ??= tried;
+      if (tried.together === 'apart') continue;
+      for (const [x, y] of tried.slides) slides.set(x, y);
+      for (const [x, d] of tried.shifts) shifts.set(x, d);
+      notes.push(...tried.notes);
+      done = true;
+      break;
+    }
+    if (done) continue;
+    if (fallback) {
+      // Each fits, but no label puts the run on one picture: places match relative to each other.
+      for (const [x, y] of fallback.slides) slides.set(x, y);
+      notes.push(...fallback.notes.filter(n => n.code !== 'like'));
+      for (const x of run.slice(1))
+        notes.push(
+          likeNote(
+            x,
+            `${x.id} and ${target(x)!.id} need more room together than the space under the title, at every label size. The shared boxes keep their places relative to each other, not on the page`,
+          ),
+        );
+    } else
+      for (const x of run.slice(1))
+        notes.push(
+          likeNote(
+            x,
+            `${x.id} does not fit at the label size ${target(x)!.id} draws at, so it is laid out on its own`,
+          ),
+        );
+  }
+  return { slides, shifts, notes };
+}
+
+const diagramOf = (x: Slide) => x.blocks.find((b): b is DiagramBlock => b.kind === 'diagram');
+
+const likeNote = (x: Slide, text: string): Diagnostic => ({
+  level: 'info',
+  code: 'like',
+  message: `Slide ${x.id}: like=${x.view!.like}: ${text}.`,
+  line: x.view!.line,
+  ids: [x.id],
+});
+
+/**
+ * One try of a `like=` run at one label: each slide laid out at it, in deck order, with stays from
+ * the slide it names. Undefined when a slide's diagram does not fit. `together` says whether the
+ * run is placed as one picture (`page`), cannot be (`apart`: the union does not fit), or has slots
+ * that differ, so positions match only relative to each other (`relative`).
+ */
+async function tryRun(
+  deck: Deck,
+  body: number,
+  run: Slide[],
+  label: number,
+  target: (x: Slide) => Slide | undefined,
+) {
+  const laid = new Map<Slide, SlideLayout>(),
+    slides = new Map<Slide, Slide>(),
+    shared = new Map<Slide, string[]>(),
+    notes: Diagnostic[] = [];
+  let first: Drawn | undefined;
+  for (const x of run) {
+    const block = diagramOf(x)!,
+      ref = target(x),
+      refLaid = ref ? laid.get(ref) : undefined,
+      fix: Fix = { label, ...(first ? { gaps: first.gaps, variant: first.variant } : {}) },
+      swap = (b: DiagramBlock) => ({ ...x, blocks: x.blocks.map(o => (o === block ? b : o)) });
+    // The slide alone at this label, so the shared boxes go where it would put them itself and
+    // the boxes it adds keep their room round them.
+    const alone = refLaid
+        ? placed(await layoutSlide(deck, swap({ ...block, fix }), body))
+        : undefined,
+      stays = refLaid ? staysFrom(refLaid, block.model, alone?.scene) : [],
+      y = swap({
+        ...block,
+        model: stays.length
+          ? { ...block.model, hints: [...block.model.hints, ...stays] }
+          : block.model,
+        fix,
+      });
+    const l = await layoutSlide(deck, y, body);
+    if (
+      l.diagnostics.some(
+        d => (d.code === 'overflow' || d.code === 'crowded-view') && d.ids.includes(block.id),
+      )
+    )
+      return undefined;
+    first ??= placed(l)!.drawn;
+    laid.set(x, l);
+    slides.set(x, y);
+    shared.set(
+      x,
+      stays.map(h => (h as { id: string }).id),
+    );
+  }
+  // Where each slide's diagram goes so its shared boxes land where the slide it names drew them.
+  const off = new Map<Slide, { dx: number; dy: number }>([[run[0], { dx: 0, dy: 0 }]]);
+  for (const x of run.slice(1)) {
+    const ref = target(x)!,
+      a = laid.get(ref)!,
+      b = laid.get(x)!,
+      ids = shared.get(x)!,
+      base = off.get(ref)!;
+    if (!ids.length) {
+      off.set(x, { dx: 0, dy: 0 });
+      notes.push(likeNote(x, `it shares no box with ${ref.id}, so nothing is kept in place`));
+      continue;
+    }
+    const deltas = ids.map(id => {
+      const p = pagePos(a, id)!,
+        q = pagePos(b, id)!;
+      return { id, dx: p.x - q.x, dy: p.y - q.y };
+    });
+    const d0 = deltas[0],
+      moved = deltas.filter(d => Math.hypot(d.dx - d0.dx, d.dy - d0.dy) > 1).map(d => d.id);
+    if (moved.length)
+      notes.push(
+        likeNote(
+          x,
+          `${ids.length - moved.length} of ${ids.length} shared boxes keep their places; ${moved.join(', ')} moved to make room`,
+        ),
+      );
+    off.set(x, { dx: base.dx + d0.dx, dy: base.dy + d0.dy });
+  }
+  // One picture when every slide holds only its diagram, under a heading of the same height.
+  const r0 = laid.get(run[0])!.region,
+    same = run.every(x => {
+      const l = laid.get(x)!;
+      return (
+        l.blocks.length === 1 &&
+        Math.abs(l.region.y - r0.y) < 0.5 &&
+        Math.abs(l.region.h - r0.h) < 0.5
+      );
+    });
+  const shifts = new Map<Slide, { dx: number; dy: number }>();
+  if (!same) {
+    for (const x of run.slice(1))
+      if (shared.get(x)!.length)
+        notes.push(
+          likeNote(
+            x,
+            `its diagram's space differs from ${target(x)!.id}'s (text beside it, or a taller title), so the shared boxes keep their places relative to each other, not on the page`,
+          ),
+        );
+    return { slides, shifts, notes, together: 'relative' as const };
+  }
+  const rects = run.map(x => {
+    const p = placed(laid.get(x)!)!,
+      o = off.get(x)!;
+    return { x: p.x + o.dx, y: p.y + o.dy, w: p.w, h: p.h };
+  });
+  const ux = Math.min(...rects.map(q => q.x)),
+    uy = Math.min(...rects.map(q => q.y)),
+    uw = Math.max(...rects.map(q => q.x + q.w)) - ux,
+    uh = Math.max(...rects.map(q => q.y + q.h)) - uy;
+  if (uw > r0.w + 0.5 || uh > r0.h + 0.5)
+    return { slides, shifts, notes, together: 'apart' as const };
+  const cx = r0.x + (r0.w - uw) / 2 - ux,
+    cy = r0.y + Math.max(0, (r0.h - uh) * LIFT) - uy;
+  for (const x of run) {
+    const o = off.get(x)!;
+    shifts.set(x, { dx: o.dx + cx, dy: o.dy + cy });
+  }
+  return { slides, shifts, notes, together: 'page' as const };
+}
+
+const placed = (l: SlideLayout) => l.blocks.find((b): b is PlacedDiagram => b.kind === 'diagram');
+
+/** An object's top-left corner on the page. */
+function pagePos(l: SlideLayout, id: string) {
+  const p = placed(l),
+    o = p?.scene.byId.get(id);
+  return p && o ? { x: p.x + o.x - p.drawn.x, y: p.y + o.y - p.drawn.y } : undefined;
+}
+
+/**
+ * A `stay` for each object `model` shares with the slide laid out as `l`: same id, same kind and
+ * same parent, at the local position that slide drew it at. Soft groups take no stay. The stays at
+ * the root move together to where `alone` (this slide laid out on its own) has the shared boxes,
+ * so the boxes this slide adds keep the room the layout gave them; the page placement then lines
+ * the shared boxes up.
+ */
+function staysFrom(l: SlideLayout, model: Model, alone?: Scene) {
+  const scene = placed(l)?.scene;
+  if (!scene) return [];
+  const stays = model.objects.flatMap(o => {
+    const r = scene.byId.get(o.id);
+    if (!r || r.type !== o.type || r.parent !== o.parent || o.frame || r.frame) return [];
+    return [{ type: 'stay' as const, id: o.id, x: r.localX, y: r.localY, weight: 100, line: 0 }];
+  });
+  const top = stays.filter(h => model.objects.find(o => o.id === h.id)!.parent === 'root'),
+    own = top.flatMap(h => {
+      const r = alone?.byId.get(h.id);
+      return r ? [{ dx: r.localX - h.x, dy: r.localY - h.y }] : [];
+    });
+  if (own.length) {
+    const dx = own.reduce((a, d) => a + d.dx, 0) / own.length,
+      dy = own.reduce((a, d) => a + d.dy, 0) / own.length;
+    for (const h of top) Object.assign(h, { x: h.x + dx, y: h.y + dy });
+  }
+  return stays;
+}
+
+/** Move a laid-out slide's diagram, and what is drawn from its place: badges and text links. */
+function moveDiagram(l: SlideLayout, dx: number, dy: number) {
+  const p = placed(l);
+  if (!p || (Math.abs(dx) < 0.01 && Math.abs(dy) < 0.01)) return;
+  p.x += dx;
+  p.y += dy;
+  p.svg = nested(p.drawn.svg!, p.drawn, p.x, p.y);
+  l.marks = objectMarks(l);
+  l.links = placeLinks(l.slide, l);
+}
+
+/**
+ * `unshown`: a model object no slide shows. A collapsed group's members count as shown; a stub
+ * does not. And a hint for two slides in a row that share boxes but not places (`like=`).
+ */
+function modelNotes(deck: Deck): Diagnostic[] {
+  const out: Diagnostic[] = [],
+    model = deck.model?.model;
+  if (!model) return out;
+  const covered = new Set(deck.slides.flatMap(x => [...(x.view?.covers ?? [])]));
+  for (const o of model.objects)
+    if (!covered.has(o.id))
+      out.push({
+        level: 'warning',
+        code: 'unshown',
+        message: `${o.type === 'group' ? 'Group' : 'Node'} ${o.id} is in the model, and no slide shows it. Add it to a show line (show ${o.id}), or remove it.`,
+        line: o.line,
+        ids: [o.id],
+      });
+  // An edge between two boxes the deck shows, which no slide draws: a split cut it.
+  const views = deck.slides.flatMap(x => (x.view ? [x.view] : [])),
+    shown = new Set(views.flatMap(v => v.shown.filter(id => !v.collapsed.has(id)))),
+    drawn = new Set(views.flatMap(v => [...v.edges])),
+    cut = model.edges.filter(e => shown.has(e.source) && shown.has(e.target) && !drawn.has(e.id));
+  if (cut.length)
+    out.push({
+      level: 'warning',
+      code: 'edge-unshown',
+      message: `${cut.length} edge${cut.length === 1 ? '' : 's'} of the model join${cut.length === 1 ? 's' : ''} boxes the deck shows, and no slide draws ${cut.length === 1 ? 'it' : 'them'}: ${cut
+        .slice(0, 3)
+        .map(e => `${e.id} (${e.source} -> ${e.target})`)
+        .join(
+          ', ',
+        )}${cut.length > 3 ? ', …' : ''}. Show both ends on one slide, or add context=1 to a show line to draw each as a stub.`,
+      line: cut[0].line,
+      ids: cut.map(e => e.id),
+    });
+  for (const [i, x] of deck.slides.entries()) {
+    const before = deck.slides[i - 1];
+    if (!x.view || x.view.like || !before?.view) continue;
+    const a = before.view,
+      both = x.view.shown.filter(
+        id => a.shown.includes(id) && !x.view!.collapsed.has(id) && !a.collapsed.has(id),
+      );
+    if (both.length >= 2)
+      out.push({
+        level: 'info',
+        code: 'like',
+        message: `Slide ${x.id} shows ${both.length} boxes that slide ${before.id} shows too, and lays them out on its own. To keep them in place, add like=${before.id} to its show line.`,
+        line: x.view.line,
+        ids: [x.id],
+      });
+  }
+  return out;
+}
 
 /** `title-wraps` and `long-point` on a laid-out slide. */
 function pointNotes(l: SlideLayout): Diagnostic[] {
@@ -2093,6 +2870,8 @@ export function slideSvg(layout: SlideLayout, fontCss = '', step?: number): stri
     if (b.kind === 'diagram') {
       if (at?.hiddenBlocks.has(b.id)) continue;
       out.push(`<g data-block="${esc(b.id)}">${at ? stepDrawing(b, at) : b.svg}</g>`);
+      if (b.locator && b.drawn.map)
+        out.push(locatorSvg(b, mapSpot(layout, b), look, layout.slide.view));
       continue;
     }
     if (at?.hiddenBlocks.has(b.id)) continue;
@@ -2153,6 +2932,77 @@ export function slideSvg(layout: SlideLayout, fontCss = '', step?: number): stri
     );
   out.push('</svg>\n');
   return out.join('\n');
+}
+
+/**
+ * `map=on`: the whole model in a small card, group outlines only and no labels, with what this
+ * view draws filled in the theme's second color.
+ */
+/**
+ * Where the locator draws on the page: the bottom right corner of the space under the title when
+ * the diagram is the slide's only block and no box comes near it there, so every slide's locator
+ * sits in one spot. Otherwise the place the fit search kept for it beside the drawing.
+ */
+function mapSpot(l: SlideLayout, p: PlacedDiagram): Rect {
+  const r = p.drawn.map!,
+    own = { x: p.x + r.x - p.drawn.x, y: p.y + r.y - p.drawn.y, w: r.w, h: r.h };
+  if (l.blocks.length !== 1) return own;
+  const spot = {
+      x: l.region.x + l.region.w - r.w,
+      y: l.region.y + l.region.h - r.h,
+      w: r.w,
+      h: r.h,
+    },
+    pad = p.label * 0.8;
+  const clear = p.scene.objects.every(o => {
+    const x = p.x + o.x - p.drawn.x,
+      y = p.y + o.y - p.drawn.y;
+    return (
+      x > spot.x + spot.w + pad ||
+      x + o.w < spot.x - pad ||
+      y > spot.y + spot.h + pad ||
+      y + o.h < spot.y - pad
+    );
+  });
+  return clear ? spot : own;
+}
+
+function locatorSvg(p: PlacedDiagram, r: Rect, look: ResolvedAppearance, view?: View) {
+  const m = p.locator!,
+    x0 = r.x,
+    y0 = r.y,
+    pad = Math.min(r.w, r.h) * 0.1,
+    k = Math.min((r.w - 2 * pad) / m.box.w, (r.h - 2 * pad) / m.box.h),
+    ox = x0 + (r.w - m.box.w * k) / 2,
+    oy = y0 + (r.h - m.box.h * k) / 2,
+    accent = swatchFor(look, 'secondary', look.dark ? 400 : 500).fill,
+    line = swatchFor(look, 'slate', look.dark ? 600 : 300).fill,
+    covers = view?.covers ?? new Set<string>(),
+    grouped = m.objects.some(o => o.type === 'group'),
+    rect = (q: Rect, attrs: string) =>
+      `<rect x="${round(ox + (q.x - m.box.x) * k)}" y="${round(oy + (q.y - m.box.y) * k)}" width="${round(Math.max(1, q.w * k))}" height="${round(Math.max(1, q.h * k))}" rx="${round(Math.min(3, q.h * k * 0.2))}" ${attrs}/>`;
+  const out = [
+    `<g data-map="">`,
+    `<rect x="${round(x0)}" y="${round(y0)}" width="${round(r.w)}" height="${round(r.h)}" rx="${round(pad * 0.6)}" fill="${look.canvas}" stroke="${line}" stroke-width="1.5"/>`,
+  ];
+  for (const o of m.objects) {
+    const on = covers.has(o.id);
+    if (o.type === 'group')
+      out.push(
+        rect(
+          o.rect,
+          on
+            ? `fill="${accent}" fill-opacity="0.16" stroke="${accent}" stroke-width="1.5"`
+            : `fill="none" stroke="${line}" stroke-width="1.2"`,
+        ),
+      );
+    else if (on) out.push(rect(o.rect, `fill="${accent}"`));
+    // A node outside every group shows where the model's loose ends are, faintly.
+    else if (!grouped || o.parent === 'root')
+      out.push(rect(o.rect, `fill="none" stroke="${line}" stroke-width="1"`));
+  }
+  out.push('</g>');
+  return out.join('');
 }
 
 /** The diagram drawn in a step's emphasis state, by `withState`, at the same place and size. */

@@ -1802,19 +1802,22 @@ edge e2 orders -> payments "authorize"
 | `layout <slide> row\|column`      | Sets the slide's arrangement: blocks side by side, or stacked.                                                                                                                          |
 | `order <slide> id...`             | Sets the order of the slide's blocks.                                                                                                                                                   |
 | `layout <slide>.diagram ...`      | Sets the diagram's own layout, as `layout root` does in a diagram file.                                                                                                                 |
+| `show ids... [options]`           | Draws objects of the model, the lines above the first slide. See [Views of a model](#views-of-a-model).                                                                                 |
 
 Rules:
 
 - `page`, `deck`, `theme`, `theme-color` and `config` lines go above the first slide.
-- `page`, `deck` or `text` in a file with no `slide` line is an error. A file with no `slide` line
-  is a diagram file, and compiles as before.
-- `node`, `group` and `edge` above the first slide are an error in this version.
-- Ids are local to a slide, and `set`, `rm` and `mv` change only the slide that holds the
-  target. Name an id two slides share by its slide: `draftably rm deck.draft retry.e1`. A bare id
-  that several slides use is refused, and the message names each choice. A bare id names an
-  object before a slide; `slide.orders` names the slide when it also holds a node `orders`. The
-  id a slide gives a text block, such as `opts.text1`, works too: `set` gives it a heading, and
-  `mv` writes the new id on its line.
+- `node`, `group`, `edge` and their other lines above the first slide are the model. They draw
+  only where a slide's `show` line asks. `text`, `show`, `build`, `say` and `subtitle` there are
+  an error.
+- `page`, `deck`, `text` or `show` in a file with no `slide` line is an error. A file with no
+  `slide` line is a diagram file, and compiles as before.
+- Ids written in a slide are local to it, and `set`, `rm` and `mv` change only the slide that
+  holds the target. Name an id two slides share by its slide: `draftably rm deck.draft retry.e1`.
+  A bare id that several slides use is refused, and the message names each choice. A bare id
+  names a model object first; `slide.orders` names the slide when it also holds a node `orders`.
+  The id a slide gives a text block, such as `opts.text1`, works too: `set` gives it a heading,
+  and `mv` writes the new id on its line.
 - `build` and `state` lines on the same slide are an error.
 - Limits: 200 slides (continued parts count), 1000 PDF pages, 12 blocks on a slide, 120 lines or
   12,000 characters in a text body.
@@ -1854,19 +1857,97 @@ state s2 "The repeat" orders flow.repeat
 The slide's diagram takes `legend`, `note near=` and `footnote` lines as a diagram file does. They
 draw at the slide's label size.
 
+### Views of a model
+
+A slide holds about 8 to 12 boxes at readable type. A larger system is written once, as the
+model above the first slide, and each slide shows a part of it.
+
+```text
+deck "Platform tour"
+
+group clients "Clients"
+node web "Web app" in=clients
+node mobile "Mobile app" in=clients
+group platform "Commerce platform"
+node api "API gateway" in=platform
+node orders "Orders" in=platform
+node payments "Payments" in=platform
+group data "Data"
+node db "Postgres" in=data
+node lake "Lakehouse" in=data
+edge e1 web -> api
+edge e2 mobile -> api
+edge e3 api -> orders
+edge e4 orders -> payments
+edge e5 orders -> db
+edge e6 db -> lake kind=async
+
+slide all "Three layers, one direction"
+show clients platform data collapse=platform,data
+
+slide plat "The platform turns a request into an order"
+show platform context=1 map=on
+
+slide write "A write touches three boxes"
+show platform data like=plat focus=api,orders,db
+```
+
+`show ids...` draws groups, with everything in them, and nodes. `show all` draws the whole model.
+The edges between drawn objects come with them. Several `show` lines on one slide add up. A node
+shown without its group draws at the top level. The slide's own `node` and `edge` lines join the
+same diagram block, `<slide>.diagram`, and may connect to shown objects; they may not reuse a
+model id. References, anchors, `build`, `state`, `note near=`, `legend` and `footnote` work with
+shown objects as with the slide's own.
+
+| Option         | Effect                                                                                                                                                                                                                                                                                                                                                               |
+| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `collapse=a,b` | Draws each group as one box in a pale shade of its color, stacked, with its node count as a badge. Edges to its members end on the box; two that become the same edge are drawn once, with a label only when both say the same.                                                                                                                                      |
+| `focus=a,b`    | Puts these in focus and fades the rest, as a `state` does. It never moves anything.                                                                                                                                                                                                                                                                                  |
+| `context=1`    | Adds the objects one edge away (`2`: two edges) as dashed, neutral stubs at the top level, with faded lines to them. A stub does not count as shown.                                                                                                                                                                                                                 |
+| `state=id`     | Draws the slide in a `state` written in the model.                                                                                                                                                                                                                                                                                                                   |
+| `like=slide`   | Keeps each box it shares with that earlier slide where that slide put it. See below.                                                                                                                                                                                                                                                                                 |
+| `map=on`       | Adds a small locator of the whole model, group outlines only, with this view's groups and nodes filled in the theme's second color. It has one size on the page, and sits at the bottom right of the space under the title when no box comes near; otherwise in a free corner of the diagram, or just outside it. A model of more than 400 objects draws no locator. |
+
+What the model keeps in a view: `layout` and `order` lines of drawn groups, `size`, `near` and
+`align` between drawn objects, `range` lines, notes `near=` a drawn object, and legend entries
+for colors a drawn object wears. `stay`, `pin` and `nudge` were written for the whole drawing and
+apply only to `show all`, as do free notes and footnotes. A part of a model whose root is a plain
+`flow` may read in either direction, so its root's `direction=` does not bind a part. A tree or
+mind map whose `root=` the view leaves out centres on the first drawn node that no drawn edge
+leads into. A model whose root layout is a `timeline` or `lanes` draws whole: a `show` line other
+than `show all` is an error that says so.
+
+`like=plat` draws the slide at the label size `plat` drew at, with its gaps, and writes each
+shared object (same id, same kind, same group) as a soft position where `plat` put it. When both
+slides hold only their diagram under a title of the same height, the shared boxes land at the
+same page coordinates, and the two drawings are placed together as one picture. When they do not,
+the boxes keep their places relative to each other, and `check` says so with an `info` line. The
+run tries label sizes from the smallest of the sizes each slide takes alone down to the floor,
+and takes the first at which the run is one picture. `like=` is never implied: `check` prints an `info` that suggests
+it when two slides in a row share two or more boxes.
+
+`set`, `rm` and `mv` on a model object change it on every slide. `rm` takes it out of every
+`show`, `collapse=` and `focus=` list (a removed group's members take its place in a `show`
+list), and prints the slides that showed it. `mv` renames it in those lists, and a slide's `mv`
+renames it in `like=`. `draftably outline` lists what each slide shows.
+
 ### Type and fit
 
 The type scale comes from the page height. At 1080 pixels high the steps are 20, 22, 24, 27, 30,
 32, 36, 40, 48, 56 and 72 px. Slide titles are 56 and a title slide's title is 72. The diagram's
 node titles use a label step from the same scale, at most 32 and always under the body, set
-through the theme's type and padding. Icons and line widths grow with it. The diagram is laid
+through the theme's type and padding. A diagram that is the slide's only block has no body to
+stay under: its label grows to 48, one step under the slide title, until the drawing fills the
+space under the title. Icons and line widths grow with it. The diagram is laid
 out at that size and not scaled after layout.
 
 The layout takes the largest type that fits. It starts with body text at 40 and the diagram's
 label at 32, and steps down: a smaller label, then tighter spacing, then a smaller body. At each
 step it tries the arrangements (text beside the diagram, text above it, or a row) and the
 diagram's directions and gap widths, and keeps the one that leaves the least empty area. The
-floor is 20 px at 1080 pixels high. Below that, `check` reports overflow.
+floor is 20 px at 1080 pixels high. Below that, `check` reports overflow. A diagram's node titles
+take the floor too; its annotations and connection labels run smaller, as its theme sets (about 15
+to 18 px).
 
 Text alone starts under the title, at the normal gap, so a text slide has no empty band
 between its title and its first line. Blocks with a diagram or a card sit as one band in the
@@ -1906,13 +1987,15 @@ draws step 2.
 
 `check` prints each slide's arrangement, and these warnings with a code and a fix:
 
-| Code          | When                                                                                      |
-| ------------- | ----------------------------------------------------------------------------------------- |
-| `overflow`    | A slide does not fit, and continuation cannot help (one point too tall), or `fit=strict`. |
-| `many-points` | A slide has more than 6 top-level points.                                                 |
-| `long-point`  | A point runs to more than 2 lines.                                                        |
-| `title-wraps` | A title runs to more than 2 lines.                                                        |
-| `ref-missing` | `[words](@id)` names an id the slide's diagram does not have.                             |
+| Code           | When                                                                                      |
+| -------------- | ----------------------------------------------------------------------------------------- |
+| `overflow`     | A slide does not fit, and continuation cannot help (one point too tall), or `fit=strict`. |
+| `many-points`  | A slide has more than 6 top-level points.                                                 |
+| `long-point`   | A point runs to more than 2 lines.                                                        |
+| `title-wraps`  | A title runs to more than 2 lines.                                                        |
+| `ref-missing`  | `[words](@id)` names an id the slide's diagram does not have.                             |
+| `crowded-view` | A view does not fit at the floor. It names the boxes, the size they need, and a fix.      |
+| `unshown`      | A model object that no slide shows. A collapsed group's members count as shown.           |
 
 `check` prints the chosen arrangement and the layout line that changes it:
 
@@ -1920,14 +2003,31 @@ draws step 2.
 info    line 3: Slide why: text left of the diagram, body 30 px. To stack them, write: layout why column
 warning line 6: Slide crowded: point 1 of points runs to 4 lines. Keep a point to two lines: cut words, or move detail to a nested bullet or a say line. [long-point]
 warning line 4: Slide crowded has 12 points. Keep six or fewer: merge points, or split the slide. [many-points]
+warning line 50: Slide all: show draws 13 boxes; at slide type (20 px labels) they need 1940×1385, and the space under the title is 1744×825. Show a part: collapse=ns_shop,ns_data,ns_ops, then show each of ns_shop, ns_data, ns_ops on its own slide. [crowded-view]
 ```
+
+When the view has a group to collapse, the fix names it. When it has none (a long chain, a wide
+row, or one group with no groups inside), the fix cuts the boxes in order along their edges into
+as many parts as the drawing is too large for, and prints the lines to write. Each part starts
+with the box the one before it ended on, so the reader keeps their place:
+
+```text
+warning line 30: Slide all: show draws 10 boxes; ... Show a part: show it on 2 slides: `show intake classify outage link billing vip` then `show vip priority general resolved finance`. [crowded-view]
+```
+
+A view with `context=` stubs first says to drop them, since stubs crowd a part as much as its own
+boxes.
+
+A `show` line that names an id the model does not have, in its ids or in `collapse=`, `focus=` or
+`like=`, is an error that names the nearest valid id. A view of more than 60 boxes is crowded
+without a layout, and its size is an estimate.
 
 `inspect file.draft#slide --png out.png` draws one slide at the page size; `--svg` writes it with
 its fonts. With no `#slide`, it draws the first slide. `#slide@k` draws build step k, and
 `#slide~2` draws the second part of a continued slide. `inspect deck.draft --sheet sheet.png`
 draws every slide on one contact sheet. `draftably pdf deck.draft -o deck.pdf` writes a page per
 slide and per build step, at the page size, with the fonts embedded. `draftably outline
-deck.draft` prints each slide's title, subtitle, step count and `say` lines. `open` shows a deck as read-only: the
+deck.draft` prints each slide's title, subtitle, step count, what its `show` lines draw and its `say` lines. `open` shows a deck as read-only: the
 start page shows its first slide, and the Editor says that it cannot draw or edit a deck yet.
 
 ## Command line

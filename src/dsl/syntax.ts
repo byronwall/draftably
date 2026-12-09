@@ -259,15 +259,18 @@ function statementOf(
 // --- Formatting --------------------------------------------------------------------------------
 
 // A `:` stays bare so `icon=logos:aws-lambda` prints as written.
-const BARE = /^[A-Za-z0-9_.+:-]+$|^->$/;
-const printWord = (w: Word) =>
-  w.quoted || !BARE.test(w.value) ? JSON.stringify(w.value) : w.value;
+const BARE = /^[A-Za-z0-9_.+:-]+$|^->$/,
+  /** A slide's `show` line takes id lists: `collapse=a,b` prints as written. */
+  LIST = /^[A-Za-z0-9_.+:,-]+$/;
+const printWord = (w: Word, bare = BARE) =>
+  w.quoted || !bare.test(w.value) ? JSON.stringify(w.value) : w.value;
 
 export function printStatement(s: Statement): string {
+  const bare = s.command === 'show' ? LIST : BARE;
   const parts = [
     (s.mark ?? '') + s.command,
-    ...s.args.map(printWord),
-    ...s.attrs.map(([k, v]) => k + '=' + printWord(v)),
+    ...s.args.map(w => printWord(w, bare)),
+    ...s.attrs.map(([k, v]) => k + '=' + printWord(v, bare)),
     ...(s.body ? ['<<' + s.body.tag] : []),
   ];
   const head = parts.join(' ') + (s.comment ? ' ' + s.comment : '');
@@ -656,6 +659,7 @@ const SLIDE_WORDS: Record<string, string> = {
   text: 'A text block belongs to a slide. Add a slide line above it (slide id "title").',
   say: 'say is a speaker note on a slide. Add a slide line above it (slide id "title").',
   build: 'build makes the steps of a slide. Add a slide line above it (slide id "title").',
+  show: 'show draws objects of the model on a slide. Add a slide line above it (slide id "title").',
   slide:
     'This file is a slide deck, which this view cannot draw or edit yet. Draw a slide with draftably inspect file.draft#<slide> --png.',
 };

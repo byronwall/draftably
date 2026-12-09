@@ -1,0 +1,63 @@
+deck "Inside the production cluster"
+page 16:9
+# Three levels: cluster > namespace > deployment, with pods inside each deployment.
+node users "Users" shape=pill color=slate
+node lb "Cloud load balancer" color=slate
+
+group cluster "Production cluster" color=blue
+node ingress "Ingress controller" in=cluster
+
+group ns_shop "namespace: shop" in=cluster color=mint
+group web_deploy "deploy: web" in=ns_shop
+node web_1 "web-7f9c" in=web_deploy
+node web_2 "web-a21d" in=web_deploy
+group cart_deploy "deploy: cart" in=ns_shop
+node cart_1 "cart-5b0e" in=cart_deploy
+node redis "redis" in=ns_shop shape=circle
+
+group ns_data "namespace: data" in=cluster color=violet
+group pg_set "statefulset: postgres" in=ns_data
+node pg_0 "postgres-0" in=pg_set
+node pg_1 "postgres-1" in=pg_set
+node backup "backup cronjob" in=ns_data
+
+group ns_ops "namespace: monitoring" in=cluster color=amber
+node prom "prometheus" in=ns_ops
+node grafana "grafana" in=ns_ops
+
+node bucket "Object storage" color=slate
+
+edge e1 users -> lb "HTTPS"
+edge e2 lb -> ingress
+edge e3 ingress -> web_1
+edge e4 ingress -> web_2
+edge e5 web_1 -> cart_1
+edge e6 web_2 -> cart_1
+edge e7 cart_1 -> redis
+edge e8 cart_1 -> pg_0
+edge rep pg_0 -> pg_1 "replicate" kind=async
+edge bk backup -> bucket "nightly" kind=async
+edge sc prom -> web_1 "scrape" kind=async
+edge g prom -> grafana
+
+layout root flow gap=56 direction=right
+layout cluster flow gap=40 direction=down
+layout web_deploy row gap=16
+layout pg_set row gap=16
+
+slide overview "Traffic enters once and fans out to three namespaces"
+show users lb cluster bucket collapse=ns_shop,ns_data,ns_ops
+say "One ingress; every namespace sits behind it."
+
+slide shop "The shop namespace serves every request"
+show ns_shop context=1 map=on
+text <<MD
+  - Two [web pods](@web_deploy) take requests from the [ingress](@ingress)
+  - One [cart pod](@cart_1) keeps sessions in [redis](@redis)
+MD
+
+slide data "Orders land in Postgres and replicate"
+show ns_data context=1 map=on
+
+slide ops "Monitoring scrapes the web pods"
+show ns_ops context=1 map=on
