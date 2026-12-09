@@ -777,7 +777,7 @@ export function createActions(
   let left: { id: string; home: string; sig: string } | undefined;
   const eventSig = (d: Diagram) =>
     d.graph.edges.map(e => e.id).join() +
-    (d.layout.sequence?.phases ?? []).map(p => `|${p.id}:${p.ids.join()}`).join('');
+    (d.layout.sequence?.phases ?? []).map(p => `|${p.id}:${[...p.ids].sort().join()}`).join('');
   const phaseOf = (d: Diagram, id: string) =>
     d.layout.sequence?.phases.find(p => p.ids.includes(id))?.id;
 
