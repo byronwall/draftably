@@ -357,9 +357,13 @@ const familyInk = (look: ResolvedAppearance, family: string, against: string) =>
   ensureContrast(swatchFor(look, family, look.dark ? 300 : 700).fill, against, CONTRAST.connection);
 
 export function statSvg(p: PlacedStat, look: ResolvedAppearance, ink: Inks) {
+  // A lone row centres each line of each stat in its column; otherwise they start at its left.
   const s = p.value.size / 72,
-    lead = p.center ? (p.w - statInk(p)) / 2 : 0,
-    x = p.x + lead,
+    line = p.delta
+      ? p.delta.x + measureText(p.delta.text, { face: p.value.face, size: p.delta.size })
+      : p.value.w,
+    rule = Math.max(40, 56 * s) * s * 1.2,
+    x = p.x + (p.center ? (p.w - line) / 2 : 0),
     value = p.color ? familyInk(look, p.color, ink.canvas) : ink.text,
     delta = p.color
       ? value
@@ -371,7 +375,7 @@ export function statSvg(p: PlacedStat, look: ResolvedAppearance, ink: Inks) {
     mid = p.y + p.value.y + (p.value.size * 1.08) / 2,
     out = [
       // A short rule in the accent marks each figure, as the title slide's bar does.
-      `<rect x="${r(x)}" y="${r(p.y)}" width="${r(Math.max(40, 56 * s) * (p.value.size / 72) * 1.2)}" height="${r(Math.max(3, 6 * s))}" rx="${r(Math.max(1.5, 3 * s))}" fill="${ink.accent}"/>`,
+      `<rect x="${r(p.center ? p.x + (p.w - rule) / 2 : x)}" y="${r(p.y)}" width="${r(rule)}" height="${r(Math.max(3, 6 * s))}" rx="${r(Math.max(1.5, 3 * s))}" fill="${ink.accent}"/>`,
       `<text x="${r(x)}" y="${r(mid)}" dominant-baseline="central" ${fontAttrs(p.value.face, p.value.size)} fill="${value}">${esc(p.value.text)}</text>`,
     ];
   if (p.delta)
@@ -507,7 +511,7 @@ export function measureTable(
   t: BlockType,
   look: ResolvedAppearance,
 ): Omit<PlacedTable, 'x' | 'y'> & { wide: number } {
-  const size = t.nested,
+  const size = t.body,
     pad = size * 0.55,
     padY = size * 0.32,
     all = [b.head.map(bold), ...b.rows],

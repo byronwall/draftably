@@ -126,6 +126,32 @@ text "Next" color=blue <<MD
   - Queue depth on the status page
 MD
 
+slide numbers "The first month in three numbers"
+stat failed "0.9%" "of checkouts failed" delta="-1.8 pts" color=green
+stat pages "3" "pages a week for on-call" delta="-16" color=green
+stat dupes "0" "duplicate orders" color=green
+say "All three are from the four weeks after the March rollout."
+
+slide codes "Most failures now come from the card, not from us"
+table codes "Failed charges, first four weeks after March" <<T
+  | Code | Cause | Orders | Share |
+  |------|-------|-------:|------:|
+  | 51 | Card declined | 1,204 | 58% |
+  | 05 | Do not honor | 412 | 20% |
+  | 504 | Provider timeout | 236 | 11% |
+  | 59 | Suspected fraud | 148 | 7% |
+  | other | Unknown code | 83 | 4% |
+T
+say "Only the timeouts are ours to fix, and the queue retries those."
+
+slide chart "Failed checkouts dropped the day the queue shipped"
+text <<MD
+  - The dashed line is the March release
+  - The spike after it is the queue draining old retries
+  - Failures settled at a third of the old rate in a week
+MD
+image chart "Failed checkouts per day" src="img/failures.png" alt="Line chart: failed checkouts near 2.7 percent, then near 0.9 percent after the release"
+
 slide refunds "Refunds move to the same queue next quarter"
 text plan <<MD
   - [Refunds](@refunds) stop using the nightly billing batch

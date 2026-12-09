@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120">
+  <title>draftably</title>
+  <rect x="4" y="4" width="112" height="112" rx="26" fill="#2754A6"/>
+  <rect x="24" y="30" width="34" height="22" rx="6" fill="#FFFFFF"/>
+  <rect x="62" y="68" width="34" height="22" rx="6" fill="#F0B43C"/>
+  <path d="M41 52 V79 H62" fill="none" stroke="#FFFFFF" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

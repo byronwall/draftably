@@ -1930,8 +1930,15 @@ function arrangementNote(slide: Slide, name: string, c: Candidate, body: number)
       return `Slide ${name}: text above the ${fig}, ${size}${c.variant ? `, diagram ${c.variant}` : ''}. To set them side by side, write: layout ${id} row`;
     case 'row':
       return `Slide ${name}: blocks in a row, ${size}. To stack them, write: layout ${id} column`;
-    default:
+    default: {
+      const lone = loneOf(slotsOf(slide));
+      if (lone)
+        return `Slide ${name}: ${lone === 'quote' ? 'the quote' : 'the stats'} centred, ${size}.`;
+      const slots = slotsOf(slide);
+      if (slots.length === 1 && slots[0].kind !== 'text')
+        return `Slide ${name}: one block, ${size}.`;
       return `Slide ${name}: blocks stacked, ${size}. To set them side by side, write: layout ${id} row`;
+    }
   }
 }
 

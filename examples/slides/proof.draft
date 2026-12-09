@@ -1,0 +1,7 @@
+# Design task 3: numbers and a quote.
+page 16:9
+
+slide proof "Failed checkouts fell by two thirds"
+stat "68%" "fewer failed checkouts"
+stat "3 → 1" "queues to run"
+quote "I stopped getting paged at night." by="On-call engineer"
