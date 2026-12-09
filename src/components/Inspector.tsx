@@ -416,6 +416,9 @@ function MultipleSelected(props: { count: number }) {
             <CommandButton command="pin">Pin</CommandButton>
           </Show>
           <CommandButton command="layout">Tidy</CommandButton>
+          <Show when={s.doc.layout.sequence && s.fileMode()}>
+            <CommandButton command="group-phase">Group as phase</CommandButton>
+          </Show>
         </div>
       </Section>
       <Section title="Color">
