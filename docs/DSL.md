@@ -2121,6 +2121,7 @@ Edits made in the Editor are written back to the file as readable statements:
 | Edit a table row or its `->` line                          | Refused: edit the group's body in the source.                                    |
 | Add, rename, connect, delete, recolor                      | `node`, `group` and `edge` declarations, with IDs from the label.                |
 | Make a connection, then type                               | The `edge` line; the text you type becomes its label.                            |
+| Drag a selected connection's end handle onto another shape | The `source` or `target` of that `edge` line; its id, label and options stay.    |
 | Color family or shade in Inspector                         | `color=` and `shade=` on the declaration.                                        |
 | **Link** or **Count** in Inspector                         | `href=` or `count=` on the node or group; empty removes it.                      |
 | **Frame** or **Keep on one line**                          | `frame=soft\|none` or `fold=never` on the group; the defaults remove it.         |

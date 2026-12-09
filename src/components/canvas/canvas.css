@@ -78,6 +78,7 @@
 }
 
 .node.selected .selection-ring,
+.node.drop-target .selection-ring,
 .node:focus-visible .selection-ring {
   opacity: 1;
 }
@@ -252,6 +253,20 @@
   text-anchor: middle;
   dominant-baseline: central;
   pointer-events: none;
+}
+
+.reconnect-handle {
+  fill: var(--surface);
+  stroke: var(--accent);
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+  cursor: grab;
+}
+
+.reconnect-hit {
+  fill: transparent;
+  stroke: none;
+  cursor: grab;
 }
 
 .waypoint {

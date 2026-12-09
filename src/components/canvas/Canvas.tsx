@@ -222,6 +222,7 @@ export function Canvas(props: CanvasProps) {
                       paired={!isSelected(id) && paired().has(id)}
                       editing={s.inlineEditId() === id}
                       interactive
+                      reconnectZoom={s.canReconnect(id) ? camera().k : undefined}
                     />
                   )}
                 </Show>
@@ -237,6 +238,7 @@ export function Canvas(props: CanvasProps) {
                   rect={s.geometry(id)}
                   selected={isSelected(id)}
                   editing={s.inlineEditId() === id}
+                  dropTarget={s.drag()?.dropTargetId === id}
                   interactive
                   zoom={camera().k}
                   body={props.bodies?.().has(id)}

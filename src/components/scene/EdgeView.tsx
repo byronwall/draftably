@@ -38,6 +38,8 @@ export interface EdgeViewProps {
   /** In a sequence: the selected message answers this one, or this one answers it. */
   paired?: boolean;
   interactive?: boolean;
+  /** Draw a drag handle at each end, sized to this zoom. */
+  reconnectZoom?: number;
   /** Its label is being edited in place, so the drawn label hides. */
   editing?: boolean;
   /** Keeps marker ids unique when several scenes share a page. */
@@ -240,6 +242,33 @@ export function EdgeView(props: EdgeViewProps) {
               </For>
             </text>
           </g>
+        )}
+      </Show>
+      <Show when={props.reconnectZoom}>
+        {k => (
+          <For each={[0, props.route.points.length - 1]}>
+            {(at, i) => (
+              <>
+                <circle
+                  class="reconnect-hit"
+                  data-reconnect={i() ? 'to' : 'from'}
+                  cx={props.route.points[at].x}
+                  cy={props.route.points[at].y}
+                  r={7 / k()}
+                />
+                <circle
+                  class="reconnect-handle"
+                  data-reconnect={i() ? 'to' : 'from'}
+                  cx={props.route.points[at].x}
+                  cy={props.route.points[at].y}
+                  r={4 / k()}
+                  aria-label={
+                    i() ? 'Move the end of this connection' : 'Move the start of this connection'
+                  }
+                />
+              </>
+            )}
+          </For>
         )}
       </Show>
       <For each={waypoints()}>

@@ -19,6 +19,7 @@ import {
 } from '../../model/geometry';
 import {
   descendants,
+  findEdge,
   findObject,
   frameRect,
   isCell,
@@ -51,6 +52,7 @@ type DragKind =
   | 'waypoint'
   | 'edge-label'
   | 'connect'
+  | 'reconnect'
   | 'objects'
   | 'edge-click'
   | 'text'
@@ -66,6 +68,8 @@ interface Gesture {
   moved: boolean;
   pointerId: number;
   id?: string;
+  /** For a reconnect: the end of the connection being moved. */
+  end?: 'from' | 'to';
   /** Click on an object while panning selects it. */
   clickId?: string;
   handle?: edits.ResizeHandle;
@@ -145,6 +149,7 @@ export function createPointer(
     s.cancelStroke();
     if (!gesture) return;
     const before = gesture.before;
+    if (gesture.kind === 'reconnect') s.setConnectFrom(null);
     end();
     s.restoreDocument(normalize(JSON.parse(before)), { keepCamera: false });
   }
@@ -281,9 +286,10 @@ export function createPointer(
       collapse = targetData(t, '[data-collapse]'),
       resize = targetData(t, '[data-resize]'),
       waypoint = targetData(t, '[data-waypoint]'),
+      reconnect = targetData(t, '[data-reconnect]'),
       edgeLabel = t.closest('[data-edge-label]'),
       text = targetData(t, '[data-text]')?.text,
-      special = collapse || resize || waypoint;
+      special = collapse || resize || waypoint || reconnect;
     // Leaving the title field commits it before the canvas handles the click.
     if (
       rootOf(t).activeElement instanceof HTMLInputElement &&
@@ -344,6 +350,15 @@ export function createPointer(
         rect: clone(s.doc.layout.nodes[objectId]),
       });
       s.setDrag({ kind: 'resize', resizingContainer: isGroup(s.doc, objectId) });
+      return;
+    }
+    if (reconnect && objectId && canReconnect(objectId)) {
+      e.preventDefault();
+      const edge = findEdge(s.doc, objectId)!,
+        end = reconnect.reconnect as 'from' | 'to';
+      // The connect gesture's dashed preview runs from the end that stays.
+      s.setConnectFrom({ id: end === 'from' ? edge.to : edge.from, side: 'auto' });
+      begin('reconnect', e, canvas, { id: objectId, end });
       return;
     }
     const current = s.tool();
@@ -507,6 +522,10 @@ export function createPointer(
       return;
     }
     if (g.kind === 'connect') return;
+    if (g.kind === 'reconnect') {
+      if (g.moved) s.setDrag({ kind: 'reconnect', dropTargetId: nodeAt(e)?.dataset.id });
+      return;
+    }
     if (g.kind === 'draw') {
       s.setDrag({ kind: 'draw', draw: rectFromPoints(g.start, g.current) });
       return;
@@ -697,6 +716,7 @@ export function createPointer(
     if (!g) return;
     end(g.moved && (g.kind === 'objects' || g.kind === 'resize') && s.editsGoToFile());
     if (g.kind === 'connect') return finishConnect(g, e);
+    if (g.kind === 'reconnect') return finishReconnect(g, e);
     if (g.kind === 'zoom') return s.persist();
     if (g.kind === 'pan') {
       if (g.moved) s.persist();
@@ -761,6 +781,35 @@ export function createPointer(
       'edge-label': 'Move connection label',
     };
     s.commit(g.before, labels[g.kind] || 'Edit');
+  }
+
+  /** The shape under the pointer, if any. */
+  const nodeAt = (e: PointerEvent | null) =>
+    e
+      ? (rootOf(e.target as Node)
+          .elementFromPoint(e.clientX, e.clientY)
+          ?.closest('[data-kind="node"]') as SVGElement | null)
+      : null;
+
+  /** The selected connection shows end handles unless a layout preview or timeline owns the canvas. */
+  function canReconnect(id: string) {
+    const e = findEdge(s.doc, id);
+    return (
+      !!e &&
+      s.singleSelection() === id &&
+      !s.layoutPreview() &&
+      !s.timelineOpen() &&
+      s.doc.layout.edges[id]?.row === undefined &&
+      !onTimeline(s.doc, e.from) &&
+      !onTimeline(s.doc, e.to)
+    );
+  }
+
+  function finishReconnect(g: Gesture, e: PointerEvent | null) {
+    s.setConnectFrom(null);
+    const to = g.moved ? nodeAt(e)?.dataset.id : undefined;
+    if (to && to !== findEdge(s.doc, g.id!)?.[g.end!])
+      s.transact('Reconnect', d => edits.reconnectEdge(d, g.id!, g.end!, to));
   }
 
   function finishConnect(g: Gesture, e: PointerEvent | null) {
@@ -859,6 +908,7 @@ export function createPointer(
     onDoubleClick,
     selectForContextMenu,
     dragKind,
+    canReconnect,
   };
 }
 
