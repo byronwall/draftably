@@ -74,10 +74,13 @@ Commands:
   inspect <deck.draft#slide[@step]> [--png <out.png>|--svg]
                             Draw one slide of a deck at its page size: #why, a continued
                             slide's part #why~2, or build step 2 as #why@2. With no #slide,
-                            the first slide; --json prints its geometry.
+                            the first slide; --json prints its geometry. A poster or document
+                            draws a page (#p2, or #<panel> for the page that holds it) at
+                            --dpi (150 by default, at most 60 million pixels).
   inspect <deck.draft> --sheet <out.png>
                             Draw every slide of a deck on one contact sheet.
-  outline <deck.draft>      Print each slide's title, subtitle and say lines, and its steps.
+  outline <deck.draft>      Print each slide's title, subtitle and say lines, and its steps;
+                            for a poster or document, each page's panels.
   inspect <file> --clipboard [--scale 2]
                             Put the drawing on the macOS clipboard: a PNG with its source, and
                             the SVG as text. --no-source-strip as for --png.
