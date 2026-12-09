@@ -36,6 +36,7 @@ Diagram feedback
 │   │   ├── Marks on a layer: rectangle, arrow, text
 │   │   └── One complaint box → Send → "Thanks, sent"
 │   ├── Entry points
+│   │   ├── `draftably report file.draft -m "…" --send`: garbles and sends, no marks
 │   │   ├── `draftably report file.draft`: garbles, opens /report with the garbled
 │   │   │   source in the URL fragment (the fragment never reaches a server)
 │   │   ├── Editor: Report a problem, greyed out after any edit, with a tooltip
@@ -53,8 +54,7 @@ Diagram feedback
 │   └── Move shapes on /report to show the wanted layout, saved as pins in the
 │       garbled source
 └── LATER POSSIBILITIES
-    ├── Accounts required to send; CLI OAuth sign-in; notify the sender
-    └── `draftably report -m "…" --send` with no browser
+    └── Accounts required to send; CLI OAuth sign-in; notify the sender
 ```
 
 ## Behavior

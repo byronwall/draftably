@@ -4,11 +4,11 @@
     "title": "Diagram feedback pipeline",
     "slug": "diagram-feedback",
     "scale": "capability",
-    "current_phase": "shape",
+    "current_phase": "plan",
     "last_updated": "2026-12-09",
     "summary": "People send badly rendered diagrams, with text garbled but layout kept, plus annotations and a wanted layout; Byron reviews them in an admin view and agents drain them into issues and fixes.",
     "status": "planned",
-    "next_action": "Write the implementation plan; the garbler layer comes first, with the 321-file check as its regression test."
+    "next_action": "Byron reviews the intent PR; then build milestone 1 on a gh stack."
   },
   "artifacts": {
     "intent_brief": {
@@ -28,8 +28,8 @@
     },
     "implementation_plan": {
       "path": "implementation-plan.md",
-      "status": "not-created",
-      "updated_at": null
+      "status": "current",
+      "updated_at": "2026-12-09"
     }
   },
   "sources": [
@@ -464,19 +464,99 @@
     "open_decisions": []
   },
   "implementation": {
-    "status": "not-started",
+    "status": "planned",
     "repository_snapshot": {
-      "root": null,
-      "revision": null,
-      "worktree_status": null,
-      "subsystems": [],
-      "test_commands": [],
-      "deployment_surfaces": []
+      "root": "byronwall/draftably",
+      "revision": "origin/main 48bc8d64",
+      "worktree_status": "docs/feedback-intent",
+      "subsystems": ["src/dsl", "src/cli", "packages/service", "site", "src/state/commands.ts"],
+      "test_commands": ["pnpm check:fast", "pnpm prove:service-boundary", "pnpm prove:site"],
+      "deployment_surfaces": ["draftably-api Worker", "draftably-site Worker"]
     },
-    "dependencies": [],
-    "fast_local_loop": null,
-    "milestones": [],
-    "cut_line": [],
+    "dependencies": [
+      {
+        "name": "D1 in draftably-api",
+        "first_proof_role": "absent in m1; local wrangler dev D1 in m2",
+        "seam": "packages/service/src/reports.ts",
+        "proof_strategy": "local workerd boundary proof, then one live send"
+      },
+      {
+        "name": "Word list",
+        "first_proof_role": "bundled file",
+        "seam": "src/dsl/garble-words.ts",
+        "proof_strategy": "prove:garble rate and leak check"
+      }
+    ],
+    "fast_local_loop": {
+      "command": "pnpm vitest run tests/garble.test.ts && pnpm draftably report examples/checkout.draft --dry",
+      "starts": "nothing",
+      "network": false,
+      "slower_proof": "pnpm prove:garble (all tracked .draft files, about 16 minutes)"
+    },
+    "milestones": [
+      {
+        "id": "m1",
+        "title": "The garbler keeps the layout",
+        "outcome": "draftably report <file> --dry prints readable garbled source and the layout result; prove:garble at least 97% exact, no leaks.",
+        "dependencies_introduced": [],
+        "proof": "tests/garble.test.ts; pnpm prove:garble over tracked .draft files.",
+        "valid_intermediate_state": "A pure dsl function and a dry CLI command; nothing networked.",
+        "rollback": "Remove the command; nothing else calls the garbler.",
+        "status": "planned",
+        "evidence": []
+      },
+      {
+        "id": "m2",
+        "title": "A report reaches the store",
+        "outcome": "draftably report <file> -m ... --send stores a garbled report in D1, with a daily cap per address.",
+        "dependencies_introduced": ["D1 reports table in draftably-api"],
+        "proof": "prove:service-boundary covers reports; local wrangler dev send; one live send after deploy.",
+        "valid_intermediate_state": "Endpoint behind REPORTS setting, off by default.",
+        "rollback": "Turn REPORTS off; the migration only adds tables.",
+        "status": "planned",
+        "evidence": []
+      },
+      {
+        "id": "m3",
+        "title": "Byron sees reports, and an agent triages them",
+        "outcome": "Admin page and admin-only MCP tools list, group, link issues and set states.",
+        "dependencies_introduced": ["ADMIN_EMAILS var"],
+        "proof": "Boundary proof for 403s; agent groups seeded reports on local /mcp.",
+        "valid_intermediate_state": "Admin-only; nothing public changes.",
+        "rollback": "Unset ADMIN_EMAILS or turn REPORTS off.",
+        "status": "planned",
+        "evidence": []
+      },
+      {
+        "id": "m4",
+        "title": "The /report page with marks",
+        "outcome": "Drop, paste or CLI handoff opens a garbled diagram; marks, note, send.",
+        "dependencies_introduced": [],
+        "proof": "prove-site browser run: stripped PNG, rectangle, POST body garbled only; screenshots.",
+        "valid_intermediate_state": "Page hidden when REPORTS is off.",
+        "rollback": "Hide the route.",
+        "status": "planned",
+        "evidence": []
+      },
+      {
+        "id": "m5",
+        "title": "Report a problem in the editor",
+        "outcome": "Editor command on until the first edit, then grey with a tooltip.",
+        "dependencies_introduced": [],
+        "proof": "Browser check of both states.",
+        "valid_intermediate_state": "Command hidden when REPORTS is off.",
+        "rollback": "Remove the command.",
+        "status": "planned",
+        "evidence": []
+      }
+    ],
+    "cut_line": [
+      "Accounts and CLI OAuth",
+      "Moving shapes on /report",
+      "Playground report button",
+      "Automatic grouping",
+      "Report deletion"
+    ],
     "open_decisions": []
   },
   "history": [
@@ -503,6 +583,11 @@
     {
       "date": "2026-12-09",
       "event": "First proof done; Byron chose flag-and-ask for drifted layouts.",
+      "status": "planned"
+    },
+    {
+      "date": "2026-12-09",
+      "event": "Wrote the implementation plan; moved CLI direct send ahead of the report page.",
       "status": "planned"
     }
   ],
