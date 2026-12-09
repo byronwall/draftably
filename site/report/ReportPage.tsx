@@ -6,6 +6,7 @@ import { Logo } from '../Logo';
 import { ImportCancelled, readDiagramFile, setIntake, unreadableFile } from '../reopen';
 import { SiteNav } from '../SiteNav';
 import { Review } from './Review';
+import { stopAnalytics } from './report';
 import './report.css';
 
 const NOT_CARRIED =
@@ -71,6 +72,7 @@ export function ReportPage() {
     setCopy({ source: link.source, layout: link.layout });
   };
   onMount(() => {
+    stopAnalytics(window);
     void fromLink();
     const onHash = () => void fromLink();
     window.addEventListener('hashchange', onHash);

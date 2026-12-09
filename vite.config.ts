@@ -42,7 +42,8 @@ function workspace(root: string | undefined, file: string | undefined): Plugin |
  * sets it, so dev servers and the viewer that ships in the npm package send nothing.
  *
  * /report never loads it: Google's script reads the whole address, and that page's fragment holds
- * a diagram on its way into a report.
+ * a diagram on its way into a report. `window.GA_ID` lets the page switch the tag off when a
+ * visitor reached it inside a document that had already loaded it.
  */
 export function analytics(id = process.env.GA_ID): Plugin | null {
   if (!id) return null;
@@ -52,7 +53,7 @@ export function analytics(id = process.env.GA_ID): Plugin | null {
     transformIndexHtml: () => [
       {
         tag: 'script',
-        children: `if(!/\\/report\\/?$/.test(location.pathname)){var s=document.createElement('script');s.async=true;s.src='https://www.googletagmanager.com/gtag/js?id=${id}';document.head.appendChild(s);window.dataLayer=window.dataLayer||[];window.gtag=function(){dataLayer.push(arguments)};gtag('js',new Date());gtag('config','${id}')}`,
+        children: `window.GA_ID='${id}';if(!/\\/report\\/?$/i.test(location.pathname)){var s=document.createElement('script');s.async=true;s.src='https://www.googletagmanager.com/gtag/js?id=${id}';document.head.appendChild(s);window.dataLayer=window.dataLayer||[];window.gtag=function(){dataLayer.push(arguments)};gtag('js',new Date());gtag('config','${id}')}`,
         injectTo: 'head',
       },
     ],

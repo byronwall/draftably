@@ -4,7 +4,7 @@
  */
 import { runInNewContext } from 'node:vm';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { sendReport } from '../site/report/report';
+import { sendReport, stopAnalytics } from '../site/report/report';
 import { STOPWORDS } from '../src/dsl/garble-words';
 import { readReportLink } from '../src/lib/report-link';
 import { hideWords, type Copy } from '../src/lib/report-words';
@@ -115,24 +115,29 @@ describe('a report from a browser', () => {
   });
 
   // Google's script reads the whole address, and a handed-over diagram is in the fragment.
-  it('never loads Google Analytics on /report', () => {
+  it('never runs Google Analytics on /report', () => {
     const tags = (
       analytics('G-TEST')!.transformIndexHtml as unknown as () => { children: string }[]
     )();
-    const scripts = (pathname: string) => {
+    /** Load a page at `pathname`: how many scripts the tag adds, and its `window`. */
+    const load = (pathname: string) => {
       const added: unknown[] = [];
       const document = {
         createElement: () => ({}),
         head: { appendChild: (n: unknown) => added.push(n) },
       };
+      const page: Record<string, unknown> = { location: { pathname }, document };
       // In a browser `window` is the global object, so `window.gtag` is also `gtag`.
-      runInNewContext(`var window=globalThis;${tags[0].children}`, {
-        location: { pathname },
-        document,
-      });
-      return added.length;
+      runInNewContext(`var window=globalThis;${tags[0].children}`, page);
+      return { scripts: added.length, page };
     };
-    expect(['/report', '/report/', '/draftably/report'].map(scripts)).toEqual([0, 0, 0]);
-    expect(scripts('/play/')).toBe(1);
+    const paths = ['/report', '/report/', '/draftably/report', '/Report'];
+    expect(paths.map(p => load(p).scripts)).toEqual([0, 0, 0, 0]);
+
+    // Reached inside the site: the first page loaded the tag, so /report switches it off.
+    const { scripts, page } = load('/docs/report-a-diagram');
+    expect(scripts).toBe(1);
+    stopAnalytics(page);
+    expect(page['ga-disable-G-TEST']).toBe(true);
   });
 });

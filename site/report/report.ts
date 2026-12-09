@@ -25,3 +25,12 @@ export async function sendReport(
   const { error } = (await res.json().catch(() => ({}))) as { error?: string };
   return error || `The report was not sent (${res.status}).`;
 }
+
+/**
+ * Switch Google Analytics off in this document, for a visitor who reached /report without a full
+ * load: the tag that the first page loaded is still there. `ga-disable-<id>` is Google's switch.
+ */
+export function stopAnalytics(page: object) {
+  const flags = page as Record<string, unknown>;
+  if (typeof flags.GA_ID === 'string') flags[`ga-disable-${flags.GA_ID}`] = true;
+}
