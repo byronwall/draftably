@@ -52,6 +52,7 @@ import type { CodeFiles } from '../../model/code-src';
 import { normalize, routingFingerprint } from '../../model/document';
 import type { Diagram, LayoutSettings, RoutingSettings } from '../../model/types';
 import { clone } from '../../model/geometry';
+import { adoptTimelines } from '../../model/graph';
 import { type EditKind } from './document';
 import { toast, type ToastAction } from '../toast';
 import type { DocumentPart } from './document';
@@ -852,6 +853,14 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
     // Which lines are a mind map's branches or an org chart's reporting lines depends on the whole
     // file, so take each line's head from the checked source.
     const ends = new Map(checked.edges.map(e => [e.id, edgeEnds(e)]));
+    // A timeline's rows, titles and links are marks the compiler made. The checked source has
+    // the edited ones, so the drawing shows them now and not the old ones until the compile.
+    const planned =
+      checked.timelines?.length || s.doc.layout.timelines?.length
+        ? projectScene(checked, viewState())
+        : null;
+    const editorIds = new Map([...result.ids].map(([id, sourceId]) => [sourceId, id])),
+      was = planned && (JSON.parse(before) as Diagram);
     s.setDoc(
       produce(d => {
         for (const e of d.graph.edges) {
@@ -861,6 +870,7 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
           delete e.branch;
           Object.assign(e, end);
         }
+        if (planned) adoptTimelines(d, planned, was!, id => editorIds.get(id) ?? id);
       }),
     );
     batch(() => {
