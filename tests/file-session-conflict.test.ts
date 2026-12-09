@@ -194,7 +194,7 @@ it('#739: Source text typed in one file is never saved to the file opened after 
   const s = await session();
   await s.openFileSession('a.draft');
   await settle(s);
-  const typedIn = s.fileSession();
+  const typedIn = s.sourceBase();
   await s.openFileSession('b.draft');
   await settle(s);
   // The Source panel sends its keys after a pause, which can end after the next file opened.
@@ -302,6 +302,22 @@ it('#762: a Source draft still being drawn when the file changes is held at the 
   await settle(s);
   expect(fs.puts).toEqual([]);
   expect(s.conflictProposal()).toBe(src('Mine too'));
+  expect(s.currentSource()).toBe(src('Outside edit'));
+});
+
+it('#762: keys typed before the file changed, and sent after, are held too', async () => {
+  const fs = accepting();
+  const s = await session();
+  await s.openFileSession('a.draft');
+  await settle(s);
+  const firstKey = s.sourceBase(); // the Source panel sends its keys after a pause
+  fs.push(src('Outside edit'), 'a2');
+  await settle(s);
+  await s.typeSource(src('Mine'), 1, firstKey);
+  await s.settleSave();
+  await settle(s);
+  expect(fs.puts).toEqual([]);
+  expect(s.conflictProposal()).toBe(src('Mine'));
   expect(s.currentSource()).toBe(src('Outside edit'));
 });
 

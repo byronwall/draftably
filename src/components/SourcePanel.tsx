@@ -43,8 +43,8 @@ export function SourcePanel() {
   }
   createEffect(() => follow(text()));
 
-  /** The file the keys not yet sent were typed in. */
-  let typedIn = s.fileSession();
+  /** The file and version the keys not yet sent were typed against. */
+  let typedIn = s.sourceBase();
   function flush() {
     if (!typeTimer) return;
     clearTimeout(typeTimer);
@@ -55,7 +55,7 @@ export function SourcePanel() {
   }
 
   const onInput = () => {
-    if (!typeTimer) typedIn = s.fileSession();
+    if (!typeTimer) typedIn = s.sourceBase();
     setValue(area.value);
     clearTimeout(typeTimer);
     typeTimer = window.setTimeout(flush, TYPE_DELAY);

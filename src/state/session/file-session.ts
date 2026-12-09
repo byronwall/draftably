@@ -683,17 +683,22 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
 
   let typing = 0;
 
+  /** What text typed in the Source panel now is typed against: the open file and its version. */
+  const sourceBase = () => ({ file: state.info(), version: outside });
+
   /**
    * Show and save text typed in the Source panel. A valid text is drawn, recorded and saved as is;
    * an invalid one keeps the last valid drawing and reports its line. Texts typed in one `burst`
-   * (one focus of the panel) undo as one step. `file` is the session the text was typed in: the
-   * panel sends its keys after a pause, and text typed in one file is never saved to another.
+   * (one focus of the panel) undo as one step. `from` is `sourceBase()` as it was at the first
+   * key: the panel sends its keys after a pause, in which another file can open or this one can
+   * change on disk. Text typed in one file is never saved to another.
    */
-  async function typeSource(next: string, burst: number, file = state.info()) {
+  async function typeSource(next: string, burst: number, from = sourceBase()) {
+    const file = from.file;
     if (file !== state.info())
       return toast('Another file is open now, so your edit was not saved.');
     const ticket = ++typing;
-    if (sourceDraft() === null) draftBase = outside;
+    if (sourceDraft() === null) draftBase = from.version;
     setDraft(next);
     if (state.proposal()) return;
     if (next === localSource) {
@@ -1343,6 +1348,7 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
     saveProposalOverDisk,
     retrySave,
     typeSource,
+    sourceBase,
     commitSource,
     fileBlocked,
     sourceWithRecipe,
