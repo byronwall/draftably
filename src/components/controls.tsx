@@ -173,6 +173,7 @@ export function Checkbox(props: {
     <label class="checkbox">
       <input
         type="checkbox"
+        aria-label={typeof props.label === 'string' ? props.label : undefined}
         checked={props.checked}
         disabled={props.disabled}
         onChange={e => props.onChange(e.currentTarget.checked)}

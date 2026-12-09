@@ -488,3 +488,100 @@ describe('editing a sequence', () => {
     expect(added.text).not.toMatch(/^(near|nudge|stay|pin) /m);
   });
 });
+
+// Inspector fields that write one attribute. Each row: a file line, the edit that sets the
+// attribute, the text docs/DSL.md gives for it, and the edit that clears it again.
+describe('saving Inspector attributes', () => {
+  const rows: Array<{
+    name: string;
+    source: string;
+    id: string;
+    line: RegExp;
+    set: (d: Diagram, id: string) => void;
+    clear: (d: Diagram, id: string) => void;
+    read: (scene: ReturnType<typeof checkSource>, id: string) => unknown;
+    value: unknown;
+  }> = [
+    {
+      name: 'node href',
+      source: 'node a "A"\n',
+      id: 'a',
+      line: /^node a "A" href="https:\/\/x\.dev"$/m,
+      set: (d, id) => edits.setObjectField(d, id, { href: 'https://x.dev' }),
+      clear: (d, id) => edits.setObjectField(d, id, { href: undefined }),
+      read: (sc, id) => sc.byId.get(id)!.href,
+      value: 'https://x.dev',
+    },
+    {
+      name: 'node count',
+      source: 'node a "A"\n',
+      id: 'a',
+      line: /^node a "A" count=3$/m,
+      set: (d, id) => edits.setObjectField(d, id, { count: 3 }),
+      clear: (d, id) => edits.setObjectField(d, id, { count: undefined }),
+      read: (sc, id) => sc.byId.get(id)!.count,
+      value: 3,
+    },
+    {
+      name: 'group frame',
+      source: 'group g "G"\nnode a "A" in=g\n',
+      id: 'g',
+      line: /^group g "G" frame=soft$/m,
+      set: (d, id) => edits.setObjectField(d, id, { frame: 'soft' }),
+      clear: (d, id) => edits.setObjectField(d, id, { frame: undefined }),
+      read: (sc, id) => sc.byId.get(id)!.frame,
+      value: 'soft',
+    },
+    {
+      name: 'group fold',
+      source: 'group g "G"\nnode a "A" in=g\n',
+      id: 'g',
+      line: /^group g "G" fold=never$/m,
+      set: (d, id) => edits.setObjectField(d, id, { fold: 'never' }),
+      clear: (d, id) => edits.setObjectField(d, id, { fold: undefined }),
+      read: (sc, id) => sc.byId.get(id)!.fold,
+      value: 'never',
+    },
+    {
+      name: 'edge constraint',
+      source: 'node a "A"\nnode b "B"\nedge e a -> b\n',
+      id: 'e',
+      line: /^edge e a -> b constraint=false$/m,
+      set: (d, id) => edits.setEdge(d, id, { constraint: false }),
+      clear: (d, id) => edits.setEdge(d, id, { constraint: undefined }),
+      read: (sc, id) => sc.edges.find(e => e.id === id)!.constraint,
+      value: false,
+    },
+    {
+      name: 'changed mark with was',
+      source: 'node a "A"\n',
+      id: 'a',
+      line: /^~node a "A" was="Old"$/m,
+      set: (d, id) => {
+        edits.setStatus(d, id, 'changed');
+        edits.setObjectField(d, id, { was: 'Old' });
+      },
+      clear: (d, id) => edits.setStatus(d, id, 'same'),
+      read: (sc, id) => [sc.byId.get(id)!.status, sc.byId.get(id)!.was],
+      value: ['changed', 'Old'],
+    },
+    {
+      name: 'removed edge mark',
+      source: 'node a "A"\nnode b "B"\nedge e a -> b\n',
+      id: 'e',
+      line: /^-edge e a -> b$/m,
+      set: (d, id) => edits.setStatus(d, id, 'removed'),
+      clear: (d, id) => edits.setStatus(d, id, 'same'),
+      read: (sc, id) => sc.edges.find(e => e.id === id)!.status,
+      value: 'removed',
+    },
+  ];
+  for (const r of rows)
+    it(`${r.name} is written, read back and cleared`, () => {
+      const set = edit(r.source, 'Set', [r.id], d => r.set(d, r.id));
+      expect(set.text).toMatch(r.line);
+      expect(r.read(set.scene, r.id)).toEqual(r.value);
+      const cleared = edit(set.text, 'Clear', [r.id], d => r.clear(d, r.id));
+      expect(cleared.text).toBe(r.source);
+    });
+});
