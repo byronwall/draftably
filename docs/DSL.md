@@ -2129,6 +2129,8 @@ Edits made in the Editor are written back to the file as readable statements:
 | **Ranks the layout** off, on a line                        | `constraint=false` on the `edge`; on again removes it.                           |
 | **Change** in Inspector                                    | A `+`, `-`, `~` or `.` mark; **Was** writes `was=` on a `~` line.                |
 | Theme or padding in **Appearance**                         | The `theme` line; preset changes drop built-in `theme-color` lines.              |
+| Theme, padding, radius, fonts or colors in **Appearance**  | The `theme` line, with `radius=`, `title-font=`, `canvas=` and so on.            |
+| **Clear** on an Appearance color                           | Drops that word. A preset change drops built-in `theme-color` lines.             |
 | Double-click the title or subtitle                         | The `diagram` title and the `subtitle` line.                                     |
 | **Add note** on a selected object                          | `note "Note" near=id`, after the other notes or the object.                      |
 | **Add footnote**                                           | `footnote "Footnote"`, after the other footnotes.                                |

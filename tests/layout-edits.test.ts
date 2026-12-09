@@ -19,7 +19,7 @@ import {
 import { projectScene } from '../src/dsl/project';
 import type { Diagram } from '../src/model/types';
 import { parseModel, printSource, readSource } from '../src/dsl/syntax';
-import { UnsupportedEdit } from '../src/dsl/translate';
+import { UnsupportedEdit, writeAppearance } from '../src/dsl/translate';
 
 const checkout = readFileSync(path.join(__dirname, '../examples/checkout.draft'), 'utf8');
 const settings = (patch: object) => LayoutLab.settings({ ...patch, mode: 'rebuild' });
@@ -162,6 +162,30 @@ describe('layout recipes', () => {
       expect(text.split('\n')).toContain(line);
       expect(checkSource(text).diagnostics.filter(d => d.code === 'layout-attribute')).toEqual([]);
     }
+  });
+
+  it('writes the theme words of docs/DSL.md "Themes and colors" and drops them when cleared', () => {
+    const source = readSource('diagram "Orders"\nnode a "A"\n'),
+      appearance = {
+        theme: 'drafting' as const,
+        colors: [],
+        overrides: {
+          radius: 8,
+          titleFont: 'serif' as const,
+          annotationFont: 'mono' as const,
+          canvas: '#102030',
+          text: '#EEEEEE',
+          connection: '#FF0000',
+        },
+      };
+    writeAppearance(source, appearance);
+    const text = printSource(source);
+    expect(text).toContain(
+      'theme drafting radius=8 title-font=serif annotation-font=mono canvas="#102030" text="#EEEEEE" connection="#FF0000"\n',
+    );
+    expect(checkSource(text).diagnostics.filter(d => d.level !== 'info')).toEqual([]);
+    writeAppearance(source, { ...appearance, overrides: { radius: 8 } });
+    expect(printSource(source)).toContain('theme drafting radius=8\n');
   });
 
   it('clears a direction and swaps a row for a column', () => {

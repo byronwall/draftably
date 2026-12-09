@@ -1,5 +1,6 @@
 import { createSignal, For, Match, onCleanup, onMount, Show, Switch, type JSX } from 'solid-js';
 import { clamp } from '../model/geometry';
+import { FONT_ROLES, type FontRole } from '../model/fonts';
 import { EXAMPLES } from '../model/examples';
 import { SAMPLES } from '../model/samples';
 import {
@@ -23,7 +24,7 @@ import {
   openMenu,
   type MenuState,
 } from '../state/ui';
-import { tip } from './controls';
+import { Field, Select, tip } from './controls';
 import { FileTime } from './FilesPanel';
 import { Icon } from './Icon';
 import './menus.css';
@@ -595,6 +596,10 @@ function ExportMenu() {
   );
 }
 
+/** `#abc` as `#aabbcc`, the only form a color input takes. */
+const sixDigits = (hex: string) =>
+  /^#[0-9a-f]{3}$/i.test(hex) ? '#' + [...hex.slice(1)].map(c => c + c).join('') : hex;
+
 /**
  * Diagram theme and diagram-wide padding. Saved with the diagram (in a file, as its `theme`
  * line); the editor's own light or dark mode is separate.
@@ -602,7 +607,7 @@ function ExportMenu() {
 function AppearanceMenu() {
   const s = useDiagramSession();
   const look = () => resolveAppearance(s.doc.appearance);
-  const padding = (key: 'paddingX' | 'paddingY', label: string) => (
+  const num = (key: 'paddingX' | 'paddingY' | 'radius', label: string) => (
     <label class="field appearance-padding">
       <span class="field-label">{label}</span>
       <input
@@ -623,6 +628,37 @@ function AppearanceMenu() {
       />
     </label>
   );
+  const preset = () => PRESETS[s.doc.appearance.theme];
+  const font = (key: 'titleFont' | 'annotationFont', label: string) => (
+    <Field label={label} class="appearance-padding">
+      <Select<FontRole>
+        value={s.doc.appearance.overrides[key] ?? preset()[key]}
+        options={FONT_ROLES}
+        onChange={v => s.setAppearanceOverrides({ [key]: v === preset()[key] ? undefined : v })}
+      />
+    </Field>
+  );
+  const color = (key: 'canvas' | 'text' | 'connection', label: string) => (
+    <Field label={label} class="appearance-color">
+      <span class="color-row">
+        <input
+          type="color"
+          aria-label={label}
+          value={sixDigits(look()[key])}
+          onChange={e => s.setAppearanceOverrides({ [key]: e.currentTarget.value.toUpperCase() })}
+        />
+        <button
+          type="button"
+          class="button ghost"
+          aria-label={`Clear ${label.toLowerCase()} color`}
+          disabled={s.doc.appearance.overrides[key] === undefined}
+          onClick={() => s.setAppearanceOverrides({ [key]: undefined })}
+        >
+          Clear
+        </button>
+      </span>
+    </Field>
+  );
   return (
     <div class="appearance-menu">
       <Heading>Diagram theme</Heading>
@@ -632,8 +668,20 @@ function AppearanceMenu() {
       <hr />
       <Heading>Node padding</Heading>
       <div class="fields-2">
-        {padding('paddingX', 'Horizontal padding')}
-        {padding('paddingY', 'Vertical padding')}
+        {num('paddingX', 'Horizontal padding')}
+        {num('paddingY', 'Vertical padding')}
+      </div>
+      <Heading>Corners and type</Heading>
+      <div class="fields-2">
+        {num('radius', 'Corner radius')}
+        {font('titleFont', 'Title font')}
+        {font('annotationFont', 'Annotation font')}
+      </div>
+      <Heading>Colors</Heading>
+      <div class="fields-3">
+        {color('canvas', 'Canvas')}
+        {color('text', 'Text')}
+        {color('connection', 'Connection')}
       </div>
       <Heading>Line corners</Heading>
       <div class="segmented full" role="group" aria-label="Line corners">
