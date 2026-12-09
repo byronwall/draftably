@@ -25,7 +25,9 @@ import { projectScene } from '../dsl/project';
 import { inlineSources } from '../dsl/inline-sources';
 import { formatSource } from '../dsl/syntax';
 import type { CodeFiles } from '../model/code-src';
-import { cliRootName, readCodeFiles } from '../server/code-files';
+import { cliRootName, readCodeFiles, readImageFiles } from '../server/code-files';
+import type { ImageFiles } from '../model/image-file';
+import { exportHref, imagesOf } from './slide-images';
 import { gitRoot } from '../server/file-session';
 import { FACES, type FaceId } from '../model/fonts';
 import { withState } from '../model/status';
@@ -57,6 +59,8 @@ export interface PdfInput {
   source: string;
   /** The files its `src=` code nodes name; see `readCodeFiles`. */
   files?: CodeFiles;
+  /** The files its slide `image` lines name; see `readImageFiles`. */
+  images?: ImageFiles;
 }
 
 /** Fixed page sizes in CSS pixels (96 per inch), portrait; slide is 16:9 and always landscape. */
@@ -97,14 +101,23 @@ export function pdfInputs(args: string[]): PdfInput[] {
   );
   return files.map(f => {
     const full = path.resolve(f),
-      source = fs.readFileSync(full, 'utf8'),
       root = gitRoot(path.dirname(full));
-    return {
-      name: f,
-      source,
-      files: readCodeFiles(source, full, root, cliRootName(root)),
-    };
+    return pdfInput(f, full, root, cliRootName(root));
   });
+}
+
+/**
+ * One `.draft` file on disk as a PDF input: its source, and the code and image files its `src=`
+ * lines name inside `root`. The CLI and the viewer's PDF export both read a file this way.
+ */
+export function pdfInput(name: string, full: string, root: string, rootName?: string): PdfInput {
+  const source = fs.readFileSync(full, 'utf8');
+  return {
+    name,
+    source,
+    files: readCodeFiles(source, full, root, rootName),
+    images: readImageFiles(source, full, root, rootName),
+  };
 }
 
 interface Sheet {
@@ -158,7 +171,7 @@ async function sheets(inputs: PdfInput[], opts: PdfOptions) {
 async function deckSheets(input: PdfInput, fail: (lines: string[]) => never) {
   const deck = (() => {
     try {
-      return parseDeck(input.source, input.files);
+      return parseDeck(input.source, input.files, input.images);
     } catch (e) {
       return fail([(e as Error).message]);
     }
@@ -170,16 +183,17 @@ async function deckSheets(input: PdfInput, fail: (lines: string[]) => never) {
   if (pages > MAX_PAGES)
     fail([`Limit: ${MAX_PAGES} pages in a PDF; the deck makes ${pages}. Use fewer build steps.`]);
   const title = deck.title || path.basename(input.name, '.draft'),
-    { w, h } = deck.page;
+    { w, h } = deck.page,
+    href = await exportHref('pdf', imagesOf(deck.slides));
   const sheets: Sheet[] = laid.slides.flatMap(l =>
     (l.steps.length ? l.steps.map((_, k) => k) : [undefined]).map(k => ({
       title: `${l.slide.title || l.name}${k === undefined ? '' : ` (${k + 1}/${l.steps.length})`}`,
-      svg: renderSlideSvg(l, k),
+      svg: renderSlideSvg(l, k, href),
       w,
       h,
     })),
   );
-  return { input, title, pages: sheets };
+  return { input, title, pages: sheets, slides: laid.slides.length };
 }
 
 /** A page's size: the diagram's own, or the fixed size turned to the diagram's orientation. */
@@ -349,7 +363,10 @@ export async function buildPdf(inputs: PdfInput[], opts: PdfOptions = {}) {
       );
     }
   }
-  return { bytes: await pdf.save(), pages: pdf.getPageCount() };
+  // What the PDF holds, for the CLI to say: slides from decks, and diagram files.
+  const slides = drawn.reduce((n, d) => n + ('slides' in d ? (d.slides as number) : 0), 0),
+    diagrams = drawn.filter(d => !('slides' in d)).length;
+  return { bytes: await pdf.save(), pages: pdf.getPageCount(), slides, diagrams };
 }
 
 /** The `.draft` sources attached to a PDF, in order; empty when it has none. */

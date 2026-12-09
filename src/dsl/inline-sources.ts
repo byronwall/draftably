@@ -18,6 +18,17 @@ export function srcPaths(source: string): string[] {
   return [...out];
 }
 
+/** The paths every slide `image src=` in `source` names, once each. */
+export function imagePaths(source: string): string[] {
+  const out = new Set<string>();
+  for (const s of readSource(source).lines)
+    if (s.kind === 'statement' && s.command === 'image') {
+      const v = s.attrs.find(([k]) => k === 'src')?.[1].value;
+      if (v) out.add(v);
+    }
+  return [...out];
+}
+
 /** A closing tag that no body line equals. */
 function tagFor(lines: string[]) {
   for (let n = 0; ; n++) {

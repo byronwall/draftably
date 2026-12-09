@@ -4,6 +4,7 @@ import { FACES } from '../model/fonts';
 import { resolveAppearance } from '../model/appearance';
 import type { Diagram } from '../model/types';
 import { slideFaces, slideSvg, type SlideLayout } from '../dsl/slides';
+import type { ImageHref } from '../dsl/slide-blocks';
 import { renderSvg as writeSvg, type SvgOptions } from '../runtime/svg-renderer';
 
 export { accentPath, PHASE_TAB, sequenceBackdrop, type SvgOptions } from '../runtime/svg-renderer';
@@ -17,8 +18,8 @@ export function renderSvg(doc: Diagram, options: SvgOptions = {}): string {
 }
 
 /** A slide with its fonts embedded: its own faces, and the diagram's when it has one. */
-export function renderSlideSvg(layout: SlideLayout, step?: number): string {
-  return slideSvg(layout, slideFontCss([layout]), step);
+export function renderSlideSvg(layout: SlideLayout, step?: number, href?: ImageHref): string {
+  return slideSvg(layout, slideFontCss([layout]), step, href);
 }
 
 /** The `@font-face` rules the slides draw with: their own faces and their diagrams'. */
@@ -33,7 +34,7 @@ export function slideFontCss(layouts: SlideLayout[]): string {
  * Every slide of a deck on one contact sheet, four to a row, each named under its picture. A
  * slide draws as `inspect` draws it, from the same layout; the sheet holds the fonts once.
  */
-export function deckSheetSvg(layouts: SlideLayout[]): string {
+export function deckSheetSvg(layouts: SlideLayout[], href?: ImageHref): string {
   const { w, h } = layouts[0].page,
     look = layouts[0].look,
     cols = Math.min(4, layouts.length),
@@ -48,7 +49,7 @@ export function deckSheetSvg(layouts: SlideLayout[]): string {
   const cells = layouts.map((l, i) => {
     const x = gap + (i % cols) * (w + gap),
       y = gap + Math.floor(i / cols) * (cellH + gap),
-      inner = slideSvg(l).replace(
+      inner = slideSvg(l, '', undefined, href).replace(
         /^<svg [^>]*>/,
         `<svg x="${x}" y="${y}" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">`,
       ),

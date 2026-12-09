@@ -122,34 +122,50 @@ function findIn(doc: SourceDoc, id: string, kind: string | undefined, slide?: st
     kind === 'edge' || kind === 'action'
       ? edgeStatement(doc, id)
       : (declaration(doc, id) ??
-        (kind ? undefined : (edgeStatement(doc, id) ?? text(doc, id, slide))));
+        (kind ? undefined : (edgeStatement(doc, id) ?? block(doc, id, slide))));
   return s && (!kind || s.command === kind) ? s : undefined;
 }
 
-/** A `text` block by its written id, or by the id the slide gives it (`why.text2`). */
-function text(doc: SourceDoc, id: string, slide?: string) {
-  const texts = statements(doc).filter(s => s.command === 'text'),
-    n = slide && id.startsWith(slide + '.text') ? Number(id.slice(slide.length + 5)) : NaN;
+/** The slide blocks an id can name: `text`, `stat`, `quote`, `image` and `table` lines. */
+const BLOCKS = new Set(['text', 'stat', 'quote', 'image', 'table']);
+
+/**
+ * A slide block by its written id, or by the id the slide gives it (`why.text2`, `why.stat1`):
+ * the N-th block of that word on the slide.
+ */
+function block(doc: SourceDoc, id: string, slide?: string) {
+  const all = statements(doc).filter(s => BLOCKS.has(s.command)),
+    auto =
+      slide && id.startsWith(slide + '.')
+        ? /^([a-z]+)(\d+)$/.exec(id.slice(slide.length + 1))
+        : null,
+    same = auto ? all.filter(s => s.command === auto[1]) : [],
+    nth = auto ? same[Number(auto[2]) - 1] : undefined;
   return (
-    texts.find(s => s.args[0] && !s.args[0].quoted && s.args[0].value === id) ??
-    (Number.isInteger(n) && n >= 1 && texts[n - 1] && !written(texts[n - 1])
-      ? texts[n - 1]
-      : undefined)
+    all.find(s => s.args[0] && !s.args[0].quoted && s.args[0].value === id) ??
+    (nth && !written(nth) ? nth : undefined)
   );
 }
 
-/** Whether a text block's id is written on its line. */
+/** Whether a slide block's id is written on its line. */
 const written = (s: Statement) => !!s.args[0] && !s.args[0].quoted;
 
-/** Where a statement keeps its label among its arguments; a text block's label is its heading. */
+/**
+ * Where a statement keeps its label among its arguments. A text block's label is its heading, a
+ * stat's is the words under its value, a quote's is its text, and a table's or image's is its
+ * caption.
+ */
 const labelAt = (s: Statement) =>
   s.command === 'edge'
     ? 4
     : s.command === 'action'
       ? 2
-      : s.command === 'text' && !written(s)
-        ? 0
+      : BLOCKS.has(s.command)
+        ? (written(s) ? 1 : 0) + (s.command === 'stat' ? 1 : 0)
         : 1;
+
+/** Blocks whose label is optional: `label=` adds one before what follows. */
+const OPTIONAL_LABEL = new Set(['text', 'table', 'image']);
 
 /**
  * Set fields on one declaration: `label="…"` replaces its label, `key=value` sets an attribute,
@@ -166,8 +182,9 @@ export function setFields(source: string, target: string, fields: string[]) {
     if (key === 'label') {
       const i = labelAt(s);
       while (s.args.length < i) s.args.push(quoted(''));
-      // A text block with no heading takes one; its id, written or not, stays.
-      if (s.command === 'text' && (!s.args[i] || !s.args[i].quoted))
+      // A text block with no heading, or a table or image with no caption, takes one; its id,
+      // written or not, stays.
+      if (OPTIONAL_LABEL.has(s.command) && (!s.args[i] || !s.args[i].quoted))
         s.args.splice(i, 0, quoted(value));
       else s.args[i] = quoted(value);
     } else {
@@ -285,12 +302,12 @@ export function renameId(source: string, target: string, to: string) {
   if (
     declaration(doc, to) ||
     edgeStatement(doc, to) ||
-    text(doc, to, where) ||
+    block(doc, to, where) ||
     (slide && sections(readSource(source)).some(p => p.id === to))
   )
     throw new DslError(`${to} is already used.`);
-  // A text block whose id the slide gave it gets `to` written on its line.
-  if (own.command === 'text' && !written(own)) own.args.unshift(bare(to));
+  // A slide block whose id the slide gave it gets `to` written on its line.
+  if (BLOCKS.has(own.command) && !written(own)) own.args.unshift(bare(to));
   // A slide's blocks are named after it: `why.diagram`, `why.text1`. Its `slide` line and its
   // `layout why` and `order why` lines name the slide, never an object that shares its id.
   const head = where ? statements(doc)[0] : undefined,

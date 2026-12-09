@@ -16,7 +16,7 @@ import { projectScene } from '../dsl/project';
 import { hasSlides, layoutSlide, parseDeck, slideSvg } from '../dsl/slides';
 import { DslError, readSource } from '../dsl/syntax';
 import type { PdfOptions } from '../cli/pdf';
-import { readCodeFiles } from './code-files';
+import { readCodeFiles, readImageFiles } from './code-files';
 import { createFileSession, type FileSession } from './file-session';
 
 export interface WorkspaceFile {
@@ -126,7 +126,7 @@ export function createWorkspace(root: string): Workspace {
     const draw = (async () => {
       const doc = readSource(source);
       if (hasSlides(doc)) {
-        const deck = parseDeck(doc, files);
+        const deck = parseDeck(doc, files, readImageFiles(source, full, root));
         return slideSvg(await layoutSlide(deck, deck.slides[0]));
       }
       const scene = await compile(source, files);
@@ -189,16 +189,9 @@ export function createWorkspace(root: string): Workspace {
     if (!files.length || files.some(f => !f || !fs.existsSync(f)))
       return json(res, 400, { error: 'Choose .draft files inside this folder.' });
     try {
-      const { buildPdf } = await import('../cli/pdf');
+      const { buildPdf, pdfInput } = await import('../cli/pdf');
       const { bytes } = await buildPdf(
-        files.map(f => {
-          const source = fs.readFileSync(f!, 'utf8');
-          return {
-            name: path.relative(root, f!).split(path.sep).join('/'),
-            source,
-            files: readCodeFiles(source, f!, root),
-          };
-        }),
+        files.map(f => pdfInput(path.relative(root, f!).split(path.sep).join('/'), f!, root)),
         request,
       );
       res.writeHead(200, { 'content-type': 'application/pdf', 'cache-control': 'no-store' });

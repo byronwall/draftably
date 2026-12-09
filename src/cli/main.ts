@@ -20,13 +20,14 @@ import { hasSlides, layoutDeck, parseDeck, pickLayout, type SlideLayout } from '
 import { viewSummary } from '../dsl/views';
 import { embedSvgSource, isImageName, readImageSource } from '../model/embed';
 import { inlineSources } from '../dsl/inline-sources';
-import { cliRootName, readCodeFiles } from '../server/code-files';
+import { cliRootName, readCodeFiles, readImageFiles } from '../server/code-files';
 import { gitRoot } from '../server/file-session';
 import { deckSheetSvg, renderSlideSvg, renderSvg } from './svg';
 import { draw, FITS, qualityNotes, type Fit, type Metrics } from './variants';
 import { cliVersion, staleSkills } from './skill';
 import { svgSize } from './png';
 import { linkNotes, schemeNote, schemeNotes, svgHref } from './links';
+import { budgetNotes, exportHref, imagesOf } from './slide-images';
 import { updateNotice } from './update';
 import { printIcons, useInstalledIconSets } from './icon-sets';
 
@@ -217,16 +218,37 @@ async function readStripSource(bytes: Uint8Array) {
 class UsageError extends Error {}
 
 /**
+ * Whether `file` is a `.draft` file on disk, the only input whose `src=` lines read files. The
+ * test is on the path `read` opens and its kind, not on the label: a PDF's source is named
+ * `x.pdf#name.draft`, and that label ends in `.draft` too.
+ */
+function draftOnDisk(file: string) {
+  if (/\.pdf(#|$)/i.test(file) || isImageName(file) || !/\.draft$/i.test(file)) return false;
+  return !!fs.statSync(path.resolve(file), { throwIfNoEntry: false })?.isFile();
+}
+
+/**
  * The files `source`'s `src=` code nodes name, read from beside `file`. They must stay inside the
  * file's git root, or its folder outside a repository, as the viewer requires. Only a `.draft`
  * file reads them: a source embedded in a PNG, SVG or PDF may come from anyone, and an export
  * already carries its code inline.
  */
 function codeFiles(file: string, source: string) {
-  if (!/\.draft$/i.test(file)) return undefined;
+  if (!draftOnDisk(file)) return undefined;
   const draft = path.resolve(file);
   const root = gitRoot(path.dirname(draft));
   return readCodeFiles(source, draft, root, cliRootName(root));
+}
+
+/**
+ * The files `source`'s slide `image` lines name, by the same rule: only a `.draft` file reads
+ * them, never a source embedded in an exported image.
+ */
+function imageFiles(file: string, source: string) {
+  if (!draftOnDisk(file)) return undefined;
+  const draft = path.resolve(file);
+  const root = gitRoot(path.dirname(draft));
+  return readImageFiles(source, draft, root, cliRootName(root));
 }
 
 /** The sources attached to a PDF export; throws when it has none. */
@@ -362,7 +384,7 @@ async function checkFile(
  * diagram's notes.
  */
 async function checkDeck(file: string, source: string, tag: string, quiet: boolean) {
-  const deck = parseDeck(source, codeFiles(file, source)),
+  const deck = parseDeck(source, codeFiles(file, source), imageFiles(file, source)),
     laid = await layoutDeck(deck);
   const diagnostics: Diagnostic[] = [...laid.diagnostics];
   for (const slide of deck.slides)
@@ -370,8 +392,11 @@ async function checkDeck(file: string, source: string, tag: string, quiet: boole
       diagnostics.push(
         ...(b.kind === 'text'
           ? b.unsafe.map(href => schemeNote(href, b.line, [slide.id, b.id]))
-          : schemeNotes(b.model)),
+          : b.kind === 'diagram'
+            ? schemeNotes(b.model)
+            : []),
       );
+  diagnostics.push(...budgetNotes(deck));
   // A continued slide's diagram is drawn once, on its first part.
   const drawn = new Set<string>();
   for (const l of laid.slides)
@@ -406,6 +431,20 @@ function outlineText(laid: Awaited<ReturnType<typeof layoutDeck>>) {
     out.push(`${String(i + 1).padStart(2)}. ${l.name}: ${l.slide.title}${steps}`);
     if (l.slide.subtitle) out.push(`    ${l.slide.subtitle}`);
     if (l.slide.view) out.push(`    shows: ${viewSummary(l.slide.view)}`);
+    const words = (spans: { text: string }[]) => spans.map(x => x.text).join('');
+    for (const b of l.slide.blocks)
+      if (b.kind === 'stat')
+        out.push(`    stat: ${b.value}${b.delta ? ` (${b.delta})` : ''} ${b.label}`);
+      else if (b.kind === 'quote')
+        out.push(`    quote: “${words(b.spans)}”${b.by ? ` — ${b.by}` : ''}`);
+      else if (b.kind === 'table')
+        out.push(
+          `    table: ${b.caption ? `${b.caption}, ` : ''}${counted(b.rows.length, 'row')} × ${counted(b.head.length, 'column')}`,
+        );
+      else if (b.kind === 'image')
+        out.push(
+          `    image: ${b.src}${b.alt ? ` (${b.alt})` : ''}${b.caption ? `, “${b.caption}”` : ''}`,
+        );
     for (const say of l.slide.say) out.push(`    say: ${say}`);
   });
   return out.join('\n');
@@ -577,19 +616,25 @@ export async function main(argv: string[]): Promise<number> {
             path = target.path!;
           if (!hasSlides(readSource(source)))
             throw new UsageError(`${path} has no slides; inspect it without #${target.slide}.`);
-          const deck = parseDeck(source, codeFiles(path, source)),
+          const deck = parseDeck(source, codeFiles(path, source), imageFiles(path, source)),
             laid = await layoutDeck(deck);
           const sheet = option(rest, '--sheet');
           if (sheet) {
             if (target.slide) throw new UsageError('--sheet draws every slide; leave out #slide.');
+            const href = await exportHref('png', imagesOf(deck.slides));
             const { writePng } = await import('./png'),
-              svg = deckSheetSvg(laid.slides),
+              svg = deckSheetSvg(laid.slides, href),
               { w, h } = await writePng(svg, sheet, 0.25, embed(source), false);
             console.log(`Wrote ${sheet} (${w}×${h}, ${deckSize(laid.slides)}).`);
             return 0;
           }
+          // A slide's export draws, and so decodes, only its own images.
           const { layout, step } = pickLayout(laid, target.slide),
-            draw = () => renderSlideSvg(layout, step);
+            href = await exportHref(
+              option(rest, '--png') ? 'png' : 'svg',
+              imagesOf([layout.slide]),
+            ),
+            draw = () => renderSlideSvg(layout, step, href);
           if (await maybePng(draw, rest, embed(source), true)) return 0;
           if (flag('--svg')) process.stdout.write(withSource(draw(), source));
           else console.log(JSON.stringify(slideGeometry(layout), null, flag('--json') ? 0 : 2));
@@ -640,7 +685,13 @@ export async function main(argv: string[]): Promise<number> {
         const source = await read(file);
         if (!hasSlides(readSource(source)))
           throw new UsageError(`${file} has no slide lines; outline reads a deck.`);
-        console.log(outlineText(await layoutDeck(parseDeck(source, codeFiles(file!, source)))));
+        console.log(
+          outlineText(
+            await layoutDeck(
+              parseDeck(source, codeFiles(file!, source), imageFiles(file!, source)),
+            ),
+          ),
+        );
         return 0;
       }
       case 'compare': {
@@ -771,7 +822,7 @@ export async function main(argv: string[]): Promise<number> {
         if (!targets.length) throw new UsageError('pdf needs .draft files or a folder.');
         const inputs = pdfInputs(targets);
         if (!inputs.length) throw new UsageError(`No .draft files in ${targets.join(', ')}.`);
-        const { bytes, pages } = await buildPdf(inputs, {
+        const { bytes, pages, slides, diagrams } = await buildPdf(inputs, {
           order: order as 'given',
           page: page as 'fit',
           title: option(args, '--title'),
@@ -780,7 +831,11 @@ export async function main(argv: string[]): Promise<number> {
         });
         fs.writeFileSync(path.resolve(out), bytes);
         const n = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`;
-        console.log(`Wrote ${out} (${n(pages, 'page')}, ${n(inputs.length, 'diagram')}).`);
+        const held = [
+          ...(slides ? [n(slides, 'slide')] : []),
+          ...(diagrams ? [n(diagrams, 'diagram')] : []),
+        ];
+        console.log(`Wrote ${out} (${[n(pages, 'page'), ...held].join(', ')}).`);
         return 0;
       }
       case 'url': {

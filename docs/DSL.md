@@ -1786,23 +1786,27 @@ edge e1 api -> orders "create"
 edge e2 orders -> payments "authorize"
 ```
 
-| Statement                         | Meaning                                                                                                                                                                                 |
-| --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `page 16:9`                       | The slide frame: `16:9` (the default, 1920×1080), `4:3`, `1:1`, `9:16`, or pixels such as `1200x630` (320–8000 on each side). Print sizes such as `a4` are an error in this version.    |
-| `deck "title"`                    | Names the deck. Optional. `{title}` in the footer is this name.                                                                                                                         |
-| `page ... footer="…"`             | A footer on every slide but a title slide, at the floor size. `{title}`, `{n}` and `{total}` are the deck name, the slide number and the slide count. At most 120 characters.           |
-| `config fit=strict`               | The deck must fit at body 30 px or more, with no continued slide. Anything else is an error. The default is `fit=auto`.                                                                 |
-| `say "text"`                      | Speaker notes. Kept, and printed by `outline`; never drawn.                                                                                                                             |
-| `build [by=bullet\|block]`        | Shows the slide in steps. See [Build steps](#build-steps).                                                                                                                              |
-| `state id ["label"] ids...`       | A step that puts these objects and text lines in focus. A slide's states are its steps, in file order. `rest=dim` (the default) fades the rest; `rest=plain` rings the focus.           |
-| `slide id "title"`                | Starts a slide. A slide with a title and no blocks is a title slide.                                                                                                                    |
-| `subtitle "text"`                 | Inside a slide, the line under its title.                                                                                                                                               |
-| `text [id] ["heading"] <<TAG`     | A text block. The body is kept as written. With no id, the block is `<slide>.text<N>`. `color=` draws it as a tinted card; `frame=box` draws a plain card; `frame=none` is the default. |
-| `node`, `group`, `edge`, `range`… | Inside a slide, the slide's diagram block, `<slide>.diagram`. Ids are local to the slide.                                                                                               |
-| `layout <slide> row\|column`      | Sets the slide's arrangement: blocks side by side, or stacked.                                                                                                                          |
-| `order <slide> id...`             | Sets the order of the slide's blocks.                                                                                                                                                   |
-| `layout <slide>.diagram ...`      | Sets the diagram's own layout, as `layout root` does in a diagram file.                                                                                                                 |
-| `show ids... [options]`           | Draws objects of the model, the lines above the first slide. See [Views of a model](#views-of-a-model).                                                                                 |
+| Statement                         | Meaning                                                                                                                                                                                                                                                             |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `page 16:9`                       | The slide frame: `16:9` (the default, 1920×1080), `4:3`, `1:1`, `9:16`, or pixels such as `1200x630` (320–8000 on each side). Print sizes such as `a4` are an error in this version.                                                                                |
+| `deck "title"`                    | Names the deck. Optional. `{title}` in the footer is this name.                                                                                                                                                                                                     |
+| `page ... footer="…"`             | A footer on every slide but a title slide, at the floor size. `{title}`, `{n}` and `{total}` are the deck name, the slide number and the slide count. At most 120 characters.                                                                                       |
+| `config fit=strict`               | The deck must fit at body 30 px or more, with no continued slide. Anything else is an error. The default is `fit=auto`.                                                                                                                                             |
+| `say "text"`                      | Speaker notes. Kept, and printed by `outline`; never drawn.                                                                                                                                                                                                         |
+| `build [by=bullet\|block]`        | Shows the slide in steps. See [Build steps](#build-steps).                                                                                                                                                                                                          |
+| `state id ["label"] ids...`       | A step that puts these objects and text lines in focus. A slide's states are its steps, in file order. `rest=dim` (the default) fades the rest; `rest=plain` rings the focus.                                                                                       |
+| `slide id "title"`                | Starts a slide. A slide with a title and no blocks is a title slide.                                                                                                                                                                                                |
+| `subtitle "text"`                 | Inside a slide, the line under its title.                                                                                                                                                                                                                           |
+| `text [id] ["heading"] <<TAG`     | A text block. The body is kept as written. With no id, the block is `<slide>.text<N>`. `color=` draws it as a tinted card; `frame=box` draws a plain card; `frame=none` is the default.                                                                             |
+| `stat [id] "value" "label"`       | A large value and its label. `delta="+12%"` draws small beside the value, or under it when the column is narrow, in the muted ink: a fall is often good news, so the sign gives no colour. `color=` colours the value and the delta. With no id, `<slide>.stat<N>`. |
+| `quote [id] "text" by="who"`      | A quotation a step above body, with an opening mark in the theme's accent and the attribution under it.                                                                                                                                                             |
+| `table [id] ["caption"] <<T`      | A Markdown table at body size, in sans. A `:` on the right of a rule cell aligns that column right. Cells take inline Markdown.                                                                                                                                     |
+| `image [id] ["caption"] src=`     | A PNG, JPEG, WebP, GIF (first frame) or SVG file. `fit=contain` (default) keeps its shape, `cover` fills the slot and crops evenly, `bleed` fills the page behind the title. `alt=` says what it shows.                                                             |
+| `node`, `group`, `edge`, `range`… | Inside a slide, the slide's diagram block, `<slide>.diagram`. Ids are local to the slide.                                                                                                                                                                           |
+| `layout <slide> row\|column`      | Sets the slide's arrangement: blocks side by side, or stacked.                                                                                                                                                                                                      |
+| `order <slide> id...`             | Sets the order of the slide's blocks.                                                                                                                                                                                                                               |
+| `layout <slide>.diagram ...`      | Sets the diagram's own layout, as `layout root` does in a diagram file.                                                                                                                                                                                             |
+| `show ids... [options]`           | Draws objects of the model, the lines above the first slide. See [Views of a model](#views-of-a-model).                                                                                                                                                             |
 
 Rules:
 
@@ -1810,7 +1814,8 @@ Rules:
 - `node`, `group`, `edge` and their other lines above the first slide are the model. They draw
   only where a slide's `show` line asks. `text`, `show`, `build`, `say` and `subtitle` there are
   an error.
-- `page`, `deck`, `text` or `show` in a file with no `slide` line is an error. A file with no
+- `page`, `deck`, `text`, `show`, `stat`, `quote`, `image` or `table` in a file with no `slide`
+  line is an error. A file with no
   `slide` line is a diagram file, and compiles as before.
 - Ids written in a slide are local to it, and `set`, `rm` and `mv` change only the slide that
   holds the target. Name an id two slides share by its slide: `draftably rm deck.draft retry.e1`.
@@ -1821,6 +1826,64 @@ Rules:
 - `build` and `state` lines on the same slide are an error.
 - Limits: 200 slides (continued parts count), 1000 PDF pages, 12 blocks on a slide, 120 lines or
   12,000 characters in a text body.
+
+### Stats, quotes, tables and images
+
+```text
+slide proof "Failed checkouts fell by two thirds"
+stat "68%" "fewer failed checkouts"
+stat "3 → 1" "queues to run"
+quote "I stopped getting paged at night." by="On-call engineer"
+```
+
+- A run of 2 to 4 stats makes a row of equal widths across the content width; five or more make
+  rows of at most four. Value and label start at each column's left edge.
+- A stat's value is the largest type on its slide. It takes the largest step, up to 192 px at 1080
+  high, at which the slide's blocks still fit and each value fits its column. A delta that does
+  not fit beside its value goes on a line under it, for every stat of the row.
+- A lone quote centres on the slide at a larger step. A lone row of stats sits at the optical
+  centre, with its labels two steps above the body.
+- A table that is its slide's only block draws a step above the body when it fits, and its
+  columns share the width up to 1400 px at 1080 high. It starts at the title's left edge, as text
+  does. A table's first column has no left padding, so its text lines up with the caption and
+  the title.
+- An image with text makes two columns. On a card page (wider than 16:9, such as `1200x630`) the
+  text starts under the subtitle, and the image is at most as tall as the text and 40% of the
+  page wide. A `fit=bleed` image takes no slot: it fills the page, and
+  a scrim in the theme's darker ink goes under the title. The scrim is dark enough that the title
+  meets 4.5:1 over a white picture. `check` warns `[image-contrast]` when no scrim can do that.
+- A continued slide keeps a stat, a quote and an image whole. An image repeats on every part, as
+  a diagram does. A table continues by rows and repeats its header; its caption stays on the
+  first part.
+- `[words](@id)` can name a stat, quote, table or image: the badge sits at its top-left corner.
+  `state` lines can name them too, and `build by=block` shows them one by one.
+- `set` changes a stat's label, a quote's text, or a table's or image's caption with `label=`.
+
+Image files follow the rules of `src=` on code:
+
+- `src=` is relative to the `.draft` file. It must stay inside the folder `draftably open` serves,
+  or the git root for the CLI. A `..` that leaves it, an absolute path, a URL and a symlink that
+  points outside are refused.
+- An image is at most 10 MB, 16,384 px on a side and 50 megapixels. A deck takes at most 100
+  images and 50 MB of them in all.
+- The size comes from the file header. Pixels are never decoded.
+- One export decodes at most 200 megapixels of images, each distinct file once. It counts the
+  images it draws: a slide's PNG or SVG its own, a PDF and `inspect --sheet` every slide's. A PDF
+  copies a JPEG as it is and decodes none of it, so a deck of phone photos prints. `check` names
+  the image that takes the PDF or a slide past the budget as an error, and the sheet as a warning.
+- An SVG with a script, an event attribute (`onload=`), a `foreignObject`, a DOCTYPE or a
+  reference to another file is refused. Export such a picture as PNG.
+- A missing or refused file is a `check` error that names the path, and the slide draws a
+  placeholder with the alt text in the image's place, so the layout holds.
+- Exports carry the image inside them: a data URI in SVG, drawn in PNG, embedded in PDF. In a
+  PDF, an SVG image is a raster: a PNG 2048 px on its long side, because PDFKit draws PNG and
+  JPEG only. A WebP
+  draws in SVG only; PNG and PDF exports draw a placeholder, and `check` warns `[image-format]`.
+- A source embedded in an exported image never reads `src=` files.
+
+`check` also warns `[image-alt]` for an image with no `alt=`, and `[image-dpi]` for a picture
+drawn at more than twice its pixel size. Limits: 200 rows, 12 columns and 300 characters a
+cell in a table.
 
 ### Text bodies
 

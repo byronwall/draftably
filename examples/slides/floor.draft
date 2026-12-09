@@ -1,0 +1,5 @@
+# Design task 5: a picture with words over it.
+page 16:9
+
+slide floor "The warehouse floor at 6 am"
+image "Dock 4, first shift" src="img/floor.jpg" fit=bleed alt="Rows of loaded racks leading to an open dock door at dawn"

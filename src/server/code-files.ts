@@ -6,7 +6,14 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { CodeFiles } from '../model/code-src';
-import { srcPaths } from '../dsl/inline-sources';
+import {
+  DECK_IMAGE_MB,
+  IMAGE_LIMITS,
+  IMAGE_MB,
+  imageSrcProblem,
+  type ImageFiles,
+} from '../model/image-file';
+import { imagePaths, srcPaths } from '../dsl/inline-sources';
 
 /**
  * Larger files are refused: a code node shows an excerpt, and an export inlines it into a source
@@ -69,6 +76,57 @@ export function readCodeFiles(
       else files[src] = { text: fs.readFileSync(at.full, 'utf8') };
     } catch {
       files[src] = { error: `src="${src}": no such file next to the .draft.` };
+    }
+  }
+  return files;
+}
+
+/**
+ * The bytes of every file `source`'s slide `image` lines name, read from beside `draft` by the
+ * rules code `src=` keeps: a relative path inside `root`, no link out of it, a regular file. A
+ * file over the image limit is refused unread, and so is one that would take the deck past what
+ * one export may embed. The slide layer reads each header (`readImage`).
+ */
+export function readImageFiles(
+  source: string,
+  draft: string,
+  root: string,
+  rootName = SERVED,
+): ImageFiles {
+  const files: ImageFiles = {};
+  let paths: string[];
+  try {
+    paths = imagePaths(source);
+  } catch {
+    return files; // The deck parser reports the syntax error.
+  }
+  let total = 0;
+  for (const src of paths.slice(0, IMAGE_LIMITS.count)) {
+    const bad = imageSrcProblem(src),
+      at = bad ? { error: bad } : srcFile(draft, root, src, rootName);
+    if ('error' in at) {
+      files[src] = { error: at.error!.replace(/^src=/, 'image src=') };
+      continue;
+    }
+    try {
+      const stat = fs.statSync(at.full);
+      if (!inside(fs.realpathSync(root), fs.realpathSync(at.full)))
+        files[src] = {
+          error: `image src="${src}" links outside ${root}, ${rootName}; draftably reads files inside it only.`,
+        };
+      else if (!stat.isFile()) files[src] = { error: `image src="${src}" is not a regular file.` };
+      else if (stat.size > IMAGE_LIMITS.bytes)
+        files[src] = { error: `image src="${src}" is over ${IMAGE_MB}. Use a smaller file.` };
+      else if (total + stat.size > IMAGE_LIMITS.deckBytes)
+        files[src] = {
+          error: `image src="${src}" takes the deck's images past ${DECK_IMAGE_MB}, what one export may embed. Use smaller files.`,
+        };
+      else {
+        total += stat.size;
+        files[src] = { bytes: new Uint8Array(fs.readFileSync(at.full)) };
+      }
+    } catch {
+      files[src] = { error: `image src="${src}": no such file next to the .draft.` };
     }
   }
   return files;

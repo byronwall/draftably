@@ -1,0 +1,11 @@
+# Design task 9: a social card.
+page 1200x630
+
+slide card "Diagrams that fit the page"
+subtitle "draftably"
+text "Write it as text, get it laid out" <<MD
+  - Boxes and arrows as plain lines
+  - Type and spacing picked for the page
+  - Slides, PNG and PDF from one file
+MD
+image src="img/logo.svg" alt="draftably logo: two boxes joined by a line"
