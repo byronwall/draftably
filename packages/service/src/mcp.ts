@@ -116,6 +116,18 @@ const stored = (m: RpcMessage) =>
     },
   );
 
+/**
+ * A report tool's call as stored: its ids and the sizes, never the text, so deleting a report
+ * leaves no copy of it here.
+ */
+function reportRecord(args: unknown, reply: unknown) {
+  const sent = JSON.stringify(args);
+  return {
+    args: { ids: sent.match(/(?<=")[0-9a-f]{12}(?=")/g) ?? [], chars: sent.length },
+    result: JSON.stringify({ chars: JSON.stringify(reply)?.length ?? 0 }),
+  };
+}
+
 /** One finished call, for the `mcp_calls` table. */
 interface Call {
   tool: string;
@@ -159,7 +171,10 @@ function watch(transport: WebStandardStreamableHTTPServerTransport, log: (c: Cal
     const call = m.id !== undefined ? started.get(m.id) : undefined;
     if (call) {
       started.delete(m.id!);
-      log({ ...call, result: stored(m), isError: !!failed, ms: Date.now() - call.t0 });
+      const kept = REPORT_TOOLS.has(call.tool)
+        ? reportRecord(call.args, m.error ?? m.result)
+        : { result: stored(m) };
+      log({ ...call, ...kept, isError: !!failed, ms: Date.now() - call.t0 });
     }
     return send(msg, opts);
   };

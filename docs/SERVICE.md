@@ -143,6 +143,13 @@ its id, sizes and counts are logged. Nothing deletes reports. To delete one, run
 pnpm exec wrangler d1 execute draftably-service --remote --command "DELETE FROM reports WHERE id = '<id>'"
 ```
 
+A report tool's call in `mcp_calls` holds only ids and sizes. Rows that an older build stored can
+hold a report's text, so remove the report tools' rows too:
+
+```sh
+pnpm exec wrangler d1 execute draftably-service --remote --command "DELETE FROM mcp_calls WHERE tool IN ('list_reports', 'get_report', 'group_reports', 'link_issue', 'set_state')"
+```
+
 ## Limits
 
 | Limit                      | Value                                         | Where it is set             |
@@ -301,7 +308,7 @@ D1 database `draftably-service`; the schema is in
 | `login_tokens`    | Hashed sign-in links.                                              |
 | `shares`          | Short-link sources, their notes, the account and a hash of the IP. |
 | `app_revocations` | Disconnected OAuth grants.                                         |
-| `mcp_calls`       | Every MCP tool call: full arguments (the source) and the reply.    |
+| `mcp_calls`       | MCP tool calls: arguments and reply; ids and sizes for reports.    |
 | `reports`         | Diagram reports: source, marks, note, versions, state, IP hash.    |
 | `causes`          | What reports have in common: a title, an issue URL and a state.    |
 

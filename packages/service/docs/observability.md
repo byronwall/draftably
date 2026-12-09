@@ -71,8 +71,8 @@ answer goes out:
 `pnpm service:calls --since 2026-11-28` prints the calls as Markdown, one section per session
 (one account and client, no gap over 10 minutes). Add `--account <id>` for one account, or
 `--local` for the `service:dev` database. A failed insert writes `mcp_calls insert failed` to
-the logs and never changes the answer. Nothing deletes old rows yet. A `get_report` or
-`list_reports` call keeps the report's text here too.
+the logs and never changes the answer. Nothing deletes old rows yet. A report tool's call
+keeps only its ids and sizes in `args` and `result`, never a report's text.
 
 ## The spans
 

@@ -318,14 +318,15 @@ const seedAdmin = (s: typeof svc) =>
   );
 seedAdmin(svc);
 
+// Each report holds words nothing else sends, so a search of what the service keeps finds them.
 const report = (over: object = {}) => ({
-  source: checkout,
+  source: `${checkout}\n# quillsource\n`,
   marks: [
     { kind: 'rect', x: 40, y: 40, w: 220, h: 90 },
     { kind: 'arrow', x1: 400, y1: 200, x2: 270, y2: 90 },
-    { kind: 'text', x: 410, y: 214, text: '</text><script>crowded here $& </script>' },
+    { kind: 'text', x: 410, y: 214, text: '</text><script>quillmark here $& </script>' },
   ],
-  note: 'The boxes <script>alert(1)</script> overlap',
+  note: 'The boxes <script>alert(1)</script> overlap quillnote',
   version: '0.0.1',
   layout: 'same',
   ...over,
@@ -343,7 +344,7 @@ const first = await send(report());
 assert.equal(first.status, 201, JSON.stringify(first.body));
 const kept = svc.sql(`SELECT * FROM reports`)[0] as unknown as Record<string, string>;
 assert.equal(kept.id, first.body.id);
-assert.equal(kept.source, checkout);
+assert.equal(kept.source, report().source);
 assert.deepEqual(JSON.parse(kept.marks), report().marks);
 assert.deepEqual([kept.state, kept.cause, kept.layout], ['new', null, 'same']);
 assert.match(kept.ip_hash, /^[0-9a-f]{16}$/);
@@ -462,7 +463,7 @@ const picture = async (id: string) => {
   return { png, details: JSON.parse(content[1].text!) };
 };
 const marked = await picture(first.body.id!);
-assert.equal(marked.details.source, checkout);
+assert.equal(marked.details.source, report().source);
 assert.equal(marked.details.sent_from_version, '0.0.1');
 assert.ok(marked.details.drawn_with);
 assert.deepEqual(marked.details.marks, report().marks);
@@ -522,6 +523,27 @@ assert.match(await html(`/account/reports/${bare}`), /does not draw this source/
 console.log(
   'Triage: list, PNG with marks, 2 reports into 1 cause, issue linked and shown on the page, states set; an undrawable report still reads.',
 );
+
+// Deleting a report must delete its text: the call history keeps a report tool's ids and sizes.
+// The rows are written after each answer.
+await new Promise(r => setTimeout(r, 1000));
+const history = svc.sql(`SELECT tool, args, result FROM mcp_calls`) as unknown as Record<
+  string,
+  string
+>[];
+for (const name of ['get_report', 'list_reports'])
+  assert.ok(
+    history.some(c => c.tool === name),
+    `${name} calls are kept`,
+  );
+assert.ok(
+  history.some(c => c.tool === 'get_report' && c.args.includes(first.body.id!)),
+  'the id is kept',
+);
+const text = JSON.stringify(history);
+for (const words of ['quillnote', 'quillmark', 'quillsource', 'Boxes overlap'])
+  assert.ok(!text.includes(words), `mcp_calls holds ${words}`);
+console.log(`History: ${history.length} MCP calls kept, none with a report's text.`);
 svc.stop();
 
 const off = await startService('.wrangler/proof-boundary-off', { REPORTS: 'off' });
