@@ -4,7 +4,7 @@
 //   errors  the garbled copy compiles
 //   leaks   no original word of 4+ letters, and no run of 4+ digits, is left in a text slot of
 //           the garbled copy
-// About 16 minutes. `pnpm prove:garble [--only <path part>] [--out <folder>]`.
+// About a minute. `pnpm prove:garble [--only <path part>] [--out <folder>]`.
 // Writes results.json and the garbled sources to the out folder (default tmp/prove-garble).
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -144,5 +144,9 @@ for (const r of errors) console.log(`  error  ${r.file}: ${r.error}`);
 for (const r of leaky) console.log(`  leak   ${r.file}: ${(r.leaks as string[]).join(', ')}`);
 for (const r of rows.filter(r => r.skip))
   console.log(`  skip   ${r.file}: ${String(r.skip).slice(0, 100)}`);
+// The rate measured once the check compared every box, line and path of the drawing and every
+// digit in text changed (312 of 330 files): the files it misses move by a pixel or more where the
+// fonts give no word or digit that fits. Raise it when a change makes more files exact.
+const EXACT = 0.94;
 process.exitCode =
-  exact.length / Math.max(ok.length, 1) >= 0.97 && !errors.length && !leaky.length ? 0 : 1;
+  exact.length / Math.max(ok.length, 1) >= EXACT && !errors.length && !leaky.length ? 0 : 1;
