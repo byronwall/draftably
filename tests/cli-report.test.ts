@@ -14,8 +14,8 @@ vi.mock('../src/dsl/garble', async importActual => {
   const real = await importActual<typeof import('../src/dsl/garble')>();
   return {
     ...real,
-    garble: async (source: string) => {
-      const g = await real.garble(source);
+    garble: async (...args: Parameters<typeof real.garble>) => {
+      const g = await real.garble(...args);
       return force.changed ? { ...g, layout: { state: 'changed', moved: ['ledger'] } } : g;
     },
   };
@@ -144,5 +144,10 @@ describe('draftably report', () => {
     vi.spyOn(console, 'error').mockImplementation((...parts) => void (out += parts.join(' ')));
     expect(await main(['report', path.join(dir, 'a.mmd'), '--send'])).not.toBe(0);
     expect(out).toContain('is not a draftably file');
+
+    // The sender's deck draws its logo; the copy that is sent draws a placeholder in its place.
+    out = '';
+    expect(await main(['report', 'examples/slides/card.draft', '--dry'])).toBe(0);
+    expect(out.trimEnd().split('\n').at(-1)).toMatch(/^layout: changed \(/);
   });
 });

@@ -5,6 +5,7 @@
  */
 import { createInterface } from 'node:readline/promises';
 import { garble } from '../dsl/garble';
+import type { ImageFiles } from '../model/image-file';
 import { checkReport, type ReportBody } from '../model/report';
 import { cliVersion } from './skill';
 
@@ -14,6 +15,8 @@ export interface ReportOptions {
   note?: string;
   asIs: boolean;
   original: boolean;
+  /** A deck's pictures, read beside the file: the layout check draws the sender's with them. */
+  images?: ImageFiles;
 }
 
 /** What `report` reaches outside itself; tests replace each one. */
@@ -59,7 +62,7 @@ const ANSWERS = new Map([
  * inlined. Returns the exit code.
  */
 export async function report(source: string, opts: ReportOptions, io: ReportIO): Promise<number> {
-  const g = await garble(source),
+  const g = await garble(source, { images: opts.images }),
     changed = g.layout.state === 'changed' ? g.layout.moved : undefined;
   if (opts.dry) {
     io.print(g.source.trimEnd());

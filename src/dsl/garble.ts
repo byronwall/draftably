@@ -1,8 +1,9 @@
 /**
  * Hide a diagram's words before anyone sends it in a report. Every word the reader sees, and
  * every id, becomes a real word of the same length and case and the nearest width in the face it
- * is drawn in, so the garbled diagram lays out like the original. Numbers, punctuation, keywords
- * and the language's own words stay. The CLI, the site and the editor all call `garble`.
+ * is drawn in, so the garbled diagram lays out like the original. Every digit in text changes too;
+ * numbers that place things (dates, sizes), punctuation, keywords and the language's own words
+ * stay. The CLI, the site and the editor all call `garble`.
  *
  * Slots come from the parser's statements (`readSource`) through one rule per command: which
  * arguments and attributes are text, ids or keywords. Bodies have their own grammars: code (its
@@ -21,6 +22,7 @@ import {
 } from '../model/appearance';
 import { renderSvg } from '../runtime/svg-renderer';
 import type { Diagram } from '../model/types';
+import type { ImageFiles } from '../model/image-file';
 import { compile } from './compile';
 import { CURATED_WORDS, KEYWORDS, RESERVED, STOPWORDS } from './garble-words';
 import { canonicalGeometry, projectScene } from './project';
@@ -41,8 +43,14 @@ export type WordList = 'curated' | 'all';
  * `words`, the curated words are tried first and the dictionary only if they move a box. Throws
  * when `source` does not compile.
  */
-export async function garble(source: string, opts?: { words?: WordList }): Promise<Garbled> {
-  const before = await drawing(source);
+export async function garble(
+  source: string,
+  opts?: { words?: WordList; images?: ImageFiles },
+): Promise<Garbled> {
+  // The sender sees a deck's pictures; whoever opens the garbled copy has none and draws each
+  // one's placeholder. The DSL cannot state a picture's size, so a deck whose pictures move its
+  // blocks reports them as `changed`.
+  const before = await drawing(source, opts?.images);
   if ('error' in before) throw Error(`The diagram does not compile: ${before.error}`);
   const found = collect(source, before.faces);
   let best: Garbled | undefined;
@@ -794,7 +802,7 @@ function shape(doc: Diagram) {
     .join(' ');
 }
 
-async function drawing(source: string): Promise<Drawing> {
+async function drawing(source: string, images?: ImageFiles): Promise<Drawing> {
   try {
     const boxes: Box[] = [];
     const add = (prefix: string[], doc: Diagram) => {
@@ -819,7 +827,7 @@ async function drawing(source: string): Promise<Drawing> {
         });
     };
     if (hasSlides(readSource(source))) {
-      const laid = await layoutDeck(parseDeck(source));
+      const laid = await layoutDeck(parseDeck(source, undefined, images));
       for (const l of laid.slides) {
         const r = l.region;
         boxes.push({

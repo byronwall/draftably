@@ -933,6 +933,7 @@ export async function main(argv: string[]): Promise<number> {
             note: option(rest, '-m') ?? option(rest, '--message'),
             asIs: flag('--as-is'),
             original: flag('--original'),
+            images: imageFiles(file!, source),
           },
           reportIO(),
         );
