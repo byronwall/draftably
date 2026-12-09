@@ -624,8 +624,10 @@ function readText(s: Statement, auto: string): TextBlock {
 export const STEPS = [20, 22, 24, 27, 30, 32, 36, 40, 48, 56, 72] as const;
 /** The largest body step. A slide takes the largest body that fits, down to the floor (20). */
 const BODY = STEPS.indexOf(40);
-/** The largest diagram label step; the label also stays at least one step under the body. */
+/** The largest diagram label step beside text; the label also stays at least one step under the body. */
 const LABEL_TOP = 32;
+/** The largest label of a diagram that is the slide's only block: one step under the title. */
+const ALONE_TOP = 48;
 /** The step of a fixed role. */
 const step = (px: (typeof STEPS)[number]) => STEPS.indexOf(px);
 
@@ -818,6 +820,8 @@ interface Search {
   drawings: Map<string, Promise<Drawn[]>>;
   /** `map=on`: the whole model's drawing, height over width, once it is compiled. */
   map?: number;
+  /** `map=on`: the page's least label step, which sets the locator's one size on the page. */
+  unit?: number;
   /** Node widths at normal type, compiled once. */
   widths?: Promise<Map<string, number>>;
   /** The root variant the first rung picked; later rungs draw only it. */
@@ -992,7 +996,7 @@ function routeDrawing(d: Drawn, search: Search) {
  */
 function withMap(d: Drawn, search: Search): Drawn {
   if (search.map === undefined) return d;
-  const { w, h } = mapBox(search.map, d.label),
+  const { w, h } = mapBox(search.map, search.unit ?? d.label),
     pad = d.label * 0.8,
     clear = (r: Rect) =>
       d.scene.objects.every(
@@ -1308,19 +1312,24 @@ async function fitAt(deck: Deck, slide: Slide, b: number): Promise<{ fit?: Fit; 
     diagram = slide.blocks.find((x): x is DiagramBlock => x.kind === 'diagram'),
     search = diagram ? searchOf(diagram) : undefined;
   let worst: Fit | undefined;
+  if (search) search.unit = typeScale(deck.page, b, deck.appearance).label;
   for (const tight of [false, true]) {
     const h = headerOf(deck, slide, b, tight);
     // The diagram takes the largest label step that fits, from LABEL_TOP and one step under the
-    // body down to the least step its annotations allow.
-    // `like=` holds the label to the one the matched slide drew at.
+    // body down to the least step its annotations allow. A diagram alone on its slide grows to
+    // ALONE_TOP: its size at the least step, scaled to the slot, says where to start, since a
+    // drawing grows close to linearly with its type. `like=` holds the label to the one the
+    // matched slide drew at.
     const labels = diagram?.fix
       ? [diagram.fix.label]
-      : diagram
-        ? STEPS.filter(x => x <= LABEL_TOP)
-            .map(x => x * s)
-            .filter(x => x >= h.t.label - 1e-9 && x < h.t.body - 1e-9)
-            .reverse()
-        : [];
+      : diagram && slide.blocks.length === 1
+        ? await aloneLabels(diagram, h.t.label, regionOf(deck.page, h), tight, s)
+        : diagram
+          ? STEPS.filter(x => x <= LABEL_TOP)
+              .map(x => x * s)
+              .filter(x => x >= h.t.label - 1e-9 && x < h.t.body - 1e-9)
+              .reverse()
+          : [];
     let cramped: Fit | undefined;
     for (const label of labels.length ? labels : [h.t.label]) {
       let cands = await rungAt(deck, slide, b, tight, label);
@@ -1365,6 +1374,20 @@ async function fitAt(deck: Deck, slide: Slide, b: number): Promise<{ fit?: Fit; 
     if (cramped) return { fit: cramped, worst: worst! };
   }
   return { worst: worst! };
+}
+
+/**
+ * The label steps to try, largest first, for a diagram alone on its slide: from one step past
+ * the size its drawing at the least step scales to in the slot, down to the least step.
+ */
+async function aloneLabels(block: DiagramBlock, least: number, r: Rect, tight: boolean, s: number) {
+  const drawn = await drawDiagram(block, least, tight),
+    grow = Math.max(...drawn.map(d => Math.min(r.w / d.w, r.h / d.h))),
+    steps = STEPS.filter(x => x <= ALONE_TOP)
+      .map(x => x * s)
+      .filter(x => x >= least - 1e-9),
+    above = steps.find(x => x > least * grow + 1e-9);
+  return steps.filter(x => above === undefined || x <= above + 1e-9).reverse();
 }
 
 const total = (c: Candidate) => c.over.reduce((sum, o) => sum + o.px, 0),
@@ -2306,11 +2329,15 @@ async function settleLikes(deck: Deck, body: number) {
     t = typeScale(deck.page, body, deck.appearance);
   for (const run of runs.values()) {
     // Each slide's own label at the deck's body: the run starts at the smallest of them.
-    let top = LABEL_TOP * s;
+    // A run of diagrams alone on their slides grows as each of them does (see fitAt).
+    const alone = run.every(x => x.blocks.length === 1);
+    let top = (alone ? ALONE_TOP : LABEL_TOP) * s;
     for (const x of run) top = Math.min(top, (await fitAt(deck, x, body)).fit?.label ?? t.label);
     const labels = STEPS.map(x => x * s).filter(
-      x => x <= top + 1e-9 && x >= t.label - 1e-9 && x < t.body - 1e-9,
+      x => x <= top + 1e-9 && x >= t.label - 1e-9 && (alone || x < t.body - 1e-9),
     );
+    // Largest first: the run takes the largest label at which it is one picture.
+    labels.reverse();
     let fallback: Awaited<ReturnType<typeof tryRun>> | undefined,
       done = false;
     for (const label of labels.length ? labels : [t.label]) {
@@ -2713,7 +2740,8 @@ export function slideSvg(layout: SlideLayout, fontCss = '', step?: number): stri
     if (b.kind === 'diagram') {
       if (at?.hiddenBlocks.has(b.id)) continue;
       out.push(`<g data-block="${esc(b.id)}">${at ? stepDrawing(b, at) : b.svg}</g>`);
-      if (b.locator && b.drawn.map) out.push(locatorSvg(b, look, layout.slide.view));
+      if (b.locator && b.drawn.map)
+        out.push(locatorSvg(b, mapSpot(layout, b), look, layout.slide.view));
       continue;
     }
     if (at?.hiddenBlocks.has(b.id)) continue;
@@ -2780,11 +2808,34 @@ export function slideSvg(layout: SlideLayout, fontCss = '', step?: number): stri
  * `map=on`: the whole model in a small card, group outlines only and no labels, with what this
  * view draws filled in the theme's second color.
  */
-function locatorSvg(p: PlacedDiagram, look: ResolvedAppearance, view?: View) {
+/**
+ * Where the locator draws on the page: the bottom right corner of the space under the title when
+ * the diagram is the slide's only block and no box comes near it there, so every slide's locator
+ * sits in one spot. Otherwise the place the fit search kept for it beside the drawing.
+ */
+function mapSpot(l: SlideLayout, p: PlacedDiagram): Rect {
   const r = p.drawn.map!,
-    m = p.locator!,
-    x0 = p.x + r.x - p.drawn.x,
-    y0 = p.y + r.y - p.drawn.y,
+    own = { x: p.x + r.x - p.drawn.x, y: p.y + r.y - p.drawn.y, w: r.w, h: r.h };
+  if (l.blocks.length !== 1) return own;
+  const spot = { x: l.region.x + l.region.w - r.w, y: l.region.y + l.region.h - r.h, w: r.w, h: r.h },
+    pad = p.label * 0.8;
+  const clear = p.scene.objects.every(o => {
+    const x = p.x + o.x - p.drawn.x,
+      y = p.y + o.y - p.drawn.y;
+    return (
+      x > spot.x + spot.w + pad ||
+      x + o.w < spot.x - pad ||
+      y > spot.y + spot.h + pad ||
+      y + o.h < spot.y - pad
+    );
+  });
+  return clear ? spot : own;
+}
+
+function locatorSvg(p: PlacedDiagram, r: Rect, look: ResolvedAppearance, view?: View) {
+  const m = p.locator!,
+    x0 = r.x,
+    y0 = r.y,
     pad = Math.min(r.w, r.h) * 0.1,
     k = Math.min((r.w - 2 * pad) / m.box.w, (r.h - 2 * pad) / m.box.h),
     ox = x0 + (r.w - m.box.w * k) / 2,

@@ -719,6 +719,14 @@ describe('views of a model', () => {
     for (const l of [plat, write]) expect(inside(diagramOf(l), l.frame), l.name).toBe(true);
   });
 
+  // Milestone 1's bar: content covers at least half the space under the title. Before diagram
+  // labels grew past 32 px on a slide of its own, tour's all, plat and write covered 51%, 46%
+  // and 31%, and cluster's ops 49%.
+  it.each(['tour', 'cluster'])('fills at least half of every %s slide', async name => {
+    const laid = await layoutDeck(parseDeck(read(name)));
+    for (const l of laid.slides) expect(coverage(l), l.name).toBeGreaterThanOrEqual(0.5);
+  });
+
   it('moves nothing with focus=: the rectangles are the same with and without it', async () => {
     const plain = tour.replace(' focus=api,orders,db', '');
     expect(plain).not.toBe(tour);
