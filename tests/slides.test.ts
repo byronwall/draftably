@@ -23,6 +23,7 @@ import { projectScene } from '../src/dsl/project';
 import { renderSvg } from '../src/runtime/svg-renderer';
 import { schemeNotes } from '../src/cli/links';
 import { buildPdf } from '../src/cli/pdf';
+import { budgetNotes } from '../src/cli/slide-images';
 import { readImageFiles } from '../src/server/code-files';
 import { readImage } from '../src/model/image-file';
 import { contrast, CONTRAST } from '../src/model/appearance';
@@ -993,24 +994,48 @@ describe('other blocks', () => {
       bytes[11] = k;
       return bytes;
     };
-    const deckOf = (n: number, distinct: boolean) => {
-      const images = Object.fromEntries(
-        Array.from({ length: n }, (_, i) => [`g${i}.gif`, { bytes: gif(distinct ? i : 0) }]),
+    // A baseline JPEG header that claims 7000×7000; byte 19, a component's id, tells them apart.
+    const jpeg = (k: number) => {
+      const bytes = Uint8Array.from(
+        Buffer.from(
+          'ffd8ffc0001108 1b58 1b58 03 011100 021100 031100 ffd9'.replace(/ /g, ''),
+          'hex',
+        ),
       );
+      bytes[13] = k + 1;
+      return bytes;
+    };
+    const deckOf = (n: number, distinct: boolean, ext = 'gif') => {
+      const make = ext === 'gif' ? gif : jpeg,
+        images = Object.fromEntries(
+          Array.from({ length: n }, (_, i) => [`g${i}.${ext}`, { bytes: make(distinct ? i : 0) }]),
+        );
       const source = Array.from(
         { length: n },
-        (_, i) => `slide s${i} "Image ${i}"\nimage src="g${i}.gif" alt="a"`,
+        (_, i) => `slide s${i} "Image ${i}"\nimage src="g${i}.${ext}" alt="a"`,
       ).join('\n');
       return { name: 'gifs.draft', source, images };
     };
-    // Five distinct files: 245 megapixels, refused before any is decoded.
+    const notes = (d: ReturnType<typeof deckOf>) =>
+      budgetNotes(parseDeck(d.source, files, d.images)).map(n => `${n.level} ${n.message}`);
+    // Five distinct files: 245 megapixels, refused before any is decoded. `check` says so too.
     const started = performance.now();
     await expect(buildPdf([deckOf(5, true)])).rejects.toThrow(
       /past 200 megapixels, the budget of one export.*\[image-src\]/,
     );
     expect(performance.now() - started).toBeLessThan(5000);
+    expect(notes(deckOf(5, true))).toEqual([
+      expect.stringMatching(/^error .*a PDF of this deck decodes past 200 megapixels/),
+      expect.stringMatching(/^warning .*inspect --sheet decodes past/),
+    ]);
     // Twelve slides of one file decode it once: 49 megapixels, inside the budget.
     expect((await buildPdf([deckOf(12, false)])).pages).toBe(12);
+    // A PDF copies a JPEG's bytes and decodes none, and a slide's PNG decodes only its own
+    // image: five distinct 49-megapixel JPEGs (break-it R1, a deck of phone photos) print, and
+    // only the contact sheet, which decodes them all, is over.
+    const photos = deckOf(5, true, 'jpg');
+    expect((await buildPdf([photos])).pages).toBe(5);
+    expect(notes(photos)).toEqual([expect.stringMatching(/^warning .*inspect --sheet/)]);
   });
 
   it('never splits a quote: a continued slide draws it whole, once', async () => {

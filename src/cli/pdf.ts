@@ -27,7 +27,7 @@ import { formatSource } from '../dsl/syntax';
 import type { CodeFiles } from '../model/code-src';
 import { cliRootName, readCodeFiles, readImageFiles } from '../server/code-files';
 import type { ImageFiles } from '../model/image-file';
-import { deckImages, exportHref } from './slide-images';
+import { exportHref, imagesOf } from './slide-images';
 import { gitRoot } from '../server/file-session';
 import { FACES, type FaceId } from '../model/fonts';
 import { withState } from '../model/status';
@@ -184,7 +184,7 @@ async function deckSheets(input: PdfInput, fail: (lines: string[]) => never) {
     fail([`Limit: ${MAX_PAGES} pages in a PDF; the deck makes ${pages}. Use fewer build steps.`]);
   const title = deck.title || path.basename(input.name, '.draft'),
     { w, h } = deck.page,
-    href = await exportHref('pdf', deckImages(deck));
+    href = await exportHref('pdf', imagesOf(deck.slides));
   const sheets: Sheet[] = laid.slides.flatMap(l =>
     (l.steps.length ? l.steps.map((_, k) => k) : [undefined]).map(k => ({
       title: `${l.slide.title || l.name}${k === undefined ? '' : ` (${k + 1}/${l.steps.length})`}`,

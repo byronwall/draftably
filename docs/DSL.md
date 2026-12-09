@@ -1867,6 +1867,10 @@ Image files follow the rules of `src=` on code:
 - An image is at most 10 MB, 16,384 px on a side and 50 megapixels. A deck takes at most 100
   images and 50 MB of them in all.
 - The size comes from the file header. Pixels are never decoded.
+- One export decodes at most 200 megapixels of images, each distinct file once. It counts the
+  images it draws: a slide's PNG or SVG its own, a PDF and `inspect --sheet` every slide's. A PDF
+  copies a JPEG as it is and decodes none of it, so a deck of phone photos prints. `check` names
+  the image that takes the PDF or a slide past the budget as an error, and the sheet as a warning.
 - An SVG with a script, an event attribute (`onload=`), a `foreignObject`, a DOCTYPE or a
   reference to another file is refused. Export such a picture as PNG.
 - A missing or refused file is a `check` error that names the path, and the slide draws a

@@ -27,6 +27,7 @@ import { draw, FITS, qualityNotes, type Fit, type Metrics } from './variants';
 import { cliVersion, staleSkills } from './skill';
 import { svgSize } from './png';
 import { linkNotes, schemeNote, schemeNotes, svgHref } from './links';
+import { budgetNotes, exportHref, imagesOf } from './slide-images';
 import { updateNotice } from './update';
 import { printIcons, useInstalledIconSets } from './icon-sets';
 
@@ -395,6 +396,7 @@ async function checkDeck(file: string, source: string, tag: string, quiet: boole
             ? schemeNotes(b.model)
             : []),
       );
+  diagnostics.push(...budgetNotes(deck));
   // A continued slide's diagram is drawn once, on its first part.
   const drawn = new Set<string>();
   for (const l of laid.slides)
@@ -616,21 +618,22 @@ export async function main(argv: string[]): Promise<number> {
             throw new UsageError(`${path} has no slides; inspect it without #${target.slide}.`);
           const deck = parseDeck(source, codeFiles(path, source), imageFiles(path, source)),
             laid = await layoutDeck(deck);
-          const sheet = option(rest, '--sheet'),
-            { deckImages, exportHref } = await import('./slide-images'),
-            href = await exportHref(
-              sheet || option(rest, '--png') ? 'png' : 'svg',
-              deckImages(deck),
-            );
+          const sheet = option(rest, '--sheet');
           if (sheet) {
             if (target.slide) throw new UsageError('--sheet draws every slide; leave out #slide.');
+            const href = await exportHref('png', imagesOf(deck.slides));
             const { writePng } = await import('./png'),
               svg = deckSheetSvg(laid.slides, href),
               { w, h } = await writePng(svg, sheet, 0.25, embed(source), false);
             console.log(`Wrote ${sheet} (${w}×${h}, ${deckSize(laid.slides)}).`);
             return 0;
           }
+          // A slide's export draws, and so decodes, only its own images.
           const { layout, step } = pickLayout(laid, target.slide),
+            href = await exportHref(
+              option(rest, '--png') ? 'png' : 'svg',
+              imagesOf([layout.slide]),
+            ),
             draw = () => renderSlideSvg(layout, step, href);
           if (await maybePng(draw, rest, embed(source), true)) return 0;
           if (flag('--svg')) process.stdout.write(withSource(draw(), source));

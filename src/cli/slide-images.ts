@@ -10,7 +10,8 @@
 import { createHash } from 'node:crypto';
 import { dataUri, type ImageInfo } from '../model/image-file';
 import type { ImageBlock, ImageHref } from '../dsl/slide-blocks';
-import type { Deck } from '../dsl/slides';
+import type { Deck, Slide } from '../dsl/slides';
+import type { Diagnostic } from '../dsl/compile';
 import { fontFiles } from './raster-fonts';
 
 export type ExportKind = 'svg' | 'png' | 'pdf';
@@ -25,7 +26,11 @@ const VECTOR_PX = 2048;
  */
 export const DECODE_BUDGET = 200_000_000;
 
-/** The pixels `kind` decodes for one image: what resvg or the PDF writer must hold in memory. */
+/**
+ * The pixels `kind` decodes for one image: what resvg or the PDF writer must hold in memory.
+ * resvg decodes every raster it draws. PDFKit copies a JPEG's bytes as they are, and may decode
+ * a PNG (one with alpha). A GIF, and an SVG in a PDF, are turned into a PNG by resvg first.
+ */
 function decoded(img: ImageInfo, kind: ExportKind) {
   if (img.type === 'gif') return img.w * img.h;
   if (img.type === 'svg') {
@@ -33,7 +38,8 @@ function decoded(img: ImageInfo, kind: ExportKind) {
     const k = VECTOR_PX / Math.max(img.w, img.h);
     return Math.round(img.w * k) * Math.round(img.h * k);
   }
-  return kind === 'svg' || img.type === 'webp' ? 0 : img.w * img.h;
+  if (img.type === 'webp' || kind === 'svg') return 0;
+  return kind === 'pdf' && img.type === 'jpeg' ? 0 : img.w * img.h;
 }
 
 /** A file's identity: the same bytes under two `src=` spellings are one file. */
@@ -44,15 +50,16 @@ function keyOf(img: ImageInfo) {
   return key;
 }
 
-/** The image blocks of every slide of a deck. */
-export const deckImages = (deck: Deck) =>
-  deck.slides.flatMap(s => s.blocks.filter((b): b is ImageBlock => b.kind === 'image'));
+/** The image blocks of `slides`. */
+export const imagesOf = (slides: Slide[]) =>
+  slides.flatMap(s => s.blocks.filter((b): b is ImageBlock => b.kind === 'image'));
 
 /**
- * How an export of `kind` draws the images of `blocks`. Each distinct file is decoded at most once,
- * and an export whose files would decode past `DECODE_BUDGET` is refused before any is.
+ * The image that takes an export of `kind` past `DECODE_BUDGET`, or undefined. `blocks` are the
+ * images that export draws: a PDF and a contact sheet draw every slide's, a slide's PNG its own.
+ * Each distinct file is decoded once, so it counts once.
  */
-export async function exportHref(kind: ExportKind, blocks: ImageBlock[]): Promise<ImageHref> {
+function pastBudget(kind: ExportKind, blocks: ImageBlock[]) {
   const seen = new Set<string>();
   let total = 0;
   for (const b of blocks) {
@@ -61,11 +68,43 @@ export async function exportHref(kind: ExportKind, blocks: ImageBlock[]): Promis
     if (seen.has(key)) continue;
     seen.add(key);
     total += decoded(b.img, kind);
-    if (total > DECODE_BUDGET)
-      throw Error(
-        `Line ${b.line}: image src="${b.src}" takes the images this export decodes past ${DECODE_BUDGET / 1e6} megapixels, the budget of one export. Use smaller images, or fewer. [image-src]`,
-      );
+    if (total > DECODE_BUDGET) return b;
   }
+}
+
+const pastMessage = (b: ImageBlock, what: string) =>
+  `Image src="${b.src}" takes the images ${what} decodes past ${DECODE_BUDGET / 1e6} megapixels, the budget of one export. Use smaller images, or fewer.`;
+
+/**
+ * `check`'s note for each export the budget refuses, so `check` and the export agree: an error
+ * for the PDF and for a slide's PNG, a warning for the contact sheet (`inspect --sheet`), which
+ * draws every slide's images at once.
+ */
+export function budgetNotes(deck: Deck): Diagnostic[] {
+  const note = (
+    level: Diagnostic['level'],
+    b: ImageBlock | undefined,
+    what: string,
+    ids: string[],
+  ) => (b ? [{ level, code: 'image-src', message: pastMessage(b, what), line: b.line, ids }] : []);
+  const all = imagesOf(deck.slides);
+  return [
+    ...note('error', pastBudget('pdf', all), 'a PDF of this deck', []),
+    ...deck.slides.flatMap(s =>
+      note('error', pastBudget('png', imagesOf([s])), `a PNG of slide ${s.id}`, [s.id]),
+    ),
+    ...note('warning', pastBudget('png', all), 'inspect --sheet', []),
+  ];
+}
+
+/**
+ * How an export of `kind` draws the images of `blocks`, the images it draws (`imagesOf`). Each
+ * distinct file is decoded at most once, and an export whose files would decode past
+ * `DECODE_BUDGET` is refused before any is.
+ */
+export async function exportHref(kind: ExportKind, blocks: ImageBlock[]): Promise<ImageHref> {
+  const past = pastBudget(kind, blocks);
+  if (past) throw Error(`Line ${past.line}: ${pastMessage(past, 'this export')} [image-src]`);
   const { Resvg } = await import('@resvg/resvg-js'),
     cache = new Map<string, string | undefined>();
   const png = (img: ImageInfo, w: number, h: number) => {
