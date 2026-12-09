@@ -174,6 +174,12 @@ export async function compile(source: string, files?: CodeFiles): Promise<Scene>
   return withIcons(scene, m);
 }
 
+/** A slide's diagram (`src/dsl/slides.ts`): a model the slide layer changed, compiled as `compile` does. */
+export async function compileParsed(m: Model): Promise<Scene> {
+  const own = withOrgcharts(withMindmaps(m));
+  return withIcons(await compileFit(own), own);
+}
+
 /**
  * The scene with the data of every icon the file names, so each renderer draws from the diagram
  * alone. An icon no set has warns, with the closest names; its box keeps the room it reserved.

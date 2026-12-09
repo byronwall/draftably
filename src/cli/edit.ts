@@ -18,6 +18,7 @@ import {
   statements,
 } from '../dsl/source-edits';
 import { DslError, parseModel, printSource, readSource, type Statement } from '../dsl/syntax';
+import { hasSlides, parseDeck } from '../dsl/slides';
 
 const ID = /^[A-Za-z_][A-Za-z0-9_.-]*$/;
 
@@ -29,11 +30,21 @@ function find(source: string, target: string) {
   const s =
     kind === 'edge' || kind === 'action'
       ? edgeStatement(doc, id)
-      : (declaration(doc, id) ?? (kind ? undefined : edgeStatement(doc, id)));
+      : (declaration(doc, id) ?? (kind ? undefined : (edgeStatement(doc, id) ?? block(doc, id))));
   if (!s || (kind && s.command !== kind))
     throw new DslError(`No ${kind ?? 'node, group, edge or action'} ${id}.`);
   return { doc, s, id };
 }
+
+/** A `slide`, or a `text` block with its id written. */
+const block = (doc: ReturnType<typeof readSource>, id: string) =>
+  statements(doc).find(
+    s =>
+      (s.command === 'slide' || s.command === 'text') &&
+      s.args[0] &&
+      !s.args[0].quoted &&
+      s.args[0].value === id,
+  );
 
 /** Where a statement keeps its label among its arguments. */
 const labelAt = (s: Statement) => (s.command === 'edge' ? 4 : s.command === 'action' ? 2 : 1);
@@ -84,6 +95,11 @@ export function removeIds(source: string, ids: string[]) {
   for (const target of ids) {
     const { doc, s, id } = find(next, target);
     if (isEdge(s)) removeEdge(doc, id);
+    else if (s.command === 'slide')
+      throw new DslError(
+        `${id} is a slide: its lines run to the next slide line. Remove them in the source.`,
+        s.line,
+      );
     else if (s.body && s.command === 'group')
       throw new DslError(
         `${id} is a table: its rows live in its body. Remove its group line and body in the source.`,
@@ -106,19 +122,34 @@ export function renameId(source: string, from: string, to: string) {
   if (!ID.test(to)) throw new DslError(`${to} is not a valid id.`);
   const { doc, s: own } = find(source, from);
   // A table's rows and every `->` to them spell its id inside a body, which this rename can't reach.
-  const model = parseModel(source);
+  const objects = hasSlides(doc)
+    ? parseDeck(doc).slides.flatMap(x =>
+        x.blocks.flatMap(b => (b.kind === 'diagram' ? b.model.objects : [])),
+      )
+    : parseModel(source).objects;
   if (
     (own.command === 'group' && own.body) ||
-    model.objects.some(o => o.row?.ref === from || o.row?.ref?.startsWith(from + '.'))
+    objects.some(o => o.row?.ref === from || o.row?.ref?.startsWith(from + '.'))
   )
     throw new DslError(
       `${from} is a table or a row a table's -> names. Rename it in the source, with its body and every -> to it.`,
       own.line,
     );
-  if (declaration(doc, to) || edgeStatement(doc, to)) throw new DslError(`${to} is already used.`);
+  if (declaration(doc, to) || edgeStatement(doc, to) || block(doc, to))
+    throw new DslError(`${to} is already used.`);
+  // A slide's blocks are named after it: `why.diagram`, `why.text1`.
+  const slide = own.command === 'slide';
   for (const s of statements(doc)) {
     // Labels and other text are quoted; ids never are.
-    s.args = s.args.map(w => (!w.quoted && w.value === from ? bare(to) : w));
+    s.args = s.args.map(w =>
+      w.quoted
+        ? w
+        : w.value === from
+          ? bare(to)
+          : slide && w.value.startsWith(from + '.')
+            ? bare(to + w.value.slice(from.length))
+            : w,
+    );
     for (const key of ['in', 'root', 'answers', 'near'])
       if (getAttr(s, key)?.value === from) setAttr(s, key, bare(to));
   }
@@ -127,6 +158,8 @@ export function renameId(source: string, from: string, to: string) {
 
 /** The edited source, refused if it no longer parses. */
 function check(source: string) {
-  parseModel(source);
+  const doc = readSource(source);
+  if (hasSlides(doc)) parseDeck(doc);
+  else parseModel(doc);
   return source;
 }

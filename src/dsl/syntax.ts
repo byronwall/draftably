@@ -649,6 +649,15 @@ const FRAMES = ['box', 'soft', 'none'] as const;
 const COUNT_SYMBOL = /^[A-Za-z]{1,8}$/;
 const SIDES: PortSide[] = ['auto', 'left', 'right', 'top', 'bottom'];
 
+/** What to write instead of a slide word in a file with no slide line. */
+const SLIDE_WORDS: Record<string, string> = {
+  page: 'page sets the frame of slides. Add a slide line (slide id "title"), or remove the page line.',
+  deck: 'deck names a file of slides. Add a slide line, or write diagram "title" for a diagram.',
+  text: 'A text block belongs to a slide. Add a slide line above it (slide id "title").',
+  slide:
+    'This file is a slide deck, which this view cannot draw or edit yet. Draw a slide with draftably inspect file.draft#<slide> --png.',
+};
+
 /**
  * Parse and validate source. Throws `DslError` with a line number for the first problem. `files`
  * holds the text of the files `src=` names, read by the host; without it a `src=` node draws a
@@ -774,6 +783,14 @@ export function parseModel(source: string | SourceDoc, files?: CodeFiles): Model
       assert(!unique.has(key), `Duplicate declaration: ${key}. Edit the existing line instead.`);
       unique.add(key);
     };
+    // Slide words reach the model parser only in a file with no slide line; `src/dsl/slides.ts`
+    // reads them in a file that has one.
+    if (Object.hasOwn(SLIDE_WORDS, command))
+      fail(
+        SLIDE_WORDS[
+          doc.lines.some(l => l.kind === 'statement' && l.command === 'slide') ? 'slide' : command
+        ],
+      );
     // Only a code node takes a body; the node and group case says so for those two.
     assert(
       !s.body || command === 'node' || command === 'group',

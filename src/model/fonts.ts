@@ -25,7 +25,7 @@ import { FACES } from './font-faces';
 
 export type FaceId = keyof typeof FACES;
 
-const FALLBACK: Record<FontRole, string> = {
+export const FALLBACK: Record<FontRole, string> = {
   sans: 'Inter, Arial, sans-serif',
   serif: "'Source Serif 4', Georgia, serif",
   mono: "'JetBrains Mono', Menlo, Consolas, monospace",

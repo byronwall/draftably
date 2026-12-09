@@ -2,6 +2,7 @@
 import { fontFaceCss } from '../lib/font-data';
 import { resolveAppearance } from '../model/appearance';
 import type { Diagram } from '../model/types';
+import { slideFaces, slideSvg, type SlideLayout } from '../dsl/slides';
 import { renderSvg as writeSvg, type SvgOptions } from '../runtime/svg-renderer';
 
 export { accentPath, PHASE_TAB, sequenceBackdrop, type SvgOptions } from '../runtime/svg-renderer';
@@ -12,4 +13,12 @@ export function renderSvg(doc: Diagram, options: SvgOptions = {}): string {
     fontCss: fontFaceCss(resolveAppearance(doc.appearance), code, !!doc.layout.timelines?.length),
     ...options,
   });
+}
+
+/** A slide with its fonts embedded: its own faces, and the diagram's when it has one. */
+export function renderSlideSvg(layout: SlideLayout): string {
+  const diagram = layout.blocks.find(b => b.kind === 'diagram'),
+    look = diagram ? diagram.scene.look : layout.look,
+    code = !!diagram?.scene.objects.some(o => o.code);
+  return slideSvg(layout, fontFaceCss(look, code, false, slideFaces(layout)));
 }

@@ -14,12 +14,14 @@ import { staleLines } from '../dsl/stale';
 import { statusLabel, usedStatuses, withState } from '../model/status';
 import type { Diagram } from '../model/types';
 import { canonicalGeometry, projectScene } from '../dsl/project';
-import { DslError, formatSource } from '../dsl/syntax';
+import { DslError, formatSource, readSource } from '../dsl/syntax';
+import { sceneConflicts } from '../dsl/conflicts';
+import { hasSlides, layoutSlide, parseDeck, pickSlide } from '../dsl/slides';
 import { embedSvgSource, isImageName, readImageSource } from '../model/embed';
 import { inlineSources } from '../dsl/inline-sources';
 import { cliRootName, readCodeFiles } from '../server/code-files';
 import { gitRoot } from '../server/file-session';
-import { renderSvg } from './svg';
+import { renderSlideSvg, renderSvg } from './svg';
 import { draw, FITS, qualityNotes, type Fit, type Metrics } from './variants';
 import { cliVersion, staleSkills } from './skill';
 import { svgSize } from './png';
@@ -281,11 +283,19 @@ function drawnState(doc: Diagram, id: string | undefined) {
   return withState(doc, id);
 }
 
-/** Save `svg` as a PNG when `--png` is given, with `source` in it; true if it was. */
-async function maybePng(svg: () => string | Promise<string>, args: string[], source?: string) {
+/**
+ * Save `svg` as a PNG when `--png` is given, with `source` in it; true if it was. A slide draws
+ * at its page size and without the pixel strip, which would change the page's height.
+ */
+async function maybePng(
+  svg: () => string | Promise<string>,
+  args: string[],
+  source?: string,
+  slide = false,
+) {
   const out = option(args, '--png');
   if (!out) return false;
-  let scale = Number(option(args, '--scale') ?? 2);
+  let scale = Number(option(args, '--scale') ?? (slide ? 1 : 2));
   if (!(scale > 0 && scale <= 8)) throw new UsageError('--scale must be from 0 to 8.');
   const maxWidth = option(args, '--max-width');
   if (maxWidth !== undefined && !(Number(maxWidth) >= 1))
@@ -293,7 +303,8 @@ async function maybePng(svg: () => string | Promise<string>, args: string[], sou
   const drawing = await svg();
   if (maxWidth !== undefined) scale = Math.min(scale, Number(maxWidth) / svgSize(drawing).w);
   const { writePng } = await import('./png');
-  const { w, h } = await writePng(drawing, out, scale, source, !args.includes('--no-source-strip'));
+  const strip = !slide && !args.includes('--no-source-strip');
+  const { w, h } = await writePng(drawing, out, scale, source, strip);
   console.log(`Wrote ${out} (${w}×${h}).`);
   return true;
 }
@@ -311,8 +322,10 @@ async function checkFile(
   quiet: boolean,
   metrics?: MetricsOption,
 ) {
-  const source = await read(file),
-    scene = await compile(source, codeFiles(file, source));
+  const source = await read(file);
+  if (/\.draft$/i.test(file) && hasSlides(readSource(source)))
+    return checkDeck(file, source, tag, quiet);
+  const scene = await compile(source, codeFiles(file, source));
   const diagnostics = checkNotes(scene, linkNotes(scene, file));
   // Measure only a file that compiles cleanly; errors come first.
   const drawn =
@@ -333,6 +346,47 @@ async function checkFile(
     `${tag}${errors.length ? 'Problems' : warnings.length ? 'Warnings' : 'OK'}: ${counted(nodes, 'node')}, ${counted(scene.objects.length - nodes, 'group')}, ${counted(scene.edges.length, 'connection')}.`,
   );
   return errors.length ? 1 : 0;
+}
+
+/** `check` on a file of slides: each slide's fit, its arrangement and its diagram's notes. */
+async function checkDeck(file: string, source: string, tag: string, quiet: boolean) {
+  const deck = parseDeck(source, codeFiles(file, source));
+  const diagnostics: Diagnostic[] = [];
+  for (const slide of deck.slides) {
+    const layout = await layoutSlide(deck, slide);
+    diagnostics.push(...layout.diagnostics);
+    for (const b of layout.blocks)
+      if (b.kind === 'diagram') diagnostics.push(...sceneConflicts(b.scene));
+  }
+  const errors = diagnostics.filter(d => d.level === 'error'),
+    warnings = diagnostics.filter(d => d.level === 'warning');
+  for (const d of diagnostics) if (!quiet || d.level !== 'info') console.log(tag + describe(d));
+  console.log(
+    `${tag}${errors.length ? 'Problems' : warnings.length ? 'Warnings' : 'OK'}: ${counted(deck.slides.length, 'slide')}.`,
+  );
+  return errors.length ? 1 : 0;
+}
+
+/** What `inspect` prints for a slide: the page, the type it chose and each block's box. */
+const slideGeometry = (l: Awaited<ReturnType<typeof layoutSlide>>) => ({
+  slide: l.id,
+  page: l.page,
+  arrangement: l.arrangement,
+  type: Object.fromEntries(Object.entries(l.type).map(([k, v]) => [k, Math.round(v * 100) / 100])),
+  blocks: l.blocks.map(b => ({
+    id: b.id,
+    kind: b.kind,
+    x: Math.round(b.x),
+    y: Math.round(b.y),
+    w: Math.round(b.w),
+    h: Math.round(b.h),
+  })),
+});
+
+/** `file.draft#slide`: the file and the slide it names. */
+function slideTarget(file: string | undefined) {
+  const m = file ? /^(.*\.draft)#([^#]+)$/i.exec(file) : null;
+  return m ? { path: m[1], slide: m[2] } : { path: file, slide: undefined };
 }
 
 export async function main(argv: string[]): Promise<number> {
@@ -471,6 +525,23 @@ export async function main(argv: string[]): Promise<number> {
         return 0;
       }
       case 'inspect': {
+        const target = slideTarget(file);
+        if (
+          target.slide ||
+          (/\.draft$/i.test(file ?? '') && hasSlides(readSource(await read(file))))
+        ) {
+          const source = await read(target.path),
+            path = target.path!;
+          if (!hasSlides(readSource(source)))
+            throw new UsageError(`${path} has no slides; inspect it without #${target.slide}.`);
+          const deck = parseDeck(source, codeFiles(path, source)),
+            layout = await layoutSlide(deck, pickSlide(deck, target.slide)),
+            draw = () => renderSlideSvg(layout);
+          if (await maybePng(draw, rest, embed(source), true)) return 0;
+          if (flag('--svg')) process.stdout.write(withSource(draw(), source));
+          else console.log(JSON.stringify(slideGeometry(layout), null, flag('--json') ? 0 : 2));
+          return 0;
+        }
         const source = await read(file),
           scene = await compile(source, codeFiles(file!, source)),
           doc = drawnState(projectScene(scene), option(rest, '--state')),

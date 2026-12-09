@@ -7,7 +7,7 @@
  * heading, `**bold**`, `*italic*`, `` `code` ``, `[link](href)`, a reference `[phrase](@id)` and a
  * line anchor `{#id}` at the end of a line.
  */
-import { FACES, measureText, type FaceId } from './fonts';
+import { FACES, FALLBACK, measureText, type FaceId, type FontRole } from './fonts';
 
 export interface Style {
   bold?: true;
@@ -374,7 +374,9 @@ const esc = (s: string) =>
 
 const fontAttrs = (face: FaceId, size: number) => {
   const f = FACES[face];
-  return `font-family="${esc(f.family)}" font-size="${round(size)}" font-weight="${f.weight}"${f.style ? ` font-style="${f.style}"` : ''}`;
+  // Face ids start with their role (sans-, serif-, mono-), which names the fallback stack.
+  const stack = `'${f.family}', ${FALLBACK[face.split('-')[0] as FontRole]}`;
+  return `font-family="${esc(stack)}" font-size="${round(size)}" font-weight="${f.weight}"${f.style ? ` font-style="${f.style}"` : ''}`;
 };
 
 const round = (n: number) => Math.round(n * 100) / 100;

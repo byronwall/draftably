@@ -13,7 +13,8 @@ import path from 'node:path';
 import { renderSvg } from '../cli/svg';
 import { checkSource, compile } from '../dsl/compile';
 import { projectScene } from '../dsl/project';
-import { DslError } from '../dsl/syntax';
+import { hasSlides, layoutSlide, parseDeck, slideSvg } from '../dsl/slides';
+import { DslError, readSource } from '../dsl/syntax';
 import type { PdfOptions } from '../cli/pdf';
 import { readCodeFiles } from './code-files';
 import { createFileSession, type FileSession } from './file-session';
@@ -117,10 +118,19 @@ export function createWorkspace(root: string): Workspace {
   const thumbnail = (full: string, modified: number) => {
     const cached = thumbnails.get(full);
     if (cached?.modified === modified) return cached.svg;
-    const source = fs.readFileSync(full, 'utf8');
-    const svg = compile(source, readCodeFiles(source, full, root))
-      .then(scene => renderSvg(projectScene(scene)).replace(/<style>[\s\S]*?<\/style>/, ''))
-      .catch(() => null);
+    const source = fs.readFileSync(full, 'utf8'),
+      files = readCodeFiles(source, full, root),
+      doc = readSource(source);
+    // A deck shows its first slide, so the list has a picture of a file the editor cannot draw.
+    const draw = hasSlides(doc)
+      ? (async () => {
+          const deck = parseDeck(doc, files);
+          return slideSvg(await layoutSlide(deck, deck.slides[0]));
+        })()
+      : compile(source, files).then(scene =>
+          renderSvg(projectScene(scene)).replace(/<style>[\s\S]*?<\/style>/, ''),
+        );
+    const svg = draw.catch(() => null);
     thumbnails.set(full, { modified, svg });
     return svg;
   };

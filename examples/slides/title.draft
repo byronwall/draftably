@@ -1,0 +1,6 @@
+deck "Checkout rewrite"
+page 16:9
+theme ink
+
+slide open "Checkout rewrite"
+subtitle "Orders persist before payment · December 2026"

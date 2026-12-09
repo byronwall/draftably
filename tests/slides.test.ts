@@ -1,0 +1,187 @@
+import fs from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import {
+  hasSlides,
+  labelStep,
+  layoutSlide,
+  pageScale,
+  parseDeck,
+  slideSvg,
+  STEPS,
+} from '../src/dsl/slides';
+import { formatSource, parseModel, readSource } from '../src/dsl/syntax';
+import { removeIds, renameId, setFields } from '../src/cli/edit';
+import { layoutProse, readProse } from '../src/model/prose';
+
+const dir = 'examples/slides';
+const read = (name: string) => fs.readFileSync(`${dir}/${name}.draft`, 'utf8');
+const files = {
+  'queries/orders_report.sql': {
+    text: fs.readFileSync(`${dir}/queries/orders_report.sql`, 'utf8'),
+  },
+};
+
+const inside = (a: { x: number; y: number; w: number; h: number }, f: typeof a) =>
+  a.x >= f.x - 0.5 &&
+  a.y >= f.y - 0.5 &&
+  a.x + a.w <= f.x + f.w + 0.5 &&
+  a.y + a.h <= f.y + f.h + 0.5;
+const overlap = (a: { x: number; y: number; w: number; h: number }, b: typeof a) =>
+  a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+
+// Design tasks 1, 2 (without build), 4 and 7: the proof of milestone 1.
+describe.each(['title', 'why', 'opts', 'slow'])('task fixture %s', name => {
+  it('fits with no layout line, readable type and blocks that keep apart', async () => {
+    const source = read(name);
+    expect(source).not.toMatch(/^layout /m);
+    const deck = parseDeck(source, files),
+      layout = await layoutSlide(deck, deck.slides[0]);
+    expect(layout.diagnostics.filter(d => d.code === 'overflow' || d.level === 'error')).toEqual(
+      [],
+    );
+    const floor = 20 * pageScale(deck.page),
+      sizes = [...slideSvg(layout).matchAll(/font-size="([\d.]+)"/g)].map(m => Number(m[1]));
+    expect(sizes.length).toBeGreaterThan(0);
+    expect(Math.min(...sizes)).toBeGreaterThanOrEqual(floor - 0.01);
+    for (const b of layout.blocks) expect(inside(b, layout.frame), b.id).toBe(true);
+    for (const a of layout.blocks)
+      for (const b of layout.blocks)
+        if (a !== b) expect(overlap(a, b), `${a.id} ${b.id}`).toBe(false);
+    for (const b of layout.blocks)
+      if (b.kind === 'diagram') {
+        // The diagram is laid out at the slide's label step, never scaled after layout.
+        expect(b.scene.look.title.size).toBeCloseTo(layout.type.label, 6);
+        expect(layout.type.label).toBeGreaterThanOrEqual(labelStep(deck.page, deck.appearance));
+        expect(STEPS.map(x => x * pageScale(deck.page))).toContainEqual(layout.type.label);
+      }
+  });
+});
+
+describe('slides', () => {
+  it('reports overflow with the block id when twelve long bullets sit beside a diagram', async () => {
+    const deck = parseDeck(read('crowded')),
+      layout = await layoutSlide(deck, deck.slides[0]);
+    const over = layout.diagnostics.filter(d => d.code === 'overflow');
+    expect(over.map(d => d.ids)).toEqual([['crowded', 'points']]);
+    expect(over[0].message).toMatch(/points is \d+ px too tall at the floor size/);
+  });
+
+  it('gives each slide the lines after it, and names text blocks with no id', () => {
+    const deck = parseDeck(
+      [
+        'page 4:3',
+        'slide a "First"',
+        'subtitle "Under the first"',
+        'text <<MD',
+        '  # not a comment in a body',
+        'MD',
+        'node x "X"',
+        'slide b "Second"',
+        'text named "Heading" <<MD',
+        '  one',
+        'MD',
+        'text <<MD',
+        '  two',
+        'MD',
+        'node x "Another X"',
+        'layout b column',
+      ].join('\n'),
+    );
+    expect(deck.page).toMatchObject({ w: 1440, h: 1080 });
+    const [a, b] = deck.slides;
+    expect(a.subtitle).toBe('Under the first');
+    expect(b.subtitle).toBeUndefined();
+    expect(a.blocks.map(x => x.id)).toEqual(['a.text1', 'a.diagram']);
+    expect(b.blocks.map(x => x.id)).toEqual(['named', 'b.text2', 'b.diagram']);
+    expect(b.arrange?.mode).toBe('column');
+    // Nodes written inside a slide are local to it.
+    const labels = deck.slides.map(s =>
+      s.blocks.flatMap(x => (x.kind === 'diagram' ? x.model.objects.map(o => o.label) : [])),
+    );
+    expect(labels).toEqual([['X'], ['Another X']]);
+  });
+
+  it('leaves a file with no slide line to the diagram parser, which refuses slide words', () => {
+    for (const f of fs.readdirSync('examples').filter(n => n.endsWith('.draft')))
+      expect(hasSlides(readSource(fs.readFileSync(`examples/${f}`, 'utf8'))), f).toBe(false);
+    expect(() => parseModel('page 16:9\nnode a "A"')).toThrow(/Line 1: page sets the frame/);
+    expect(() => parseModel('text <<MD\n  - a\nMD')).toThrow(/belongs to a slide/);
+    expect(() => parseDeck('page a4\nslide x "X"')).toThrow(/Print pages \(a4\) come in a later/);
+  });
+
+  it('formats a deck without changing it, and keeps it through set, rm and mv', () => {
+    for (const name of ['why', 'opts', 'slow']) {
+      const source = read(name),
+        once = formatSource(source);
+      expect(formatSource(once)).toBe(once);
+      expect(parseDeck(once, files)).toEqual(parseDeck(source, files));
+    }
+    let next = setFields(read('why'), 'why', ['label=Orders come first']);
+    expect(parseDeck(next).slides[0].title).toBe('Orders come first');
+    next = renameId(next + 'order why why.diagram why.text1\n', 'why', 'persist');
+    expect(next).toMatch(/^slide persist "Orders come first"$/m);
+    expect(next).toMatch(/^order persist persist.diagram persist.text1$/m);
+    expect(parseDeck(next).slides[0].blocks.map(b => b.id)).toEqual([
+      'persist.diagram',
+      'persist.text1',
+    ]);
+    next = removeIds(read('opts').replace('text "One queue"', 'text queue "One queue"'), ['queue']);
+    expect(parseDeck(next).slides[0].blocks.map(b => b.id)).toEqual(['opts.text1']);
+    expect(() => removeIds(read('why'), ['why'])).toThrow(/is a slide/);
+  });
+
+  it('refuses a text body past its limit instead of laying it out', () => {
+    const body = Array.from({ length: 200 }, (_, i) => `  - point ${i}`).join('\n');
+    expect(() => parseDeck(`slide x "X"\ntext <<MD\n${body}\nMD`)).toThrow(/Limit: 120 lines/);
+  });
+});
+
+describe('prose wrapping', () => {
+  // Widths from the metric table at 20 px: `aaaa` is 4 × 562 / 1000 × 20 = 44.96 in Inter 400
+  // and 46.48 in Inter 700; a space is 5.62. Two words and a space take 95.54, three 146.12.
+  const lines = (body: string[], width: number) =>
+    layoutProse(readProse(body), width, { size: 20, heading: 22, tight: false }).lines.length;
+
+  it('breaks a paragraph by the measured words at three widths', () => {
+    const para = ['aaaa aaaa aaaa aaaa aaaa aaaa'];
+    expect(lines(para, 1000)).toBe(1);
+    expect(lines(para, 150)).toBe(2);
+    expect(lines(para, 100)).toBe(3);
+  });
+
+  it('measures bold in its own face and hangs a bullet', () => {
+    // 46.48 + 5.62 + 44.96 = 97.06.
+    expect(lines(['**aaaa** aaaa'], 97)).toBe(2);
+    expect(lines(['**aaaa** aaaa'], 98)).toBe(1);
+    // A bullet hangs by max(21, 11.26 + 9) = 21: 116 leaves 95 (one word a line), 121 leaves 100.
+    expect(lines(['- aaaa aaaa aaaa'], 116)).toBe(3);
+    expect(lines(['- aaaa aaaa aaaa'], 121)).toBe(2);
+  });
+
+  it('reads anchors, references and nesting', () => {
+    const items = readProse([
+      '  ## Why now',
+      '  - [Orders](@orders) write first {#first}',
+      '    - at most **3** tries',
+      '  1. numbered',
+      '',
+      '  A paragraph with *italic*, `code` and a [link](https://example.com).',
+    ]);
+    expect(items.map(i => [i.kind, i.level])).toEqual([
+      ['heading', 0],
+      ['bullet', 0],
+      ['bullet', 1],
+      ['number', 0],
+      ['para', 0],
+    ]);
+    expect(items[1]).toMatchObject({
+      anchor: 'first',
+      spans: [{ text: 'Orders', ref: 'orders' }, { text: ' write first' }],
+    });
+    expect(items[4].spans.filter(s => s.italic || s.code || s.href).map(s => s.text)).toEqual([
+      'italic',
+      'code',
+      'link',
+    ]);
+  });
+});
