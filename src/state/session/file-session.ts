@@ -317,6 +317,13 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
   }
   /** Text typed in the Source panel that is not the shown source yet: pending, or invalid. */
   const [sourceDraft, setDraft] = createSignal<string | null>(null);
+  /**
+   * Counts the versions of the file taken from outside: an open, a change on disk, a 409. A save
+   * of ours is not one. A count, since revision ids carry no order and a file can return to one.
+   */
+  let outside = 0;
+  /** `outside` when the Source draft started: the draft was typed against that version. */
+  let draftBase = 0;
 
   /** Editor state that is not in the file and survives each reprojection. */
   const viewState = () => {
@@ -495,6 +502,7 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
     diskSource = source;
     setLocal(source);
     diskRevision = revision;
+    outside++;
     resetHistory();
     // Ids the last local edits gave new objects do not carry into a source someone else wrote.
     pendingIds.clear();
@@ -613,6 +621,7 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
     diskSource = source;
     setLocal(source);
     diskRevision = revision;
+    outside++;
     resetHistory();
     batch(() => {
       state.setProposal(unsaved);
@@ -652,6 +661,7 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
     if (file !== state.info())
       return toast('Another file is open now, so your edit was not saved.');
     const ticket = ++typing;
+    if (sourceDraft() === null) draftBase = outside;
     setDraft(next);
     if (state.proposal()) return;
     if (next === localSource) {
@@ -670,6 +680,21 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
     }
     const scene = await showSource(next);
     if (!scene || ticket !== typing) return;
+    if (draftBase !== outside && state.info()?.file) {
+      // The file changed on disk since this draft started, so the draft never saw that version.
+      // Saved now, it would go out with the new revision and replace it with no 409. Hold it
+      // instead and show the file; the user keeps the file or saves the draft over it.
+      await settleSave();
+      // An older edit of ours that is held or failed needs the user first: only one edit can be
+      // held, so the draft stays a draft until that one is resolved.
+      if (ticket !== typing || file !== state.info() || pendingEdit()) return;
+      batch(() => {
+        state.setProposal(next);
+        setDraft(null);
+        void showSource(localSource);
+      });
+      return;
+    }
     const top = state.undoStack().at(-1);
     batch(() => {
       if (top?.burst !== burst)

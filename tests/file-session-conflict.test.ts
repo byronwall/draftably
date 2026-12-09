@@ -255,3 +255,69 @@ it('#761: the start page link keeps a file with a held edit open, with its actio
   expect(s.fileSession()).toBeNull();
   expect(await s.openFileSession('b.draft')).toBe(true);
 });
+
+const broken = 'diagram "Probe" version=1\nnode a "Mine\n';
+/** A server that takes every save and names its revisions s1, s2, … */
+const accepting = () => {
+  let saves = 0;
+  return server(async () => Response.json({ revision: `s${++saves}` }));
+};
+
+it('#762: an invalid Source draft fixed after an outside save is held, not saved over it', async () => {
+  const fs = accepting();
+  const s = await session();
+  await s.openFileSession('a.draft');
+  await settle(s);
+  await s.typeSource(broken, 1);
+  expect(s.sourceError()).not.toBeNull();
+  fs.push(src('Outside edit'), 'a2'); // another editor saves the file
+  await settle(s);
+  await s.typeSource(src('Mine'), 1); // the syntax is fixed
+  await s.settleSave();
+  await settle(s);
+  // The draft was typed against a1. Sent with base a2, the server would take it without a 409.
+  expect(fs.puts).toEqual([]);
+  expect(s.fileStatus()).toBe('conflict');
+  expect(s.conflictProposal()).toBe(src('Mine'));
+  expect(s.currentSource()).toBe(src('Outside edit'));
+  expect(s.sourceDraft()).toBeNull();
+  // The user decides: saving the edit over the file is then one explicit PUT.
+  s.saveProposalOverDisk();
+  await s.settleSave();
+  expect(fs.puts.map(p => [p.source, p.base])).toEqual([[src('Mine'), 'a2']]);
+});
+
+it('#762: a Source draft still being drawn when the file changes is held at the next key', async () => {
+  const fs = accepting();
+  const s = await session();
+  await s.openFileSession('a.draft');
+  await settle(s);
+  const typed = s.typeSource(src('Mine'), 1);
+  fs.push(src('Outside edit'), 'a2'); // arrives before the draft is drawn
+  await typed;
+  await settle(s);
+  await s.typeSource(src('Mine too'), 1);
+  await s.settleSave();
+  await settle(s);
+  expect(fs.puts).toEqual([]);
+  expect(s.conflictProposal()).toBe(src('Mine too'));
+  expect(s.currentSource()).toBe(src('Outside edit'));
+});
+
+it('#762: a Source draft is saved as before when only our own saves moved the file', async () => {
+  const fs = accepting();
+  const s = await session();
+  await s.openFileSession('a.draft');
+  await settle(s);
+  await s.typeSource(src('One'), 1);
+  await s.typeSource(broken, 1); // starts while the first save may still be in flight
+  await s.settleSave();
+  await s.typeSource(src('Two'), 1);
+  await s.settleSave();
+  await settle(s);
+  expect(s.fileStatus()).toBe('saved');
+  expect(fs.puts.map(p => [p.source, p.base])).toEqual([
+    [src('One'), 'a1'],
+    [src('Two'), 's1'],
+  ]);
+});
