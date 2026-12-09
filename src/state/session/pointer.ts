@@ -352,7 +352,8 @@ export function createPointer(
       begin('draw', e, canvas, { shape: current });
       return;
     }
-    if (waypoint && objectId) {
+    // A diagram file cannot store bends or label offsets, so those gestures never start there.
+    if (waypoint && objectId && !s.editsGoToFile()) {
       e.preventDefault();
       const index = Number(waypoint.waypoint);
       begin('waypoint', e, canvas, {
@@ -366,7 +367,7 @@ export function createPointer(
       });
       return;
     }
-    if (edgeLabel && e.altKey && objectId) {
+    if (edgeLabel && e.altKey && objectId && !s.editsGoToFile()) {
       e.preventDefault();
       begin('edge-label', e, canvas, {
         id: objectId,
@@ -710,7 +711,8 @@ export function createPointer(
         suppressDoubleClickUntil = performance.now() + 450;
         lastClick = null;
         if (g.kind === 'waypoint') s.removeWaypoint(g.id!, g.index!);
-        else if (g.kind === 'edge-click' && !g.onLabel) s.addWaypointAt(g.id!, g.start);
+        else if (g.kind === 'edge-click' && !g.onLabel && !s.editsGoToFile())
+          s.addWaypointAt(g.id!, g.start);
         else s.startInlineEdit(g.id!);
         return;
       }
@@ -827,7 +829,7 @@ export function createPointer(
     if (object?.kind === 'group' && onTimeline(s.doc, object.id!))
       return s.startInlineEdit(object.id!);
     if (object?.kind === 'edge') {
-      if (under.closest('[data-edge-label]')) s.startInlineEdit(object.id!);
+      if (under.closest('[data-edge-label]') || s.editsGoToFile()) s.startInlineEdit(object.id!);
       else s.addWaypointAt(object.id!, s.screenToWorld(e.clientX, e.clientY));
       return;
     }

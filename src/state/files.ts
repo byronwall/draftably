@@ -174,6 +174,8 @@ export async function insertImage(
 ) {
   // A draftably export opens as the diagram it was drawn from.
   if (!replaceId && !probed && (await openImageSource(file))) return;
+  if (activeSession().fileMode())
+    throw Error('Images are not available while editing a diagram file. It cannot store them.');
   if (!IMAGE_TYPES.test(file.type))
     throw Error(
       'Use a PNG, JPEG, WebP, or GIF image. SVG files are imported only as editable diagrams.',

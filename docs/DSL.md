@@ -2107,6 +2107,7 @@ Edits made in the Editor are written back to the file as readable statements:
 
 | In the Editor                                              | In the file                                                                      |
 | ---------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| ---------------------------------------------------------- | -------------------------------------------------------------------------------- |
 | Drag an object                                             | `near` the closest sibling it does not overlap; `nudge` if none.                 |
 | Drag a box past a sibling in a `row` or `column`           | The scope's `order` line, and no position line.                                  |
 | Drop a box in another container, or a step in another lane | `in=` on its line. A row or column also gets its `order` when the place differs. |
@@ -2117,6 +2118,7 @@ Edits made in the Editor are written back to the file as readable statements:
 | Drag a cell among its group's cells                        | The group's `order` line. **Span** in Inspector writes `span=`.                  |
 | Edit a table row or its `->` line                          | Refused: edit the group's body in the source.                                    |
 | Add, rename, connect, delete, recolor                      | `node`, `group` and `edge` declarations, with IDs from the label.                |
+| Make a connection, then type                               | The `edge` line; the text you type becomes its label.                            |
 | Color family or shade in Inspector                         | `color=` and `shade=` on the declaration.                                        |
 | Theme or padding in **Appearance**                         | The `theme` line; preset changes drop built-in `theme-color` lines.              |
 | Double-click the title or subtitle                         | The `diagram` title and the `subtitle` line.                                     |
@@ -2226,5 +2228,7 @@ the root has no frame.
 For a step-by-step way to remove a crossing, see [Fixing line crossings](#fixing-line-crossings).
 
 Checkpoints are unavailable while a file is open, because undo steps through the file's versions.
-Connection bends, label positions, start/end preferences and images are unavailable because the
-file cannot store them yet.
+Connection bends, label positions, start/end preferences and images are not offered while a file
+is open, because the file cannot store them yet. A double-click on a connection edits its label
+instead of adding a bend, bend handles do not appear, and **Start here**, **End here** and
+**Insert image…** (also by paste or drop) show a short "not available" message.
