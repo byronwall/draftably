@@ -1,0 +1,114 @@
+/**
+ * What leaves a browser when a diagram is reported: from the /report page and from the editor.
+ * The CLI's two ways out are held in cli-report.test.ts.
+ */
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { sendReport } from '../site/report/report';
+import { STOPWORDS } from '../src/dsl/garble-words';
+import { readReportLink } from '../src/lib/report-link';
+import { hideWords, type Copy } from '../src/lib/report-words';
+import { reportProblem } from '../src/state/report-problem';
+import type { ConfirmRequest } from '../src/state/session';
+
+const SOURCE = `diagram "Quarterly invoice reconciliation"
+# Finance owns the ledger.
+node ledger "Ledger database"
+node payments "Stripe webhooks"
+edge settle ledger -> payments "reconciles nightly"
+note "Retries every hour" near=payments
+`;
+const SYNTAX = new Set(['diagram', 'node', 'edge', 'note', 'near']);
+const PRIVATE = [...new Set(SOURCE.toLowerCase().match(/[a-z]{4,}/g))].filter(
+  w => !SYNTAX.has(w) && !STOPWORDS.has(w),
+);
+const leaked = (text: string) => {
+  const words = new Set(text.toLowerCase().match(/[a-z]+/g));
+  return PRIVATE.filter(w => words.has(w));
+};
+
+// One switch gives a hidden copy whose layout changed, which no small file gives on purpose.
+const editor = vi.hoisted(() => ({
+  changed: false,
+  asked: undefined as ConfirmRequest | undefined,
+}));
+vi.mock('../src/dsl/garble', async importActual => {
+  const real = await importActual<typeof import('../src/dsl/garble')>();
+  return {
+    garble: async (source: string) => {
+      const g = await real.garble(source);
+      return editor.changed ? { ...g, layout: { state: 'changed', moved: ['ledger'] } } : g;
+    },
+  };
+});
+vi.mock('../src/state/active-session', () => ({
+  activeSession: () => ({ currentSource: () => SOURCE, codeFiles: () => undefined }),
+}));
+vi.mock('../src/state/launch', () => ({
+  siteUrl: (path = '') => `https://site.test/${path}`,
+}));
+vi.mock('../src/state/ui', () => ({
+  confirmAction: (request: ConfirmRequest) => (editor.asked = request),
+}));
+vi.mock('../src/state/toast', () => ({ toast: () => {}, dismissToast: () => {} }));
+
+afterEach(() => {
+  editor.changed = false;
+  editor.asked = undefined;
+  vi.unstubAllGlobals();
+});
+
+/** The body the page posts for `copy`. */
+async function posted(copy: Copy) {
+  const bodies: string[] = [];
+  const refused = await sendReport(
+    { ...copy, marks: [], note: '', version: '1.0.0' },
+    'https://site.test',
+    (async (url: string, init: RequestInit) => {
+      expect(url).toBe('https://site.test/api/v1/reports');
+      bodies.push(String(init.body));
+      return new Response('{"id":"r1"}', { status: 201 });
+    }) as typeof fetch,
+  );
+  expect([refused, bodies.length]).toEqual([null, 1]);
+  return JSON.parse(bodies[0]) as Copy;
+}
+
+/** Press Report a problem, press `button` in its dialog, and read the page it opens. */
+async function handoff(button: 'main' | 'other') {
+  const opened: string[] = [];
+  vi.stubGlobal('window', { open: (url: string) => opened.push(url) });
+  await reportProblem();
+  // Nothing opens until the sender presses a button.
+  expect(opened).toEqual([]);
+  if (button === 'main') editor.asked!.onConfirm();
+  else editor.asked!.other!.run();
+  await vi.waitFor(() => expect(opened).toHaveLength(1));
+  const url = new URL(opened[0]);
+  expect(url.origin + url.pathname + url.search).toBe('https://site.test/report');
+  return (await readReportLink(url.hash))!;
+}
+
+describe('a report from a browser', () => {
+  it('posts hidden words from the page, and the original only when picked', async () => {
+    const { hidden, original } = await hideWords(SOURCE);
+    expect(original).toBeUndefined();
+    expect(leaked((await posted(hidden)).source)).toEqual([]);
+
+    editor.changed = true;
+    const changed = await hideWords(SOURCE);
+    expect(leaked((await posted(changed.hidden)).source)).toEqual([]);
+    expect(await posted(changed.original!)).toMatchObject({ source: SOURCE, layout: 'original' });
+  });
+
+  it('opens the page from the editor with hidden words in the fragment', async () => {
+    const hidden = await handoff('main');
+    expect(hidden.layout).toBe('same');
+    expect(leaked(hidden.source)).toEqual([]);
+    expect(editor.asked!.other).toBeUndefined();
+
+    editor.changed = true;
+    const asIs = await handoff('main');
+    expect([asIs.layout, leaked(asIs.source)]).toEqual(['changed', []]);
+    expect(await handoff('other')).toEqual({ source: SOURCE, layout: 'original' });
+  });
+});
