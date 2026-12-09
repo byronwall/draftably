@@ -19,9 +19,9 @@ const clamp = (z: number) => Math.min(ZOOM.max, Math.max(ZOOM.min, z));
 const round = (v: number) => Math.round(v * 10) / 10;
 
 const NOTES = {
-  same: 'Your words were replaced on this device. The layout is the same.',
+  same: 'Your words were replaced on this device. Numbers stay, and so does the layout.',
   changed:
-    'Your words were replaced on this device. That changed the layout a little, and you chose to send it as is.',
+    'Your words were replaced on this device. Numbers stay. This changed the layout a little, and you chose to send it as is.',
   original: 'This holds your original text, because you chose to send it.',
 };
 
@@ -266,8 +266,7 @@ export function Review(props: { copy: Copy; onReset: () => void }) {
         >
           <Show when={broken()}>
             <p class="report-broken">
-              This diagram cannot be drawn in the page. You can still send it with a note.{' '}
-              {drawing()!.diagnostics[0]?.message}
+              This page cannot draw this diagram. You can still send it with a note.
             </p>
           </Show>
           <div class="report-sheet">

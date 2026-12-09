@@ -238,5 +238,28 @@
       "site/docs/pages/mcp.md omits share_diagram and OAuth sign-in.",
       "Nothing deletes old mcp_calls rows, which hold diagram sources."
     ]
+  },
+  {
+    "title": "Diagram feedback pipeline",
+    "slug": "diagram-feedback",
+    "outcome": "completed",
+    "retired_at": "2026-12-09",
+    "summary": "The plan (PR 815) shipped as one stack of three layers: the report store, admin pages and MCP triage; the garbler and `draftably report`; and the /report page with marks and the editor's Report a problem. Changed from the plan: the CLI and the editor choose between the hidden copy and the original text before they open /report, because the page cannot get the original back from a hidden copy; /report loads no analytics; and Report a problem sits in the Help menu and the command palette. Reports are built but off until REPORTS and ADMIN_EMAILS are set and deployed. The planning files are at d24025ef.",
+    "reason": "Byron asked for the whole pipeline; the plan says the agent that ships the last milestone retires it.",
+    "documentation": [
+      "docs/SERVICE.md",
+      "docs/ARCHITECTURE.md",
+      "docs/CHECKS.md",
+      "site/docs/pages/report-a-diagram.md",
+      "site/legal/privacy.md",
+      "skills/draftably/SKILL.md"
+    ],
+    "revision": "d24025ef",
+    "follow_ups": [
+      "Turn reports on: set REPORTS and ADMIN_EMAILS in packages/service/wrangler.jsonc, deploy, and send one live report from the CLI.",
+      "Moving shapes on /report to show the wanted layout was left to a later decision.",
+      "A Playground link keeps its source after the #, and the site's Google Analytics tag may read it, which the privacy page does not say.",
+      "The /report page cannot draw a slide deck; it can only send one with a note."
+    ]
   }
 ]

@@ -44,6 +44,7 @@ const GROUPS: [string, string[]][] = [
       'themes',
       'import',
       'agent-skill',
+      'report-a-diagram',
       'examples',
     ],
   ],
