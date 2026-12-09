@@ -2,6 +2,7 @@
  * What leaves a browser when a diagram is reported: from the /report page and from the editor.
  * The CLI's two ways out are held in cli-report.test.ts.
  */
+import { runInNewContext } from 'node:vm';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { sendReport } from '../site/report/report';
 import { STOPWORDS } from '../src/dsl/garble-words';
@@ -9,6 +10,7 @@ import { readReportLink } from '../src/lib/report-link';
 import { hideWords, type Copy } from '../src/lib/report-words';
 import { reportProblem } from '../src/state/report-problem';
 import type { ConfirmRequest } from '../src/state/session';
+import { analytics } from '../vite.config';
 
 const SOURCE = `diagram "Quarterly invoice reconciliation"
 # Finance owns the ledger.
@@ -110,5 +112,25 @@ describe('a report from a browser', () => {
     const asIs = await handoff('main');
     expect([asIs.layout, leaked(asIs.source)]).toEqual(['changed', []]);
     expect(await handoff('other')).toEqual({ source: SOURCE, layout: 'original' });
+  });
+
+  // Google's script reads the whole address, and a handed-over diagram is in the fragment.
+  it('never loads Google Analytics on /report', () => {
+    const tags = (analytics('G-TEST')!.transformIndexHtml as () => { children: string }[])();
+    const scripts = (pathname: string) => {
+      const added: unknown[] = [];
+      const document = {
+        createElement: () => ({}),
+        head: { appendChild: (n: unknown) => added.push(n) },
+      };
+      // In a browser `window` is the global object, so `window.gtag` is also `gtag`.
+      runInNewContext(`var window=globalThis;${tags[0].children}`, {
+        location: { pathname },
+        document,
+      });
+      return added.length;
+    };
+    expect(['/report', '/report/', '/draftably/report'].map(scripts)).toEqual([0, 0, 0]);
+    expect(scripts('/play/')).toBe(1);
   });
 });
