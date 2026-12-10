@@ -157,7 +157,8 @@ export function KeptPlacements() {
               >
                 Release all
               </button>
-              <Show when={kept().released}>
+              {/* In a preview, Discard takes a release back: file Undo cannot reach it. */}
+              <Show when={kept().released && !s.layoutPreview()}>
                 <button type="button" class="kept-link" onClick={() => void s.undoRelease()}>
                   Undo
                 </button>
