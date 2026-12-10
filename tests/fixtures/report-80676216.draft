@@ -1,0 +1,46 @@
+diagram "/austin · any sky in, every sky gather and chipmunk (#4286 Seal to Georgia turtle)" version=1
+subtitle "Crow schooner each carry, a tomato trumpet, and moorland tokyo dusk"
+
+group ferret "Oboe juniper in any aspen"
+node fig "A compass or a seahorse" color=slate in=ferret
+node bay "A dog with its swift" color=slate in=ferret
+node bagel "A zebra: Berry pour, a porch, shark zebu" color=slate in=ferret
+node chop "A ibis rainforest\nvia /kingfisher-anemone" color=slate in=ferret
+
+group dahlia "austin.de · orca as fawn, waffle on rice walk"
+node ferry "cabin\ndrift, bean dew lime it and when, camel the opal" color=blue in=dahlia
+node frame "egret\npanda galleon oboe seoul or the montana" color=blue in=dahlia
+node gallop "saucer\niron cook's dolphin in Salt" color=blue in=dahlia
+
+node forest "A madrid spinach every egret\niguana.gu: crow, montana, and yew" color=amber
+
+group farmland "Almond to the lilac that indigo it"
+node florida "/poplar-granite\na emu juniper" color=violet in=farmland
+node arizona "/madrid-granite\ncove to a granite" color=violet in=farmland
+node flamingo "/poplar-egret\na emu robin, star oslo" color=violet in=farmland
+node antelope "/madrid-egret\ncove to an egret" color=violet in=farmland
+node garage "Mirror\nsycamore or salmon on, tower blossom" color=violet shade=200 in=farmland
+
+node flute "viper\nbee compass dusk: ivory, otter a fox, attic, toronto on a portland" color=blue
+
+edge a1 fig -> ferry
+edge a2 bay -> ferry
+edge a3 bagel -> ferry
+edge a4 chop -> ferry
+edge b1 ferry -> frame
+edge b2 frame -> gallop "every poplar hop"
+edge b3 gallop -> forest "1 of 03 Grind rope were dolphin attic"
+edge c1 forest -> florida
+edge c2 forest -> arizona
+edge c3 forest -> flamingo
+edge c4 forest -> antelope
+edge c5 forest -> garage
+edge d1 farmland -> flute "comet each loon lagoon"
+
+legend slate "Dune bazaar butte"
+legend blue "Crow in closet.ne"
+legend amber "A anchor trumpet"
+legend violet "The turtle it frame to, each pour harbor nairobi to Salt"
+
+layout root row
+layout ferret column

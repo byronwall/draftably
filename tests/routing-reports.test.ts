@@ -1,0 +1,58 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { compile } from '../src/dsl/compile';
+import { projectScene, visibleRects } from '../src/dsl/project';
+import { computeRoutes } from '../src/model/routes';
+import type { Point } from '../src/model/types';
+
+// Diagram report 80676216dbab (2026-12-10), as sent with its words hidden.
+const report = readFileSync(path.join(__dirname, 'fixtures/report-80676216.draft'), 'utf8');
+
+async function drawn(text: string) {
+  const doc = projectScene(await compile(text)),
+    { vg, rects } = visibleRects(doc),
+    { routes } = computeRoutes(doc, vg, rects, { previous: [] });
+  return new Map(routes.map(r => [r.id, r]));
+}
+
+/** Whether two orthogonal paths cross: an upright and a level segment meet inside both. */
+function cross(p: Point[], q: Point[]) {
+  const segs = (ps: Point[]) => ps.slice(1).map((b, i) => [ps[i], b] as const);
+  return segs(p).some(([a, b]) =>
+    segs(q).some(([c, d]) => {
+      const [v, h] =
+        Math.abs(a.x - b.x) < 0.01
+          ? [
+              [a, b],
+              [c, d],
+            ]
+          : [
+              [c, d],
+              [a, b],
+            ];
+      if (Math.abs(v[0].x - v[1].x) > 0.01 || Math.abs(h[0].y - h[1].y) > 0.01) return false;
+      const x = v[0].x,
+        y = h[0].y;
+      return (
+        x > Math.min(h[0].x, h[1].x) + 0.5 &&
+        x < Math.max(h[0].x, h[1].x) - 0.5 &&
+        y > Math.min(v[0].y, v[1].y) + 0.5 &&
+        y < Math.max(v[0].y, v[1].y) - 0.5
+      );
+    }),
+  );
+}
+
+describe('routes from live diagram reports', () => {
+  it('fans four lines from a column group into one side of their target (#849)', async () => {
+    // The sender expected a3 to leave bagel's right like its siblings, not detour over the
+    // group's top, and with a little more room to enter ferry lower with no crossing.
+    const routes = await drawn(report),
+      fan = ['a1', 'a2', 'a3', 'a4'].map(id => routes.get(id)!);
+    for (const r of fan) expect([r.id, r.fromSide, r.toSide]).toEqual([r.id, 'right', 'left']);
+    for (const [i, r] of fan.entries())
+      for (const q of fan.slice(i + 1))
+        expect(cross(r.points, q.points), r.id + '×' + q.id).toBe(false);
+  });
+});
