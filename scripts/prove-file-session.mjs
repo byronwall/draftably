@@ -116,6 +116,38 @@ try {
     /^near payments orders side=below gap=\d+/m.test(read()),
   );
 
+  // 2b. A port clicks to add a connected shape and drags to connect to an existing one.
+  const port = async (id, side) =>
+    center(
+      await page
+        .locator(`[data-id="${id}"] .port-mark[data-port="${side}"] .port-hit`)
+        .first()
+        .boundingBox(),
+    );
+  await page.mouse.click(...center(await box(page, 'orders')));
+  const counts = () => ({ nodes: inspect().nodes.length, edges: inspect().routes.length });
+  const was = counts();
+  await page.mouse.click(...(await port('orders', 'right')));
+  await page.keyboard.press('Escape');
+  check('a click on a port saved', await settled(page));
+  check(
+    'a click on a port added a connected shape',
+    counts().nodes === was.nodes + 1 && counts().edges === was.edges + 1,
+    JSON.stringify([was, counts()]),
+  );
+  const joined = counts();
+  const target = await box(page, 'payments');
+  await page.mouse.click(...center(await box(page, 'orders')));
+  await drag(page, await port('orders', 'bottom'), center(target));
+  await page.keyboard.press('Escape');
+  check('a drag from a port saved', await settled(page));
+  check(
+    'a drag from a port connected to the shape under it',
+    counts().nodes === joined.nodes && counts().edges === joined.edges + 1,
+    JSON.stringify([joined, counts()]),
+  );
+
+  await page.mouse.click(...center(await box(page, 'payments')));
   // Inspect the rule just written by the drag, without changing the file or drawing.
   const beforeInspection = read();
   if (!(await page.getByRole('complementary', { name: 'Inspector' }).isVisible()))

@@ -641,17 +641,17 @@ for (const name of only) {
         return e?.closest('.canvas-chrome') ? e.getAttribute('class') : e?.tagName;
       };
       return {
-        handle: hit('.resize-handle[data-resize="se"]'),
-        port: hit('.port[data-port="right"]'),
+        handle: hit('.handle-mark[data-resize="se"]'),
+        port: hit('.port-mark[data-port="right"]'),
       };
     });
     check(
       'editor: ports and resize handles of a body node sit above the body',
-      hits.handle === 'resize-handle' && hits.port?.includes('port'),
+      hits.handle === 'handle-mark' && hits.port?.includes('port'),
       hits,
     );
     const se = await ev(() =>
-      rect(editor.shadowRoot.querySelector('.canvas-chrome .resize-handle[data-resize="se"]')),
+      rect(editor.shadowRoot.querySelector('.canvas-chrome .handle-mark[data-resize="se"]')),
     );
     const width = await ev(() => editor.editor.geometry().nodes.api.width);
     await tab.mouse.move(se.x + se.w / 2, se.y + se.h / 2);
