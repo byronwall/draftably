@@ -59,6 +59,14 @@ describe('vary', () => {
     expect(after.filter((l, i) => l !== before[i])).toEqual([changes[0].after]);
   });
 
+  it('drops fit= only from a line it changes', () => {
+    const file = 'node a "A"\nlayout root flow direction=right fit=slide\n';
+    const set = (direction: string) =>
+      applyEdits(file, [{ kind: 'layout', scope: 'root', attrs: { direction } }]).source;
+    expect(set('right')).toBe(file);
+    expect(set('down')).toContain('layout root flow direction=down\n');
+  });
+
   it('adds a routing line after the layout lines', () => {
     const { source, changes } = applyEdits(SOURCE, [
       { kind: 'routing', attrs: { 'crossing-penalty': '900' } },
@@ -158,14 +166,22 @@ node b "Second part" in=req`,
       bends: 0,
       length: 0,
       warnings: 0,
+      faults: 0,
+      conflicts: 0,
+      pairs: 0,
       moved: 0,
     });
     const tall = m(700, 1000);
     expect(improves(m(1200, 700), tall)).toBe(false);
     expect(improves(m(1200, 700), tall, 'slide')).toBe(true);
     expect(improves(m(1200, 700, 1), tall, 'slide')).toBe(false);
-    // Sprawl: the right shape, but three times the room.
+    // Sprawl: the right shape, but three times the room. Clearing a fault does not buy it either.
     expect(improves(m(1800, 1000), m(900, 600), 'slide')).toBe(false);
+    expect(improves(m(1800, 1000), { ...m(900, 600), faults: 1 }, 'slide')).toBe(false);
+    // Four stranded boxes cleared do not buy one new conflict, or one more crossing pair.
+    const far = { ...m(900, 600), faults: 4 };
+    expect(improves({ ...m(900, 600), faults: 1, conflicts: 1 }, far)).toBe(false);
+    expect(improves({ ...m(900, 600), pairs: 1 }, far)).toBe(false);
   });
 
   it('prefers straight lines and a much tighter drawing over a closer --fit shape', () => {
@@ -176,6 +192,9 @@ node b "Second part" in=req`,
       bends,
       length,
       warnings: 0,
+      faults: 0,
+      conflicts: 0,
+      pairs: 0,
       moved: 0,
     });
     // A chain that loses its dogleg turns tall: still better for a slide (#601).

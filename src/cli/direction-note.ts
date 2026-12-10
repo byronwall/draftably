@@ -9,14 +9,19 @@
  */
 import { compile, type Diagnostic } from '../dsl/compile';
 import { parseModel } from '../dsl/syntax';
-import { applyEdits, draw, shapeOf, straighter } from './variants';
+import { applyEdits, draw, shapeOf, straighter, type CheckContext } from './variants';
 
 type Drawn = Awaited<ReturnType<typeof draw>>;
 
-export async function directionNotes(source: string, drawn: Drawn): Promise<Diagnostic[]> {
+export async function directionNotes(
+  source: string,
+  drawn: Drawn,
+  context: CheckContext = {},
+): Promise<Diagnostic[]> {
   const root = parseModel(source).layouts.find(l => l.scope === 'root');
   if (!root) return [];
-  if (root.direction !== 'down' && root.direction !== 'right') return chainNote(source, drawn);
+  if (root.direction !== 'down' && root.direction !== 'right')
+    return chainNote(source, drawn, context);
   const lines = source.split('\n'),
     text = lines[root.line - 1] ?? '',
     other = root.direction === 'down' ? 'right' : 'down';
@@ -24,7 +29,7 @@ export async function directionNotes(source: string, drawn: Drawn): Promise<Diag
   lines[root.line - 1] = text.replace(/\bdirection=(down|right)\b/, `direction=${other}`);
   let alt: Drawn['metrics'];
   try {
-    alt = (await draw(lines.join('\n'))).metrics;
+    alt = (await draw(lines.join('\n'), context)).metrics;
   } catch {
     return [];
   }
@@ -43,7 +48,11 @@ export async function directionNotes(source: string, drawn: Drawn): Promise<Diag
 }
 
 /** The note for a root with no direction: an unbranched chain through groups, drawn straight. */
-async function chainNote(source: string, drawn: Drawn): Promise<Diagnostic[]> {
+async function chainNote(
+  source: string,
+  drawn: Drawn,
+  context: CheckContext = {},
+): Promise<Diagnostic[]> {
   const shape = shapeOf(await compile(source));
   if (!shape.chain || !shape.groups || shape.fixed) return [];
   const { source: next, changes } = applyEdits(source, [
@@ -53,7 +62,7 @@ async function chainNote(source: string, drawn: Drawn): Promise<Diagnostic[]> {
   if (changes.length !== 1 || !change.line || !change.after) return [];
   let alt: Drawn['metrics'];
   try {
-    alt = (await draw(next)).metrics;
+    alt = (await draw(next, context)).metrics;
   } catch {
     return [];
   }

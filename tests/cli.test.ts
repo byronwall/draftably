@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { main } from '../src/cli/main';
+import { readImageSource } from '../src/model/embed';
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'draftably-cli-'));
 afterEach(() => vi.restoreAllMocks());
@@ -103,6 +104,48 @@ describe('indented members', () => {
     await run('format', file, '--write');
     await run('format', file, '--write');
     expect((await run('check', file)).out).toContain('add in=callers to put b in group callers.');
+  });
+});
+
+describe('vary', () => {
+  it('counts the warnings check --metrics prints, and never writes direction= beside fit=', async () => {
+    const chain = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'],
+      file = write(
+        'chain.draft',
+        [
+          ...chain.map(id => `node ${id} "Step ${id}"`),
+          ...chain.slice(1).map((id, i) => `edge e${i} ${chain[i]} -> ${id}`),
+          'layout root flow direction=right fit=slide',
+        ].join('\n') + '\n',
+      ),
+      out = path.join(dir, 'chain.out');
+    await run('vary', file, '--fit', 'slide', '--try', 'direction', '--out', out);
+    const { variants } = JSON.parse(fs.readFileSync(path.join(out, 'variants.json'), 'utf8')),
+      check = await run('check', file, '--metrics', '--fit', 'slide');
+    // The file as written draws wide: check warns about its direction and its shape.
+    expect(variants[0].metrics.warnings).toBe(check.out.match(/^warning/gm)!.length);
+    expect(variants[0].metrics.warnings).toBeGreaterThanOrEqual(2);
+    for (const v of variants.slice(1))
+      for (const line of v.lines) expect(line.after).not.toMatch(/fit=/);
+  });
+
+  it('writes a variant PNG that holds the src= code, so it reopens without the code file', async () => {
+    const from = 'examples/code-from-file',
+      sql = fs.readFileSync(`${from}/queries/orders.sql`, 'utf8'),
+      file = write('code/orders.draft', fs.readFileSync(`${from}/orders-report.draft`, 'utf8')),
+      out = path.join(dir, 'code.out');
+    write('code/queries/orders.sql', sql);
+    await run('vary', file, '--fit', 'slide', '--try', 'direction=down', '--out', out);
+    const { variants } = JSON.parse(fs.readFileSync(path.join(out, 'variants.json'), 'utf8')),
+      row = variants[1].metrics,
+      png = path.join(dir, 'code-alone/v1.png');
+    fs.mkdirSync(path.dirname(png));
+    fs.copyFileSync(path.join(out, 'v1.png'), png);
+    const check = await run('check', png, '--metrics', '--fit', 'slide');
+    expect(check.out).toContain(`Metrics: ${row.width}×${row.height} `);
+    expect(check.out).toContain(`, ${row.warnings} warnings.`);
+    // Line 4 is the first line the node reads.
+    expect(await readImageSource(fs.readFileSync(png))).toContain(sql.split('\n')[3]);
   });
 });
 

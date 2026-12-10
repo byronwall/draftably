@@ -36,7 +36,7 @@ edge bc b -> c kind=async
 layout root engine=compound-spring aspect=1.6 fit=slide`;
     const [note] = await directionNotes(spring, await draw(spring));
     expect(note?.message).toMatch(
-      /`layout root engine=compound-flow aspect=1\.6 fit=slide direction=right` draws it straight: 0 bends instead of [2-9]/,
+      /`layout root engine=compound-flow aspect=1\.6 direction=right` draws it straight: 0 bends instead of [2-9]/,
     );
     const branched = `${spring}\nnode d "Side"\nedge ad a -> d`;
     expect(await directionNotes(branched, await draw(branched))).toEqual([]);

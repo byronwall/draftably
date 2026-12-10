@@ -273,12 +273,20 @@ export function sceneConflicts(scene: Scene, work?: number): Diagnostic[] {
         ids: [],
       },
     ];
-  return [
-    ...findConflicts(scene, doc, rects, routes),
-    ...noteConflicts(scene, doc, rects, routes),
-    ...flowSideNotes(scene, doc, rects, routes),
-  ];
+  return drawnConflicts(scene, doc, rects, routes);
 }
+
+/** `sceneConflicts` for a caller that has already projected and routed the scene. */
+export const drawnConflicts = (
+  scene: Scene,
+  doc: Diagram,
+  rects: Map<string, Rect>,
+  routes: DrawnRoute[],
+): Diagnostic[] => [
+  ...findConflicts(scene, doc, rects, routes),
+  ...noteConflicts(scene, doc, rects, routes),
+  ...flowSideNotes(scene, doc, rects, routes),
+];
 
 /** An anchored note with no clear spot beside its object, so it covers part of the drawing. */
 function noteConflicts(

@@ -5,6 +5,7 @@
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { inlineSources } from '../dsl/inline-sources';
 import { formatSource } from '../dsl/syntax';
 import {
   applyEdits,
@@ -160,7 +161,12 @@ export interface RunOptions extends VaryOptions {
 /** Generate, measure and write variants of `file`. */
 export async function runVary(file: string, source: string, opts: RunOptions) {
   // A drawing too wide for a page column is ranked for a slide shape unless --fit says otherwise.
-  if (!opts.fit && !opts.axes?.length && !opts.grid && tooWide((await draw(source)).metrics)) {
+  if (
+    !opts.fit &&
+    !opts.axes?.length &&
+    !opts.grid &&
+    tooWide((await draw(source, opts.check)).metrics)
+  ) {
     opts = { ...opts, fit: 'slide' };
     console.error(
       'The drawing is too wide for a page column, so variants are ranked for --fit slide.',
@@ -186,7 +192,8 @@ export async function runVary(file: string, source: string, opts: RunOptions) {
         d.svg,
         path.join(dir, `${id}.png`),
         2,
-        opts.noSource ? undefined : formatSource(d.source),
+        // With `src=` code inlined, as every export has it, so the PNG reopens as drawn.
+        opts.noSource ? undefined : formatSource(inlineSources(d.source, opts.check?.files)),
       ),
     ),
   ]);

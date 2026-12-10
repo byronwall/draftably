@@ -10,7 +10,8 @@ import { timelineRoutes } from '../model/graph';
 import { computeRoutes, type DrawnRoute } from '../model/routes';
 import type { Rect } from '../model/types';
 import { compile, type Diagnostic, type Scene } from '../dsl/compile';
-import { findConflicts, sceneConflicts } from '../dsl/conflicts';
+import { drawnConflicts, sceneConflicts } from '../dsl/conflicts';
+import type { CodeFiles } from '../model/code-src';
 import { projectScene, visibleRects } from '../dsl/project';
 import { declaration, layoutStatement, statements } from '../dsl/source-edits';
 import { ExplorerLab } from '../engines/explorer-engine';
@@ -51,8 +52,17 @@ export interface Metrics {
   crossings: number;
   bends: number;
   length: number;
-  /** Warnings `check` would print: layout diagnostics and drawing conflicts. */
+  /** How many warnings `check --metrics` prints for this drawing, with the run's `--fit`. */
   warnings: number;
+  /**
+   * What counts against it when ranking: those warnings, less the ones about its shape and
+   * crossings (ranked by their own measures), plus each soft group drawn in pieces.
+   */
+  faults: number;
+  /** The faults that are not about distance: a long line saved never buys one of these. */
+  conflicts: number;
+  /** Pairs of connections that cross, as `check` lists them. */
+  pairs: number;
   /** Mean distance, in px, each box moved from where the current file draws it. */
   moved: number;
 }
@@ -117,6 +127,13 @@ function merged(s: Statement, attrs: Record<string, string | null>, recipe?: str
     else if (key === 'engine') next.attrs.unshift([key, bare(value)]);
     else next.attrs.push([key, bare(value)]);
   }
+  // A stated direction keeps `fit=` from turning the drawing, so no rewritten line holds both.
+  if (
+    printStatement(next) !== printStatement(s) &&
+    next.command === 'layout' &&
+    next.attrs.some(([k, v]) => k === 'direction' && v.value !== 'auto')
+  )
+    next.attrs = next.attrs.filter(([k]) => k !== 'fit');
   return next;
 }
 
@@ -751,8 +768,25 @@ const centers = (rects: Map<string, Rect>) => {
   );
 };
 
+/** What `check` reads besides the source, so a variant is drawn and judged as the file is. */
+export interface CheckContext {
+  /** The files `src=` lines name. */
+  files?: CodeFiles;
+  /** Notes about the file on disk, such as a broken link. Layout lines don't change them. */
+  fileNotes?: Diagnostic[];
+  /** `--fit`, for the aspect warning. */
+  fit?: Fit;
+}
+
+/** Warnings the ranking already weighs by a measure: the target shape and the crossing count. */
+const MEASURED = new Set(['aspect', 'fit-direction', 'crossing']);
+/** Warnings that a line or box sits far off, which `improves` never trades a conflict for. */
+const DISTANCE = new Set(['stranded', 'detour']);
+
 interface Drawn {
   metrics: Omit<Metrics, 'moved'>;
+  /** Every note `check --metrics` gives the drawing, bar its advice about other layouts. */
+  notes: Diagnostic[];
   routes: DrawnRoute[];
   rects: Map<string, Rect>;
   /** Node ids, for the per-node checks. */
@@ -764,20 +798,13 @@ interface Drawn {
 }
 
 /** Compile, route and draw `source` as the CLI does, and measure the drawing. */
-export async function draw(source: string): Promise<Drawn> {
-  const scene = await compile(source);
+export async function draw(source: string, context: CheckContext = {}): Promise<Drawn> {
+  const scene = await compile(source, context.files);
   const errors = scene.diagnostics.filter(d => d.level === 'error');
   if (errors.length) throw Error(errors.map(d => d.message).join(' '));
   const doc = projectScene(scene),
     { vg, rects } = visibleRects(doc),
     { routes, result } = computeRoutes(doc, vg, rects, { previous: [] });
-  // A soft group drawn in pieces no longer reads as one group, so it counts against a variant
-  // even though `check` only notes it. `fit-direction` only says the stated direction keeps the
-  // drawing wide; the measured aspect already ranks that, so it does not count twice.
-  const warnings =
-    scene.diagnostics.filter(
-      d => (d.level === 'warning' && d.code !== 'fit-direction') || d.code === 'soft-split',
-    ).length + findConflicts(scene, doc, rects, routes).length;
   const onChart = timelineRoutes(doc, rects),
     drawnBends = onChart.reduce((n, r) => n + r.points.length - 2, 0),
     drawnLength = onChart.reduce(
@@ -791,20 +818,41 @@ export async function draw(source: string): Promise<Drawn> {
   const svg = renderSvg(doc);
   const size = /width="(\d+(?:\.\d+)?)" height="(\d+(?:\.\d+)?)"/.exec(svg)!;
   const c = centers(rects);
-  return {
-    metrics: {
-      width: Math.round(Number(size[1])),
-      height: Math.round(Number(size[2])),
-      crossings: result.report.crossings,
-      // A timeline's own lines are drawn without the router, so their bends and length add here.
-      bends: result.report.bends + drawnBends,
-      length: Math.round(result.report.length + drawnLength),
-      warnings,
-    },
+  const shown: Omit<Drawn, 'metrics' | 'notes' | 'key'> = {
     routes,
     rects,
     nodes: doc.graph.nodes.map(n => n.id),
     centers: c,
+    svg,
+  };
+  const measured = {
+    width: Math.round(Number(size[1])),
+    height: Math.round(Number(size[2])),
+    crossings: result.report.crossings,
+  };
+  const notes = [
+    ...scene.diagnostics,
+    ...(context.fileNotes ?? []),
+    ...drawnConflicts(scene, doc, rects, routes),
+  ];
+  notes.push(...qualityNotes({ ...shown, metrics: measured }, context.fit));
+  // A soft group drawn in pieces no longer reads as one group, though `check` only notes it.
+  const faults = notes.filter(
+    d => (d.level === 'warning' && !MEASURED.has(d.code)) || d.code === 'soft-split',
+  );
+  return {
+    ...shown,
+    notes,
+    metrics: {
+      ...measured,
+      // A timeline's own lines are drawn without the router, so their bends and length add here.
+      bends: result.report.bends + drawnBends,
+      length: Math.round(result.report.length + drawnLength),
+      warnings: notes.filter(d => d.level === 'warning').length,
+      faults: faults.length,
+      conflicts: faults.filter(d => !DISTANCE.has(d.code)).length,
+      pairs: notes.filter(d => d.code === 'crossing').length,
+    },
     // The image size too: compare panels change the picture, not the geometry.
     key: [`${size[1]}x${size[2]}`, ...c]
       .map(x =>
@@ -816,7 +864,6 @@ export async function draw(source: string): Promise<Drawn> {
         ),
       )
       .join('|'),
-    svg,
   };
 }
 
@@ -856,7 +903,12 @@ export const tooWide = (m: Pick<Metrics, 'width' | 'height'>) =>
  * routes that detour far past the distance between their ends, a node far from everything it
  * connects to, and an aspect ratio far from `fit` (or extreme without one).
  */
-export function qualityNotes(d: Drawn, fit?: Fit): Diagnostic[] {
+export function qualityNotes(
+  d: Pick<Drawn, 'routes' | 'rects' | 'nodes'> & {
+    metrics: Pick<Metrics, 'width' | 'height'>;
+  },
+  fit?: Fit,
+): Diagnostic[] {
   const notes: Diagnostic[] = [],
     warn = (code: string, message: string, ids: string[]) =>
       notes.push({ level: 'warning', code, message, ids });
@@ -947,13 +999,17 @@ const movedFrom = (base: Drawn['centers'], next: Drawn['centers']) => {
 
 const area = (m: Pick<Metrics, 'width' | 'height'>) => m.width * m.height;
 
-/** Sort keys for a preference, most important first. Warnings always come first. */
+/** The most a recommended variant's area may grow over the file's. */
+const GROWTH = 1.5;
+
+/** Sort keys for a preference, most important first. Faults always come first. */
 function keys(m: Metrics, goal: Goal): number[] {
   // With --fit, closeness to the target (in steps of 0.1) comes right after warnings.
   const fit = goal.fit ? [Math.round(fitError(m, goal.fit) * 10)] : [];
-  if (goal.prefer === 'compact') return [m.warnings, ...fit, area(m), m.crossings, m.bends];
-  if (goal.prefer === 'stable') return [m.warnings, ...fit, m.moved, m.crossings, area(m)];
-  return [m.warnings, ...fit, m.crossings, area(m), m.bends];
+  const bad = [m.conflicts, m.faults];
+  if (goal.prefer === 'compact') return [...bad, ...fit, area(m), m.crossings, m.bends];
+  if (goal.prefer === 'stable') return [...bad, ...fit, m.moved, m.crossings, area(m)];
+  return [...bad, ...fit, m.crossings, area(m), m.bends];
 }
 
 const compareKeys = (a: number[], b: number[]) => {
@@ -962,22 +1018,25 @@ const compareKeys = (a: number[], b: number[]) => {
 };
 
 /**
- * Whether `m` is at least as good as the current file on warnings, crossings and size, and
+ * Whether `m` is at least as good as the current file on faults, crossings and size, and
  * better on one of them. Only such a variant is recommended over keeping the file as it is.
- * Fewer warnings with no more crossings is always better: a conflict outweighs room.
- * With `--fit`, size means closeness to the target shape, so a variant may grow to fit it, but
- * by at most half: reshaping the same content needs little more room, and more is empty space.
+ * Fewer faults with no more crossings is better: a conflict outweighs room. A variant with more
+ * conflicts or crossing pairs than the file is never better, whatever else it clears.
+ * With `--fit`, size means closeness to the target shape, so a variant may grow to fit it.
+ * It never grows by more than half, for either: reshaping the same content needs little more
+ * room, and more is empty space.
  */
 export function improves(m: Metrics, base: Metrics, fit?: Fit) {
-  if (m.warnings > base.warnings || m.crossings > base.crossings) return false;
-  if (m.warnings < base.warnings) return true;
+  const worse = (key: 'conflicts' | 'faults' | 'crossings' | 'pairs') => m[key] > base[key];
+  if (worse('conflicts') || worse('faults') || worse('crossings') || worse('pairs')) return false;
+  if (m.faults < base.faults) return area(m) <= area(base) * GROWTH;
   const fewer = m.crossings < base.crossings;
   if (straighter(m, base)) return true;
   if (!fit) return area(m) <= area(base) && (fewer || area(m) < area(base));
   const [now, was] = [fitError(m, fit), fitError(base, fit)];
   return (
     tighter(m, base, fit) ||
-    (area(m) <= area(base) * 1.5 && now <= was + 0.01 && (fewer || now < was - 0.05))
+    (area(m) <= area(base) * GROWTH && now <= was + 0.01 && (fewer || now < was - 0.05))
   );
 }
 
@@ -1005,7 +1064,7 @@ export const straighter = (m: Shaped, base: Shaped) =>
   base.bends - m.bends >= 2 &&
   m.bends * 2 <= base.bends &&
   m.width <= base.width * 1.05 &&
-  area(m) <= area(base) * 1.5;
+  area(m) <= area(base) * GROWTH;
 
 /** Label what stands out in each variant: the fewest crossings, the smallest, the least moved. */
 function tag(list: Variant[], fit?: Fit) {
@@ -1041,6 +1100,8 @@ export interface VaryOptions {
   scope?: string;
   /** `--fit`: the shape the image should take. */
   fit?: Fit;
+  /** The file's `src=` code and link notes, so variants count what `check` counts. */
+  check?: CheckContext;
   /** `--from`: search around this variant of an earlier run. */
   from?: { id: string; edits: Edit[] };
   /** `--budget`: stop trying new variants after this many milliseconds; keep what was found. */
@@ -1093,10 +1154,11 @@ export async function vary(source: string, opts: VaryOptions = {}): Promise<Vary
     mode = opts.axes?.length ? 'try' : opts.grid ? 'grid' : opts.from ? 'from' : 'suggest',
     ranked = mode === 'suggest' || mode === 'from',
     limit = ranked ? (opts.limit ?? 4) : 12;
-  const scene = await compile(source);
+  const context = { ...opts.check, fit: opts.fit },
+    scene = await compile(source, context.files);
   checkScope(scene, scope);
   const shape = shapeOf(scene, scope),
-    base = await draw(source);
+    base = await draw(source, context);
   const v0: Variant = {
     id: 'v0',
     title: 'current',
@@ -1142,7 +1204,7 @@ export async function vary(source: string, opts: VaryOptions = {}): Promise<Vary
     };
     if (!changes.length && ranked) continue;
     try {
-      const d = await draw(next);
+      const d = await draw(next, context);
       const same = seen.get(d.key);
       variant.metrics = { ...d.metrics, moved: movedFrom(base.centers, d.centers) };
       opts.progress?.(
