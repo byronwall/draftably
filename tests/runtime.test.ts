@@ -1,9 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { renderSvg, validate } from '../src/runtime';
-import { renderWithScene } from '../src/runtime/render';
-import { projectScene } from '../src/dsl/project';
-import { compile } from '../src/dsl/compile';
-import { clone } from '../src/model/geometry';
 
 describe('native runtime', () => {
   it('returns detached image SVG summaries without links or source metadata', async () => {
@@ -70,18 +66,11 @@ describe('native runtime', () => {
     });
   });
 
-  it('keeps inherited-looking source IDs as own projection and clone keys', async () => {
-    const scene = await compile('node __proto__ "Prototype"\nnode constructor "Constructor"\n');
-    const doc = projectScene(scene),
-      copied = clone(doc);
-    expect(Object.hasOwn(doc.styles, '__proto__')).toBe(true);
-    expect(Object.hasOwn(copied.styles, '__proto__')).toBe(true);
-    const result = await renderWithScene(
-      'node __proto__ "Prototype"\nnode constructor "Constructor"\n',
-    );
-    expect(result.result.ok).toBe(true);
-    if (result.result.ok)
-      expect(result.result.value.items.map(item => item.id)).toEqual(['__proto__', 'constructor']);
+  it('rejects IDs that name object internals, which the editor cannot store (#833)', async () => {
+    const result = await validate('node a "A"\nnode constructor "Constructor"\n');
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.diagnostics[0]).toMatchObject({ code: 'DRAFT_PARSE', location: { line: 2 } });
   });
 
   it('rejects an escaped unpaired surrogate in a decoded label', async () => {
