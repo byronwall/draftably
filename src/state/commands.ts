@@ -511,7 +511,7 @@ export const commands = {
   },
   // Last: the palette and the Help menu show it once the site says reports are on.
   'report-problem': {
-    hint: 'Send this diagram as badly drawn, with its words hidden.',
+    hint: 'Send this diagram as badly drawn (a bad layout), with its words hidden.',
     label: 'Report a problem…',
     icon: 'mail',
     enabled: () => reportsOn() && activeSession().asOpened(),

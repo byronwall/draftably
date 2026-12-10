@@ -182,6 +182,19 @@ note "Ticket 4471 opened" near=desk width=201
     );
   });
 
+  it('keeps each number as long as it was, with a leading zero only if it had one', async () => {
+    const g = await garble(`diagram "Steps" version=1
+node a "Step 10 of 100"
+node b "Code 007 and 3"
+`);
+    const out = [...g.source.matchAll(/node \S+ "([^"]*)"/g)].map(m => m[1].match(/[0-9]+/g));
+    expect(out.map(r => r?.map(n => n.length))).toEqual([
+      [2, 3],
+      [3, 1],
+    ]);
+    expect(out[0]!.every(n => n[0] !== '0')).toBe(true);
+  });
+
   it('prints a body with a neutral tag', async () => {
     const g = await garble(`diagram "Tags" version=1
 node a "Notes" shape=code <<PEMBERTON

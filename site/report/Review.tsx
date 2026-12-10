@@ -19,9 +19,9 @@ const clamp = (z: number) => Math.min(ZOOM.max, Math.max(ZOOM.min, z));
 const round = (v: number) => Math.round(v * 10) / 10;
 
 const NOTES = {
-  same: 'Your words were replaced on this device. Numbers stay, and so does the layout.',
+  same: 'Your words and the numbers in them were replaced on this device. Dates, sizes and the layout stay.',
   changed:
-    'Your words were replaced on this device. Numbers stay. This changed the layout a little, and you chose to send it as is.',
+    'Your words and the numbers in them were replaced on this device. Dates and sizes stay. This changed the layout a little, and you chose to send it as is.',
   original: 'This holds your original text, because you chose to send it.',
 };
 
@@ -45,6 +45,8 @@ export function Review(props: {
   const [note, setNote] = createSignal('');
   const [state, setState] = createSignal<'editing' | 'sending' | 'sent'>('editing');
   const [problem, setProblem] = createSignal('');
+  const [reportId, setReportId] = createSignal('');
+  const [copied, setCopied] = createSignal(false);
   const [zoom, setZoom] = createSignal(1);
   const [box, setBox] = createSignal({ x: 0, y: 0, w: 0, h: 0 });
   let canvas!: HTMLDivElement;
@@ -179,20 +181,28 @@ export function Review(props: {
     if (at && words) add({ kind: 'text', ...textAt(at, words, box()), text: words });
   };
 
-  const onWheel = (e: WheelEvent) => {
-    if (!e.ctrlKey && !e.metaKey) return;
-    e.preventDefault();
+  /** Zoom to `next`, keeping the point (`px`, `py`) of the canvas where it is. */
+  const zoomAt = (next: number, px: number, py: number) => {
     const was = zoom(),
-      next = clamp(was * Math.exp(-e.deltaY * 0.01)),
-      frame = canvas.getBoundingClientRect(),
-      px = e.clientX - frame.left,
-      py = e.clientY - frame.top,
       left = canvas.scrollLeft,
       top = canvas.scrollTop;
     setZoom(next);
     canvas.scrollLeft = ((left + px) * next) / was - px;
     canvas.scrollTop = ((top + py) * next) / was - py;
   };
+  const onWheel = (e: WheelEvent) => {
+    if (!e.ctrlKey && !e.metaKey) return;
+    e.preventDefault();
+    const frame = canvas.getBoundingClientRect();
+    zoomAt(
+      clamp(zoom() * Math.exp(-e.deltaY * 0.01)),
+      e.clientX - frame.left,
+      e.clientY - frame.top,
+    );
+  };
+  /** The − and + buttons: a step about the middle of what shows. */
+  const step = (by: number) =>
+    zoomAt(clamp(zoom() * by), canvas.clientWidth / 2, canvas.clientHeight / 2);
 
   const onKey = (e: KeyboardEvent) => {
     if ((e.target as HTMLElement).closest('input, textarea')) return;
@@ -209,7 +219,7 @@ export function Review(props: {
     setState('sending');
     setProblem('');
     setPicked(-1);
-    const refused = await sendReport(
+    const result = await sendReport(
       {
         source: props.copy.source,
         marks: marks(),
@@ -219,8 +229,13 @@ export function Review(props: {
       },
       location.origin,
     );
-    setState(refused ? 'editing' : 'sent');
-    if (refused) setProblem(refused);
+    if ('error' in result) {
+      setState('editing');
+      setProblem(result.error);
+    } else {
+      setReportId(result.id);
+      setState('sent');
+    }
   };
 
   const broken = () => drawing() && !drawing()!.svg;
@@ -262,9 +277,36 @@ export function Review(props: {
           >
             Delete
           </button>
-          <button type="button" class="report-tool report-zoom" title="Fit to view" onClick={fit}>
-            {Math.round(zoom() * 100)}%
-          </button>
+          <div class="report-zoom">
+            <button
+              type="button"
+              class="report-tool"
+              aria-label="Zoom out"
+              title="Zoom out"
+              disabled={zoom() <= ZOOM.min}
+              onClick={() => step(1 / 1.25)}
+            >
+              −
+            </button>
+            <button
+              type="button"
+              class="report-tool report-percent"
+              title="Fit to view. Ctrl/⌘ + wheel or pinch to zoom"
+              onClick={fit}
+            >
+              {Math.round(zoom() * 100)}%
+            </button>
+            <button
+              type="button"
+              class="report-tool"
+              aria-label="Zoom in"
+              title="Zoom in"
+              disabled={zoom() >= ZOOM.max}
+              onClick={() => step(1.25)}
+            >
+              +
+            </button>
+          </div>
         </div>
         <div
           class="report-canvas"
@@ -353,7 +395,24 @@ export function Review(props: {
           classList={{ 'is-error': !sent() && !!(problem() || props.refused) }}
           role="status"
         >
-          {sent() ? 'Thanks, sent.' : problem() || props.refused}
+          <Show when={sent()} fallback={problem() || props.refused}>
+            {reportId() ? 'Sent as report ' : 'Sent.'}
+            <code>{reportId()}</code>
+            <Show when={reportId()}>
+              <button
+                type="button"
+                class="tool quiet report-copy"
+                onClick={() =>
+                  void navigator.clipboard.writeText(reportId()).then(() => {
+                    setCopied(true);
+                    setTimeout(() => setCopied(false), 1500);
+                  })
+                }
+              >
+                {copied() ? 'Copied' : 'Copy'}
+              </button>
+            </Show>
+          </Show>
         </p>
         <h2>Diagram source we receive</h2>
         <pre class="report-source">

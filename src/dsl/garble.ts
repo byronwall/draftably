@@ -34,6 +34,8 @@ export type Garbled = {
   /** Each declared id and the id it became. */
   ids: Record<string, string>;
   layout: { state: 'same' } | { state: 'changed'; moved: string[] };
+  /** The word list the layout was checked with (the best of the tries, when none held). */
+  checkedWith: WordList;
 };
 
 export type WordList = 'curated' | 'all';
@@ -61,6 +63,7 @@ export async function garble(
       result: Garbled = {
         source: out.source,
         ids: out.ids,
+        checkedWith: words,
         layout: moved.length ? { state: 'changed', moved } : { state: 'same' },
       };
     if (!moved.length) return result;
@@ -589,8 +592,20 @@ function otherDigits(runs: string[], faces: FaceId[], acc: number[]): string[] {
   };
   const own = new Set(runs.filter(r => r.length > 1)),
     fresh = (out: string) => !split(out).some(r => own.has(r));
+  // A run keeps its length and its leading digit's kind: `10` never becomes `03`.
+  const bare = runs.flatMap(r => [...r].map((_, i) => i === 0 && r.length > 1 && r[0] !== '0')),
+    ok = (i: number, d: string) => d !== digits[i] && !(bare[i] && d === '0');
   if (!faces.length)
-    return split([...digits].map((o, i) => pick(i, o === pick(i, 0) ? 1 : 0)).join(''));
+    return split(
+      [...digits]
+        .map((_, i) =>
+          pick(
+            i,
+            [0, 1, 2].find(k => ok(i, pick(i, k)))!,
+          ),
+        )
+        .join(''),
+    );
   const w = faces.map(f => [...'0123456789'].map(d => width(d, f))),
     score = (err: number[]) => err.reduce((n, e, f) => n + Math.abs(acc[f] + e), 0);
   type State = { err: number[]; from: number; d: string };
@@ -600,7 +615,7 @@ function otherDigits(runs: string[], faces: FaceId[], acc: number[]): string[] {
     layers[i].forEach((st, from) => {
       for (let k = 0; k < 10; k++) {
         const d = pick(i, k);
-        if (d === o) continue;
+        if (!ok(i, d)) continue;
         const err = st.err.map((e, f) => e + w[f][+d] - w[f][+o]),
           key = err.join();
         if (!next.has(key)) next.set(key, { err, from, d });

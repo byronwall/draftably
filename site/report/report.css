@@ -134,9 +134,22 @@
 
 .report-zoom {
   margin-left: auto;
+  display: flex;
+  gap: 2px;
+}
+
+.report-percent {
   min-width: 56px;
   justify-content: center;
   font-variant-numeric: tabular-nums;
+}
+
+.report-answer code {
+  user-select: all;
+}
+
+.report-answer .report-copy {
+  margin-left: 8px;
 }
 
 .report-canvas {
@@ -363,6 +376,19 @@
 
 @media (max-width: 420px) {
   .report-tool svg {
+    display: none;
+  }
+
+  /* The zoom buttons need room too. */
+  .report-tool {
+    padding: 0 5px;
+  }
+
+  .report-percent {
+    min-width: 40px;
+  }
+
+  .report-sep {
     display: none;
   }
 }

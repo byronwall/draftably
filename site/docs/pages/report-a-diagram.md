@@ -31,6 +31,11 @@ To only see what a report would hold:
 draftably report diagram.draft --dry
 ```
 
+The hidden copy prints alone on stdout, so `--dry > repro.draft` or `--write repro.draft` saves it;
+whether hiding the words moved the layout goes to stderr. `--json` prints the copy, the layout
+result and the map from each of your ids to its new one. The map is printed here and never sent.
+`--send` prints `Sent: <id>`, the report's ID, to quote in a question.
+
 ## What is hidden
 
 Every word of your titles, subtitles, labels, notes, footnotes, legends, connection labels, ids,
@@ -39,7 +44,7 @@ width. Code keeps its keywords, and its names are replaced. Comments are removed
 
 These stay as you wrote them:
 
-- numbers, dates and punctuation;
+- dates, sizes and punctuation (the digits in your own text are replaced, with the same count);
 - common words, such as "the" and "with", and the words of the language itself;
 - shapes, icons, colors, themes and layout;
 - **your note and the text of your marks**. Leave private words out of them.

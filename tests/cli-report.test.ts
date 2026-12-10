@@ -61,6 +61,8 @@ async function run(
     // Past the last answer the input is closed.
     ask: async () => answers.shift(),
     print: line => out.push(line),
+    warn: () => {},
+    save: () => {},
     open: url => opened.push(url),
     env: { DRAFTABLY_API: 'https://reports.test/' },
   };
@@ -83,13 +85,15 @@ describe('draftably report', () => {
   it('sends no word of the sender unless --original asks for it', async () => {
     const hidden = await run({ note: 'boxes overlap' });
     expect(hidden.code).toBe(0);
-    expect(hidden.out).toBe('Thanks, sent.');
+    expect(hidden.out).toBe('Sent: r1');
     expect(hidden.sent).toHaveLength(1);
     const body = hidden.sent[0];
     expect(body).toMatchObject({ marks: [], note: 'boxes overlap', layout: 'same' });
     expect(typeof body.version).toBe('string');
     expect(PRIVATE).toHaveLength(15);
     expect(PRIVATE.filter(w => words(body).has(w))).toEqual([]);
+
+    expect((await run({ json: true })).out).toBe('{"id":"r1"}');
 
     const original = await run({ original: true });
     expect(original.sent[0]).toMatchObject({ source: SOURCE, layout: 'original' });
@@ -156,22 +160,53 @@ describe('draftably report', () => {
     expect(long.out).toBe(`Not sent: The note holds at most ${REPORT_LIMITS.note} characters.`);
   });
 
-  it('prints the hidden copy with --dry', async () => {
+  it('prints the hidden copy with --dry, and its status apart', async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'draftably-report-'));
     const file = path.join(dir, 'a.draft');
     fs.writeFileSync(file, SOURCE);
-    let out = '';
+    let out = '',
+      err = '';
     vi.spyOn(console, 'log').mockImplementation((...parts) => void (out += parts.join(' ') + '\n'));
+    vi.spyOn(console, 'error').mockImplementation(
+      (...parts) => void (err += parts.join(' ') + '\n'),
+    );
     expect(await main(['report', file, '--dry'])).toBe(0);
-    expect(out.trimEnd().split('\n').at(-1)).toBe('layout: same');
+    // The copy alone is on stdout; the layout line is on stderr.
+    expect(out).not.toContain('layout:');
+    expect(err.trim()).toBe('layout: same');
     expect(PRIVATE.filter(w => new Set(out.toLowerCase().match(/[a-z]+/g)).has(w))).toEqual([]);
-    vi.spyOn(console, 'error').mockImplementation((...parts) => void (out += parts.join(' ')));
+
+    out = err = '';
+    expect(await main(['report', file, '--dry', '--json'])).toBe(0);
+    const json = JSON.parse(out);
+    expect(json.layout).toMatchObject({ state: 'same', moved: [] });
+    expect(['curated', 'all']).toContain(json.layout.checkedWith);
+    expect(Object.keys(json.ids)).toContain('ledger');
+    expect(json.source).not.toContain('ledger');
+
+    const saved = path.join(dir, 'copy.draft');
+    out = '';
+    expect(await main(['report', file, '--dry', '--write', saved])).toBe(0);
+    expect([out, fs.readFileSync(saved, 'utf8')]).toEqual(['', json.source + '\n']);
+
+    out = err = '';
     expect(await main(['report', path.join(dir, 'a.mmd'), '--send'])).not.toBe(0);
-    expect(out).toContain('is not a draftably file');
+    expect(err).toContain('is not a draftably file');
 
     // The sender's deck draws its logo; the copy that is sent draws a placeholder in its place.
-    out = '';
+    out = err = '';
     expect(await main(['report', 'examples/slides/card.draft', '--dry'])).toBe(0);
-    expect(out.trimEnd().split('\n').at(-1)).toMatch(/^layout: changed \(/);
+    expect(err).toMatch(/^layout: changed \(/);
+  });
+
+  it('exits 2 on an option it does not know, and names the closest', async () => {
+    let err = '';
+    vi.spyOn(console, 'error').mockImplementation((...parts) => void (err += parts.join(' ')));
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    expect(await main(['report', 'a.draft', '--dyr'])).toBe(2);
+    expect(err).toBe('Unknown option --dyr. Did you mean --dry?');
+    // `-m` takes a word; the word is not an option.
+    expect(await main(['report', 'a.draft', '--send', '-m', '--orignal'])).toBe(1);
+    expect(log).not.toHaveBeenCalled();
   });
 });
