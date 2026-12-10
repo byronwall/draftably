@@ -16,6 +16,7 @@ import { Notes } from './Notes';
 import { TextHits } from './TextHits';
 import { StateBar } from './StateBar';
 import { ZoomControls } from './ZoomControls';
+import { KeptPlacements } from './KeptPlacements';
 import { LayoutPreviewBar } from '../LayoutPreviewBar';
 import { Icon } from '../Icon';
 import './canvas.css';
@@ -326,6 +327,7 @@ export function Canvas(props: CanvasProps) {
       <CodeEditor />
       <StateBar />
       <ZoomControls />
+      <KeptPlacements />
       <TimelineDeck />
       <BrushDock />
       <LayoutPreviewBar />
