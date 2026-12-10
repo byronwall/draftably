@@ -34,6 +34,17 @@ describe('wrap lanes', () => {
     ]);
   });
 
+  it('turns into a target below the source at the corner the lane reaches first (#851)', () => {
+    // Leaving past the band's end, the line runs back along the lane: turning at the target's far
+    // corner would make it double back to its port, and the router found no route through that.
+    const top = { x: 0, y: 0, w: 100, h: 50 };
+    expect(laneBends({ lane: { y: 120, leave: 120 } }, top, b).waypoints).toEqual([
+      { x: 120, y: 38 },
+      { x: 120, y: 120 },
+      { x: 88, y: 120 },
+    ]);
+  });
+
   it('ignores a lane that no longer lies between its ends, or an edge with its own bends', () => {
     expect(laneBends({ lane: { y: 300 } }, a, b)).toEqual({});
     const own = [{ x: 10, y: 10 }];
