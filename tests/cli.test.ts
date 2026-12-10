@@ -149,6 +149,24 @@ describe('vary', () => {
   });
 });
 
+describe('vary --out', () => {
+  it('prints an Apply command that works as printed', async () => {
+    const file = write(
+        'apply/chain.draft',
+        fs.readFileSync('docs/intent/diagram-quality/issues/i601-straight-chain/v0.draft', 'utf8'),
+      ),
+      { out } = await run('vary', file, '--fit', 'slide', '--out', path.join(dir, 'apply/out'));
+    // Without --out there is nothing to apply, and the message says why.
+    const missed = await run('vary', file, '--apply', 'v1');
+    expect(missed.code).toBe(1);
+    expect(missed.out).toContain('If you ran vary with --out, pass the same --out.');
+    const [, command] = /Apply: draftably (.+)$/m.exec(out)!;
+    const applied = await run(...command.split(' '));
+    expect(applied.code).toBe(0);
+    expect(applied.out).toContain('Applied v1');
+  });
+});
+
 describe('check --metrics', () => {
   it('prints what vary measures and reads --fit without taking it for a file', async () => {
     const { code, out } = await run('check', good, '--metrics', '--fit', 'tall');

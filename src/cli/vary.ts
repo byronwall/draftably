@@ -47,6 +47,13 @@ const esc = (s: string) =>
 const sizeText = (m: Metrics) => `${m.width}×${m.height}`;
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
+/**
+ * A path as one shell word, quoted only when it needs to be. Double quotes work in Windows'
+ * shells as well; single quotes are for the characters a POSIX shell expands inside them.
+ */
+const word = (s: string) =>
+  /^[\w./@:+,-]+$/.test(s) ? s : /["$`!]/.test(s) ? `'${s.replaceAll("'", `'\\''`)}'` : `"${s}"`;
+
 /** A change from the current file, signed: `+2`, `-8%`. */
 function delta(now: number, base: number, percent = false) {
   if (now === base) return '';
@@ -146,7 +153,7 @@ function table(result: VaryResult, file: string, dir: string, opts: RunOptions) 
   lines.push(
     result.recommended === 'v0'
       ? `Recommended: keep the current layout; no variant is as good on warnings, crossings and ${fit ? `fit to ${fit}` : 'size'}.`
-      : `Recommended: ${result.recommended}. Apply: draftably vary ${file} --apply ${result.recommended}`,
+      : `Recommended: ${result.recommended}. Apply: draftably vary ${word(file)} --apply ${result.recommended}${opts.out ? ` --out ${word(opts.out)}` : ''}`,
   );
   return lines.join('\n');
 }
@@ -219,7 +226,14 @@ export async function runVary(file: string, source: string, opts: RunOptions) {
  */
 export function savedVariant(file: string, source: string, id: string, out?: string) {
   const at = path.join(outDir(file, out), 'variants.json');
-  if (!fs.existsSync(at)) throw Error(`No variants for ${file}. Run draftably vary ${file} first.`);
+  if (!fs.existsSync(at)) {
+    const folder = (out ?? file.replace(/\.\w+$/, '') + '.vary').replace(/\/+$/, '');
+    throw Error(
+      out
+        ? `No variants in ${folder}/. Run draftably vary ${word(file)} --out ${word(out)} first.`
+        : `No variants in ${folder}/. If you ran vary with --out, pass the same --out. Otherwise run draftably vary ${word(file)} first.`,
+    );
+  }
   const saved = JSON.parse(fs.readFileSync(at, 'utf8')) as Saved;
   if (saved.source !== hash(source))
     throw Error(`${file} changed since its variants were made. Run draftably vary ${file} again.`);
