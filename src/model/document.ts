@@ -27,6 +27,7 @@ import { MARKERS, MESSAGE_KINDS } from './markers';
 import type { Footnote } from './footnote';
 import { NOTE_SIDES, type Note } from './note';
 import { STATUSES } from './status';
+import { UNSAFE_IDS } from '../dsl/syntax';
 import { TABLE_KEYS } from './table';
 import { LEGACY_TYPE_STYLE, SHAPES } from './styles';
 import type {
@@ -133,7 +134,7 @@ function migrateLegacy(input: Raw): Raw {
 export const isLegacyDiagram = (input: Raw) => Array.isArray(input?.views);
 
 const validId = (id: unknown): id is string =>
-  typeof id === 'string' && !!id.trim() && !['__proto__', 'constructor', 'prototype'].includes(id);
+  typeof id === 'string' && !!id.trim() && !UNSAFE_IDS.has(id);
 
 /**
  * Validate a diagram from any source and return a complete, canonical copy.

@@ -1,5 +1,6 @@
 /** Build native source from the facts retained by an importer. */
 import type { EndMarker } from '../model/markers';
+import { isIdentifier, UNSAFE_IDS } from '../dsl/syntax';
 
 export type Format = 'dot' | 'mermaid' | 'd2';
 export type Impact = 'syntax' | 'semantics' | 'appearance' | 'layout' | 'security' | 'limit';
@@ -101,7 +102,7 @@ export const LIMITS = Object.freeze({
   outputBytes: 1024 * 1024,
   nativeSourceChars: 300_000,
 });
-const reserved = new Set(['root', '__proto__', 'constructor', 'prototype']);
+const reserved = new Set(['root', ...UNSAFE_IDS]);
 export class Ids {
   readonly entries: IdMapping[] = [];
   private readonly byForeign = new Map<string, string>();
@@ -174,7 +175,7 @@ export function finish(
   const allIds = [...plan.objects.map(o => o.id), ...plan.edges.map(e => e.id)];
   if (
     new Set(allIds).size !== allIds.length ||
-    allIds.some(id => reserved.has(id) || !/^[A-Za-z_][A-Za-z0-9_.-]*$/.test(id))
+    allIds.some(id => reserved.has(id) || !isIdentifier(id))
   )
     error('IMPORT_ID_INVARIANT', 'Generated IDs must be safe, globally unique native identifiers.');
   const ancestors = (id: string) => {

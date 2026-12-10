@@ -127,6 +127,7 @@ inner quote as `\"` (`node n "Says \"hi\""`), a backslash as `\\`, and a line br
 title, the text after the first `\n` draws as a smaller, muted detail line under the name
 (`node gh "GitHub\nopen PRs, CI"`), so keep the name first and short. IDs match
 `[A-Za-z_][A-Za-z0-9_.-]*` and are unique across nodes and groups (edges have their own IDs).
+`root` can't name a node or group; `prototype`, `constructor` and `__proto__` can't be IDs.
 References may point to later lines. Comments start with `#` or `//`.
 
 ```text

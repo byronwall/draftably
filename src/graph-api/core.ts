@@ -7,7 +7,15 @@
  */
 import { checkSource, compile, type Scene } from '../dsl/compile';
 import { projectScene } from '../dsl/project';
-import { bare, parseModel, printSource, quoted, type SourceLine, type Word } from '../dsl/syntax';
+import {
+  bare,
+  isIdentifier,
+  parseModel,
+  printSource,
+  quoted,
+  type SourceLine,
+  type Word,
+} from '../dsl/syntax';
 import type { Point, RoutingSettings, Side } from '../model/types';
 import { edgeIds, placed } from './route';
 
@@ -135,19 +143,17 @@ export interface LayoutResult extends Routed {
   draft: string;
 }
 
-const ID = /^[A-Za-z_][A-Za-z0-9_.-]*$/;
-
 /** Caller IDs as file IDs and back. An ID such as `1` or `a b` gets a safe alias. */
 function aliases(ids: string[], kind: string) {
   const to = new Map<string, string>(),
     back = new Map<string, string>(),
-    taken = new Set(ids.filter(id => ID.test(id)));
+    taken = new Set(ids.filter(id => isIdentifier(id)));
   let n = 0;
   for (const id of ids) {
     if (typeof id !== 'string' || !id) throw Error(`Every ${kind} needs a string id.`);
     if (to.has(id)) throw Error(`Duplicate ${kind} id "${id}".`);
     let safe = id;
-    if (!ID.test(id)) {
+    if (!isIdentifier(id)) {
       do safe = `_${n++}`;
       while (taken.has(safe));
       taken.add(safe);

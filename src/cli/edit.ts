@@ -19,6 +19,7 @@ import {
 } from '../dsl/source-edits';
 import {
   DslError,
+  isIdentifier,
   parseModel,
   printSource,
   readSource,
@@ -26,8 +27,6 @@ import {
   type Statement,
 } from '../dsl/syntax';
 import { hasSlides, isSection, parseDeck } from '../dsl/slides';
-
-const ID = /^[A-Za-z_][A-Za-z0-9_.-]*$/;
 
 /**
  * The declaration `target` names: `node.id`, `group.id`, `edge.id`, `action.id`, or a bare id.
@@ -278,7 +277,7 @@ export function slidesShowing(source: string, id: string) {
 /** Rename an id everywhere it is used: declarations, edges, `in=`, refinements and states. */
 export function renameId(source: string, target: string, to: string) {
   let from = target;
-  if (!ID.test(to)) throw new DslError(`${to} is not a valid id.`);
+  if (!isIdentifier(to)) throw new DslError(`${to} is not a valid id.`);
   const found = find(source, from),
     { doc, s: own, slide: where, done } = found;
   from = found.id;

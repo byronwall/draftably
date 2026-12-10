@@ -616,7 +616,12 @@ export const paramAttr = (table: Record<string, Param<string>>, key: string) =>
   Object.keys(table).find(attr => table[attr].key === key);
 
 const ID = /^[A-Za-z_][A-Za-z0-9_.-]*$/;
-export const isIdentifier = (s: string) => ID.test(s);
+/**
+ * Names that a JavaScript object can't hold as a key. The editor's store skips them, so a box with
+ * one of these IDs would lose its place there. Files can't use them.
+ */
+export const UNSAFE_IDS: ReadonlySet<string> = new Set(['__proto__', 'constructor', 'prototype']);
+export const isIdentifier = (s: string) => ID.test(s) && !UNSAFE_IDS.has(s);
 
 export const COLORS: DslColor[] = ['auto', ...BUILT_IN_FAMILIES];
 const FAMILY = /^[A-Za-z_][A-Za-z0-9_-]*$/;
@@ -724,6 +729,10 @@ export function parseModel(source: string | SourceDoc, files?: CodeFiles): Model
       assert(
         w && !w.quoted && ID.test(w.value),
         'Expected a stable identifier (letters, digits, _, . or -).',
+      );
+      assert(
+        !UNSAFE_IDS.has(w!.value),
+        `${w!.value} is reserved and can't be an ID. Use another, such as ${w!.value}-1.`,
       );
       return w!.value;
     };

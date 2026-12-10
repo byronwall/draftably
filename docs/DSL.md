@@ -35,7 +35,7 @@ use JSON double quotes. Inside a string, write `\"` for a quote, `\\` for a back
 a line break: `node n "Says \"hi\""`. A bare quote inside a string is an error that names its
 column. `\\n` draws a backslash and an n, so `check` warns `literal-newline` on a label that holds
 it; change it to `\n` for a line break, or keep it when the label shows code. IDs match `[A-Za-z_][A-Za-z0-9_.-]*` and must be unique across nodes
-and groups. References may point to later lines.
+and groups. `root` can't name a node or group, and `prototype`, `constructor` and `__proto__` can't be IDs. References may point to later lines.
 
 | Statement                           | Meaning                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
