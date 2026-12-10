@@ -520,7 +520,10 @@ function LayoutType(props: { scope: string; shape: LayoutShape }) {
       return { text: `${TYPE_NAMES[r]} is unavailable. ${problems().get(r)}`, bad: true };
     if (r) return { text: TYPE_HINTS[r], bad: false };
     if (props.shape.engine)
-      return { text: 'An engine arranges this now. A type replaces it.', bad: false };
+      return {
+        text: `The ${props.shape.recipe.replace(/-/g, ' ')} engine arranges this now. A type replaces it.`,
+        bad: false,
+      };
     // Nothing else holds here: say why, so the dimmed types are not a mystery.
     const rest = types().filter(r => !shown(r));
     if (rest.length && rest.every(r => problems().get(r)))
@@ -565,9 +568,6 @@ function LayoutType(props: { scope: string; shape: LayoutShape }) {
             )}
           </For>
         </div>
-        <Show when={props.shape.engine}>
-          <span class="engine-chip">Engine: {props.shape.recipe.replace(/-/g, ' ')}</span>
-        </Show>
         <p class="type-note" classList={{ bad: note().bad }} role="status">
           {note().text}
         </p>

@@ -1576,16 +1576,6 @@ button.folder-heading:hover {
 }
 
 /* One reserved note under the type picker: the hovered type's hint, its reason, or the parser's. */
-.engine-chip {
-  display: inline-block;
-  margin-top: 6px;
-  padding: 1px 7px;
-  border: 1px solid var(--line-strong);
-  border-radius: 999px;
-  color: var(--muted);
-  font-size: var(--text-xs);
-}
-
 .type-note {
   height: 2.9em;
   margin: 0;
