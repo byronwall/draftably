@@ -63,7 +63,7 @@ afterEach(() => {
 /** The body the page posts for `copy`. */
 async function posted(copy: Copy) {
   const bodies: string[] = [];
-  const refused = await sendReport(
+  const sent = await sendReport(
     { ...copy, marks: [], note: '', version: '1.0.0' },
     'https://site.test',
     (async (url: string, init: RequestInit) => {
@@ -72,7 +72,7 @@ async function posted(copy: Copy) {
       return new Response('{"id":"r1"}', { status: 201 });
     }) as typeof fetch,
   );
-  expect([refused, bodies.length]).toEqual([null, 1]);
+  expect([sent, bodies.length]).toEqual([{ id: 'r1' }, 1]);
   return JSON.parse(bodies[0]) as Copy;
 }
 

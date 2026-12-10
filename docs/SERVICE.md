@@ -118,7 +118,7 @@ share.
 | `version` | The sender's draftably version, at most 64 characters.                                      |
 | `layout`  | `same` or `changed` (garbled text that lays out like the original, or not), or `original`.  |
 
-It answers `201 {"id"}`. A refusal is `{"error": "<message>"}`, text and not the REST error object:
+It answers `201 {"id"}`, and the page and `report --send` show that ID (`Sent: <id>`). A refusal is `{"error": "<message>"}`, text and not the REST error object:
 400 for a bad shape or a source that does not compile, 404 when off, 413 over 256 KB, 429 over a
 limit. One address may send `REPORTS_DAILY` reports (100) in 24 hours, and post 60 times a minute,
 refused posts included.

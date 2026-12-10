@@ -1,15 +1,15 @@
 /** The /report page's one request: send the report the sender sees. */
 import { checkReport, type ReportBody } from '../../src/model/report';
 
-/** Send the report. Resolves null when it is stored, or what to tell the sender. */
+/** Send the report. Resolves the stored report's `id`, or what to tell the sender (`error`). */
 export async function sendReport(
   report: ReportBody,
   origin: string,
   io: typeof fetch = fetch,
-): Promise<string | null> {
+): Promise<{ id: string } | { error: string }> {
   // Refuse here what the service would refuse, before anything leaves the machine.
   const body = checkReport(report);
-  if (typeof body === 'string') return body;
+  if (typeof body === 'string') return { error: body };
   let res: Response;
   try {
     res = await io(new URL('/api/v1/reports', origin).href, {
@@ -18,12 +18,15 @@ export async function sendReport(
       body: JSON.stringify(body),
     });
   } catch {
-    return 'The report did not reach draftably. Check your connection and send again.';
+    return { error: 'The report did not reach draftably. Check your connection and send again.' };
   }
-  if (res.status === 201) return null;
-  if (res.status === 404) return 'Reports are turned off right now.';
+  if (res.status === 201) {
+    const { id } = (await res.json().catch(() => ({}))) as { id?: unknown };
+    return { id: typeof id === 'string' ? id : '' };
+  }
+  if (res.status === 404) return { error: 'Reports are turned off right now.' };
   const { error } = (await res.json().catch(() => ({}))) as { error?: string };
-  return error || `The report was not sent (${res.status}).`;
+  return { error: error || `The report was not sent (${res.status}).` };
 }
 
 /**
