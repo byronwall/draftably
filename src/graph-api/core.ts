@@ -295,15 +295,17 @@ function finish(
   scene: Scene,
 ): LayoutResult {
   const out = placed(projectScene(scene), quality, objects.back, lines.back);
+  // `empty-group` is advice about a file's `in=` lines; a caller's container may well be empty.
+  const forCaller = (d: { code: string }) => d.code !== 'empty-group';
   return {
     ...out,
     draft,
     warnings: [
       ...warnings,
-      ...model.warnings.map(w => w.message),
+      ...model.warnings.filter(forCaller).map(w => w.message),
       // A caller's size is the host's to fill: whether draftably's text fits it says nothing.
       ...scene.diagnostics
-        .filter(d => d.level !== 'info' && d.code !== 'text-overflow')
+        .filter(d => d.level !== 'info' && d.code !== 'text-overflow' && forCaller(d))
         .map(d => named(d.message, d.ids, objects.back)),
       ...out.warnings,
     ],

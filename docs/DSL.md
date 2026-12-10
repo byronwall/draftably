@@ -30,7 +30,10 @@ Views and checkpoints are not supported yet.
 
 ## Rules
 
-Write one statement per line. Indentation means nothing; containment comes from `in=`. Strings
+Write one statement per line. Indentation means nothing; containment comes from `in=`. `check`
+warns `indent-ignored` on an indented `node` or `group` line under a `group` line with no `in=`,
+and `empty-group` on a group with no members. `format` keeps the indentation of an
+`indent-ignored` line and strips all other indentation. Strings
 use JSON double quotes. Inside a string, write `\"` for a quote, `\\` for a backslash and `\n` for
 a line break: `node n "Says \"hi\""`. A bare quote inside a string is an error that names its
 column. `\\n` draws a backslash and an n, so `check` warns `literal-newline` on a label that holds
