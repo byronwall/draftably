@@ -71,13 +71,21 @@ export function insertAfter(doc: SourceDoc, s: Statement, near: (s: Statement) =
   doc.lines.splice(at + 1, 0, s);
 }
 
+const REFINEMENTS_HEADER = '# Layout refinements';
 const REFINEMENTS = ['near', 'nudge', 'stay', 'pin', 'size', 'order', 'align'];
 
 /** Add a refinement statement to the refinements section, starting one when there is none. */
 export function addRefinement(doc: SourceDoc, s: Statement) {
   if (statements(doc).some(x => REFINEMENTS.includes(x.command)))
     insertAfter(doc, s, x => REFINEMENTS.includes(x.command));
-  else doc.lines.push({ kind: 'blank' }, { kind: 'comment', text: '# Layout refinements' }, s);
+  else {
+    // A header left behind by deleting every refinement by hand is reused, not repeated.
+    const head = doc.lines.findIndex(
+      l => l.kind === 'comment' && l.text.trim() === REFINEMENTS_HEADER,
+    );
+    if (head >= 0) doc.lines.splice(head + 1, 0, s);
+    else doc.lines.push({ kind: 'blank' }, { kind: 'comment', text: REFINEMENTS_HEADER }, s);
+  }
 }
 
 /** Remove the positional refinements (`near`, `nudge`, `stay`, `pin`) for an object. */
