@@ -212,8 +212,22 @@ legend pembertonblue "Customers"
     // The curated words fit this label on one line where the original takes two; the box is
     // fixed, so only the text's lines show it.
     const curated = await garble(source, { words: 'curated' });
-    expect(curated.layout).toEqual({ state: 'changed', moved: ['(drawing)'] });
+    expect(curated.layout).toEqual({ state: 'changed', moved: ['n4'] });
     expect((await garble(source)).layout.state).toBe('same');
+    // Two fixed boxes whose curated labels swap line counts (a: 1 to 2, b: 2 to 1): the drawing
+    // has the same lines, but not each in the same box (break-it X16).
+    const two = [
+      'diagram "Workflow"',
+      'node a "Check in the UI"',
+      'size a width=120 height=90',
+      'node b "Capture screenshot"',
+      'size b width=142 height=90',
+      'layout root flow direction=right',
+      'edge e1 a -> b',
+    ].join('\n');
+    const swapped = await garble(two, { words: 'curated' });
+    expect(swapped.layout).toEqual({ state: 'changed', moved: ['a', 'b'] });
+    expect((await garble(two)).layout.state).toBe('same');
   });
 
   it('sees a print panel that moves to another page', async () => {

@@ -845,8 +845,10 @@ type Drawing = { boxes: Box[]; faces: Faces } | { error: string };
 /**
  * The drawing's shapes in whole pixels: every box, line, path and icon, the view box, and each
  * text's lines (the y of each, so a label that wraps to another line count differs), as a set.
- * A text's x and its colored runs are left out: glyphs move inside a box that stays put, and the
- * order shapes are drawn in is not where they are.
+ * A text's lines are keyed by the object that draws it (`texts`), so two labels that swap line
+ * counts differ; a text no object owns (the heading) joins the set. A text's x and its colored
+ * runs are left out: glyphs move inside a box that stays put, and the order shapes are drawn in
+ * is not where they are.
  */
 function shape(doc: Diagram) {
   const svg = renderSvg(doc),
@@ -856,12 +858,23 @@ function shape(doc: Diagram) {
   const shapes = [
     ...svg.matchAll(/<(svg|g|rect|path|line|polyline|polygon|circle|ellipse|image|use)\b[^>]*>/g),
   ].map(m => round([m[1], ...(m[0].match(attr) ?? [])].join('')));
-  const lines = [...svg.matchAll(/<text\b([^>]*)>([\s\S]*?)<\/text>/g)].map(m => {
-    const ys = [...m[2].matchAll(/<tspan\b[^>]* y="([^"]*)"/g)].map(t => t[1]);
-    if (!ys.length) ys.push(/ y="([^"]*)"/.exec(m[1])?.[1] ?? '');
-    return 'text ' + [...new Set(ys.map(round))].join(' ');
-  });
-  return [...shapes, ...lines].sort().join('\n');
+  const lines: string[] = [],
+    texts = new Map<string, string[]>(),
+    owners: Array<string | undefined> = [];
+  for (const m of svg.matchAll(/<g\b([^>]*?)(\/?)>|<\/g>|<text\b([^>]*)>([\s\S]*?)<\/text>/g)) {
+    if (m[0] === '</g>') owners.pop();
+    else if (m[0].startsWith('<g')) {
+      if (!m[2]) owners.push(/ data-id="([^"]*)"/.exec(m[1])?.[1] ?? owners.at(-1));
+    } else {
+      const ys = [...m[4].matchAll(/<tspan\b[^>]* y="([^"]*)"/g)].map(t => t[1]);
+      if (!ys.length) ys.push(/ y="([^"]*)"/.exec(m[3])?.[1] ?? '');
+      const line = 'text ' + [...new Set(ys.map(round))].join(' '),
+        owner = owners.at(-1);
+      if (owner === undefined) lines.push(line);
+      else texts.set(owner, [...(texts.get(owner) ?? []), line]);
+    }
+  }
+  return { value: [...shapes, ...lines].sort().join('\n'), texts };
 }
 
 async function drawing(source: string, images?: ImageFiles): Promise<Drawing> {
@@ -871,7 +884,20 @@ async function drawing(source: string, images?: ImageFiles): Promise<Drawing> {
       const geo = canonicalGeometry(doc);
       // Notes, label boxes, a legend, footnotes, the heading and the canvas: a note that wraps
       // to another line count changes them while every node stays put.
-      boxes.push({ kind: 'd', path: [...prefix, '(drawing)'], value: shape(doc), id: '(drawing)' });
+      const drawn = shape(doc);
+      boxes.push({
+        kind: 'd',
+        path: [...prefix, '(drawing)'],
+        value: drawn.value,
+        id: '(drawing)',
+      });
+      for (const [owner, lines] of drawn.texts)
+        boxes.push({
+          kind: 't',
+          path: [...prefix, owner],
+          value: lines.sort().join('; '),
+          id: owner,
+        });
       for (const n of geo.nodes)
         boxes.push({
           kind: 'n',
