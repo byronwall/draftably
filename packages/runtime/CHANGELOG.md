@@ -1,5 +1,11 @@
 # @draftably/runtime
 
+## 0.17.0
+
+### Patch Changes
+
+- 749dc8b: Keep the viewer on the newest navigation and the live file: a file that answers late no longer replaces the file Back returned to or the start page, a late failure no longer reloads the page, a reconnect that answers late no longer clears Disconnected, a pasted object's draft never saves onto another object that took its temporary id, and a renamed or deleted timeline row leaves the drawing at once.
+
 ## 0.16.0
 
 ### Minor Changes

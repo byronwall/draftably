@@ -1,5 +1,16 @@
 # draftably
 
+## 0.25.0
+
+### Minor Changes
+
+- 6a7be3a: Add `draftably report <file>`: it sends a badly drawn diagram to draftably with its words hidden on your machine. `--dry` prints the hidden copy and whether the layout changed; `--send -m "note"` sends it. Your own text is sent only with `--original`.
+- eec4576: Report a badly drawn diagram from draftably.dev/report: drop an export, mark what is wrong and send it with its words hidden on your machine. `draftably report <file>` opens that page, and the editor has **Report a problem** in Help for a diagram as it was opened. Dropping a PNG on the site now also reads its pixel strip.
+
+### Patch Changes
+
+- 749dc8b: Keep the viewer on the newest navigation and the live file: a file that answers late no longer replaces the file Back returned to or the start page, a late failure no longer reloads the page, a reconnect that answers late no longer clears Disconnected, a pasted object's draft never saves onto another object that took its temporary id, and a renamed or deleted timeline row leaves the drawing at once.
+
 ## 0.24.0
 
 ### Minor Changes
