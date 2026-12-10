@@ -214,6 +214,7 @@ TypeScript shared by the browser and the command line.
 | `syntax.ts`         | Source lines with comments, the formatter, and the validated model.                             |
 | `compile.ts`        | Layout recipes and refinements for one fixed render context; diagnostics with lines.            |
 | `channels.ts`       | Routing channels: extra room inside a group where lines must travel; compile lays out twice.    |
+| `port-room.ts`      | Port room: a box side that faces more lines than its port slots grows, planned like channels.   |
 | `lanes.ts`          | Lanes outside a flow's band for returns and skips; fold wraps keep theirs (compile.ts).         |
 | `cells.ts`          | The `cells` recipe: a group's nodes edge to edge under a title band.                            |
 | `translate.ts`      | One committed editor edit as source changes: declarations, `near`/`pin`/`size` refinements.     |

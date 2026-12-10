@@ -49,6 +49,7 @@ import { defaultShapeSize } from '../model/styles';
 import { CODE_LANGS, codeLayout } from '../model/code';
 import type { CodeFiles } from '../model/code-src';
 import type { CellsChrome, Diagram, Direction, Lane, SequenceLayout } from '../model/types';
+import { planPortRoom } from './port-room';
 import { planChannels, trimChannels, type Channel } from './channels';
 import { returnLanes, type FlowScope } from './lanes';
 import { planRoutes, trackRoom, type PlanLine, type Planned, type Spacing } from './corridors';
@@ -3292,7 +3293,24 @@ export function layoutModel(m: Model, arranged?: Map<string, Pos & Size>, slots 
   const unrefined = { ...m, hints: m.hints.filter(h => h.type === 'size' || h.type === 'order') },
     onChart = onChartEdges(m),
     inChart = chartEdges(m),
-    planned = layoutPass(unrefined, arranged),
+    first = layoutPass(unrefined, arranged),
+    // Port room is planned on the same arrangement: a box with a `size` line keeps it, one an
+    // engine places keeps the size the engine placed it at, and a pinned box keeps its size, so
+    // it never grows into a pinned neighbour.
+    room = planPortRoom(
+      first.objects,
+      m.edges.filter(e => !onChart.has(e.id) && !inChart.has(e.id)),
+      m.routing,
+      id => {
+        const parent = by.get(id)?.parent;
+        return (
+          m.hints.some(h => (h.type === 'size' || h.type === 'pin') && h.id === id) ||
+          (parent !== undefined && !!arranged && !!governingLayout(m, parent)?.engine)
+        );
+      },
+    ),
+    grown = room.size ? room : undefined,
+    planned = grown ? layoutPass(unrefined, arranged, false, undefined, undefined, grown) : first,
     // Which groups fold is decided on the arrangement before refinements too, so a stay or pin
     // never folds or unfolds a group.
     plain = planned,
@@ -3309,9 +3327,9 @@ export function layoutModel(m: Model, arranged?: Map<string, Pos & Size>, slots 
         m.routing,
       ),
       area(plain.objects),
-      c => area(layoutPass(unrefined, arranged, false, c, packFold).objects),
+      c => area(layoutPass(unrefined, arranged, false, c, packFold, grown).objects),
     );
-  return layoutPass(m, arranged, false, channels.size ? channels : undefined, packFold);
+  return layoutPass(m, arranged, false, channels.size ? channels : undefined, packFold, grown);
 }
 
 /** The groups a packed drawing folds, and whether it wraps its own run into rows. */
@@ -3328,6 +3346,7 @@ function layoutPass(
   slots = false,
   channels?: Map<string, Channel>,
   packFold?: PackFold,
+  room?: Map<string, { w?: number; h?: number }>,
 ): Scene {
   // A line a timeline draws on its chart takes no part in ranking, placement or channels: layout
   // runs on the other lines, and the scene keeps every line (`onChartEdges`).
@@ -3926,10 +3945,14 @@ function layoutPass(
               })();
       } else {
         const hint = m.hints.find(h => h.type === 'size' && h.id === o.id);
-        const leaf = leafSize(o, hint?.type === 'size' ? hint : undefined, look);
+        // Port room (`planPortRoom`): a side that faces more lines than it has slots grows.
+        const grow = hint ? undefined : room?.get(o.id),
+          roomy = <T extends Size>(r: T): T =>
+            grow ? { ...r, w: Math.max(r.w, grow.w ?? 0), h: Math.max(r.h, grow.h ?? 0) } : r;
+        const leaf = roomy(leafSize(o, hint?.type === 'size' ? hint : undefined, look));
         size = leaf;
         if (ref !== look) {
-          const r = leafSize(o, hint?.type === 'size' ? hint : undefined, ref);
+          const r = roomy(leafSize(o, hint?.type === 'size' ? hint : undefined, ref));
           leaves.set(o.id, {
             look: { w: round(leaf.w), h: round(leaf.h) },
             ref: { w: round(r.w), h: round(r.h) },
