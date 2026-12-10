@@ -18,7 +18,8 @@ import {
 } from '../src/dsl/layout-edits';
 import { projectScene } from '../src/dsl/project';
 import type { Diagram } from '../src/model/types';
-import { parseModel, printSource, readSource } from '../src/dsl/syntax';
+import { addRefinement, statement } from '../src/dsl/source-edits';
+import { bare, parseModel, printSource, readSource } from '../src/dsl/syntax';
 import { UnsupportedEdit, writeAppearance } from '../src/dsl/translate';
 
 const checkout = readFileSync(path.join(__dirname, '../examples/checkout.draft'), 'utf8');
@@ -328,5 +329,13 @@ describe('a swim lane', () => {
       expect(recipeProblem(lanes, checkSource(lanes), 'customer', recipe)).toBe(
         'A swim lane follows the lanes of the whole diagram.',
       );
+  });
+});
+
+describe('addRefinement', () => {
+  it('reuses a header left after the refinements were deleted by hand', () => {
+    const doc = readSource('layout root flow\n\n# Layout refinements\n');
+    addRefinement(doc, statement('stay', [bare('a')], [['x', bare(1)]]));
+    expect(printSource(doc).match(/# Layout refinements/g)).toHaveLength(1);
   });
 });
