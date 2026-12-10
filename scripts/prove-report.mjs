@@ -525,6 +525,96 @@ try {
   );
   await keep.context().close();
 
+  // --- Keep IDs keeps the copy, the box and the draft in step ----------------------------------
+  // Send sends the copy on screen; the box shows what that copy was hidden with; a note survives a
+  // change of Keep IDs; a cancelled diagram never comes back.
+  {
+    const release = fs.readFileSync(
+        path.join(root, 'examples/release-investigation.draft'),
+        'utf8',
+      ),
+      // Its ids hold none of PRIVATE: Keep IDs sends ids as written.
+      roadmap = fs.readFileSync(path.join(root, 'examples/roadmap.draft'), 'utf8');
+    const idOf = text => /^\s*(?:node|group) (\S+)/m.exec(text)[1];
+    const fresh = async () => {
+      const page = await open(`${site}report`);
+      await page.getByRole('button', { name: 'Choose a file' }).waitFor();
+      return page;
+    };
+    const box = page => page.getByLabel('Keep IDs (they may hold private words)');
+    const maybe = page => name =>
+      page
+        .getByRole('button', { name })
+        .waitFor({ timeout: 8000 })
+        .then(() =>
+          page
+            .getByRole('button', { name })
+            .click()
+            .then(() => true),
+        )
+        .catch(() => false);
+    const send = async page => {
+      await page.getByRole('button', { name: 'Send report' }).click();
+      await page.getByText('Sent as report').waitFor();
+      return posts.at(-1);
+    };
+
+    const a = await fresh();
+    await box(a).check();
+    await paste(a, '.report-empty h1', { text: release });
+    await maybe(a)('Send as is');
+    await drawn(a);
+    await box(a).uncheck();
+    const cancelled = await maybe(a)('Cancel');
+    await a.locator('.report-keep input:not([disabled])').waitFor();
+    const shows = await box(a).isChecked(),
+      sentA = await send(a);
+    check(
+      'a cancelled Keep IDs change leaves the box and the sent copy in step',
+      shows === sentA.source.includes(`group ${idOf(release)} `),
+      JSON.stringify({ cancelled, shows }),
+    );
+    await a.context().close();
+
+    const b = await fresh();
+    await paste(b, '.report-empty h1', { text: roadmap });
+    await maybe(b)('Send as is');
+    await drawn(b);
+    const note = b.locator('.report-note textarea');
+    await note.fill('first');
+    await box(b).check();
+    const lockedWhileHiding = await note.isDisabled();
+    await maybe(b)('Send as is');
+    await b.locator(`.report-source:has-text("group ${idOf(roadmap)} ")`).waitFor();
+    await b.locator('.report-note textarea:not([disabled])').waitFor();
+    const carried = await note.inputValue();
+    await note.fill('first then second');
+    const sentB = await send(b);
+    check(
+      'a note survives Keep IDs, and is locked while the copy is hidden again',
+      carried === 'first' && lockedWhileHiding && sentB.note === 'first then second',
+      JSON.stringify({ carried, lockedWhileHiding, sent: sentB.note }),
+    );
+    await b.context().close();
+
+    const c = await fresh();
+    await paste(c, '.report-empty h1', { text: roadmap });
+    await maybe(c)('Send as is');
+    await drawn(c);
+    await paste(c, '.report-side h1', { text: release });
+    await maybe(c)('Cancel');
+    await box(c).check();
+    await maybe(c)('Send as is');
+    await c.locator(`.report-source:has-text("group ${idOf(roadmap)} ")`).waitFor();
+    const sentC = await send(c);
+    check(
+      'a cancelled replacement never comes back',
+      sentC.source.includes(`group ${idOf(roadmap)} `) &&
+        !sentC.source.includes(`group ${idOf(release)} `),
+    );
+    await c.context().close();
+  }
+
   // --- From the docs, inside the site --------------------------------------------------------------
   const docs = await open(`${site}docs/report-a-diagram`);
   const toReport = docs.locator('main a[href$="/report"], article a[href$="/report"]').first();
