@@ -210,7 +210,7 @@ export const canvasCommands = {
     endsBrush: true,
   },
   'layout-rebuild': {
-    hint: "Run the automatic layout again from the file's recipe, without hand placements.",
+    hint: "Run the automatic layout again from the file's recipe. Boxes you dragged stay put.",
     label: 'Lay out again',
     keys: '⇧L',
     run: () => activeSession().runLabLayout('rebuild', true),
