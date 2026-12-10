@@ -108,15 +108,20 @@ share.
 
 `POST /api/v1/reports` takes JSON, with no key:
 
-| Field     | Value                                                                                       |
-| --------- | ------------------------------------------------------------------------------------------- |
-| `source`  | Draftably source that compiles, at most 64 KB.                                              |
-| `marks`   | At most 100 of `{kind: "rect", x, y, w, h}`, `{kind: "arrow", x1, y1, x2, y2}` or           |
-|           | `{kind: "text", x, y, text}` (200 characters), in the SVG's `viewBox` units. Each number is |
-|           | at most 1,000,000 from 0.                                                                   |
-| `note`    | At most 2,000 characters; may be empty.                                                     |
-| `version` | The sender's draftably version, at most 64 characters.                                      |
-| `layout`  | `same` or `changed` (garbled text that lays out like the original, or not), or `original`.  |
+| Field     | Value                                                                                        |
+| --------- | -------------------------------------------------------------------------------------------- |
+| `source`  | Draftably source that compiles, at most 64 KB.                                               |
+| `marks`   | At most 100 of `{kind: "rect", x, y, w, h}`, `{kind: "arrow", x1, y1, x2, y2}` or            |
+|           | `{kind: "text", x, y, text}` (200 characters), in the SVG's `viewBox` units. Each number is  |
+|           | at most 1,000,000 from 0.                                                                    |
+| `note`    | At most 2,000 characters; may be empty.                                                      |
+| `version` | The sender's draftably version, at most 64 characters.                                       |
+| `layout`  | `same` or `changed` (garbled text that lays out like the original, or not), or `original`.   |
+| `drawn`   | Optional. What the sender's side drew, under the report's ids: `{by, boxes, lines}`. `by` is |
+|           | `cli` or `editor`; `boxes` maps each node and group id to `[x, y, w, h]`; `lines` maps each  |
+|           | edge id to its points `[x1, y1, x2, y2, …]`. At most 4,000 boxes and lines, 24,000 numbers,  |
+|           | ids of 200 characters. Numbers and ids only: the client leaves out any item whose new id     |
+|           | holds a word the hidden source does not.                                                     |
 
 It answers `201 {"id"}`, and the page and `report --send` show that ID (`Sent: <id>`). A refusal is `{"error": "<message>"}`, text and not the REST error object:
 400 for a bad shape or a source that does not compile, 404 when off, 413 over 256 KB, 429 over a
@@ -131,6 +136,8 @@ report tools only for an admin, and answers 403 when anyone else calls one by na
 | --------------- | -------------------------------------------------------------------------------- |
 | `list_reports`  | The newest 50 by state or cause, with counts and causes. No offset: list again.  |
 | `get_report`    | A PNG with the marks drawn, the source, marks, note, both versions and layout.   |
+|                 | `sender_drawing` names the ids the sender's side drew elsewhere than this draw,  |
+|                 | with the sent box or line of each; the PNG outlines them in dashed blue.         |
 | `group_reports` | Puts up to 100 reports into a new cause (`title`) or an existing one.            |
 | `link_issue`    | Records a cause's issue URL (`https` only). The service never creates an issue.  |
 | `set_state`     | `new`, `grouped`, `fixed` or `wontfix` for a report, or a cause and its reports. |
@@ -295,18 +302,18 @@ The server is `https://draftably.dev/mcp`. Chat apps use OAuth: sign in, then pr
 D1 database `draftably-service`; the schema is in
 [`migrations/`](../packages/service/migrations).
 
-| Table             | Holds                                                              |
-| ----------------- | ------------------------------------------------------------------ |
-| `accounts`        | Email, this month's grant, bought credits.                         |
-| `keys`            | API key ids, secret hashes, labels, use and revoke times.          |
-| `ledger`          | One row per spend or purchase.                                     |
-| `sessions`        | Hashed browser sessions.                                           |
-| `login_tokens`    | Hashed sign-in links.                                              |
-| `shares`          | Short-link sources, their notes, the account and a hash of the IP. |
-| `app_revocations` | Disconnected OAuth grants.                                         |
-| `mcp_calls`       | MCP tool calls: arguments and reply; ids and sizes for reports.    |
-| `reports`         | Diagram reports: source, marks, note, versions, state, IP hash.    |
-| `causes`          | What reports have in common: a title, an issue URL and a state.    |
+| Table             | Holds                                                                    |
+| ----------------- | ------------------------------------------------------------------------ |
+| `accounts`        | Email, this month's grant, bought credits.                               |
+| `keys`            | API key ids, secret hashes, labels, use and revoke times.                |
+| `ledger`          | One row per spend or purchase.                                           |
+| `sessions`        | Hashed browser sessions.                                                 |
+| `login_tokens`    | Hashed sign-in links.                                                    |
+| `shares`          | Short-link sources, their notes, the account and a hash of the IP.       |
+| `app_revocations` | Disconnected OAuth grants.                                               |
+| `mcp_calls`       | MCP tool calls: arguments and reply; ids and sizes for reports.          |
+| `reports`         | Diagram reports: source, marks, note, drawing, versions, state, IP hash. |
+| `causes`          | What reports have in common: a title, an issue URL and a state.          |
 
 Nothing deletes old `mcp_calls`, `shares` or `reports` rows.
 

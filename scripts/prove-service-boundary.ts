@@ -329,6 +329,8 @@ const report = (over: object = {}) => ({
   note: 'The boxes <script>alert(1)</script> overlap quillnote',
   version: '0.0.1',
   layout: 'same',
+  // The sender's editor drew `web` far from where a fresh draw puts it.
+  drawn: { by: 'editor', boxes: { web: [5000, 5000, 120, 40] }, lines: {} },
   ...over,
 });
 const send = async (body: object | string) => {
@@ -346,6 +348,7 @@ const kept = svc.sql(`SELECT * FROM reports`)[0] as unknown as Record<string, st
 assert.equal(kept.id, first.body.id);
 assert.equal(kept.source, report().source);
 assert.deepEqual(JSON.parse(kept.marks), report().marks);
+assert.deepEqual(JSON.parse(kept.drawn), report().drawn);
 assert.deepEqual([kept.state, kept.cause, kept.layout], ['new', null, 'same']);
 assert.match(kept.ip_hash, /^[0-9a-f]{16}$/);
 
@@ -357,6 +360,12 @@ const refused: [string, object | string, number][] = [
   ['a Mermaid source', report({ source: mermaid }), 400],
   ['a source over 64 KB', report({ source: huge }), 400],
   ['a body over 256 KB', report({ note: pad }), 413],
+  ['a drawing from an unknown path', report({ drawn: { by: 'figma', boxes: {}, lines: {} } }), 400],
+  [
+    'a drawn box of three numbers',
+    report({ drawn: { by: 'cli', boxes: { a: [1, 2, 3] }, lines: {} } }),
+    400,
+  ],
 ];
 for (const [name, body, want] of refused) {
   const got = await send(body);
@@ -467,6 +476,9 @@ assert.equal(marked.details.source, report().source);
 assert.equal(marked.details.sent_from_version, '0.0.1');
 assert.ok(marked.details.drawn_with);
 assert.deepEqual(marked.details.marks, report().marks);
+assert.equal(marked.details.sender_drawing.by, 'editor');
+assert.ok(marked.details.sender_drawing.differs_from_this_draw.includes('web'));
+assert.deepEqual(marked.details.sender_drawing.sent.web, [5000, 5000, 120, 40]);
 assert.ok(!marked.png.equals((await picture(bare)).png), 'the marks are drawn on the PNG');
 if (process.env.PROOF_OUT) fs.writeFileSync(`${process.env.PROOF_OUT}/get-report.png`, marked.png);
 
@@ -483,6 +495,8 @@ await fails('link_issue', { cause: cause.id, url: 'javascript:alert(1)' }, /http
 await said('link_issue', { cause: cause.id, url: issue });
 
 const html = async (path: string) => (await page(path, cookie('admin-session'))).text();
+assert.match(await html(one), /Sender&#39;s drawing|Sender's drawing/);
+assert.match(await html(one), /elsewhere \(dashed blue\): [^<]*web/);
 const all = await html('/account/reports');
 assert.ok(all.includes('Boxes overlap &lt;b&gt;in&lt;/b&gt; checkout'), 'the cause, escaped');
 assert.ok(all.includes(`href="${issue}"`));
