@@ -195,9 +195,16 @@ try {
   const shown = await page.locator('.report-source').textContent();
   check('the shown source holds no word of the sender', !leaked(shown).length, leaked(shown) + '');
 
+  const percent = page.locator('.report-percent');
+  const fitted = await percent.textContent();
+  await page.getByRole('button', { name: 'Zoom out' }).click();
+  const zoomed = await percent.textContent();
+  check('the zoom button changes the zoom', zoomed !== fitted, `${fitted} → ${zoomed}`);
+
   const a = await spot(page, 0.04, 0.2),
     b = await spot(page, 0.34, 0.9);
   await dragMark(page, a, b);
+  check('a drawn rect keeps the zoom', (await percent.textContent()) === zoomed);
   await page.getByRole('button', { name: 'Arrow' }).click();
   await dragMark(page, await spot(page, 0.5, 0.95), await spot(page, 0.62, 0.55));
   await page.getByRole('button', { name: 'Text' }).click();
@@ -254,7 +261,7 @@ try {
   await page.getByRole('button', { name: 'Undo' }).click();
 
   await send.click();
-  check('the page says Thanks, sent.', await seen(page, 'Thanks, sent.'));
+  check('the page says Sent as report <id>', await seen(page, 'Sent as report'));
   const after = await page.getByRole('button', { name: 'Report another' }).boundingBox();
   check('sending moves nothing', Math.abs(after.y - before.y) < 0.5, `${before.y} → ${after.y}`);
   await shot(page, 'report-sent.png');
@@ -354,7 +361,7 @@ try {
   );
   await dragMark(fromCli, await spot(fromCli, 0.1, 0.1), await spot(fromCli, 0.4, 0.8));
   check('and a drag draws nothing', (await markCount(fromCli)) === 0);
-  await seen(fromCli, 'Thanks, sent.');
+  await seen(fromCli, 'Sent as report');
   check(
     'the CLI’s handoff posts only garbled text',
     posts.length === 2 && !leaked(posts[1].source).length,
@@ -402,7 +409,7 @@ try {
   await entry.waitFor();
   check('the entry is grey after an edit', await entry.isDisabled());
   await entry.hover({ force: true });
-  const why = 'Reporting is only for the diagram as it was opened.';
+  const why = 'Save your changes first. Reporting is for the diagram as the file holds it.';
   check('its tooltip says why', await seen(editor.locator('.tip'), why));
   const cut = await editor.locator('.tip').evaluate(n => n.scrollWidth - n.clientWidth);
   check('and shows the whole sentence', cut <= 0, `${cut}px cut`);

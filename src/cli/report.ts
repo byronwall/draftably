@@ -5,6 +5,7 @@
  * is posted from here; without, it opens on the /report page in a link's fragment, to be marked.
  */
 import { spawn } from 'node:child_process';
+import fs from 'node:fs';
 import { createInterface } from 'node:readline/promises';
 import { garble } from '../dsl/garble';
 import type { ImageFiles } from '../model/image-file';
@@ -22,6 +23,10 @@ export interface ReportOptions {
   images?: ImageFiles;
   /** Print the /report link and leave the browser alone. */
   noOpen?: boolean;
+  /** Print the result as JSON: with `dry`, the hidden copy and the ID map; with `send`, the ID. */
+  json?: boolean;
+  /** With `dry`, save the hidden copy to this file. */
+  write?: string;
 }
 
 /** What `report` reaches outside itself; tests replace each one. */
@@ -30,6 +35,10 @@ export interface ReportIO {
   /** The answer to a question, or undefined when no one can answer (not a terminal, or EOF). */
   ask: (question: string) => Promise<string | undefined>;
   print: (line: string) => void;
+  /** A status line for a person, kept off the stdout a script reads. */
+  warn: (line: string) => void;
+  /** Save text to a file. */
+  save: (file: string, text: string) => void;
   /** Show a page in the sender's browser, where this platform has a way to. */
   open: (url: string) => void;
   env: Record<string, string | undefined>;
@@ -51,6 +60,8 @@ export const reportIO = (): ReportIO => ({
     }
   },
   print: line => console.log(line),
+  warn: line => console.error(line),
+  save: (file, text) => fs.writeFileSync(file, text),
   open: url => {
     if (process.platform === 'darwin') spawn('open', [url], { stdio: 'ignore' });
   },
@@ -75,8 +86,18 @@ export async function report(source: string, opts: ReportOptions, io: ReportIO):
   const g = await garble(source, { images: opts.images }),
     changed = g.layout.state === 'changed' ? g.layout.moved : undefined;
   if (opts.dry) {
-    io.print(g.source.trimEnd());
-    io.print(changed ? `layout: changed (${changed.join(', ')})` : 'layout: same');
+    const text = g.source.trimEnd();
+    if (opts.write) io.save(opts.write, text + '\n');
+    if (opts.json)
+      io.print(
+        JSON.stringify({
+          source: text,
+          layout: { state: g.layout.state, moved: changed ?? [], checkedWith: g.checkedWith },
+          ids: g.ids,
+        }),
+      );
+    else if (!opts.write) io.print(text);
+    io.warn(changed ? `layout: changed (${changed.join(', ')})` : 'layout: same');
     return 0;
   }
   let pick: 'garbled' | 'original' = opts.original ? 'original' : 'garbled';
@@ -110,7 +131,10 @@ export async function report(source: string, opts: ReportOptions, io: ReportIO):
     base = (io.env.DRAFTABLY_API ?? 'https://draftably.dev').replace(/\/+$/, '');
   if (!opts.send) {
     const url = await reportLink(`${base}/report`, text, layout);
-    io.print(`Mark the problem and send it here:\n${url}`);
+    // With --no-open the link is alone on stdout; the sentence goes to stderr.
+    if (opts.noOpen) io.warn('Mark the problem and send it here:');
+    else io.print('Mark the problem and send it here:');
+    io.print(url);
     if (!opts.noOpen) io.open(url);
     return 0;
   }
@@ -139,7 +163,8 @@ export async function report(source: string, opts: ReportOptions, io: ReportIO):
     return 1;
   }
   if (res.status === 201) {
-    io.print('Thanks, sent.');
+    const { id } = (await res.json().catch(() => ({}))) as { id?: string };
+    io.print(opts.json ? JSON.stringify({ id }) : id ? `Sent: ${id}` : 'Sent.');
     return 0;
   }
   if (res.status === 404) {

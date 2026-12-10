@@ -132,15 +132,20 @@ Commands:
        [--write <file>]     Save it instead of printing it.
   report <file>             Hide the words and open the file on draftably.dev/report, to mark
        [--no-open]          what is drawn badly and send it. The hidden copy travels after
-                            the # of the link, which reaches no server. --no-open only prints
-                            the link.
+                            the # of the link, which reaches no server. --no-open prints
+                            only the link on stdout (the sentence goes to stderr).
   report <file> --dry       Print the file with its words hidden, as a report would send it,
-                            and whether hiding them changed the layout.
+       [--write <file>]     on stdout; whether hiding them changed the layout goes to stderr.
+       [--json]             --write saves the copy to a file. --json prints one object:
+                            { source, layout: { state, moved, checkedWith }, ids }. ids maps
+                            each of your ids to the one it became; it is printed here and
+                            never sent. report exits 2 on an option it does not know.
   report <file> --send      Hide the words and send the file to draftably as a bad drawing.
        [-m "<note>"]        -m adds a note. If hiding the words changed the layout, the CLI
        [--as-is]            asks what to send; off a terminal it cancels unless --as-is sends
-       [--original]         the hidden copy or --original sends your own text. DRAFTABLY_API
-                            sets the server (default https://draftably.dev).
+       [--original]         the hidden copy or --original sends your own text. It prints
+       [--json]             Sent: <id>, the report's ID (--json prints { "id": … }).
+                            DRAFTABLY_API sets the server (default https://draftably.dev).
   open [file|folder]        Edit diagrams in the viewer; saves go back to the file.
        [--port N]           Without a file, start on a picker for the folder's diagrams,
                             a new diagram, or an example. --no-open skips the browser.
@@ -230,6 +235,34 @@ async function readStripSource(bytes: Uint8Array) {
 }
 
 class UsageError extends Error {}
+/** An option the command does not have: exits 2, with the closest known one named. */
+class UnknownOption extends UsageError {}
+
+/** Refuse any option in `args` that is not in `known`. Options in `valued` take the next word. */
+function rejectUnknown(args: string[], known: string[], valued: string[]) {
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i];
+    if (valued.includes(a)) i++;
+    else if (a.startsWith('-') && !known.includes(a)) {
+      const near = (x: string) => editDistance(a, x),
+        best = known.reduce((m, x) => (near(x) < near(m) ? x : m));
+      throw new UnknownOption(
+        `Unknown option ${a}.${near(best) <= Math.max(2, a.length / 3) ? ` Did you mean ${best}?` : ''}`,
+      );
+    }
+  }
+}
+
+function editDistance(a: string, b: string) {
+  let row = [...Array(b.length + 1).keys()];
+  for (let i = 1; i <= a.length; i++) {
+    const next = [i];
+    for (let j = 1; j <= b.length; j++)
+      next[j] = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    row = next;
+  }
+  return row[b.length];
+}
 
 /**
  * Whether `file` is a `.draft` file on disk, the only input whose `src=` lines read files. The
@@ -918,6 +951,24 @@ export async function main(argv: string[]): Promise<number> {
         return 0;
       }
       case 'report': {
+        rejectUnknown(
+          argv.slice(1),
+          [
+            '--dry',
+            '--send',
+            '-m',
+            '--message',
+            '--as-is',
+            '--original',
+            '--no-open',
+            '--json',
+            '--write',
+          ],
+          ['-m', '--message', '--write'],
+        );
+        if (flag('--write') && !flag('--dry')) throw new UsageError('--write goes with --dry.');
+        if (flag('--json') && !flag('--dry') && !flag('--send'))
+          throw new UsageError('--json goes with --dry or --send.');
         if (!flag('--send') && (flag('-m') || flag('--message')))
           throw new UsageError('A note goes with --send. Without it, type the note on the page.');
         // Reports hold draftably source only; another tool's file goes through `import` first.
@@ -937,6 +988,8 @@ export async function main(argv: string[]): Promise<number> {
             original: flag('--original'),
             images: imageFiles(file!, source),
             noOpen: flag('--no-open'),
+            json: flag('--json'),
+            write: option(rest, '--write'),
           },
           reportIO(),
         );
@@ -1061,7 +1114,10 @@ export async function main(argv: string[]): Promise<number> {
     }
   } catch (error) {
     if (error instanceof DslError) console.error(`error   ${error.message}`);
-    else if (error instanceof UsageError) console.error(error.message + '\n\n' + USAGE);
+    else if (error instanceof UnknownOption) {
+      console.error(error.message);
+      return 2;
+    } else if (error instanceof UsageError) console.error(error.message + '\n\n' + USAGE);
     else console.error(error instanceof Error ? error.message : error);
     return 1;
   }
