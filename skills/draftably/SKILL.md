@@ -116,15 +116,21 @@ engine=layered,flow --try rank-gap` sweeps exact values (12 at most; `same as v1
     other charts stay) and
     the importer's warnings. Add `--write` to apply, and `--accept-lossy` for fences with
     warnings. `import chart.mmd --output chart.draft` converts one Mermaid, DOT or D2 file.
-11. **Report a badly drawn diagram** to Draftably, only when the user asks.
-    `npx draftably report diagram.draft --dry` prints what a report would hold: every word is
-    replaced with another on this machine, and so are the numbers in them. Dates, sizes, common
-    words and the layout stay. `--json` prints the copy with the map of your ids (kept local).
-    `npx draftably report diagram.draft` opens draftably.dev/report, where the user marks the
-    problem and sends it. `--send -m "what is drawn badly"` sends at once. The note is sent as
-    written, so keep private words out of it. If hiding the words changed the layout, the command
-    asks, or stops off a terminal. Pass `--original`, which sends the user's own text, only when
-    the user says so.
+11. **Offer a report after two failed layout fixes.** When two `layout`, `near` or `stay`
+    edits did not fix a badly drawn diagram, offer a report to Draftably in one line, with what
+    `npx draftably report diagram.draft --dry` prints. Send only when the user says yes. Every
+    word and id is replaced on this machine; dates, sizes, common words and the layout stay.
+    `layout: same (CLI layout, curated words)` means the hidden copy draws like the original.
+    `--json` prints the copy with the map of your ids (kept local). Mark the problem with
+    `--mark <id>` (repeat it), using the ids in your file: it draws a box around that node,
+    edge or group in the hidden copy. `npx draftably report diagram.draft --mark api` opens
+    draftably.dev/report with the marks, where the user can add more and send.
+    `--send -m "what is drawn badly" --mark api` sends at once. Write the note with the hidden
+    copy's words, or none: the note is sent as written. If hiding the words changed the layout,
+    the command asks, or stops off a terminal. Pass `--keep-ids` (ids as written) or
+    `--original` (all of the user's own text) only when the user says so. The report carries
+    the drawing the user saw, so we see the same bug. Guide:
+    https://draftably.dev/docs/report-a-diagram
 
 ## Syntax
 
@@ -829,7 +835,10 @@ and keep one GitHub issue per cause.
 1. `list_reports` with `state: "new"`. It also lists every cause that already exists. It gives the
    newest 50 and has no offset: when you have handled those, list `new` again, until it is empty.
 2. `get_report` each one: a PNG with the sender's marks in red, the source, the note, the version
-   it was sent from and the version drawing it now. If it draws well now, `set_state` it `fixed`.
+   it was sent from and the version drawing it now. `sender_drawing` holds what the sender saw;
+   the PNG draws it in dashed blue where it is elsewhere than this draw. A non-empty
+   `differs_from_this_draw` with `by: "editor"` means the editor and the CLI disagree: that is
+   the bug, even if this draw looks right. If it draws well now, `set_state` it `fixed`.
 3. `group_reports`: into an existing cause when the defect is the same, else with a `title` that
    says what draws wrong. Group by the drawing rule that failed, not by the sender's words.
 4. For a cause with no issue, open one with `gh issue create -R byronwall/draftably`, then
