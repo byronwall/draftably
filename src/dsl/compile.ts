@@ -3294,8 +3294,9 @@ export function layoutModel(m: Model, arranged?: Map<string, Pos & Size>, slots 
     onChart = onChartEdges(m),
     inChart = chartEdges(m),
     first = layoutPass(unrefined, arranged),
-    // Port room is planned on the same arrangement: a box with a `size` line keeps it, and one an
-    // engine places keeps the size the engine placed it at.
+    // Port room is planned on the same arrangement: a box with a `size` line keeps it, one an
+    // engine places keeps the size the engine placed it at, and a pinned box keeps its size, so
+    // it never grows into a pinned neighbour.
     room = planPortRoom(
       first.objects,
       m.edges.filter(e => !onChart.has(e.id) && !inChart.has(e.id)),
@@ -3303,7 +3304,7 @@ export function layoutModel(m: Model, arranged?: Map<string, Pos & Size>, slots 
       id => {
         const parent = by.get(id)?.parent;
         return (
-          m.hints.some(h => h.type === 'size' && h.id === id) ||
+          m.hints.some(h => (h.type === 'size' || h.type === 'pin') && h.id === id) ||
           (parent !== undefined && !!arranged && !!governingLayout(m, parent)?.engine)
         );
       },

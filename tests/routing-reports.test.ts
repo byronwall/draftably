@@ -55,4 +55,10 @@ describe('routes from live diagram reports', () => {
       for (const q of fan.slice(i + 1))
         expect(cross(r.points, q.points), r.id + '×' + q.id).toBe(false);
   });
+
+  it('keeps a pinned box its size, so it never grows into a pinned neighbour', async () => {
+    // Pinned where a 71px-tall ferry leaves frame 21px of room: port room must not grow ferry.
+    const scene = await compile(`${report}\npin ferry x=325 y=48\npin frame x=325 y=140\n`);
+    expect(scene.diagnostics.filter(d => d.level === 'error')).toEqual([]);
+  });
 });
