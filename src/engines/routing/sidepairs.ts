@@ -130,6 +130,36 @@ export function sidePairs(
           ? ([Math.max(aBand[0], bBand[0]), Math.min(aBand[1], bBand[1])] as [number, number])
           : null,
       meet = shared && shared[0] <= shared[1] + EPS ? mid(shared) : null;
+    // A tall source beside a shorter target whose middle its slot misses: a port level with the
+    // target's middle lets the line run straight across, where the slot would bend it (#850).
+    if (
+      !plain &&
+      facingFans &&
+      !aBand &&
+      !bBand &&
+      e.from !== e.to &&
+      vector[fs].x === -vector[ts].x &&
+      vector[fs].y === -vector[ts].y &&
+      !vertices(a) &&
+      !vertices(b) &&
+      !pin.from &&
+      cfg.fromAt === undefined
+    ) {
+      const reach = (r: Rect, side: Side) => (level(side) ? r.h : r.w) / 2 - 12;
+      if (Math.abs(port(a, fs, fo)[along] - center(b)[along]) > reach(b, ts)) {
+        const want = round(center(b)[along] - center(a)[along]),
+          clear =
+            Math.abs(want) <= reach(a, fs) &&
+            free(e.from, fs, want) &&
+            free(e.to, ts, 0) &&
+            !blocked(
+              port(a, fs, want),
+              port(b, ts, 0),
+              edgeObs.filter(r => r.id !== e.from && r.id !== e.to),
+            );
+        if (clear) [fo, moved] = [want, true];
+      }
+    }
     if (aBand) {
       const want = meet ?? (sameAxis && !bBand ? center(b)[along] : mid(aBand)),
         at = within(aBand, want) ? want : mid(aBand),

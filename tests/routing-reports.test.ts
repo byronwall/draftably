@@ -61,4 +61,27 @@ describe('routes from live diagram reports', () => {
     const scene = await compile(`${report}\npin ferry x=325 y=48\npin frame x=325 y=140\n`);
     expect(scene.diagnostics.filter(d => d.level === 'error')).toEqual([]);
   });
+
+  it("sends a hub's lines into a column straight out of its side, one each (#850)", async () => {
+    // forest feeds five boxes stacked in farmland, beside it in the row. The sender expected
+    // forest to grow to about the column's height and each line to leave its right side straight.
+    const routes = await drawn(report);
+    for (const id of ['c1', 'c2', 'c3', 'c4', 'c5']) {
+      const r = routes.get(id)!;
+      expect([id, r.fromSide, r.toSide, r.points.length]).toEqual([id, 'right', 'left', 2]);
+    }
+  });
+
+  it('keeps a hub its size when another item stands between it and the group it feeds', async () => {
+    // client feeds out's three members, but server sits between them in the row: a tall client
+    // would only spread its lines across server's.
+    const fan = [0, 1, 2].map(i => `node o${i} "o${i}" in=out\nedge c${i} client -> o${i}`);
+    const scene = await compile(
+      ['node client "Client"', 'node server "Server"', 'group out "Out"', ...fan]
+        .concat(['layout root row', 'layout out column'])
+        .join('\n'),
+    );
+    const box = (id: string) => scene.objects.find(o => o.id === id)!;
+    expect(box('client').h).toBe(box('server').h);
+  });
 });

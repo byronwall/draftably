@@ -3242,6 +3242,9 @@ function refinePass(
   return pos;
 }
 
+/** Lines from one box into the members of a group beside it that make the box a hub (`stretchHubs`). */
+const HUB_LINES = 3;
+
 /**
  * A node drawn larger than its slot may spill past it by this share of its scope's gap, in total
  * along each axis, before the slot grows: two facing neighbours still keep half the gap, and
@@ -3887,6 +3890,51 @@ function layoutPass(
     }
   }
 
+  /**
+   * A box in a row with lines to `HUB_LINES` or more members of a sibling group that stacks
+   * them across the row grows across to the group's size: the row lines both up by their start,
+   * so each line can run straight out of the box's side to its member (#850). A column does the
+   * same with a group that lays its members out in a row. Only a group next to the box counts:
+   * lines to a group past another item cross that item's lines anyway, and a taller box only
+   * spreads them. A box with a `size` line or a pin keeps its size.
+   */
+  function stretchHubs(
+    scope: string,
+    row: boolean,
+    list: Item[],
+    leaves: Map<string, { look: Size; ref: Size }>,
+  ) {
+    if (arranged && governingLayout(m, scope)?.engine) return;
+    const across = row ? 'h' : 'w';
+    for (const [i, n] of list.entries()) {
+      if (n.type !== 'node' || !(n.shape === 'box' || n.shape === 'pill')) continue;
+      if (m.hints.some(h => (h.type === 'size' || h.type === 'pin') && h.id === n.id)) continue;
+      let size = n[across];
+      for (const g of [list[i - 1], list[i + 1]]) {
+        if (g?.type !== 'group' || readsAlong(g.id) !== (row ? 'down' : 'right')) continue;
+        const members = new Set(
+          m.edges.flatMap(e =>
+            e.source === n.id
+              ? [immediate(e.target, g.id)]
+              : e.target === n.id
+                ? [immediate(e.source, g.id)]
+                : [],
+          ),
+        );
+        members.delete(undefined);
+        if (members.size >= HUB_LINES) size = Math.max(size, g[across]);
+      }
+      if (size === n[across]) continue;
+      n[across] = size;
+      const l = leaves.get(n.id);
+      if (l)
+        leaves.set(n.id, {
+          look: { ...l.look, [across]: size },
+          ref: { ...l.ref, [across]: size },
+        });
+    }
+  }
+
   function arrange(scope: string): { w: number; h: number } {
     const layout = layoutFor(m, scope),
       order = m.hints.find(h => h.type === 'order' && h.scope === scope);
@@ -3980,6 +4028,8 @@ function layoutPass(
       return item;
     });
     if (layout.algorithm === 'column') evenColumn(list, leaves);
+    if (layout.algorithm === 'row' || layout.algorithm === 'column')
+      stretchHubs(scope, layout.algorithm === 'row', list, leaves);
     if (scope === 'root' && layout.algorithm === 'lanes') return swimLanes(list, layout);
     const pairs = pairsIn(scope);
     // Every line with an end in this scope, for the room the gaps it runs through need.

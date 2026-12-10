@@ -74,6 +74,9 @@ export function centrePorts(ctx: Context, attempt: Attempt) {
       continue;
     }
     if (at.length < 2) continue;
+    // A hub's fan of three or more straight lines is placed where its targets are: centring it
+    // would slide every line off its target's middle (#850).
+    if (list.length >= 3 && list.every(({ i }) => state.routes[i].points.length === 2)) continue;
     const d = round(mid - at.reduce((n, v) => n + v, 0) / at.length);
     if (Math.abs(d) < 2 || at.some(v => Math.abs(v + d - mid) > limit + EPS)) continue;
     // Diamonds keep their ports on the tips; round ends allow a small slide.
