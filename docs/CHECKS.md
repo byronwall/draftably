@@ -392,6 +392,7 @@ rules and the round loop are in
   `--only slug,slug` and `--no-shots`, then do a full run before the PR.
 - Run full rounds in the background and wait for them to finish; don't poll with sleep loops.
 - `--baseline tmp/audit/rN-1` adds before/after `compare-*.png` sheets for PR screenshots.
+- When a render fails, its row keeps the error, `summary.md` prints no mean, and the audit exits 2.
 
 To measure a fix, use `pnpm audit:compare` instead of hand-built baselines, corpus copies and
 diff scripts. It audits the corpus, the held-out diagrams, `examples/` and the issue
@@ -403,7 +404,10 @@ per set, the issue kinds whose counts changed, and the renders that moved most.
 - `--base <ref>`, `--sets corpus,heldout,examples,issues`, `--only slug,slug`, `--gate` (below),
   and `--shots` for the
   images and before/after `compare-*.png` sheets (slower). Output goes to `tmp/audit/compare/`
-  (`--out` to change it).
+  (`--out` to change it). Each run works in its own `<out>.run-*` folder and replaces `<out>`
+  with it at the end, so two runs that share `--out` don't mix results; the last to finish wins.
+- `--only` fails when a slug names no drawing in the selected sets.
+- A working-tree render that fails marks the report incomplete and exits 1.
 - The base ref is checked out once into `tmp/audit-base/<sha>`, and its results are cached
   there, so later runs only audit the working tree.
 - A full run of all four sets takes about two minutes. Run it in the background.

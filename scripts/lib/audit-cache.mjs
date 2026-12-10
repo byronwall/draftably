@@ -1,10 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-export function clearReports(outDir) {
-  for (const name of ['compare.md', 'coverage.md', 'review.html', 'review.pdf'])
-    fs.rmSync(path.join(outDir, name), { force: true });
-}
+/** Report files a compare run writes; a published run that doesn't write one removes the stale copy. */
+const REPORTS = ['compare.md', 'coverage.md', 'review.html', 'review.pdf'];
 
 export async function baselineCache(dir, render, load) {
   const valid = () => {
@@ -61,4 +59,43 @@ export function assertResults(results, expected) {
   )
     throw new Error('Audit results do not match selected inputs');
   return results;
+}
+
+/** `--only` slugs that name no drawing folder in any of the given set folders (#768). */
+export function unknownSlugs(dirs, only) {
+  if (!only) return [];
+  const known = new Set(
+    dirs.flatMap(dir =>
+      fs.readdirSync(dir).filter(slug => fs.statSync(path.join(dir, slug)).isDirectory()),
+    ),
+  );
+  return only.filter(slug => !known.has(slug));
+}
+
+/**
+ * A folder of its own for one compare run, beside the output folder, so two runs that share an
+ * output folder never read each other's base results or reports (#771).
+ */
+export function runDir(outDir) {
+  fs.mkdirSync(path.dirname(outDir), { recursive: true });
+  return fs.mkdtempSync(`${outDir}.run-`);
+}
+
+/**
+ * Move a finished run's files into the output folder, each replacing the one of the same name,
+ * and drop reports the run did not write. Other files in the output folder stay.
+ */
+export function publishRun(run, outDir) {
+  fs.mkdirSync(outDir, { recursive: true });
+  const written = fs.readdirSync(run);
+  for (const name of [...written, ...REPORTS.filter(r => !written.includes(r))]) {
+    const at = path.join(outDir, name),
+      old = `${run}.old-${name}`;
+    if (fs.existsSync(at)) {
+      fs.renameSync(at, old);
+      fs.rmSync(old, { recursive: true, force: true });
+    }
+    if (written.includes(name)) fs.renameSync(path.join(run, name), at);
+  }
+  fs.rmSync(run, { recursive: true, force: true });
 }

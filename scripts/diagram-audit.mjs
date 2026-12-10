@@ -8,7 +8,8 @@
  *
  * A corpus dir holds one folder per diagram. Each folder has `v0.draft` (the first render) and
  * optional `e1.draft`, `e2.draft`, … (the same diagram after each follow-up request). Writes
- * `<out>/<slug>/metrics.json`, `<out>/<slug>/sheet.png` and `<out>/summary.md`.
+ * `<out>/<slug>/metrics.json`, `<out>/<slug>/sheet.png` and `<out>/summary.md`. When a render fails,
+ * its row still carries the error, the summary withholds the mean, and the run exits 2.
  *
  * A follow-up file states what its request should achieve in `# expect` comments, checked here:
  *
@@ -1740,12 +1741,16 @@ function checkExpectations(r, prev) {
 }
 
 // ---------- run ----------
-fs.mkdirSync(outDir, { recursive: true });
-const slugs = fs
+const folders = fs
   .readdirSync(corpusDir)
-  .filter(s => fs.statSync(path.join(corpusDir, s)).isDirectory())
-  .filter(s => !only || only.includes(s))
-  .sort();
+  .filter(s => fs.statSync(path.join(corpusDir, s)).isDirectory());
+const missing = (only ?? []).filter(s => !folders.includes(s));
+if (missing.length) {
+  console.error(`--only names no drawing in ${corpusDir}: ${missing.join(', ')}`);
+  process.exit(1);
+}
+fs.mkdirSync(outDir, { recursive: true });
+const slugs = folders.filter(s => !only || only.includes(s)).sort();
 
 const rows = [];
 /**
@@ -1925,11 +1930,15 @@ const lines = [
   }),
 ];
 const ok = rows.filter(r => !r.error);
+const failed = rows.length - ok.length;
 const totals = {};
 for (const r of ok) for (const i of r.issues) totals[i.kind] = (totals[i.kind] ?? 0) + 1;
 lines.push(
   '',
-  `Mean defect index: ${(ok.reduce((s, r) => s + r.defectIndex, 0) / Math.max(1, ok.length)).toFixed(1)} over ${ok.length} renders.`,
+  // A mean over only the renders that worked reads as a whole result, so a failed render withholds it.
+  failed
+    ? `Incomplete: ${failed} of ${rows.length} renders failed; no mean defect index.`
+    : `Mean defect index: ${(ok.reduce((s, r) => s + r.defectIndex, 0) / Math.max(1, ok.length)).toFixed(1)} over ${ok.length} renders.`,
   '',
   '| Issue | Count |',
   '| --- | --- |',
@@ -1957,3 +1966,8 @@ lines.push(
 );
 fs.writeFileSync(path.join(outDir, 'summary.md'), lines.join('\n') + '\n');
 console.log(`\nWrote ${path.join(outDir, 'summary.md')}`);
+if (failed) {
+  console.error(`Incomplete: ${failed} of ${rows.length} renders failed.`);
+  // Exit 2, not 1: the rows are written, so audit:compare can still report which render failed.
+  process.exit(2);
+}

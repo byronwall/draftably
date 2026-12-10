@@ -20,14 +20,23 @@
  * `tmp/audit-base/<sha>`, and each set's base results are cached there by the audit script,
  * the inputs and the flags. Sets run in parallel. Writes `<out>/<side>/<set>/` (the audit's
  * usual output; the working tree's summary carries each render's base defect index) and
- * `<out>/compare.md`, which is also printed.
+ * `<out>/compare.md`, which is also printed. Each run works in its own `<out>.run-*` folder and
+ * replaces `<out>` with it when done, so two runs that share `--out` never mix results.
+ * A render that fails on the working tree makes the run exit 1 after the report.
  */
 import { execFileSync, spawn } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { assertResults, baselineCache, clearReports, selectedInputs } from './lib/audit-cache.mjs';
+import {
+  assertResults,
+  baselineCache,
+  publishRun,
+  runDir,
+  selectedInputs,
+  unknownSlugs,
+} from './lib/audit-cache.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -56,7 +65,7 @@ const setNames = option(
     : 'corpus,heldout,examples,issues',
 ).split(',');
 const only = option('--only');
-const outDir = path.resolve(option('--out', 'tmp/audit/compare'));
+const publishDir = path.resolve(option('--out', 'tmp/audit/compare'));
 if (args.length) {
   console.error(
     'Usage: node scripts/audit-compare.mjs [--base <ref>] [--sets corpus,heldout,examples,issues,population,options] [--only a,b] [--shots] [--gate | --gate=flat] [--review] [--out <dir>]',
@@ -64,7 +73,15 @@ if (args.length) {
   process.exit(1);
 }
 
-clearReports(outDir);
+const outDir = runDir(publishDir);
+// A run that gets past its arguments publishes what it wrote even when it fails, so its logs
+// sit where its messages point; one that stops on its arguments leaves the last results alone.
+let started = false;
+process.on('exit', () =>
+  started ? publishRun(outDir, publishDir) : fs.rmSync(outDir, { recursive: true, force: true }),
+);
+/** Where a path inside this run's folder will be once the run is published. */
+const shown = file => path.relative(root, path.join(publishDir, path.relative(outDir, file)));
 
 const git = (...a) => execFileSync('git', a, { cwd: root, encoding: 'utf8' }).trim();
 const sha = git('rev-parse', '--verify', `${baseRef}^{commit}`);
@@ -122,6 +139,21 @@ const sets = setNames.map(name => {
   }
   return { name, dir: path.join(root, SET_DIRS[name]) };
 });
+for (const set of sets)
+  set.only = only
+    ?.split(',')
+    .filter(slug =>
+      fs.statSync(path.join(set.dir, slug), { throwIfNoEntry: false })?.isDirectory(),
+    );
+const unknown = unknownSlugs(
+  sets.map(set => set.dir),
+  only?.split(','),
+);
+if (unknown.length) {
+  console.error(`--only names no drawing in ${setNames.join(', ')}: ${unknown.join(', ')}`);
+  process.exit(1);
+}
+started = true;
 
 // ---------- base checkout ----------
 // The audit measures text with this checkout's font table, so both sides measure alike.
@@ -189,10 +221,17 @@ execFileSync(process.execPath, [path.join(root, 'scripts/draftably.mjs'), '--hel
 
 fs.mkdirSync(path.join(outDir, 'logs'), { recursive: true });
 function audit(side, cwd, set, out, extra = []) {
+  // A set none of whose drawings is selected has no results to write.
+  if (set.only && !set.only.length) {
+    fs.mkdirSync(out, { recursive: true });
+    fs.writeFileSync(path.join(out, 'summary.md'), 'No drawings selected.\n');
+    return Promise.resolve();
+  }
   const log = path.join(outDir, 'logs', `${side}-${set.name}.log`);
   const argv = [path.join(cwd, 'scripts/diagram-audit.mjs'), set.dir, out, ...extra];
   if (!shots) argv.push('--no-shots');
-  if (only) argv.push('--only', only);
+  // Each set's audit gets the slugs it holds; the audit refuses a slug its folder lacks.
+  if (only) argv.push('--only', set.only.join(','));
   const started = Date.now();
   return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, argv, { cwd, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -202,9 +241,10 @@ function audit(side, cwd, set, out, extra = []) {
     child.on('error', reject);
     child.on('close', (code, signal) => {
       const secs = ((Date.now() - started) / 1000).toFixed(0);
-      if (code !== 0 || signal)
+      // Exit 2: the audit wrote its rows but a render failed; the compare reports it below.
+      if ((code !== 0 && code !== 2) || signal)
         return reject(
-          new Error(`${side} ${set.name} failed (${signal ?? `exit ${code}`}); see ${log}`),
+          new Error(`${side} ${set.name} failed (${signal ?? `exit ${code}`}); see ${shown(log)}`),
         );
       console.log(`${side} ${set.name}: done in ${secs}s`);
       resolve();
@@ -272,6 +312,11 @@ if (baseErrors.length) {
   console.error(`Baseline contains render errors:\n${baseErrors.join('\n')}`);
   process.exit(1);
 }
+const headErrors = sets.flatMap(set =>
+  loaded[set.name].head
+    .filter(r => r.error)
+    .map(r => `${set.name}/${r.slug}/${r.file}: ${r.error.split('\n')[0]}`),
+);
 if (optionAudit) {
   optionAudit.writeCoverage(
     outDir,
@@ -632,9 +677,17 @@ if (gate === 'flat') lines.push(...gateLines('Gate (flat)', gates.flat, false));
 if (gate === 'weighted') lines.push(...gateLines('Gate', gates.weighted, true));
 if (gate) failed = verdict(gates[gate]) === 'FAIL';
 
+// Means over only the renders that built read as whole results; say the run is incomplete.
+if (headErrors.length)
+  lines.push(
+    '',
+    `**Incomplete:** ${headErrors.length} working-tree render(s) failed, so the means above leave them out:`,
+    '',
+    ...headErrors.map(e => `- ${e}`),
+  );
 const report = lines.join('\n') + '\n';
 fs.writeFileSync(path.join(outDir, 'compare.md'), report);
-console.log(`\n${report}\nWrote ${path.relative(root, path.join(outDir, 'compare.md'))}`);
+console.log(`\n${report}\nWrote ${shown(path.join(outDir, 'compare.md'))}`);
 
 if (review) {
   const { writeReview } = await import('./lib/audit-review.mjs');
@@ -659,6 +712,6 @@ if (review) {
       Object.entries(gates).map(([name, g]) => [name, { verdict: verdict(g), rows: g.rows }]),
     ),
   });
-  console.log(`Wrote ${files.map(f => path.relative(root, f)).join(' and ')}`);
+  console.log(`Wrote ${files.map(shown).join(' and ')}`);
 }
-if (failed) process.exit(1);
+if (failed || headErrors.length) process.exit(1);

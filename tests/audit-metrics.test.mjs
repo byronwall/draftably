@@ -86,8 +86,10 @@ process.stdout.write(fs.readFileSync(new URL(svg ? '../drawing.svg' : '../geo.js
       ],
       { encoding: 'utf8' },
     );
-    assert.equal(run.status, 0, run.stderr);
-    return JSON.parse(fs.readFileSync(path.join(dir, 'out/case/metrics.json'), 'utf8'))[0];
+    // A run with a failed render still writes its rows, but it is incomplete: exit 2 (#769).
+    assert.equal(run.status, mode ? 2 : 0, run.stderr);
+    const result = JSON.parse(fs.readFileSync(path.join(dir, 'out/case/metrics.json'), 'utf8'))[0];
+    return { ...result, summary: fs.readFileSync(path.join(dir, 'out/summary.md'), 'utf8') };
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
@@ -111,6 +113,9 @@ test('rejects failed and truncated SVG inspection', () => {
     assert.equal(result.defectIndex, undefined);
     // A failed render keeps the variant name, so the compare reports it instead of a mismatch.
     assert.equal(result.file, 'v0.draft');
+    // The summary names the run incomplete and prints no mean over the renders that worked.
+    assert.doesNotMatch(result.summary, /Mean defect index/);
+    assert.match(result.summary, /Incomplete: 1 of 1 renders failed/);
   }
 });
 
@@ -223,4 +228,28 @@ test('labels outside the node frame do not create empty area outside it', () => 
     assert.ok(percentage <= 100, issue.detail);
   }
   assert.equal(empty.length, 0);
+});
+
+test('the standalone audit refuses an --only slug its folder lacks', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'audit-only-test-'));
+  try {
+    fs.mkdirSync(path.join(dir, 'input', 'case'), { recursive: true });
+    const run = spawnSync(
+      process.execPath,
+      [
+        path.join(root, 'scripts/diagram-audit.mjs'),
+        path.join(dir, 'input'),
+        path.join(dir, 'out'),
+        '--no-shots',
+        '--only',
+        'case,cse',
+      ],
+      { encoding: 'utf8' },
+    );
+    assert.equal(run.status, 1);
+    assert.match(run.stderr, /--only names no drawing in .*: cse/);
+    assert.equal(fs.existsSync(path.join(dir, 'out')), false);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });

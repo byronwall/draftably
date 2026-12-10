@@ -6,11 +6,13 @@ import path from 'node:path';
 import {
   assertResults,
   baselineCache,
-  clearReports,
+  publishRun,
+  runDir,
   selectedInputs,
+  unknownSlugs,
 } from '../scripts/lib/audit-cache.mjs';
 
-test('failed base removes stale reports and invalid cache; retry rerenders', async () => {
+test('failed base removes invalid cache; retry rerenders', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'audit-cache-test-'));
   const cache = path.join(dir, 'cache');
   const load = at => JSON.parse(fs.readFileSync(path.join(at, 'metrics.json'), 'utf8'));
@@ -20,11 +22,6 @@ test('failed base removes stale reports and invalid cache; retry rerenders', asy
     fs.writeFileSync(path.join(cache, 'metrics.json'), JSON.stringify(metrics));
   };
   try {
-    fs.writeFileSync(path.join(dir, 'compare.md'), 'old success');
-    fs.writeFileSync(path.join(dir, 'coverage.md'), 'old coverage');
-    clearReports(dir);
-    assert.equal(fs.existsSync(path.join(dir, 'compare.md')), false);
-    assert.equal(fs.existsSync(path.join(dir, 'coverage.md')), false);
     // A drawing that fails to render passes the result check, so the error names it and its cause.
     await assert.rejects(
       baselineCache(
@@ -109,6 +106,51 @@ test('rejects missing, duplicated, and partial results on either side', async ()
       false,
     );
     assert.equal(renders, 1);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('names --only slugs that match no drawing in any selected set (#768)', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'audit-only-test-'));
+  try {
+    for (const slug of ['corpus/alpha', 'heldout/beta'])
+      fs.mkdirSync(path.join(dir, slug), { recursive: true });
+    const dirs = [path.join(dir, 'corpus'), path.join(dir, 'heldout')];
+    assert.deepEqual(unknownSlugs(dirs, ['alpha', 'beta']), []);
+    assert.deepEqual(unknownSlugs(dirs, ['alpha', 'btea']), ['btea']);
+    assert.deepEqual(unknownSlugs(dirs, undefined), []);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('each compare run writes its own folder and publishes it whole (#771)', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'audit-run-test-'));
+  const out = path.join(dir, 'compare');
+  try {
+    const [first, second] = [runDir(out), runDir(out)];
+    assert.notEqual(first, second);
+    for (const [run, sha] of [
+      [first, 'aaa'],
+      [second, 'bbb'],
+    ]) {
+      fs.mkdirSync(path.join(run, 'base/corpus'), { recursive: true });
+      fs.writeFileSync(path.join(run, 'base/corpus/metrics.json'), sha);
+      fs.writeFileSync(path.join(run, 'compare.md'), sha);
+    }
+    fs.writeFileSync(path.join(second, 'review.html'), 'bbb');
+    fs.mkdirSync(out);
+    fs.writeFileSync(path.join(out, 'notes.md'), 'kept');
+    publishRun(second, out);
+    publishRun(first, out);
+    // The last run to finish wins: its report and its base results, no report of the other.
+    assert.equal(fs.readFileSync(path.join(out, 'compare.md'), 'utf8'), 'aaa');
+    assert.equal(fs.readFileSync(path.join(out, 'base/corpus/metrics.json'), 'utf8'), 'aaa');
+    assert.equal(fs.existsSync(path.join(out, 'review.html')), false);
+    assert.equal(fs.existsSync(first), false);
+    // A file the runs don't write stays.
+    assert.equal(fs.readFileSync(path.join(out, 'notes.md'), 'utf8'), 'kept');
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
