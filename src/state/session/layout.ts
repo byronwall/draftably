@@ -1,5 +1,5 @@
 /** Automatic layout: bounded passes, previewed rebuilds, and the layout lab's options. */
-import { batch, createEffect, createSignal, on } from 'solid-js';
+import { batch, createEffect, createSignal } from 'solid-js';
 import { LANES_HOLD } from '../../dsl/layout-edits';
 import {
   LayoutLab,
@@ -566,13 +566,14 @@ export function createLayout(s: DocumentPart & FileSessionPart & EditorPart & Sc
   /** Set while a release from the canvas bar redraws, so that edit does not end the bar. */
   let releasing = false;
 
-  // Any other edit ends the kept boxes: their ghosts describe the drawing before it.
-  createEffect(
-    on(s.revision, revision => {
-      const k = kept();
-      if (k && !releasing && revision !== k.revision) setKept(null);
-    }),
-  );
+  // Any other edit ends the kept boxes, and so does leaving a preview they were shown on: their
+  // ghosts describe the drawing before it.
+  createEffect(() => {
+    const k = kept(),
+      drawn = state.preview()?.file?.source ?? s.liveSource(),
+      revision = s.revision();
+    if (k && !releasing && (revision !== k.revision || drawn !== k.source)) setKept(null);
+  });
 
   /** A box's name as the canvas shows it. */
   const placementTitle = (id: string) =>

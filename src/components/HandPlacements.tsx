@@ -15,7 +15,7 @@ export function HandPlacements() {
   let section: HTMLElement | undefined;
 
   const release = (ids: string[]) => {
-    if (section) setHeld(section.offsetHeight);
+    if (section) setHeld(section.getBoundingClientRect().height);
     void s.releasePlacements(ids);
   };
   const leave = () => {
