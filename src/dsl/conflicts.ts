@@ -310,6 +310,25 @@ function noteConflicts(
   );
 }
 
+/**
+ * Where layout alone puts things once some refinement lines are gone: `source` compiled again with
+ * those lines (1-based) blanked, so every other line keeps its number. `check --hints` drops every
+ * refinement; the editor drops one box's placement lines to draw where releasing it would put it.
+ * `run` compiles; the editor passes its worker.
+ */
+export function compileWithout(
+  source: string,
+  lines: Set<number>,
+  run: (source: string) => Promise<Scene> = compile,
+): Promise<Scene> {
+  return run(
+    source
+      .split(/\r?\n/)
+      .map((text, i) => (lines.has(i + 1) ? '' : text))
+      .join('\n'),
+  );
+}
+
 export interface HintMove {
   id: string;
   hint: Hint['type'];
@@ -325,13 +344,7 @@ export interface HintMove {
  */
 export async function hintMoves(source: string, scene: Scene) {
   const hints = scene.model.hints;
-  const drop = new Set(hints.map(h => h.line));
-  const raw = await compile(
-    source
-      .split(/\r?\n/)
-      .map((text, i) => (drop.has(i + 1) ? '' : text))
-      .join('\n'),
-  );
+  const raw = await compileWithout(source, new Set(hints.map(h => h.line)));
   const move = (id: string) => {
     const a = raw.byId.get(id),
       b = scene.byId.get(id);
