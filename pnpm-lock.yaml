@@ -4,6 +4,9 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
+patchedDependencies:
+  solid-js@1.9.15: 6049a67a05f645b128b653b0649a280888e3bf8a8c87ecf112c72152c1cfc4da
+
 importers:
 
   .:
@@ -34,7 +37,7 @@ importers:
         version: 2.6.2
       '@solidjs/router':
         specifier: ^1.0.0
-        version: 1.0.0(solid-js@1.9.15)
+        version: 1.0.0(solid-js@1.9.15(patch_hash=6049a67a05f645b128b653b0649a280888e3bf8a8c87ecf112c72152c1cfc4da))
       '@ts-graphviz/ast':
         specifier: 3.0.10
         version: 3.0.10
@@ -49,7 +52,7 @@ importers:
         version: 0.20.2
       solid-js:
         specifier: ^1.9.9
-        version: 1.9.15
+        version: 1.9.15(patch_hash=6049a67a05f645b128b653b0649a280888e3bf8a8c87ecf112c72152c1cfc4da)
       svg-to-pdfkit:
         specifier: 0.1.8
         version: 0.1.8
@@ -119,7 +122,7 @@ importers:
         version: 6.4.3(@types/node@22.20.5)
       vite-plugin-solid:
         specifier: ^2.11.6
-        version: 2.11.14(solid-js@1.9.15)(vite@6.4.3(@types/node@22.20.5))
+        version: 2.11.14(solid-js@1.9.15(patch_hash=6049a67a05f645b128b653b0649a280888e3bf8a8c87ecf112c72152c1cfc4da))(vite@6.4.3(@types/node@22.20.5))
       vitest:
         specifier: ^5.0.3
         version: 5.0.3(@types/node@22.20.5)(jsdom@26.1.0)(vite@6.4.3(@types/node@22.20.5))
@@ -232,7 +235,7 @@ importers:
         version: link:../runtime
       solid-js:
         specifier: ^1.8
-        version: 1.9.15
+        version: 1.9.15(patch_hash=6049a67a05f645b128b653b0649a280888e3bf8a8c87ecf112c72152c1cfc4da)
 
   packages/svelte:
     dependencies:
@@ -4624,9 +4627,9 @@ snapshots:
 
   '@sindresorhus/is@7.2.0': {}
 
-  '@solidjs/router@1.0.0(solid-js@1.9.15)':
+  '@solidjs/router@1.0.0(solid-js@1.9.15(patch_hash=6049a67a05f645b128b653b0649a280888e3bf8a8c87ecf112c72152c1cfc4da))':
     dependencies:
-      solid-js: 1.9.15
+      solid-js: 1.9.15(patch_hash=6049a67a05f645b128b653b0649a280888e3bf8a8c87ecf112c72152c1cfc4da)
 
   '@speed-highlight/core@1.2.24': {}
 
@@ -5064,12 +5067,12 @@ snapshots:
       html-entities: 2.3.3
       parse5: 7.3.0
 
-  babel-preset-solid@1.9.15(@babel/core@7.29.7)(solid-js@1.9.15):
+  babel-preset-solid@1.9.15(@babel/core@7.29.7)(solid-js@1.9.15(patch_hash=6049a67a05f645b128b653b0649a280888e3bf8a8c87ecf112c72152c1cfc4da)):
     dependencies:
       '@babel/core': 7.29.7
       babel-plugin-jsx-dom-expressions: 0.40.10(@babel/core@7.29.7)
     optionalDependencies:
-      solid-js: 1.9.15
+      solid-js: 1.9.15(patch_hash=6049a67a05f645b128b653b0649a280888e3bf8a8c87ecf112c72152c1cfc4da)
 
   balanced-match@4.0.4: {}
 
@@ -6594,18 +6597,18 @@ snapshots:
 
   slash@3.0.0: {}
 
-  solid-js@1.9.15:
+  solid-js@1.9.15(patch_hash=6049a67a05f645b128b653b0649a280888e3bf8a8c87ecf112c72152c1cfc4da):
     dependencies:
       csstype: 3.2.3
       seroval: 1.5.6
       seroval-plugins: 1.5.6(seroval@1.5.6)
 
-  solid-refresh@0.6.3(solid-js@1.9.15):
+  solid-refresh@0.6.3(solid-js@1.9.15(patch_hash=6049a67a05f645b128b653b0649a280888e3bf8a8c87ecf112c72152c1cfc4da)):
     dependencies:
       '@babel/generator': 7.29.8
       '@babel/helper-module-imports': 7.29.7
       '@babel/types': 7.29.8
-      solid-js: 1.9.15
+      solid-js: 1.9.15(patch_hash=6049a67a05f645b128b653b0649a280888e3bf8a8c87ecf112c72152c1cfc4da)
     transitivePeerDependencies:
       - supports-color
 
@@ -6773,14 +6776,14 @@ snapshots:
 
   vary@1.1.2: {}
 
-  vite-plugin-solid@2.11.14(solid-js@1.9.15)(vite@6.4.3(@types/node@22.20.5)):
+  vite-plugin-solid@2.11.14(solid-js@1.9.15(patch_hash=6049a67a05f645b128b653b0649a280888e3bf8a8c87ecf112c72152c1cfc4da))(vite@6.4.3(@types/node@22.20.5)):
     dependencies:
       '@babel/core': 7.29.7
       '@types/babel__core': 7.20.5
-      babel-preset-solid: 1.9.15(@babel/core@7.29.7)(solid-js@1.9.15)
+      babel-preset-solid: 1.9.15(@babel/core@7.29.7)(solid-js@1.9.15(patch_hash=6049a67a05f645b128b653b0649a280888e3bf8a8c87ecf112c72152c1cfc4da))
       merge-anything: 5.1.7
-      solid-js: 1.9.15
-      solid-refresh: 0.6.3(solid-js@1.9.15)
+      solid-js: 1.9.15(patch_hash=6049a67a05f645b128b653b0649a280888e3bf8a8c87ecf112c72152c1cfc4da)
+      solid-refresh: 0.6.3(solid-js@1.9.15(patch_hash=6049a67a05f645b128b653b0649a280888e3bf8a8c87ecf112c72152c1cfc4da))
       vite: 6.4.3(@types/node@22.20.5)
       vitefu: 1.1.3(vite@6.4.3(@types/node@22.20.5))
     transitivePeerDependencies:
