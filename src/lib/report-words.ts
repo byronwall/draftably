@@ -1,22 +1,77 @@
 /**
- * Hide a diagram's words for a report made in a browser: the /report page and the editor. The
- * original text goes only when the sender picks it.
+ * Hide a diagram's words for a report, and build what the sender's side drew under the hidden
+ * copy's ids. The CLI, the /report page and the editor all call `hideWords`. The original text
+ * goes only when the sender picks it.
  */
-import { garble } from '../dsl/garble';
-import type { ReportBody } from '../model/report';
+import { garble, type Garbled } from '../dsl/garble';
+import {
+  drawnDiff,
+  drawnOf,
+  type Drawn,
+  type DrawnGeometry,
+  type Mark,
+  type ReportBody,
+} from '../model/report';
+import { renderSvg } from '../runtime/render';
+import type { Geometry } from '../runtime/geometry';
 
-/** The source a report holds, and what was done to its words. */
-export type Copy = Pick<ReportBody, 'source' | 'layout'>;
+/** The source a report holds, what was done to its words, the sender's drawing and marks. */
+export type Copy = Pick<ReportBody, 'source' | 'layout' | 'drawn'> & { marks?: Mark[] };
+
+/** The layout path `garble` checks a hidden copy with: the CLI's, which the page and service use. */
+export const CHECKED_WITH = 'CLI layout';
+
+const wordsOf = (text: string) => text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
 
 /**
- * `source` with its words hidden. When that changed the layout, `original` is the sender's own
- * text, to offer in its place. Throws when `source` does not compile.
+ * What the sender's side drew (`seen`), under the ids of `g.source`. An item whose new id holds a
+ * word that the hidden source does not is left out, so the drawing adds no word to the report.
  */
-export async function hideWords(source: string): Promise<{ hidden: Copy; original?: Copy }> {
-  const g = await garble(source);
-  if (g.layout.state === 'same') return { hidden: { source: g.source, layout: 'same' } };
+export function sentDrawing(seen: DrawnGeometry, by: Drawn['by'], g: Garbled): Drawn | null {
+  const words = new Set(wordsOf(g.source));
+  return drawnOf(seen, by, id => {
+    const name = g.mapId(id);
+    return wordsOf(name).every(w => words.has(w)) ? name : null;
+  });
+}
+
+/** `source` drawn the way the CLI, the /report page and the service draw it, or null. */
+export async function geometryOf(source: string): Promise<Geometry | null> {
+  try {
+    const r = await renderSvg(source);
+    return r.ok ? r.value.geometry : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * `source` with its words hidden, and the sender's drawing under the hidden ids. `seen` is the
+ * sender's own drawing when they saw it somewhere other than the CLI layout (the editor); without
+ * it the CLI layout draws `source`. When hiding changed the layout, `original` is the sender's own
+ * text, to offer in its place. `elsewhere` lists the ids `seen` puts somewhere other than the CLI
+ * layout does, in the sender's own names. Throws when `source` does not compile.
+ */
+export async function hideWords(
+  source: string,
+  opts: { keepIds?: boolean; seen?: DrawnGeometry } = {},
+): Promise<{ hidden: Copy; original?: Copy; elsewhere: string[]; garbled: Garbled }> {
+  const g = await garble(source, { keepIds: opts.keepIds });
+  const cli = await geometryOf(source),
+    seen = opts.seen ?? cli,
+    by = opts.seen ? 'editor' : 'cli',
+    own = (geo: DrawnGeometry, b: Drawn['by']) => drawnOf(geo, b, id => id);
+  const mine = opts.seen && own(opts.seen, 'editor'),
+    fresh = cli && own(cli, 'cli'),
+    elsewhere = mine && fresh ? drawnDiff(mine, fresh) : [];
+  const drawn = (seen && sentDrawing(seen, by, g)) ?? undefined,
+    hidden: Copy = { source: g.source, layout: g.layout.state, ...(drawn ? { drawn } : {}) };
+  if (g.layout.state === 'same') return { hidden, elsewhere, garbled: g };
+  const kept = (seen && own(seen, by)) ?? undefined;
   return {
-    hidden: { source: g.source, layout: 'changed' },
-    original: { source, layout: 'original' },
+    hidden,
+    original: { source, layout: 'original', ...(kept ? { drawn: kept } : {}) },
+    elsewhere,
+    garbled: g,
   };
 }

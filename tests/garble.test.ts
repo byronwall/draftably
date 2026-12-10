@@ -148,7 +148,7 @@ diagram "Roadmap" version=1 # internal
 node a "Quarterly planning"
 `;
     const [a, b] = [await garble(source), await garble(source)];
-    expect(a).toEqual(b);
+    expect(JSON.stringify(a)).toEqual(JSON.stringify(b));
     expect(a.source).not.toMatch(/#|secret|roadmap|internal|quarterly|planning/i);
   });
 

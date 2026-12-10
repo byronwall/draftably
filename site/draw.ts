@@ -1,4 +1,5 @@
 import type { Diagnostic, Scene } from '../src/dsl/compile';
+import type { Geometry } from '../src/runtime/geometry';
 import { renderWithScene } from '../src/runtime/render';
 
 /** A node, group or edge and the source line that declares it. */
@@ -19,6 +20,8 @@ export interface Drawing {
   items: DrawnItem[];
   /** The compiled scene, when the source compiled. */
   scene?: Scene;
+  /** Where each node, group and line is drawn, when the source drew. */
+  geometry?: Geometry;
 }
 
 /**
@@ -63,6 +66,7 @@ export async function draw(
           })),
       items,
       scene,
+      ...(!failed && result.ok && result.value.geometry ? { geometry: result.value.geometry } : {}),
     };
   }
   const issue = result.ok ? undefined : result.diagnostics[0];

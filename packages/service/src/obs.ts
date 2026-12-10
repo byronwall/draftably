@@ -60,6 +60,8 @@ export interface Wide {
   /** A diagram report: the id it was stored as, and how many marks it holds. */
   report?: string;
   marks?: number;
+  /** The layout path of the sender's drawing a report holds, or `none`. */
+  drawn?: 'cli' | 'editor' | 'none';
   /** The tools called, joined with commas when one request batches several. */
   mcp_tool?: string;
   mcp_calls?: number;

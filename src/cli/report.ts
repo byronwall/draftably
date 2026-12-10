@@ -10,7 +10,9 @@ import { createInterface } from 'node:readline/promises';
 import { garble } from '../dsl/garble';
 import type { ImageFiles } from '../model/image-file';
 import { reportLink } from '../lib/report-link';
-import { checkReport, type ReportBody } from '../model/report';
+import { CHECKED_WITH, geometryOf, sentDrawing, type Copy } from '../lib/report-words';
+import { checkReport, drawnOf, markAround, type Mark, type ReportBody } from '../model/report';
+import { itemBox, type Geometry } from '../runtime/geometry';
 import { cliVersion } from './skill';
 
 export interface ReportOptions {
@@ -27,6 +29,10 @@ export interface ReportOptions {
   json?: boolean;
   /** With `dry`, save the hidden copy to this file. */
   write?: string;
+  /** Keep the ids as written: the sender chose to send them. */
+  keepIds?: boolean;
+  /** The sender's ids of the nodes, edges and groups to box in the report. */
+  mark?: string[];
 }
 
 /** What `report` reaches outside itself; tests replace each one. */
@@ -83,21 +89,61 @@ const ANSWERS = new Map([
  * `source` must already have its `src=` files inlined. Returns the exit code.
  */
 export async function report(source: string, opts: ReportOptions, io: ReportIO): Promise<number> {
-  const g = await garble(source, { images: opts.images }),
+  const g = await garble(source, { images: opts.images, keepIds: opts.keepIds }),
     changed = g.layout.state === 'changed' ? g.layout.moved : undefined;
+  // What the sender sees: the CLI layout of their own file.
+  const seen = await geometryOf(source);
+  const unknown = (opts.mark ?? []).filter(id => !seen || !itemBox(seen, id));
+  if (unknown.length) {
+    io.warn(
+      `No node, edge or group named ${unknown.join(', ')}. --mark takes an id from ${seen ? 'your file' : 'a diagram (a deck has none)'}.`,
+    );
+    return 2;
+  }
+  /** The marks and the sender's drawing for `text`, the source that is sent. */
+  const extras = async (text: string, own: boolean) => {
+    const drawn = seen && (own ? drawnOf(seen, 'cli', id => id) : sentDrawing(seen, 'cli', g)),
+      there: Geometry | null = opts.mark?.length ? await geometryOf(text) : null,
+      marks: Mark[] = [],
+      missed: string[] = [];
+    for (const id of opts.mark ?? []) {
+      const box = there && itemBox(there, own ? id : g.mapId(id));
+      if (box) marks.push(markAround(box));
+      else missed.push(id);
+    }
+    const out: Pick<Copy, 'marks' | 'drawn'> = {
+      ...(drawn ? { drawn } : {}),
+      ...(marks.length ? { marks } : {}),
+    };
+    return { ...out, missed };
+  };
+  const checked = `${CHECKED_WITH}, ${g.checkedWith === 'curated' ? 'curated words' : 'all words'}`;
   if (opts.dry) {
-    const text = g.source.trimEnd();
+    const text = g.source.trimEnd(),
+      { marks, drawn, missed } = await extras(g.source, false);
     if (opts.write) io.save(opts.write, text + '\n');
     if (opts.json)
       io.print(
         JSON.stringify({
           source: text,
-          layout: { state: g.layout.state, moved: changed ?? [], checkedWith: g.checkedWith },
+          layout: {
+            state: g.layout.state,
+            moved: changed ?? [],
+            checkedWith: g.checkedWith,
+            path: CHECKED_WITH,
+          },
           ids: g.ids,
+          marks: marks ?? [],
+          drawn: drawn ?? null,
         }),
       );
     else if (!opts.write) io.print(text);
-    io.warn(changed ? `layout: changed (${changed.join(', ')})` : 'layout: same');
+    io.warn(
+      changed
+        ? `layout: changed (${changed.join(', ')}) (${checked})`
+        : `layout: same (${checked})`,
+    );
+    if (missed.length) io.warn(`Not marked: ${missed.join(', ')} is not drawn in the hidden copy.`);
     return 0;
   }
   let pick: 'garbled' | 'original' = opts.original ? 'original' : 'garbled';
@@ -128,9 +174,19 @@ export async function report(source: string, opts: ReportOptions, io: ReportIO):
   }
   const text = pick === 'original' ? source : g.source,
     layout = pick === 'original' ? 'original' : changed ? 'changed' : 'same',
-    base = (io.env.DRAFTABLY_API ?? 'https://draftably.dev').replace(/\/+$/, '');
+    base = (io.env.DRAFTABLY_API ?? 'https://draftably.dev').replace(/\/+$/, ''),
+    { marks, drawn, missed } = await extras(text, pick === 'original');
+  if (missed.length) {
+    io.print(`Not sent: ${missed.join(', ')} is not drawn in the copy that would be sent.`);
+    return 1;
+  }
   if (!opts.send) {
-    const url = await reportLink(`${base}/report`, text, layout);
+    const url = await reportLink(`${base}/report`, {
+      source: text,
+      layout,
+      ...(drawn ? { drawn } : {}),
+      ...(marks ? { marks } : {}),
+    });
     // With --no-open the link is alone on stdout; the sentence goes to stderr.
     if (opts.noOpen) io.warn('Mark the problem and send it here:');
     else io.print('Mark the problem and send it here:');
@@ -140,11 +196,12 @@ export async function report(source: string, opts: ReportOptions, io: ReportIO):
   }
   const body = checkReport({
     source: text,
-    marks: [],
+    marks: marks ?? [],
     note: opts.note ?? '',
     // The CLI build defines no __DRAFTABLY_BUILD__; the package version is the same number.
     version: cliVersion(),
     layout,
+    ...(drawn ? { drawn } : {}),
   } satisfies ReportBody);
   // Refuse here what the server would refuse, before anything leaves the machine.
   if (typeof body === 'string') {

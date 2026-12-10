@@ -2,25 +2,52 @@
  * What the CLI, the editor and the /report page share about reports from a browser: the handoff
  * link and whether reports are on.
  *
- * The CLI and the editor hide the words first, then open `<site>/report#s=…&layout=…`. A fragment
+ * The CLI and the editor hide the words first, then open
+ * `<site>/report#s=…&d=…&layout=…`. `d` holds the sender's drawing and any marks; it sits before
+ * `layout` so a page that reads only `s` and the ending `layout` still opens the copy. A fragment
  * never reaches a server.
  */
-import { LAYOUTS, type ReportBody } from '../model/report';
+import { checkReport, LAYOUTS } from '../model/report';
+import type { Copy } from './report-words';
 import { decodeSource, encodeSource } from './source-hash';
 
-/** The /report page at `page`, holding `source` and what was done to its words. */
-export async function reportLink(page: string, source: string, layout: ReportBody['layout']) {
-  return `${page}#${await encodeSource(source)}&layout=${layout}`;
+/** The /report page at `page`, holding `copy`. */
+export async function reportLink(page: string, copy: Copy) {
+  const extra =
+    copy.drawn || copy.marks?.length
+      ? `&d=${(await encodeSource(JSON.stringify({ drawn: copy.drawn, marks: copy.marks }))).slice(2)}`
+      : '';
+  return `${page}#${await encodeSource(copy.source)}${extra}&layout=${copy.layout}`;
 }
 
 /**
- * The source in a fragment, or null when it holds none. `layout` is null for a bare `#s=` link,
- * whose words no one has hidden yet.
+ * The copy in a fragment, or null when it holds none. `layout` is null for a bare `#s=` link,
+ * whose words no one has hidden yet. A drawing or marks that would not pass the service's checks
+ * are dropped.
  */
-export async function readReportLink(hash: string) {
+export async function readReportLink(
+  hash: string,
+): Promise<(Omit<Copy, 'layout'> & { layout: Copy['layout'] | null }) | null> {
   const source = await decodeSource(hash);
   if (source == null) return null;
-  return { source, layout: LAYOUTS.find(l => hash.endsWith(`&layout=${l}`)) ?? null };
+  const layout = LAYOUTS.find(l => hash.endsWith(`&layout=${l}`)) ?? null,
+    data = /&d=([\w-]+)/.exec(hash)?.[1];
+  if (!layout || !data) return { source, layout };
+  let extra: unknown;
+  try {
+    extra = JSON.parse((await decodeSource(`s=${data}`)) ?? 'null');
+  } catch {
+    return { source, layout };
+  }
+  const { drawn, marks } = (extra ?? {}) as { drawn?: unknown; marks?: unknown };
+  const checked = checkReport({ source, note: '', version: '', layout, marks: marks ?? [], drawn });
+  if (typeof checked === 'string') return { source, layout };
+  return {
+    source,
+    layout,
+    ...(checked.drawn ? { drawn: checked.drawn } : {}),
+    ...(checked.marks.length ? { marks: checked.marks } : {}),
+  };
 }
 
 /** Whether `origin`'s service takes reports. Off, down and unreachable are all "no". */

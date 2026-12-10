@@ -4,6 +4,7 @@
  * and the drawing is an `<img>`, so nothing in a reported source can run or navigate.
  */
 import { keyAccount, sessionAccount, type AuthEnv } from './auth';
+import type { Drawn } from '../../../src/model/report';
 import { ApiError } from './errors';
 import { esc, page } from './html';
 import { note } from './obs';
@@ -113,12 +114,22 @@ ${first + list.reports.length < list.total ? `<a class="button small" href="${li
   );
 }
 
+/** What the sender's drawing shows next to this draw. */
+function sentDrawing(sent: Drawn | null, differs: string[] | null) {
+  if (!sent) return '<span class="muted">Not sent</span>';
+  const by = sent.by === 'editor' ? 'Editor' : 'CLI layout';
+  if (!differs) return `${by} · not compared`;
+  if (!differs.length) return `${by} · same as this draw`;
+  const shown = differs.slice(0, 12).map(esc).join(', ');
+  return `${by} · elsewhere (dashed blue): ${shown}${differs.length > 12 ? ` and ${differs.length - 12} more` : ''}`;
+}
+
 async function reportPage(env: ReportEnv, id: string) {
   const r = await getReport(env.DB, id);
   const drawn = await drawReport(r, 'svg');
   const drawing =
     'image' in drawn
-      ? `<div class="drawing"><img src="data:image/svg+xml;charset=utf-8,${encodeURIComponent(drawn.image as string)}" alt="The reported diagram with the sender's marks"></div>`
+      ? `<div class="drawing"><img src="data:image/svg+xml;charset=utf-8,${encodeURIComponent(drawn.image as string)}" alt="The reported diagram with the sender's marks, and dashed blue where the sender saw things elsewhere"></div>`
       : `<p class="note error">Version ${esc(r.drawn_with)} does not draw this source: ${esc(drawn.error)}</p>`;
   const cause = r.cause
     ? `<dt>Cause</dt><dd><a href="${listUrl({ cause: r.cause })}">${esc(r.cause_title ?? r.cause)}</a> · ${STATE[r.cause_state!]}</dd>
@@ -133,7 +144,7 @@ ${drawing}
 <div class="cols"><div><section class="block"><h2>Note</h2><p class="said">${esc(r.note.trim()) || '<span class="muted">No note.</span>'}</p></section>
 <section class="block"><h2>Details</h2><dl class="facts"><dt>Sent from</dt><dd>${esc(r.version)}</dd>
 <dt>Drawn here with</dt><dd>${esc(r.drawn_with)}</dd><dt>Layout</dt><dd>${LAYOUT[r.layout]}</dd>
-<dt>Marks</dt><dd>${r.marks.length}</dd>${cause}</dl></section></div>
+<dt>Marks</dt><dd>${r.marks.length}</dd><dt>Sender's drawing</dt><dd>${sentDrawing(r.drawn, 'differs' in drawn ? (drawn.differs ?? null) : null)}</dd>${cause}</dl></section></div>
 <div><section class="block"><h2>Source</h2><pre class="source">${esc(r.source)}</pre></section></div></div>`,
   );
 }

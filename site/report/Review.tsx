@@ -1,5 +1,23 @@
-import { createEffect, createResource, createSignal, For, on, onCleanup, Show } from 'solid-js';
-import { marksSvg, REPORT_LIMITS, type Mark } from '../../src/model/report';
+import {
+  createEffect,
+  createMemo,
+  createResource,
+  createSignal,
+  For,
+  on,
+  onCleanup,
+  Show,
+} from 'solid-js';
+import {
+  drawnDiff,
+  drawnOf,
+  drawnSvg,
+  markAround,
+  marksSvg,
+  REPORT_LIMITS,
+  type Mark,
+} from '../../src/model/report';
+import { itemBox } from '../../src/runtime/geometry';
 import { runtimeVersion } from '../../src/runtime/version';
 import { draw, paperOf } from '../draw';
 import { highlightHtml } from '../highlight';
@@ -8,10 +26,10 @@ import { markAt, markBox, textAt, within, type Point } from './marks';
 import { sendReport } from './report';
 
 type Tool = Mark['kind'];
-const TOOLS: [Tool, string, string][] = [
-  ['rect', 'Rectangle', 'M2.5 3.5h11v9h-11z'],
-  ['arrow', 'Arrow', 'M3 13L13 3M6.5 3H13v6.5'],
-  ['text', 'Text', 'M3.5 4V3h9v1M8 3v10M6 13h4'],
+const TOOLS: [Tool, string, string, string][] = [
+  ['rect', 'Rectangle', 'M2.5 3.5h11v9h-11z', 'Drag a box, or click a shape or line to box it'],
+  ['arrow', 'Arrow', 'M3 13L13 3M6.5 3H13v6.5', 'Drag an arrow to what is wrong'],
+  ['text', 'Text', 'M3.5 4V3h9v1M8 3v10M6 13h4', 'Click where the text goes'],
 ];
 
 const ZOOM = { min: 0.1, max: 4 };
@@ -31,12 +49,23 @@ export function Review(props: {
   /** Why a file dropped or pasted over this report did not open. */
   refused: string;
   onReset: () => void;
+  /** Whether ids stay as written, when this page hid the words and can hide them again. */
+  keepIds?: { on: boolean; set: (on: boolean, marks: Mark[]) => void };
 }) {
   const [drawing] = createResource(
     () => props.copy.source,
     source => draw(source),
   );
-  const [marks, setMarks] = createSignal<Mark[]>([]);
+  // Marks a link brought (`draftably report --mark`) are the first marks, ready to adjust.
+  // eslint-disable-next-line solid/reactivity
+  const [marks, setMarks] = createSignal<Mark[]>(props.copy.marks ?? []);
+  /** The ids the sender's side drew elsewhere than this page does. */
+  const elsewhere = createMemo(() => {
+    const geo = drawing()?.geometry,
+      sent = props.copy.drawn,
+      here = geo && drawnOf(geo, 'cli', id => id);
+    return sent && here ? drawnDiff(sent, here) : [];
+  });
   const [history, setHistory] = createSignal<Mark[][]>([]);
   const [tool, setTool] = createSignal<Tool>('rect');
   const [picked, setPicked] = createSignal(-1);
@@ -121,6 +150,7 @@ export function Review(props: {
     const ring = on && markBox(on);
     if (!layer) return;
     layer.innerHTML =
+      (props.copy.drawn && elsewhere().length ? drawnSvg(props.copy.drawn, elsewhere()) : '') +
       marksSvg(all) +
       (ring
         ? `<rect class="report-picked" x="${ring.x - 6}" y="${ring.y - 6}" width="${ring.w + 12}" height="${ring.h + 12}" rx="6"/>`
@@ -134,7 +164,25 @@ export function Review(props: {
     return within({ x: round(p.x), y: round(p.y) }, box());
   };
 
-  let drag: { from: Point; x: number; y: number } | undefined;
+  /** A box around the drawn node, edge or group `id`, held inside the drawing. */
+  const boxAround = (id: string): Mark | null => {
+    const geo = drawing()?.geometry,
+      found = geo && itemBox(geo, id);
+    if (!found) return null;
+    const m = markAround(found, 6) as Extract<Mark, { kind: 'rect' }>,
+      b = box(),
+      x = Math.max(b.x, m.x),
+      y = Math.max(b.y, m.y);
+    return {
+      kind: 'rect',
+      x,
+      y,
+      w: round(Math.min(b.x + b.w, m.x + m.w) - x),
+      h: round(Math.min(b.y + b.h, m.y + m.h) - y),
+    };
+  };
+
+  let drag: { from: Point; x: number; y: number; item?: string } | undefined;
   const dragged = (from: Point, to: Point): Mark | null => {
     if (tool() === 'rect')
       return {
@@ -156,7 +204,9 @@ export function Review(props: {
     // A text still being typed is placed first.
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     stage.setPointerCapture(e.pointerId);
-    drag = { from: pointOf(e), x: e.clientX, y: e.clientY };
+    // The drawn object under the press, by its id: the marks layer has none.
+    const item = (e.target as Element).closest('[data-id]')?.getAttribute('data-id') ?? undefined;
+    drag = { from: pointOf(e), x: e.clientX, y: e.clientY, item };
   };
   const onMove = (e: PointerEvent) => {
     if (drag && moved(e)) setShape(dragged(drag.from, pointOf(e)));
@@ -164,14 +214,18 @@ export function Review(props: {
   const onUp = (e: PointerEvent) => {
     if (!drag) return;
     const mark = moved(e) ? dragged(drag.from, pointOf(e)) : null;
-    const at = drag.from;
+    const { from: at, item } = drag;
     drag = undefined;
     setShape(null);
     if (mark) return add(mark);
-    // A click picks the mark under it; the text tool types where there is none.
+    // A click picks the mark under it. Where there is none, the text tool types, and the
+    // rectangle boxes the node, edge or group clicked.
     const i = markAt(marks(), at, 6 / zoom());
     setPicked(i);
-    if (i < 0 && tool() === 'text') setTyping(at);
+    if (i >= 0) return;
+    if (tool() === 'text') setTyping(at);
+    const around = tool() === 'rect' && item ? boxAround(item) : null;
+    if (around) add(around);
   };
 
   const place = (text: string) => {
@@ -226,6 +280,7 @@ export function Review(props: {
         note: note(),
         version: runtimeVersion,
         layout: props.copy.layout,
+        ...(props.copy.drawn ? { drawn: props.copy.drawn } : {}),
       },
       location.origin,
     );
@@ -245,9 +300,10 @@ export function Review(props: {
       <section class="report-draw" aria-label="Diagram and marks">
         <div class="report-bar" role="toolbar" aria-label="Marks">
           <For each={TOOLS}>
-            {([id, label, path]) => (
+            {([id, label, path, hint]) => (
               <button
                 type="button"
+                title={hint}
                 class="report-tool"
                 aria-pressed={tool() === id}
                 disabled={locked()}
@@ -354,9 +410,31 @@ export function Review(props: {
       <aside class="report-side">
         <h1>This is exactly what we receive.</h1>
         <p>
-          {NOTES[props.copy.layout]} Your marks and note are sent as you write them, so leave
-          private words out.
+          {NOTES[props.copy.layout]}
+          {props.keepIds?.on ? ' Your ids stay as you wrote them.' : ''} Your marks and note are
+          sent as you write them, so leave private words out.
         </p>
+        <Show when={props.keepIds}>
+          {keep => (
+            <label class="report-keep">
+              <input
+                type="checkbox"
+                checked={keep().on}
+                disabled={locked()}
+                onChange={e => keep().set(e.currentTarget.checked, marks())}
+              />
+              Keep IDs (they may hold private words)
+            </label>
+          )}
+        </Show>
+        <Show when={elsewhere().length}>
+          <p class="report-elsewhere">
+            Your {props.copy.drawn?.by === 'editor' ? 'editor' : 'draftably'} drew{' '}
+            {elsewhere().length === 1 ? '1 thing' : `${elsewhere().length} things`} in another place
+            than this page does. The dashed blue lines show where you saw them. The report sends
+            your drawing too.
+          </p>
+        </Show>
         <label class="report-note">
           What is wrong?
           <textarea

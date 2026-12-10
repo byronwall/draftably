@@ -5,7 +5,7 @@
  */
 import { initWasm, Resvg } from '@resvg/resvg-wasm';
 import wasm from '@resvg/resvg-wasm/index_bg.wasm';
-import { renderSvg } from '@draftably/runtime';
+import { renderSvg, type Geometry } from '@draftably/runtime';
 import { MAX_SOURCE_BYTES, SourceError, webLinks } from '../../../src/lib/render-url';
 import { formatSource } from '../../../src/dsl/syntax';
 import { withSourceStrip } from '../../../src/model/strip';
@@ -78,7 +78,12 @@ export interface RuntimeNote {
  * The SVG for Draftably `source`, or a DiagramError naming the first error. `notes`, when given,
  * collects the renderer's warnings and info, such as a link it dropped.
  */
-export function drawSvg(source: string, opts: DrawOptions, notes?: RuntimeNote[]) {
+export async function drawSvg(source: string, opts: DrawOptions, notes?: RuntimeNote[]) {
+  return (await drawWithGeometry(source, opts, notes)).svg;
+}
+
+/** `drawSvg`, with where each node, group and line was drawn. */
+export function drawWithGeometry(source: string, opts: DrawOptions, notes?: RuntimeNote[]) {
   return span('render.svg', { source_bytes: byteSize(source), scheme: opts.scheme }, async s => {
     const result = await renderSvg(source, {
       colorScheme: opts.scheme,
@@ -99,7 +104,7 @@ export function drawSvg(source: string, opts: DrawOptions, notes?: RuntimeNote[]
     }
     notes?.push(...result.diagnostics.filter(d => d.severity !== 'error'));
     s.setAttribute('svg_bytes', byteSize(result.value.svg));
-    return result.value.svg;
+    return { svg: result.value.svg, geometry: result.value.geometry };
   });
 }
 
@@ -159,10 +164,14 @@ export async function draw(
  * A report's source drawn with `overlay` (its marks) on top. The PNG takes scale 2, or less when
  * the drawing would pass MAX_PIXELS.
  */
-export async function drawMarked(source: string, overlay: string, format: Format) {
-  const drawn = await drawSvg(source, { scheme: 'light', scale: 1 });
+export async function drawMarked(
+  source: string,
+  overlay: (geometry: Geometry | null) => string,
+  format: Format,
+) {
+  const { svg: drawn, geometry } = await drawWithGeometry(source, { scheme: 'light', scale: 1 });
   // A function, so `$&` in a mark's text is not read as a replacement pattern.
-  const svg = drawn.replace(/<\/svg>\s*$/, () => `${overlay}</svg>`);
+  const svg = drawn.replace(/<\/svg>\s*$/, () => `${overlay(geometry)}</svg>`);
   if (format === 'svg') return svg;
   const { w, h } = svgSize(svg);
   return png(svg, Math.min(2, Math.floor(Math.sqrt(MAX_PIXELS / (w * h)) * 100) / 100));

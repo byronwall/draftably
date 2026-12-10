@@ -2,6 +2,7 @@ import { A } from '@solidjs/router';
 import { createEffect, createResource, createSignal, onCleanup, onMount, Show } from 'solid-js';
 import { readReportLink, reportsEnabled } from '../../src/lib/report-link';
 import { hideWords, type Copy } from '../../src/lib/report-words';
+import type { Mark } from '../../src/model/report';
 import { Logo } from '../Logo';
 import { ImportCancelled, readDiagramFile, setIntake, unreadableFile } from '../reopen';
 import { SiteNav } from '../SiteNav';
@@ -22,6 +23,9 @@ export function ReportPage() {
   const [choice, setChoice] = createSignal<{ hidden: Copy; original: Copy } | null>(null);
   const [busy, setBusy] = createSignal(false);
   const [problem, setProblem] = createSignal('');
+  const [keepIds, setKeepIds] = createSignal(false);
+  /** The source this page hid the words of, kept on this device so Keep IDs can hide them again. */
+  const [raw, setRaw] = createSignal<string | null>(null);
 
   // Only the newest file or link wins, whatever order the work ends in.
   let ticket = 0;
@@ -33,17 +37,19 @@ export function ReportPage() {
 
   /**
    * Hide the words of a diagram this page has been handed as written. A copy on screen, with its
-   * marks and note, stays until the new one is ready.
+   * marks and note, stays until the new one is ready. `marks` carry over to the new copy.
    */
-  const take = async (source: string, mine = begin()) => {
+  const take = async (source: string, mine = begin(), marks?: Mark[]) => {
     setBusy(true);
     // Hiding the words holds the main thread: let the page say so first.
     await new Promise(resolve => setTimeout(resolve, 30));
     try {
-      const { hidden, original } = await hideWords(source);
+      const { hidden, original } = await hideWords(source, { keepIds: keepIds() });
       if (mine !== ticket) return;
-      if (original) setChoice({ hidden, original });
-      else setCopy(hidden);
+      const keep = (c: Copy): Copy => (marks?.length ? { ...c, marks } : c);
+      setRaw(source);
+      if (original) setChoice({ hidden: keep(hidden), original: keep(original) });
+      else setCopy(keep(hidden));
     } catch (error) {
       if (mine === ticket) setProblem(error instanceof Error ? error.message : String(error));
     }
@@ -72,7 +78,8 @@ export function ReportPage() {
     if (!link.layout) return void take(link.source);
     begin();
     setBusy(false);
-    setCopy({ source: link.source, layout: link.layout });
+    setRaw(null);
+    setCopy({ ...link, layout: link.layout });
   };
   onMount(() => {
     stopAnalytics(window);
@@ -96,6 +103,7 @@ export function ReportPage() {
   const reset = () => {
     begin();
     setCopy(null);
+    setRaw(null);
     setBusy(false);
     history.replaceState(history.state, '', location.pathname);
   };
@@ -156,14 +164,41 @@ export function ReportPage() {
                     if (file) void takeFile(file);
                   }}
                 />
+                <label class="report-keep">
+                  <input
+                    type="checkbox"
+                    checked={keepIds()}
+                    onChange={e => setKeepIds(e.currentTarget.checked)}
+                  />
+                  Keep IDs (they may hold private words)
+                </label>
                 <p class="report-problem" role="alert">
                   {problem()}
                 </p>
-                <A href="/docs/report-a-diagram">What is hidden, and what you choose</A>
+                <A href="/docs/report-a-diagram">
+                  What is hidden, the three ways to send, and what happens next
+                </A>
               </main>
             }
           >
-            {shown => <Review copy={shown} refused={problem()} onReset={reset} />}
+            {shown => (
+              <Review
+                copy={shown}
+                refused={problem()}
+                onReset={reset}
+                keepIds={
+                  raw()
+                    ? {
+                        on: keepIds(),
+                        set: (on, marks) => {
+                          setKeepIds(on);
+                          void take(raw()!, begin(), marks);
+                        },
+                      }
+                    : undefined
+                }
+              />
+            )}
           </Show>
         </Show>
       </Show>
