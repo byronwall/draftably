@@ -1,0 +1,677 @@
+{
+  "schema_version": "0.5.0",
+  "initiative": {
+    "title": "Diagram feedback pipeline",
+    "slug": "diagram-feedback",
+    "scale": "capability",
+    "current_phase": "plan",
+    "last_updated": "2026-12-09",
+    "summary": "People send badly rendered diagrams, with text garbled but layout kept, plus annotations and a wanted layout; Byron reviews them in an admin view and agents drain them into issues and fixes.",
+    "status": "planned",
+    "next_action": "Byron reviews the intent PR; then build milestone 1 on a gh stack."
+  },
+  "artifacts": {
+    "intent_brief": {
+      "path": "intent-brief.md",
+      "status": "current",
+      "updated_at": "2026-12-09"
+    },
+    "brainstorm": {
+      "path": "brainstorm.md",
+      "status": "not-requested",
+      "updated_at": null
+    },
+    "shape_brief": {
+      "path": "shape-brief.md",
+      "status": "current",
+      "updated_at": "2026-12-09"
+    },
+    "implementation_plan": {
+      "path": "implementation-plan.md",
+      "status": "current",
+      "updated_at": "2026-12-09"
+    }
+  },
+  "sources": [
+    {
+      "id": "dictation",
+      "type": "transcript",
+      "location": "Byron dictation in Claude Code session, 2026-12-09 (TASK-0133)",
+      "anchor": "accept diagrams that are not quite right ... privacy-preserved ... CLI can send ... admin can see ... agent can drain ... rectangles, arrows, text ... move things around ... edge routing tricky",
+      "authority": "user"
+    },
+    {
+      "id": "arch",
+      "type": "doc",
+      "location": "docs/ARCHITECTURE.md",
+      "anchor": "All state lives in the browser; server/workspace.ts; file-session",
+      "authority": "repo"
+    },
+    {
+      "id": "deploy",
+      "type": "repo",
+      "location": ".github/workflows/deploy.yml",
+      "anchor": "actions/deploy-pages",
+      "authority": "repo"
+    },
+    {
+      "id": "fonts",
+      "type": "repo",
+      "location": "src/model/fonts.ts; src/model/font-metrics.json",
+      "anchor": "measureText sums advances, no kerning; sans-500 has 48 width classes for 62 alphanumerics",
+      "authority": "repo"
+    },
+    {
+      "id": "viewer-feedback",
+      "type": "doc",
+      "location": "docs/intent/viewer-feedback-2026-10-23/README.md",
+      "anchor": "hand-built table of requests from a recording",
+      "authority": "repo"
+    },
+    {
+      "id": "qa-round-1",
+      "type": "question-round",
+      "location": "conversation, 2026-12-09",
+      "anchor": "1",
+      "authority": "user"
+    },
+    {
+      "id": "service-doc",
+      "type": "doc",
+      "location": "docs/SERVICE.md; site/wrangler.jsonc; site/reopen.ts; src/model/embed.ts",
+      "anchor": "Endpoints, Short links, Sign-in keys and apps, Data; PNG iTXt draftably chunk",
+      "authority": "repo"
+    },
+    {
+      "id": "qa-round-2",
+      "type": "question-round",
+      "location": "conversation, 2026-12-09",
+      "anchor": "2",
+      "authority": "user"
+    },
+    {
+      "id": "strip",
+      "type": "repo",
+      "location": "src/model/strip.ts; src/state/files.ts; site/reopen.ts",
+      "anchor": "decodeStrip; readImageSource reads only the metadata chunk",
+      "authority": "repo"
+    },
+    {
+      "id": "user-2026-12-09-drift",
+      "type": "transcript",
+      "location": "conversation, 2026-12-09",
+      "anchor": "flag that the layout changed on submission ... accept it as it is or allow the original unredacted text and then just apologize; not a pixel perfect research project",
+      "authority": "user"
+    }
+  ],
+  "intent": {
+    "claims": [
+      {
+        "id": "C1",
+        "statement": "Turning a badly rendered real diagram into a tracked, fixable item must take seconds, not a manual process.",
+        "kind": "outcome",
+        "commitment": "explicit",
+        "importance": "core",
+        "status": "active",
+        "time_horizon": "first release",
+        "sources": ["dictation"],
+        "confidence": "high",
+        "notes": ""
+      },
+      {
+        "id": "C2",
+        "statement": "Uploads keep layout, sizes and structure but garble the text so people can share freely.",
+        "kind": "constraint",
+        "commitment": "explicit",
+        "importance": "core",
+        "status": "active",
+        "time_horizon": "first release",
+        "sources": ["dictation"],
+        "confidence": "high",
+        "notes": ""
+      },
+      {
+        "id": "C3",
+        "statement": "Garbled text keeps the same character count.",
+        "kind": "implementation hypothesis",
+        "commitment": "tentative",
+        "importance": "supporting",
+        "status": "superseded",
+        "time_horizon": "proof",
+        "sources": ["dictation", "fonts"],
+        "confidence": "high",
+        "notes": "Superseded by C16: real words of the same width, matching case and code style."
+      },
+      {
+        "id": "C4",
+        "statement": "The garbled diagram must still reproduce the reported bug (same geometry).",
+        "kind": "derived implication",
+        "commitment": "derived",
+        "importance": "core",
+        "status": "active",
+        "time_horizon": "proof",
+        "sources": ["dictation", "fonts"],
+        "confidence": "medium",
+        "notes": ""
+      },
+      {
+        "id": "C5",
+        "statement": "The CLI can send complaints.",
+        "kind": "required behavior",
+        "commitment": "explicit",
+        "importance": "core",
+        "status": "active",
+        "time_horizon": "first release",
+        "sources": ["dictation"],
+        "confidence": "high",
+        "notes": ""
+      },
+      {
+        "id": "C6",
+        "statement": "The main web page accepts diagrams for feedback.",
+        "kind": "required behavior",
+        "commitment": "explicit",
+        "importance": "core",
+        "status": "active",
+        "time_horizon": "first release",
+        "sources": ["dictation"],
+        "confidence": "high",
+        "notes": ""
+      },
+      {
+        "id": "C7",
+        "statement": "Byron as admin sees all complaints in the web interface.",
+        "kind": "required behavior",
+        "commitment": "explicit",
+        "importance": "core",
+        "status": "active",
+        "time_horizon": "first release",
+        "sources": ["dictation"],
+        "confidence": "high",
+        "notes": ""
+      },
+      {
+        "id": "C8",
+        "statement": "An agent triages the queue: it groups reports by cause and opens one GitHub issue per cause. Not every report becomes an issue.",
+        "kind": "required behavior",
+        "commitment": "explicit",
+        "importance": "core",
+        "status": "active",
+        "time_horizon": "first release",
+        "sources": ["dictation"],
+        "confidence": "high",
+        "notes": ""
+      },
+      {
+        "id": "C9",
+        "statement": "Annotations are a layer on top of the render: rectangles, arrows, text.",
+        "kind": "desired experience",
+        "commitment": "explicit",
+        "importance": "supporting",
+        "status": "active",
+        "time_horizon": "first release",
+        "sources": ["dictation"],
+        "confidence": "high",
+        "notes": ""
+      },
+      {
+        "id": "C10",
+        "statement": "The person can move shapes to show the wanted layout, and can always fall back to marking up the render.",
+        "kind": "desired experience",
+        "commitment": "explicit",
+        "importance": "supporting",
+        "status": "active",
+        "time_horizon": "first release",
+        "sources": ["dictation"],
+        "confidence": "high",
+        "notes": "Edge routing is hard to express; close is enough."
+      },
+      {
+        "id": "C11",
+        "statement": "draftably.dev has a backend: the draftably-api Worker (packages/service) with D1, KV, email sign-in, API keys, OAuth for MCP apps, short links and MCP tools. Only the editor app keeps its state in the browser.",
+        "kind": "current repository reality",
+        "commitment": "explicit",
+        "importance": "core",
+        "status": "active",
+        "time_horizon": "proof",
+        "sources": ["service-doc"],
+        "confidence": "high",
+        "notes": "Corrected after round 1; the first read missed packages/service."
+      },
+      {
+        "id": "C12",
+        "statement": "IDs in .draft sources carry meaning and must be garbled with one consistent mapping.",
+        "kind": "derived implication",
+        "commitment": "derived",
+        "importance": "supporting",
+        "status": "active",
+        "time_horizon": "first release",
+        "sources": ["dictation"],
+        "confidence": "medium",
+        "notes": ""
+      },
+      {
+        "id": "C13",
+        "statement": "Anyone can send a report, with no sign-in at first.",
+        "kind": "decision",
+        "commitment": "explicit",
+        "importance": "core",
+        "status": "active",
+        "time_horizon": "first release",
+        "sources": ["qa-round-1"],
+        "confidence": "high",
+        "notes": ""
+      },
+      {
+        "id": "C14",
+        "statement": "Later, reports need an account, and the CLI signs in to draftably.dev with OAuth.",
+        "kind": "future possibility",
+        "commitment": "explicit",
+        "importance": "supporting",
+        "status": "active",
+        "time_horizon": "later",
+        "sources": ["qa-round-1"],
+        "confidence": "high",
+        "notes": "The service already runs OAuth for MCP apps."
+      },
+      {
+        "id": "C15",
+        "statement": "A report starts from the CLI, from a dropped or pasted PNG that carries its source (as the playground and editor accept), or from Report a problem in the editor.",
+        "kind": "required behavior",
+        "commitment": "explicit",
+        "importance": "core",
+        "status": "active",
+        "time_horizon": "first release",
+        "sources": ["qa-round-1"],
+        "confidence": "high",
+        "notes": "PNGs carry source twice: an iTXt chunk (src/model/embed.ts) and a visible Reed-Solomon pixel strip below the drawing (src/model/strip.ts, draftably#653). The editor reads both; site/reopen.ts reads only the chunk."
+      },
+      {
+        "id": "C16",
+        "statement": "Garbled text prefers readable words of the same length and capitalization, keeps code style and language keywords, and swaps identifiers.",
+        "kind": "constraint",
+        "commitment": "explicit",
+        "importance": "core",
+        "status": "active",
+        "time_horizon": "first release",
+        "sources": ["qa-round-1"],
+        "confidence": "high",
+        "notes": "Random characters are hard to look at."
+      },
+      {
+        "id": "C17",
+        "statement": "All text and ids are replaced; nothing sensitive can survive; the result is visually identical except for the words.",
+        "kind": "constraint",
+        "commitment": "explicit",
+        "importance": "core",
+        "status": "active",
+        "time_horizon": "first release",
+        "sources": ["qa-round-1"],
+        "confidence": "high",
+        "notes": ""
+      },
+      {
+        "id": "C18",
+        "statement": "Report a problem in the editor is greyed out after any edit, with a tooltip saying reports are only for the original diagram.",
+        "kind": "desired experience",
+        "commitment": "explicit",
+        "importance": "supporting",
+        "status": "active",
+        "time_horizon": "first release",
+        "sources": ["qa-round-1", "qa-round-2"],
+        "confidence": "high",
+        "notes": "Edits are not sent as the wanted version; that is hard to convey."
+      },
+      {
+        "id": "C19",
+        "statement": "Only Byron triages and closes reports; the closing loop need not be perfect on day one.",
+        "kind": "decision",
+        "commitment": "explicit",
+        "importance": "supporting",
+        "status": "active",
+        "time_horizon": "first release",
+        "sources": ["qa-round-1"],
+        "confidence": "high",
+        "notes": ""
+      },
+      {
+        "id": "C20",
+        "statement": "Anonymous uploads are limited per IP with a generous daily cap (about 100), tuned later.",
+        "kind": "decision",
+        "commitment": "explicit",
+        "importance": "supporting",
+        "status": "active",
+        "time_horizon": "first release",
+        "sources": ["qa-round-2"],
+        "confidence": "high",
+        "notes": ""
+      },
+      {
+        "id": "C21",
+        "statement": "The sender sees only a thanks-sent confirmation; no link or email. Notifying account holders is later.",
+        "kind": "decision",
+        "commitment": "explicit",
+        "importance": "supporting",
+        "status": "active",
+        "time_horizon": "first release",
+        "sources": ["qa-round-2"],
+        "confidence": "high",
+        "notes": ""
+      },
+      {
+        "id": "C22",
+        "statement": "Garbling must keep node and edge positions equivalent; pixel-exact text is not required, but the bulk of each label keeps its size, shape and placement. Small differences are not acceptable when an agent cannot tell whether the bug survived.",
+        "kind": "constraint",
+        "commitment": "explicit",
+        "importance": "core",
+        "status": "active",
+        "time_horizon": "first release",
+        "sources": ["qa-round-2"],
+        "confidence": "high",
+        "notes": "Read as: canonical node rectangles and edge routes match the original."
+      },
+      {
+        "id": "C23",
+        "statement": "A report image must never carry the original source: the pixel strip and metadata chunk must hold the garbled source or nothing.",
+        "kind": "derived implication",
+        "commitment": "derived",
+        "importance": "core",
+        "status": "active",
+        "time_horizon": "first release",
+        "sources": ["qa-round-2"],
+        "confidence": "medium",
+        "notes": "Follows from C17 and the pixel strip."
+      },
+      {
+        "id": "C24",
+        "statement": "Feature discovery failed: ARCHITECTURE.md omits strip.ts, embed.ts and 15 other model files, so an agent reading it missed the pixel strip.",
+        "kind": "problem",
+        "commitment": "explicit",
+        "importance": "supporting",
+        "status": "active",
+        "time_horizon": "later",
+        "sources": ["qa-round-2"],
+        "confidence": "high",
+        "notes": "Byron asked why the strip was missed."
+      },
+      {
+        "id": "C25",
+        "statement": "When the garbled copy lays out differently, flag it at send time and let the sender send it as is or send the original text, with an apology. Close is good enough; no pixel-perfect research.",
+        "kind": "decision",
+        "commitment": "explicit",
+        "importance": "core",
+        "status": "active",
+        "time_horizon": "first release",
+        "sources": ["user-2026-12-09-drift"],
+        "confidence": "high",
+        "notes": "Resolves the open drifted-report choice. Sending original text is the sender opting out of garbling for that report."
+      }
+    ],
+    "themes": ["capture", "anonymize", "annotate", "admin review", "agent drain"],
+    "conflicts": [],
+    "human_questions": []
+  },
+  "brainstorm": {
+    "status": "not-requested",
+    "requested_count": 7,
+    "options": [],
+    "selected_option": null
+  },
+  "shape": {
+    "status": "draft",
+    "appetite": "One gh stack of about five layers; the garbler first.",
+    "problem": "Turning a bad real-world render into a fixable item is slow, and people will not share real diagrams with their words in them.",
+    "recommended_shape": "Client-side source garbler with a send-time geometry check; /report page with a marks layer; reports table, anonymous POST, admin view and MCP triage tools in the existing draftably-api Worker; CLI hands off garbled source in the URL fragment; agent opens one issue per cause with gh.",
+    "success_moves": [
+      {
+        "move": "Garble the source, not the picture, as a pure dsl function shared by CLI and browser.",
+        "benefit": "Agents get recompilable source; one implementation; testable locally."
+      },
+      {
+        "move": "Check geometry at send time and flag drift instead of blocking.",
+        "benefit": "Every report states whether it still reproduces; sending never dead-ends."
+      },
+      {
+        "move": "Hand off from the CLI in the URL fragment.",
+        "benefit": "Raw or garbled source never reaches a server before the sender confirms."
+      },
+      {
+        "move": "Reuse packages/service for D1, rate limits, IP hashing, sign-in and MCP auth; admin by email allowlist.",
+        "benefit": "No new hosting or identity system."
+      },
+      {
+        "move": "Agent creates issues with gh; the Worker holds no GitHub token.",
+        "benefit": "Smaller attack surface; grouping stays a judgment call."
+      },
+      {
+        "move": "Defer moving shapes until marks ship.",
+        "benefit": "Avoids the edge-routing rabbit hole in the first release."
+      }
+    ],
+    "first_proof": {
+      "question": "Does same-length, same-case word garbling keep node boxes and edge routes identical across real diagrams?",
+      "artifact": "Local script over all 321 tracked .draft files: garble, compile both, compare canonical geometry; count matches, non-word fallbacks and failing constructs; 10 side-by-side renders.",
+      "decision_rule": "Nearly all match with few non-words: build as shaped. One construct breaks: keep its tokens. Broad failure: fall back to width-class letters for unmatched words.",
+      "result": "2026-12-09: ladder of curated then dictionary words keeps exact geometry on 308/317 (97.2%); population scramble 102/317; letter repair rebuilds near-originals and is dropped. Report: planning tasks/TASK-0133/garble-proof.md."
+    },
+    "rabbit_holes": [
+      "Structural text: timeline dates, byte-layout numbers, sequence messages, code tables",
+      "Code-aware tokenizing of identifiers versus keywords",
+      "src= code files and link URLs",
+      "Edge routes not following dragged shapes",
+      "mcp_calls logging full arguments"
+    ],
+    "open_decisions": []
+  },
+  "implementation": {
+    "status": "planned",
+    "repository_snapshot": {
+      "root": "byronwall/draftably",
+      "revision": "origin/main 48bc8d64",
+      "worktree_status": "docs/feedback-intent",
+      "subsystems": ["src/dsl", "src/cli", "packages/service", "site", "src/state/commands.ts"],
+      "test_commands": ["pnpm check:fast", "pnpm prove:service-boundary", "pnpm prove:site"],
+      "deployment_surfaces": ["draftably-api Worker", "draftably-site Worker"]
+    },
+    "dependencies": [
+      {
+        "name": "D1 in draftably-api",
+        "first_proof_role": "absent in m1; local wrangler dev D1 in m2",
+        "seam": "packages/service/src/reports.ts",
+        "proof_strategy": "local workerd boundary proof, then one live send"
+      },
+      {
+        "name": "Word list",
+        "first_proof_role": "bundled file",
+        "seam": "src/dsl/garble-words.ts",
+        "proof_strategy": "prove:garble rate and leak check"
+      }
+    ],
+    "fast_local_loop": {
+      "command": "pnpm vitest run tests/garble.test.ts && pnpm draftably report examples/checkout.draft --dry",
+      "starts": "nothing",
+      "network": false,
+      "slower_proof": "pnpm prove:garble (all tracked .draft files, about 16 minutes)"
+    },
+    "milestones": [
+      {
+        "id": "m1",
+        "title": "The garbler keeps the layout",
+        "outcome": "draftably report <file> --dry prints readable garbled source and the layout result; prove:garble at least 97% exact, no leaks.",
+        "dependencies_introduced": [],
+        "proof": "tests/garble.test.ts; pnpm prove:garble over tracked .draft files.",
+        "valid_intermediate_state": "A pure dsl function and a dry CLI command; nothing networked.",
+        "rollback": "Remove the command; nothing else calls the garbler.",
+        "status": "planned",
+        "evidence": []
+      },
+      {
+        "id": "m2",
+        "title": "A report reaches the store",
+        "outcome": "draftably report <file> -m ... --send stores a garbled report in D1, with a daily cap per address.",
+        "dependencies_introduced": ["D1 reports table in draftably-api"],
+        "proof": "prove:service-boundary covers reports; local wrangler dev send; one live send after deploy.",
+        "valid_intermediate_state": "Endpoint behind REPORTS setting, off by default.",
+        "rollback": "Turn REPORTS off; the migration only adds tables.",
+        "status": "planned",
+        "evidence": []
+      },
+      {
+        "id": "m3",
+        "title": "Byron sees reports, and an agent triages them",
+        "outcome": "Admin page and admin-only MCP tools list, group, link issues and set states.",
+        "dependencies_introduced": ["ADMIN_EMAILS var"],
+        "proof": "Boundary proof for 403s; agent groups seeded reports on local /mcp.",
+        "valid_intermediate_state": "Admin-only; nothing public changes.",
+        "rollback": "Unset ADMIN_EMAILS or turn REPORTS off.",
+        "status": "planned",
+        "evidence": []
+      },
+      {
+        "id": "m4",
+        "title": "The /report page with marks",
+        "outcome": "Drop, paste or CLI handoff opens a garbled diagram; marks, note, send.",
+        "dependencies_introduced": [],
+        "proof": "prove-site browser run: stripped PNG, rectangle, POST body garbled only; screenshots.",
+        "valid_intermediate_state": "Page hidden when REPORTS is off.",
+        "rollback": "Hide the route.",
+        "status": "planned",
+        "evidence": []
+      },
+      {
+        "id": "m5",
+        "title": "Report a problem in the editor",
+        "outcome": "Editor command on until the first edit, then grey with a tooltip.",
+        "dependencies_introduced": [],
+        "proof": "Browser check of both states.",
+        "valid_intermediate_state": "Command hidden when REPORTS is off.",
+        "rollback": "Remove the command.",
+        "status": "planned",
+        "evidence": []
+      }
+    ],
+    "cut_line": [
+      "Accounts and CLI OAuth",
+      "Moving shapes on /report",
+      "Playground report button",
+      "Automatic grouping",
+      "Report deletion"
+    ],
+    "open_decisions": []
+  },
+  "history": [
+    {
+      "date": "2026-12-09",
+      "event": "Created intent brief and map from the dictation and a code read; planning only.",
+      "status": "planned"
+    },
+    {
+      "date": "2026-12-09",
+      "event": "Recorded round 1 answers; corrected the no-backend claim after reading packages/service.",
+      "status": "planned"
+    },
+    {
+      "date": "2026-12-09",
+      "event": "Recorded round 2; found the pixel strip in src/model/strip.ts.",
+      "status": "planned"
+    },
+    {
+      "date": "2026-12-09",
+      "event": "Wrote the shape brief.",
+      "status": "planned"
+    },
+    {
+      "date": "2026-12-09",
+      "event": "First proof done; Byron chose flag-and-ask for drifted layouts.",
+      "status": "planned"
+    },
+    {
+      "date": "2026-12-09",
+      "event": "Wrote the implementation plan; moved CLI direct send ahead of the report page.",
+      "status": "planned"
+    }
+  ],
+  "closure": null,
+  "question_rounds": {
+    "focus": "product flow",
+    "per_round": 5,
+    "planned_rounds": 2,
+    "status": "complete",
+    "rounds": [
+      {
+        "round": 1,
+        "theme": "product flow",
+        "source": "qa-round-1",
+        "questions": [
+          {
+            "n": 1,
+            "question": "Who can send a report?",
+            "answer": "Anybody, without auth at first; accounts later, with CLI OAuth against draftably.dev.",
+            "effect": "C13, C14. Anonymous upload needs abuse limits."
+          },
+          {
+            "n": 2,
+            "question": "Where does a report start?",
+            "answer": "CLI; drag, drop or paste a PNG that carries its data, like the playground and editor; Report a problem in the editor, greyed out after edits.",
+            "effect": "C15, C18."
+          },
+          {
+            "n": 3,
+            "question": "What is the wanted version saved as?",
+            "answer": "Both: an annotation layer on top, plus moved shapes when the person can get there.",
+            "effect": "C9, C10."
+          },
+          {
+            "n": 4,
+            "question": "What is hidden?",
+            "answer": "All text and ids, replaced with plausible real words of similar size, matching case and code style; keep syntax keywords.",
+            "effect": "C16, C17; C3 superseded."
+          },
+          {
+            "n": 5,
+            "question": "When is a report finished?",
+            "answer": "An agent triages, groups by cause, opens one issue per cause; closing is admin-only and can be rough.",
+            "effect": "C8, C19."
+          }
+        ]
+      },
+      {
+        "round": 2,
+        "theme": "behavior and limits",
+        "source": "qa-round-2",
+        "questions": [
+          {
+            "n": 6,
+            "question": "What limits anonymous uploads?",
+            "answer": "Per IP; start big, about 100 a day, and tune.",
+            "effect": "C20."
+          },
+          {
+            "n": 7,
+            "question": "What does the sender get back?",
+            "answer": "Thanks, sent. Account notifications later.",
+            "effect": "C21."
+          },
+          {
+            "n": 8,
+            "question": "Readable words or exact geometry?",
+            "answer": "Equivalent node and edge positions; same-length same-case words preferred; bulk text the same size, shape and placement.",
+            "effect": "C22, C16."
+          },
+          {
+            "n": 9,
+            "question": "Editor button after edits?",
+            "answer": "Greyed out with a tooltip: reporting is only for the original diagram.",
+            "effect": "C18."
+          },
+          {
+            "n": 10,
+            "question": "The barcode at the bottom?",
+            "answer": "A visible pixel strip already exists (draftably#653); drop and paste use it. Asked why the read missed it.",
+            "effect": "C15 note, C23, C24."
+          }
+        ]
+      }
+    ]
+  }
+}
