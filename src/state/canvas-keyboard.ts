@@ -126,11 +126,11 @@ export function handleCanvasKey(e: KeyboardEvent, closeMenu?: () => boolean): bo
     return true;
   }
 
-  const quickAdd = target.closest?.('[data-quick-add]') as SVGElement | null;
-  if (e.key === 'Enter' && quickAdd) {
+  const port = target.closest?.('[data-port]') as SVGElement | null;
+  if (e.key === 'Enter' && port) {
     e.preventDefault();
-    activeSession().setSelection([quickAdd.dataset.owner!]);
-    activeSession().quickExtend({ side: quickAdd.dataset.quickAdd as Side });
+    activeSession().setSelection([(port.closest('[data-kind]') as SVGElement).dataset.id!]);
+    activeSession().quickExtend({ side: port.dataset.port as Side });
     return true;
   }
 

@@ -23,7 +23,7 @@ const STYLE_PROPS = [
 
 /** Interactive-only parts of a scene that never belong in an exported drawing. */
 const EDITOR_ONLY =
-  '.diagram-frame,.port,.port-hit,.selection-ring,.resize-handle,.waypoint,.edge-hit,.group-collapse,.group-header,.position-badge,.overlay-layer,.link-hit,.text-hits';
+  '.diagram-frame,.port-mark,.port-hit,.selection-ring,.handle-mark,.handle-hit,.waypoint,.edge-hit,.group-collapse,.group-header,.position-badge,.overlay-layer,.link-hit,.text-hits';
 
 /**
  * Deep-copy an SVG subtree with computed styles inlined and editor-only parts removed. An object

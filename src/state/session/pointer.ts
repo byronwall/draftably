@@ -80,6 +80,8 @@ interface Gesture {
   /** Click on an object while panning selects it. */
   clickId?: string;
   handle?: edits.ResizeHandle;
+  /** A port press: released without moving, it adds a connected shape on this side. */
+  addSide?: Side;
   rect?: NodeLayout;
   /** A dragged note's box when the drag began. */
   noteRect?: Rect;
@@ -294,7 +296,6 @@ export function createPointer(
       objectId = object?.id,
       kind = object?.kind,
       port = targetData(t, '[data-port]'),
-      quickAdd = targetData(t, '[data-quick-add]'),
       link = targetData(t, '[data-open-link]'),
       collapse = targetData(t, '[data-collapse]'),
       resize = targetData(t, '[data-resize]'),
@@ -322,12 +323,6 @@ export function createPointer(
       if (s.options.openLink) s.options.openLink(link.openLink!);
       else if (/^[a-z][a-z0-9+.-]*:/i.test(link.openLink!))
         window.open(link.openLink!, '_blank', 'noopener');
-      return;
-    }
-    if (quickAdd) {
-      e.preventDefault();
-      s.setSelection([quickAdd.owner!]);
-      s.quickExtend({ side: quickAdd.quickAdd as Side });
       return;
     }
     if (s.tool() === 'pan' && !e.shiftKey && !special) {
@@ -420,7 +415,7 @@ export function createPointer(
         s.setConnectFrom({ id: objectId, side: e.altKey ? (port.port as Side) : 'auto' });
         s.setSelection([objectId]);
       });
-      begin('connect', e, canvas);
+      begin('connect', e, canvas, { addSide: port.port as Side });
       return;
     }
     if ((kind === 'node' || kind === 'group') && objectId) {
@@ -970,7 +965,10 @@ export function createPointer(
       node = target?.closest('[data-kind="node"]') as SVGElement | null,
       port = (target?.closest('[data-port]') as SVGElement | null)?.dataset.port as
         Side | undefined;
-    if (g.moved && node)
+    if (!g.moved && g.addSide) {
+      s.setConnectFrom(null);
+      s.quickExtend({ side: g.addSide });
+    } else if (g.moved && node)
       s.completeConnection(node.dataset.id!, e?.altKey ? (port ?? 'auto') : 'auto');
     else if (g.moved && e && target?.closest('.canvas') && s.connectFrom())
       s.quickExtend({ from: s.connectFrom()!.id, at: s.screenToWorld(e.clientX, e.clientY) });

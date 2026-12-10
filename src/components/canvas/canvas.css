@@ -68,13 +68,13 @@
   pointer-events: none;
 }
 
-/* Anything a drag would move shows it on hover: shapes lift, containers and lines take the accent. */
-.stage[data-tool='select']:not(.is-dragging):not(.is-gesture) .node:hover .selection-ring {
-  opacity: 0.6;
-}
-
-.stage[data-tool='select']:not(.is-dragging):not(.is-gesture) .node:hover .node-shape {
-  filter: drop-shadow(0 2px 6px color-mix(in srgb, var(--accent) 22%, transparent));
+/* Hover shows a thin outline only. Selection alone shows a frame, handles and ports. */
+.stage[data-tool='select']:not(.is-dragging):not(.is-gesture)
+  .node:not(.selected):hover
+  .node-shape {
+  stroke: var(--accent);
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
 }
 
 .node.selected .selection-ring,
@@ -83,36 +83,73 @@
   opacity: 1;
 }
 
-.port {
-  opacity: 0;
-  r: 5;
-  fill: var(--surface);
-  stroke: var(--accent);
-  stroke-width: 1.5;
-  vector-effect: non-scaling-stroke;
-  cursor: crosshair;
-}
-
-.node:hover .port,
-.node.selected .port,
-.connecting .port {
-  opacity: 1;
-}
-
-.port:hover,
-.port-hit:hover + .port {
-  r: 7;
-  fill: var(--accent);
-}
-
 .port-hit {
   fill: transparent;
   cursor: crosshair;
 }
 
-.resize-hit {
+.handle-hit {
   fill: transparent;
   stroke: none;
+}
+
+/* A port drags to connect and clicks to add a connected shape. Only a selected node, or a
+   connection in progress, shows or takes input on it. It grows into an accent "+" on hover. */
+.port-mark {
+  opacity: 0;
+  pointer-events: none;
+  cursor: crosshair;
+  outline: none;
+}
+.node.selected .port-mark,
+.connecting .port-mark {
+  opacity: 1;
+  pointer-events: auto;
+}
+.port-tick {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
+.port-ring {
+  fill: var(--surface);
+  stroke: var(--ink);
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+}
+.port-grown {
+  fill: var(--accent);
+  opacity: 0;
+  pointer-events: none;
+}
+.port-plus {
+  fill: none;
+  stroke: var(--accent-ink);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+  opacity: 0;
+  pointer-events: none;
+}
+.port-mark:hover .port-ring,
+.port-mark:focus-visible .port-ring {
+  opacity: 0;
+}
+.port-mark:hover .port-grown,
+.port-mark:hover .port-plus,
+.port-mark:focus-visible .port-grown,
+.port-mark:focus-visible .port-plus {
+  opacity: 1;
+}
+.port-mark:active .port-grown {
+  fill: var(--accent-hover);
+}
+.port-mark:focus-visible .port-grown {
+  stroke: var(--surface);
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
 }
 
 .leader {
@@ -124,11 +161,17 @@
   pointer-events: none;
 }
 
-.resize-handle {
+.handle-mark {
   fill: var(--surface);
   stroke: var(--accent);
   stroke-width: 1.5;
   vector-effect: non-scaling-stroke;
+}
+.handle-mark:hover {
+  fill: var(--accent-soft);
+}
+.handle-mark:active {
+  fill: var(--accent);
 }
 
 .position-badge {
@@ -390,40 +433,11 @@
   pointer-events: none;
 }
 
-.quick-add {
-  cursor: pointer;
-  outline: none;
-}
-
-.quick-add circle {
-  fill: var(--surface);
-  stroke: var(--accent);
-  stroke-width: 1;
-  vector-effect: non-scaling-stroke;
-}
-
-.quick-add path {
-  fill: none;
-  stroke: var(--accent);
-  stroke-width: 1.5;
-  vector-effect: non-scaling-stroke;
-  pointer-events: none;
-}
-
-.quick-add:hover circle,
-.quick-add:focus circle {
-  fill: var(--accent-soft);
-  stroke-width: 2;
-}
-
 /* Timeline previews and the brush hide editing affordances. */
-.has-timeline .quick-add,
-.has-timeline .resize-handle,
-.has-timeline .port,
-.has-timeline .port-hit,
-.has-brush .quick-add,
-.has-brush .port,
-.has-brush .port-hit {
+.has-timeline .handle-mark,
+.has-timeline .handle-hit,
+.has-timeline .port-mark,
+.has-brush .port-mark {
   display: none;
 }
 
@@ -1015,9 +1029,9 @@
 }
 /* Its ports and handles move to the chrome layer, above the body. Zoomed out, the body hides and
    they stay in the drawing. */
-.stage[data-draft-detail='full'] .canvas .node[data-draft-body] .port,
-.stage[data-draft-detail='full'] .canvas .node[data-draft-body] .port-hit,
-.stage[data-draft-detail='full'] .canvas .node[data-draft-body] .resize-handle,
+.stage[data-draft-detail='full'] .canvas .node[data-draft-body] .port-mark,
+.stage[data-draft-detail='full'] .canvas .node[data-draft-body] .handle-mark,
+.stage[data-draft-detail='full'] .canvas .node[data-draft-body] .handle-hit,
 .stage[data-draft-detail='low'] .canvas-chrome {
   display: none;
 }
@@ -1029,9 +1043,9 @@
   pointer-events: none;
   overflow: visible;
 }
-.canvas-chrome .port,
-.canvas-chrome .port-hit,
-.canvas-chrome .resize-handle {
+.canvas-chrome .port-mark,
+.canvas-chrome .handle-mark,
+.canvas-chrome .handle-hit {
   pointer-events: auto;
 }
 

@@ -2,7 +2,6 @@ import { createMemo, For, Match, Show, Switch } from 'solid-js';
 import { findNode, isCell, isOpenCell, isTableRow, styleOf } from '../../model/graph';
 import { brokenRectPath } from '../../model/geometry';
 import { nodeLabel } from '../../model/labels';
-import { portPoint } from '../../model/routes';
 import { resolveAppearance } from '../../model/appearance';
 import { detailInk, drawnSwatch, participantAccent } from '../../model/colors';
 import { accentPath } from '../../runtime/svg-renderer';
@@ -18,6 +17,7 @@ import {
   CodeBody,
   NodeTitle,
   pinSpot,
+  PortMarks,
   PositionBadge,
   RemovedMarker,
   ResizeHandles,
@@ -26,13 +26,8 @@ import {
 } from './parts';
 
 const SIDES: Side[] = ['left', 'right', 'top', 'bottom'];
-/** Which way a port's hit area shifts: away from the body. */
-const OUT: Record<Side, { x: number; y: number }> = {
-  left: { x: -1, y: 0 },
-  right: { x: 1, y: 0 },
-  top: { x: 0, y: -1 },
-  bottom: { x: 0, y: 1 },
-};
+/** A marker has one port, on its bottom; other shapes have one on each side. */
+const portSides = (shape: string): Side[] => (shape === 'marker' ? ['bottom'] : SIDES);
 
 export interface NodeViewProps {
   doc: Diagram;
@@ -63,13 +58,6 @@ export interface NodeViewProps {
  * The ports and resize handles of a node with a host body, drawn in the editor's top layer so the
  * body never hides them. Pointer input on them reaches the canvas's own handlers.
  */
-/**
- * The port's hit circle sits mostly outside the box: it reaches 2px inside, so a press meant to
- * drag the box near an edge midpoint still drags it (screen pixels, the same at every zoom).
- */
-const PORT_HIT_OFFSET = 4.5;
-const PORT_HIT_R = 6.5;
-
 export function NodeChrome(props: NodeViewProps) {
   const style = () => styleOf(props.doc, props.id);
   return (
@@ -80,24 +68,14 @@ export function NodeChrome(props: NodeViewProps) {
       data-id={props.id}
       transform={`translate(${props.rect.x},${props.rect.y})`}
     >
-      <For each={style().shape === 'marker' ? (['bottom'] as Side[]) : SIDES}>
-        {side => {
-          const p = () =>
-            portPoint(style().shape, { x: 0, y: 0, w: props.rect.w, h: props.rect.h }, side);
-          return (
-            <>
-              <circle
-                class="port-hit"
-                data-port={side}
-                cx={p().x + OUT[side].x * (PORT_HIT_OFFSET / (props.zoom ?? 1))}
-                cy={p().y + OUT[side].y * (PORT_HIT_OFFSET / (props.zoom ?? 1))}
-                r={PORT_HIT_R / (props.zoom ?? 1)}
-              />
-              <circle class="port" data-port={side} cx={p().x} cy={p().y} r={4.5} />
-            </>
-          );
-        }}
-      </For>
+      <PortMarks
+        shape={style().shape}
+        w={props.rect.w}
+        h={props.rect.h}
+        zoom={props.zoom ?? 1}
+        sides={portSides(style().shape)}
+        selected={props.selected}
+      />
       <Show when={props.selected}>
         <ResizeHandles rect={props.rect} zoom={props.zoom ?? 1} corners />
       </Show>
@@ -394,31 +372,14 @@ export function NodeView(props: NodeViewProps) {
           {...pinSpot(style().shape, box().w, props.rect.h)}
           color={color().ink}
         />
-        <For each={style().shape === 'marker' ? (['bottom'] as Side[]) : SIDES}>
-          {side => {
-            const p = () =>
-              portPoint(style().shape, { x: 0, y: 0, w: box().w, h: props.rect.h }, side);
-            return (
-              <>
-                <circle
-                  class="port-hit"
-                  data-port={side}
-                  cx={p().x + OUT[side].x * (PORT_HIT_OFFSET / (props.zoom ?? 1))}
-                  cy={p().y + OUT[side].y * (PORT_HIT_OFFSET / (props.zoom ?? 1))}
-                  r={PORT_HIT_R / (props.zoom ?? 1)}
-                />
-                <circle
-                  class="port"
-                  data-port={side}
-                  cx={p().x}
-                  cy={p().y}
-                  r={4.5}
-                  aria-label={`Connect from ${side}`}
-                />
-              </>
-            );
-          }}
-        </For>
+        <PortMarks
+          shape={style().shape}
+          w={box().w}
+          h={props.rect.h}
+          zoom={props.zoom ?? 1}
+          sides={portSides(style().shape)}
+          selected={props.selected}
+        />
         <Show when={props.selected}>
           <ResizeHandles rect={props.rect} zoom={props.zoom ?? 1} corners />
         </Show>
