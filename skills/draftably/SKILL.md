@@ -49,7 +49,9 @@ Dense layouts can require a fresh full route to verify quality.
 4. **Let the tool choose the layout.** Don't hand-tune `layout` or `routing` lines.
    `npx draftably vary diagram.draft` tries the layouts that suit the diagram's shape and writes
    `diagram.vary/contact-sheet.png` (one image with every variant, `v0` is the file as it is)
-   and a table of crossings, bends, size and warnings. Look at the sheet, pick one (the table
+   and a table of crossings, bends, size and warnings: the count `check --metrics` prints for
+   that variant, with the same `--fit`, so `[stranded]` and `[crossing]` count. A variant that
+   sets `direction=` drops `fit=` from that line. Look at the sheet, pick one (the table
    marks a `recommended` variant), and run `npx draftably vary diagram.draft --apply v2` (or
    `--apply best`). It rewrites only the layout lines and runs `check`.
    To explore a setting yourself, `--try engine=layered --try direction` or `--try

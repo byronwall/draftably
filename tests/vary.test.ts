@@ -158,6 +158,7 @@ node b "Second part" in=req`,
       bends: 0,
       length: 0,
       warnings: 0,
+      faults: 0,
       moved: 0,
     });
     const tall = m(700, 1000);
@@ -176,6 +177,7 @@ node b "Second part" in=req`,
       bends,
       length,
       warnings: 0,
+      faults: 0,
       moved: 0,
     });
     // A chain that loses its dogleg turns tall: still better for a slide (#601).

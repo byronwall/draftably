@@ -106,6 +106,29 @@ describe('indented members', () => {
   });
 });
 
+describe('vary', () => {
+  it('counts the warnings check --metrics prints, and never writes direction= beside fit=', async () => {
+    const chain = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'],
+      file = write(
+        'chain.draft',
+        [
+          ...chain.map(id => `node ${id} "Step ${id}"`),
+          ...chain.slice(1).map((id, i) => `edge e${i} ${chain[i]} -> ${id}`),
+          'layout root flow direction=right fit=slide',
+        ].join('\n') + '\n',
+      ),
+      out = path.join(dir, 'chain.out');
+    await run('vary', file, '--fit', 'slide', '--try', 'direction', '--out', out);
+    const { variants } = JSON.parse(fs.readFileSync(path.join(out, 'variants.json'), 'utf8')),
+      check = await run('check', file, '--metrics', '--fit', 'slide');
+    // The file as written draws wide: check warns about its direction and its shape.
+    expect(variants[0].metrics.warnings).toBe(check.out.match(/^warning/gm)!.length);
+    expect(variants[0].metrics.warnings).toBeGreaterThanOrEqual(2);
+    for (const v of variants.slice(1))
+      for (const line of v.lines) expect(line.after).not.toMatch(/fit=/);
+  });
+});
+
 describe('check --metrics', () => {
   it('prints what vary measures and reads --fit without taking it for a file', async () => {
     const { code, out } = await run('check', good, '--metrics', '--fit', 'tall');

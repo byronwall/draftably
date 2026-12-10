@@ -23,7 +23,7 @@ import { inlineSources } from '../dsl/inline-sources';
 import { cliRootName, readCodeFiles, readImageFiles } from '../server/code-files';
 import { gitRoot } from '../server/file-session';
 import { deckSheetSvg, renderSlideSvg, renderSvg } from './svg';
-import { draw, FITS, qualityNotes, type Fit, type Metrics } from './variants';
+import { draw, FITS, type Fit, type Metrics } from './variants';
 import { cliVersion, staleSkills } from './skill';
 import { svgSize } from './png';
 import { linkNotes, schemeNote, schemeNotes, svgHref } from './links';
@@ -101,7 +101,8 @@ Commands:
        [--out <folder>]     file as it is. Writes contact-sheet.png, v0.png (current), v1.png …
        [--limit N]          and variants.json to <name>.vary/ beside the file (or --out), and
        [--json]             prints a table; --json prints variants.json instead. Keeps the
-                            best 4 that differ unless --limit is given (1 to 12).
+                            best 4 that differ unless --limit is given (1 to 12). The
+                            warnings column counts what check --metrics prints, with --fit.
        [--try key=a,b]      Try exactly these values, in order; a second --try makes a grid
                             (12 at most). --try key alone uses the viewer Compare's steps.
                             Keys: engine, direction, layout engine and routing settings.
@@ -313,6 +314,12 @@ function fitOption(args: string[]) {
 
 const counted = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
+/** What `vary` reads besides the source: the same `src=` code and link notes as `check`. */
+async function checkContext(file: string, source: string) {
+  const files = codeFiles(file, source);
+  return { files, fileNotes: linkNotes(await compile(source, files), file) };
+}
+
 /** One line of what `vary` measures: size and aspect, crossings, bends, line length, warnings. */
 const metricsLine = (m: Omit<Metrics, 'moved'>) =>
   `Metrics: ${m.width}×${m.height} (aspect ${(m.width / m.height).toFixed(2)}), ${counted(m.crossings, 'crossing')}, ${counted(m.bends, 'bend')}, ${m.length}px of lines, ${counted(m.warnings, 'warning')}.`;
@@ -396,17 +403,22 @@ async function checkFile(
   const source = await read(file);
   // Decided from the source, so a slide exported as SVG or PNG reads back as a deck.
   if (hasSlides(readSource(source))) return checkDeck(file, source, tag, quiet);
-  const scene = await compile(source, codeFiles(file, source));
-  const diagnostics = checkNotes(scene, linkNotes(scene, file));
+  const files = codeFiles(file, source),
+    scene = await compile(source, files),
+    context = { files, fileNotes: linkNotes(scene, file), fit: metrics?.fit };
   // Measure only a file that compiles cleanly; errors come first.
   const drawn =
-    metrics && !diagnostics.some(d => d.level === 'error') ? await draw(source) : undefined;
-  if (drawn)
-    diagnostics.push(
-      ...qualityNotes(drawn, metrics!.fit),
-      ...(await directionNotes(source, drawn)),
-      ...(await penaltyNotes(source, drawn)),
-    );
+    metrics && !scene.diagnostics.some(d => d.level === 'error')
+      ? await draw(source, context)
+      : undefined;
+  // `vary`'s warnings column counts `drawn.notes`, so these are the same list.
+  const diagnostics = drawn
+    ? [
+        ...drawn.notes,
+        ...(await directionNotes(source, drawn, context)),
+        ...(await penaltyNotes(source, drawn, context)),
+      ]
+    : checkNotes(scene, context.fileNotes);
   const errors = diagnostics.filter(d => d.level === 'error'),
     warnings = diagnostics.filter(d => d.level === 'warning');
   for (const d of diagnostics) if (!quiet || d.level !== 'info') console.log(tag + describe(d));
@@ -742,7 +754,10 @@ export async function main(argv: string[]): Promise<number> {
           console.log(JSON.stringify(geometry));
         } else {
           const geometry = flag('--metrics')
-            ? { ...canonicalGeometry(doc), metrics: (await draw(source)).metrics }
+            ? {
+                ...canonicalGeometry(doc),
+                metrics: (await draw(source, await checkContext(file!, source))).metrics,
+              }
             : canonicalGeometry(doc);
           console.log(JSON.stringify(geometry, null, flag('--json') ? 0 : 2));
         }
@@ -806,8 +821,9 @@ export async function main(argv: string[]): Promise<number> {
           const done = applyVariant(file!, source, pick, out);
           console.log(done.changes.length ? `Applied ${done.id}:\n${done.text}` : done.text);
           if (!done.changes.length) return 0;
-          const scene = await compile(fs.readFileSync(path.resolve(file!), 'utf8'));
-          const notes = checkNotes(scene);
+          const next = fs.readFileSync(path.resolve(file!), 'utf8'),
+            scene = await compile(next, codeFiles(file!, next)),
+            notes = checkNotes(scene, linkNotes(scene, file!));
           for (const d of notes)
             if (!flag('--quiet') || d.level !== 'info') console.log(describe(d));
           const errors = notes.filter(d => d.level === 'error').length,
@@ -832,6 +848,7 @@ export async function main(argv: string[]): Promise<number> {
         )
           throw new UsageError('--limit must be a whole number from 1 to 12.');
         await runVary(file!, source, {
+          check: await checkContext(file!, source),
           out,
           limit: limit === undefined ? undefined : Number(limit),
           json: flag('--json'),

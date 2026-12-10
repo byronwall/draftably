@@ -6,7 +6,7 @@
  */
 import type { Diagnostic } from '../dsl/compile';
 import { RouteLab } from '../engines/routing-engine';
-import { draw } from './variants';
+import { draw, type CheckContext } from './variants';
 
 type Drawn = Awaited<ReturnType<typeof draw>>;
 type Line = Drawn['routes'][number];
@@ -20,7 +20,11 @@ const lengthOf = (r: Line) =>
     .slice(1)
     .reduce((n, p, i) => n + Math.hypot(p.x - r.points[i].x, p.y - r.points[i].y), 0);
 
-export async function penaltyNotes(source: string, drawn: Drawn): Promise<Diagnostic[]> {
+export async function penaltyNotes(
+  source: string,
+  drawn: Drawn,
+  context: CheckContext = {},
+): Promise<Diagnostic[]> {
   const lines = source.split('\n'),
     index = lines.findIndex(l => /^\s*routing\b.*\bcrossing-penalty=\d+/.test(l)),
     fallback = RouteLab.defaults.crossingPenalty;
@@ -30,7 +34,7 @@ export async function penaltyNotes(source: string, drawn: Drawn): Promise<Diagno
   lines[index] = lines[index].replace(/\bcrossing-penalty=\d+/, `crossing-penalty=${fallback}`);
   let alt: Drawn;
   try {
-    alt = await draw(lines.join('\n'));
+    alt = await draw(lines.join('\n'), context);
   } catch {
     return [];
   }
