@@ -32,9 +32,12 @@ const clampPanel = (width: number) =>
   Math.round(Math.max(MIN_PANEL, Math.min(width, Math.min(640, innerWidth - MIN_CANVAS))));
 
 function readPanels() {
+  // The Arrange tab is the one that shows what a served file can do.
+  const firstTab = new URLSearchParams(location.search).has('file') ? 'arrange' : 'properties';
   try {
     const saved = JSON.parse(localStorage.getItem(UI_STORAGE) || 'null');
-    const right = saved?.rightClosed === false;
+    // With nothing saved, a wide window opens the inspector so a new user sees what it offers.
+    const right = saved ? saved.rightClosed === false : !compactPanels.matches;
     const files = saved?.filesClosed !== true && !(compactPanels.matches && right);
     return {
       // The two left panels share one sidebar. The files tab wins only with a folder to list.
@@ -43,16 +46,18 @@ function readPanels() {
       files,
       sidebarWidth: saved?.sidebarWidth ?? SIDEBAR_WIDTH,
       inspectorWidth: saved?.inspectorWidth ?? INSPECTOR_WIDTH,
-      rightTab: (saved?.rightTab === 'arrange' ? 'arrange' : 'properties') as RightTab,
+      rightTab: (saved?.rightTab === 'arrange' || saved?.rightTab === 'properties'
+        ? saved.rightTab
+        : firstTab) as RightTab,
     };
   } catch {
     return {
       left: false,
-      right: false,
+      right: !compactPanels.matches,
       files: true,
       sidebarWidth: SIDEBAR_WIDTH,
       inspectorWidth: INSPECTOR_WIDTH,
-      rightTab: 'properties' as RightTab,
+      rightTab: firstTab as RightTab,
     };
   }
 }
