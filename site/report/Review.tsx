@@ -89,8 +89,10 @@ export function Review(props: {
   let layer: SVGGElement | undefined;
 
   const sent = () => state() === 'sent';
-  // What was sent is what shows: no mark or word changes from the press on Send.
-  const locked = () => state() !== 'editing';
+  // What was sent is what shows: no mark or word changes from the press on Send. While the copy
+  // is hidden again, the marks and note it carries are the ones taken at the click: an edit then
+  // would be lost.
+  const locked = () => state() !== 'editing' || !!props.pending;
 
   const change = (next: Mark[]) => {
     setHistory(h => [...h, marks()]);
@@ -434,7 +436,7 @@ export function Review(props: {
                     if (!props.pending) box.checked = kept;
                   });
                 }}
-                disabled={locked() || props.pending}
+                disabled={locked()}
                 onChange={e => rehide()(e.currentTarget.checked, { marks: marks(), note: note() })}
               />
               Keep IDs (they may hold private words)
