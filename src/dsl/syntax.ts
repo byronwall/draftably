@@ -231,17 +231,20 @@ export function readSource(source: string): SourceDoc {
 
 /**
  * Set `indented` on the lines that read as members of a group but are not. A group holds the
- * lines indented further than it, up to the next line that is not.
+ * lines indented further than it, up to the next line that is not. A line that says `in=` that
+ * group keeps it open, so fixing one member leaves the others reported.
  */
 function markIndented(lines: SourceLine[], texts: string[]) {
   const open: Array<{ indent: number; id: string }> = [];
   for (const s of lines) {
     if (s.kind !== 'statement') continue;
     const text = /^\s*/.exec(texts[s.line - 1])![0];
-    while (open.length && open.at(-1)!.indent >= text.length) open.pop();
+    const into = s.attrs.find(([k]) => k === 'in')?.[1].value,
+      member = open.findLastIndex(g => g.id === into);
+    if (member >= 0) open.length = member + 1;
+    else while (open.length && open.at(-1)!.indent >= text.length) open.pop();
     if (s.command !== 'node' && s.command !== 'group') continue;
-    if (open.length && !s.attrs.some(([k]) => k === 'in'))
-      s.indented = { text, under: open.at(-1)!.id };
+    if (open.length && into === undefined) s.indented = { text, under: open.at(-1)!.id };
     if (s.command === 'group' && s.args[0]) open.push({ indent: text.length, id: s.args[0].value });
   }
 }

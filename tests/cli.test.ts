@@ -99,6 +99,8 @@ describe('indented members', () => {
     // Once the line says in=, the indentation has nothing left to say.
     await run('set', file, 'a', 'in=callers');
     expect(fs.readFileSync(file, 'utf8')).toContain('\nnode a "A" in=callers\n  node b "B"\n');
+    // Fixing one member leaves the next one reported.
+    expect((await run('check', file)).out).toContain('add in=callers to put b in group callers.');
   });
 });
 
