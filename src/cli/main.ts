@@ -135,12 +135,18 @@ Commands:
        [--no-open]          what is drawn badly and send it. The hidden copy travels after
                             the # of the link, which reaches no server. --no-open prints
                             only the link on stdout (the sentence goes to stderr).
+       [--mark <id>]        Box a node, edge or group, named by your own id, in the report.
+                            Repeat it for more. An id the file does not draw exits 2.
+       [--keep-ids]         Send your ids as written. Off by default: ids can hold private
+                            words, and some bugs need the real ids to show.
   report <file> --dry       Print the file with its words hidden, as a report would send it,
-       [--write <file>]     on stdout; whether hiding them changed the layout goes to stderr.
-       [--json]             --write saves the copy to a file. --json prints one object:
-                            { source, layout: { state, moved, checkedWith }, ids }. ids maps
-                            each of your ids to the one it became; it is printed here and
-                            never sent. report exits 2 on an option it does not know.
+       [--write <file>]     on stdout; whether hiding them changed the layout, and the layout
+       [--json]             it was checked with, go to stderr. --write saves the copy to a
+                            file. --json prints one object: { source, layout: { state, moved,
+                            checkedWith, path }, ids, marks, drawn }. ids maps each of your
+                            ids to the one it became; it is printed here and never sent.
+                            report exits 2 on an option it does not know.
+                            Guide: https://draftably.dev/docs/report-a-diagram
   report <file> --send      Hide the words and send the file to draftably as a bad drawing.
        [-m "<note>"]        -m adds a note. If hiding the words changed the layout, the CLI
        [--as-is]            asks what to send; off a terminal it cancels unless --as-is sends
@@ -980,8 +986,10 @@ export async function main(argv: string[]): Promise<number> {
             '--no-open',
             '--json',
             '--write',
+            '--keep-ids',
+            '--mark',
           ],
-          ['-m', '--message', '--write'],
+          ['-m', '--message', '--write', '--mark'],
         );
         if (flag('--write') && !flag('--dry')) throw new UsageError('--write goes with --dry.');
         if (flag('--json') && !flag('--dry') && !flag('--send'))
@@ -1007,6 +1015,8 @@ export async function main(argv: string[]): Promise<number> {
             noOpen: flag('--no-open'),
             json: flag('--json'),
             write: option(rest, '--write'),
+            keepIds: flag('--keep-ids'),
+            mark: options(rest, '--mark'),
           },
           reportIO(),
         );

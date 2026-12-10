@@ -192,6 +192,24 @@
   stroke-dasharray: 5 4;
 }
 
+/* Where the sender saw what this page draws elsewhere; a press goes through to the drawing. */
+.report-sent {
+  pointer-events: none;
+}
+
+.report-keep {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13.5px;
+}
+
+.report-side p.report-elsewhere {
+  padding: 6px 8px;
+  border-left: 3px solid #2563eb;
+  color: var(--text);
+}
+
 .report-type {
   position: absolute;
   width: 220px;

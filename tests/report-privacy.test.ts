@@ -3,7 +3,7 @@
  * The CLI's two ways out are held in cli-report.test.ts.
  */
 import { runInNewContext } from 'node:vm';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { readPastedText } from '../site/reopen';
 import { sendReport, stopAnalytics } from '../site/report/report';
 import { STOPWORDS } from '../src/dsl/garble-words';
@@ -33,6 +33,8 @@ const leaked = (text: string) => {
 const editor = vi.hoisted(() => ({
   changed: false,
   asked: undefined as ConfirmRequest | undefined,
+  /** What the editor drew: the CLI's drawing, with `ledger` where an editor-only bug put it. */
+  drawn: undefined as unknown,
 }));
 vi.mock('../src/dsl/garble', async importActual => {
   const real = await importActual<typeof import('../src/dsl/garble')>();
@@ -44,8 +46,32 @@ vi.mock('../src/dsl/garble', async importActual => {
   };
 });
 vi.mock('../src/state/active-session', () => ({
-  activeSession: () => ({ currentSource: () => SOURCE, codeFiles: () => undefined }),
+  activeSession: () => ({
+    currentSource: () => SOURCE,
+    codeFiles: () => undefined,
+    doc: { editor: true },
+    sceneRects: () => new Map(),
+    routes: () => [],
+  }),
 }));
+// The editor's session draws `editor.drawn`; the CLI layout, which the check uses, draws as it does.
+vi.mock('../src/runtime/geometry', async importActual => {
+  const real = await importActual<typeof import('../src/runtime/geometry')>();
+  return {
+    ...real,
+    placedItems: (...args: Parameters<typeof real.placedItems>) =>
+      (args[0] as { editor?: boolean }).editor ? editor.drawn : real.placedItems(...args),
+  };
+});
+
+beforeAll(async () => {
+  const { renderSvg } = await import('../src/runtime/render');
+  const r = await renderSvg(SOURCE);
+  if (!r.ok || !r.value.geometry) throw Error('SOURCE does not draw');
+  const geo = structuredClone(r.value.geometry);
+  geo.nodes.ledger.x += 400;
+  editor.drawn = geo;
+});
 vi.mock('../src/state/launch', () => ({
   siteUrl: (path = '') => `https://site.test/${path}`,
 }));
@@ -108,11 +134,20 @@ describe('a report from a browser', () => {
     expect(hidden.layout).toBe('same');
     expect(leaked(hidden.source)).toEqual([]);
     expect(editor.asked!.other).toBeUndefined();
+    // The editor's own drawing goes along under the hidden ids, with no word of the sender's.
+    expect(hidden.drawn?.by).toBe('editor');
+    expect(leaked(JSON.stringify(hidden))).toEqual([]);
+    expect(Object.keys(hidden.drawn!.boxes)).toHaveLength(2);
+    // The dialog names the layout path, and what this editor draws elsewhere.
+    expect(editor.asked!.message).toContain('Checked with the CLI layout.');
+    expect(editor.asked!.message).toContain(
+      'draws 1 thing elsewhere than a fresh draw does (ledger)',
+    );
 
     editor.changed = true;
     const asIs = await handoff('main');
     expect([asIs.layout, leaked(asIs.source)]).toEqual(['changed', []]);
-    expect(await handoff('other')).toEqual({ source: SOURCE, layout: 'original' });
+    expect(await handoff('other')).toMatchObject({ source: SOURCE, layout: 'original' });
   });
 
   // Google's script reads the whole address, and a handed-over diagram is in the fragment.

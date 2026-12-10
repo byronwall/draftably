@@ -33,6 +33,8 @@ export type Garbled = {
   source: string;
   /** Each declared id and the id it became. */
   ids: Record<string, string>;
+  /** Any id of the original drawing (an edge's, a group's) as it is named in `source`. */
+  mapId: (id: string) => string;
   layout: { state: 'same' } | { state: 'changed'; moved: string[] };
   /** The word list the layout was checked with (the best of the tries, when none held). */
   checkedWith: WordList;
@@ -42,12 +44,13 @@ export type WordList = 'curated' | 'all';
 
 /**
  * `source` with its words hidden, and whether the hidden copy lays out like the original. With no
- * `words`, the curated words are tried first and the dictionary only if they move a box. Throws
- * when `source` does not compile.
+ * `words`, the curated words are tried first and the dictionary only if they move a box. With
+ * `keepIds`, ids stay as written: the sender chose to send them. Throws when `source` does not
+ * compile.
  */
 export async function garble(
   source: string,
-  opts?: { words?: WordList; images?: ImageFiles },
+  opts?: { words?: WordList; images?: ImageFiles; keepIds?: boolean },
 ): Promise<Garbled> {
   // The sender sees a deck's pictures; whoever opens the garbled copy has none and draws each
   // one's placeholder. The DSL cannot state a picture's size, so a deck whose pictures move its
@@ -57,12 +60,13 @@ export async function garble(
   const found = collect(source, before.faces);
   let best: Garbled | undefined;
   for (const words of opts?.words ? [opts.words] : (['curated', 'all'] as const)) {
-    const out = rewrite(source, found, await poolOf(words, found.own), before.faces),
+    const out = rewrite(source, found, await poolOf(words, found.own), before.faces, opts?.keepIds),
       after = await drawing(out.source),
       moved = 'error' in after ? before.boxes.map(b => b.id) : movedIds(before, after, out.mapId),
       result: Garbled = {
         source: out.source,
         ids: out.ids,
+        mapId: out.mapId,
         checkedWith: words,
         layout: moved.length ? { state: 'changed', moved } : { state: 'same' },
       };
@@ -758,8 +762,9 @@ function ordered(items: Array<{ cands: string[]; uses: Map<string, Set<FaceId>> 
  * matched to its faces' widths. Code and other undrawn text (hrefs) take one word per piece, so
  * an identifier reads the same throughout; a piece that is also an id's takes the id's word.
  */
-function rewrite(source: string, found: Found, pool: Pool, faces: Faces) {
-  const idWords = assignIds(found, pool),
+function rewrite(source: string, found: Found, pool: Pool, faces: Faces, keepIds = false) {
+  // Kept ids lend no word to code: a code word is hidden even when it matches an id.
+  const idWords = keepIds ? new Map<string, string>() : assignIds(found, pool),
     words = new Map(idWords),
     used = new Set(idWords.values());
   const hidden = (p: string) => {
@@ -781,7 +786,7 @@ function rewrite(source: string, found: Found, pool: Pool, faces: Faces) {
     return applyCase(p, w);
   };
   const part = (x: string) =>
-    found.declared.has(x)
+    !keepIds && found.declared.has(x)
       ? letters(
           x,
           'label',

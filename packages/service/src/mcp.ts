@@ -224,17 +224,34 @@ function reportTools(mcp: McpServer, env: ReportEnv) {
   mcp.registerTool(
     'get_report',
     {
-      description: `One diagram report: a PNG of the diagram drawn by this version with the sender's marks in red, then the source, marks, note, versions and layout flag. ${UNTRUSTED}`,
+      description: `One diagram report: a PNG of the diagram drawn by this version with the sender's marks in red, and, where the sender's side (CLI or editor) drew something elsewhere, a dashed blue outline of where they saw it. Then the source, marks, note, versions, layout flag and sender_drawing: which layout path drew it and the ids it puts elsewhere, with both boxes or lines. ${UNTRUSTED}`,
       inputSchema: { id },
     },
     async args =>
       tool('get_report', async () => {
-        const { version, marks, ...report } = await getReport(env.DB, args.id);
-        const drawn = await drawReport({ source: report.source, marks }, 'png');
+        const { version, marks, drawn: sent, ...report } = await getReport(env.DB, args.id);
+        const drawn = await drawReport({ source: report.source, marks, drawn: sent }, 'png');
+        const differs = 'differs' in drawn ? drawn.differs : null;
         const details = json({
           ...report,
           sent_from_version: version,
           marks,
+          sender_drawing: sent
+            ? {
+                by: sent.by,
+                differs_from_this_draw: differs,
+                sent: Object.fromEntries(
+                  (differs ?? []).map(id => [
+                    id,
+                    {
+                      ...(sent.boxes[id] ? { box: sent.boxes[id] } : {}),
+                      ...(sent.lines[id] ? { line: sent.lines[id] } : {}),
+                      ...(sent.labels[id] ? { label: sent.labels[id] } : {}),
+                    },
+                  ]),
+                ),
+              }
+            : null,
           ...('error' in drawn ? { draw_error: drawn.error } : {}),
         }).content;
         return {

@@ -2,6 +2,7 @@ import { A } from '@solidjs/router';
 import { createEffect, createResource, createSignal, onCleanup, onMount, Show } from 'solid-js';
 import { readReportLink, reportsEnabled } from '../../src/lib/report-link';
 import { hideWords, type Copy } from '../../src/lib/report-words';
+import type { Mark } from '../../src/model/report';
 import { Logo } from '../Logo';
 import { ImportCancelled, readDiagramFile, setIntake, unreadableFile } from '../reopen';
 import { SiteNav } from '../SiteNav';
@@ -19,9 +20,22 @@ const NOT_CARRIED =
 export function ReportPage() {
   const [enabled] = createResource(() => reportsEnabled(location.origin));
   const [copy, setCopy] = createSignal<Copy | null>(null);
-  const [choice, setChoice] = createSignal<{ hidden: Copy; original: Copy } | null>(null);
+  /** A layout-changed copy waiting for the sender's pick, with the source it was hidden from. */
+  const [choice, setChoice] = createSignal<{ hidden: Copy; original: Copy; raw: string } | null>(
+    null,
+  );
   const [busy, setBusy] = createSignal(false);
   const [problem, setProblem] = createSignal('');
+  const [keepIds, setKeepIds] = createSignal(false);
+  /**
+   * The source of the copy on screen, when this page hid its words: kept on this device so Keep
+   * IDs can hide them again. It changes only with the copy, so a cancelled diagram never returns.
+   */
+  const [raw, setRaw] = createSignal<string | null>(null);
+  const show = (next: Copy, from: string | null) => {
+    setRaw(from);
+    setCopy(next);
+  };
 
   // Only the newest file or link wins, whatever order the work ends in.
   let ticket = 0;
@@ -33,17 +47,26 @@ export function ReportPage() {
 
   /**
    * Hide the words of a diagram this page has been handed as written. A copy on screen, with its
-   * marks and note, stays until the new one is ready.
+   * marks and note, stays until the new one is ready. `carry` brings the marks and note of the
+   * copy on screen to the new one, when the same diagram is hidden again.
    */
-  const take = async (source: string, mine = begin()) => {
+  const take = async (source: string, mine = begin(), carry?: { marks: Mark[]; note: string }) => {
     setBusy(true);
     // Hiding the words holds the main thread: let the page say so first.
     await new Promise(resolve => setTimeout(resolve, 30));
     try {
-      const { hidden, original } = await hideWords(source);
+      // The choice as this hiding began: a later click starts its own.
+      const initialKeepIds = keepIds(),
+        { hidden, original } = await hideWords(source, { keepIds: initialKeepIds });
       if (mine !== ticket) return;
-      if (original) setChoice({ hidden, original });
-      else setCopy(hidden);
+      const keep = (c: Copy): Copy => ({
+        ...c,
+        keptIds: initialKeepIds,
+        ...(carry?.marks.length ? { marks: carry.marks } : {}),
+        ...(carry?.note ? { note: carry.note } : {}),
+      });
+      if (original) setChoice({ hidden: keep(hidden), original: keep(original), raw: source });
+      else show(keep(hidden), source);
     } catch (error) {
       if (mine === ticket) setProblem(error instanceof Error ? error.message : String(error));
     }
@@ -72,7 +95,7 @@ export function ReportPage() {
     if (!link.layout) return void take(link.source);
     begin();
     setBusy(false);
-    setCopy({ source: link.source, layout: link.layout });
+    show({ ...link, layout: link.layout }, null);
   };
   onMount(() => {
     stopAnalytics(window);
@@ -96,14 +119,22 @@ export function ReportPage() {
   const reset = () => {
     begin();
     setCopy(null);
+    setRaw(null);
     setBusy(false);
     history.replaceState(history.state, '', location.pathname);
   };
-  // Cancel drops the new diagram only, when one is on screen already.
-  const cancel = () => (copy() ? setChoice(null) : reset());
-  const pick = (picked: Copy) => {
+  // Cancel drops the new diagram only, when one is on screen already, and Keep IDs goes back to
+  // what that copy was hidden with.
+  const cancel = () => {
+    const shown = copy();
+    if (!shown) return reset();
     setChoice(null);
-    setCopy(picked);
+    setKeepIds(!!shown.keptIds);
+  };
+  const pick = (picked: Copy) => {
+    const from = choice()!.raw;
+    setChoice(null);
+    show(picked, from);
   };
 
   let fileInput!: HTMLInputElement;
@@ -156,14 +187,39 @@ export function ReportPage() {
                     if (file) void takeFile(file);
                   }}
                 />
+                <label class="report-keep">
+                  <input
+                    type="checkbox"
+                    checked={keepIds()}
+                    onChange={e => setKeepIds(e.currentTarget.checked)}
+                  />
+                  Keep IDs (they may hold private words)
+                </label>
                 <p class="report-problem" role="alert">
                   {problem()}
                 </p>
-                <A href="/docs/report-a-diagram">What is hidden, and what you choose</A>
+                <A href="/docs/report-a-diagram">
+                  What is hidden, the three ways to send, and what happens next
+                </A>
               </main>
             }
           >
-            {shown => <Review copy={shown} refused={problem()} onReset={reset} />}
+            {shown => (
+              <Review
+                copy={shown}
+                refused={problem()}
+                onReset={reset}
+                pending={busy() || !!choice()}
+                rehide={
+                  raw()
+                    ? (on, carry) => {
+                        setKeepIds(on);
+                        void take(raw()!, begin(), carry);
+                      }
+                    : undefined
+                }
+              />
+            )}
           </Show>
         </Show>
       </Show>

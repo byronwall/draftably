@@ -6,7 +6,16 @@
  *
  * A report is private. Its text came from an anonymous sender: show it escaped, log none of it.
  */
-import { checkReport, marksSvg, type Mark, type ReportBody } from '../../../src/model/report';
+import {
+  checkReport,
+  drawnDiff,
+  drawnOf,
+  drawnSvg,
+  marksSvg,
+  type Drawn,
+  type Mark,
+  type ReportBody,
+} from '../../../src/model/report';
 import { runtimeVersion } from '@draftably/runtime';
 import { checkDiagram } from './api';
 import { drawMarked, type Format } from './draw';
@@ -94,8 +103,8 @@ async function createReport(req: Request, env: ReportEnv) {
   const id = newId();
   // The count and the insert are one statement, so parallel posts can't pass the cap.
   const added = await env.DB.prepare(
-    `INSERT INTO reports (id, created, source, marks, note, version, layout, ip_hash)
-     SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8
+    `INSERT INTO reports (id, created, source, marks, note, version, layout, ip_hash, drawn)
+     SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?11
      WHERE (SELECT count(*) FROM reports WHERE ip_hash = ?8 AND created > ?9) < ?10`,
   )
     .bind(
@@ -109,10 +118,16 @@ async function createReport(req: Request, env: ReportEnv) {
       sender,
       since,
       cap,
+      report.drawn ? JSON.stringify(report.drawn) : null,
     )
     .run();
   if (!added.meta.changes) throw over();
-  note({ report: id, source_bytes: byteSize(drawing.source), marks: report.marks.length });
+  note({
+    report: id,
+    source_bytes: byteSize(drawing.source),
+    marks: report.marks.length,
+    drawn: report.drawn?.by ?? 'none',
+  });
   return id;
 }
 
@@ -196,7 +211,7 @@ export async function getReport(db: D1Database, id: string) {
   const row = await db
     .prepare(
       `SELECT r.id, r.created, r.state, r.cause, r.layout, r.version, r.note, r.source, r.marks,
-              c.title AS cause_title, c.issue_url, c.state AS cause_state
+              r.drawn, c.title AS cause_title, c.issue_url, c.state AS cause_state
        FROM reports r LEFT JOIN causes c ON c.id = r.cause WHERE r.id = ?1`,
     )
     .bind(id)
@@ -204,22 +219,45 @@ export async function getReport(db: D1Database, id: string) {
       Omit<ReportRow, 'marks'> & {
         source: string;
         marks: string;
+        drawn: string | null;
         cause_title: string | null;
         issue_url: string | null;
         cause_state: State | null;
       }
     >();
   if (!row) throw new ApiError(404, 'ERR_NOT_FOUND', `No report ${id}.`);
-  return { ...row, marks: JSON.parse(row.marks) as Mark[], drawn_with: runtimeVersion };
+  return {
+    ...row,
+    marks: JSON.parse(row.marks) as Mark[],
+    drawn: row.drawn ? (JSON.parse(row.drawn) as Drawn) : null,
+    drawn_with: runtimeVersion,
+  };
 }
 
 /**
  * The report drawn by this version with its marks on top, or why it no longer draws (an older
- * version's source).
+ * version's source). Where the sender's side drew something elsewhere, a dashed blue outline
+ * shows where; `differs` names those ids (null when the sender sent no drawing).
  */
-export async function drawReport(report: { source: string; marks: Mark[] }, format: Format) {
+export async function drawReport(
+  report: { source: string; marks: Mark[]; drawn: Drawn | null },
+  format: Format,
+) {
+  let differs: string[] | null = null;
   try {
-    return { image: await drawMarked(report.source, marksSvg(report.marks), format) };
+    const image = await drawMarked(
+      report.source,
+      geometry => {
+        const here = geometry && drawnOf(geometry, 'cli', id => id);
+        if (report.drawn && here) differs = drawnDiff(report.drawn, here);
+        return (
+          (report.drawn && differs?.length ? drawnSvg(report.drawn, differs) : '') +
+          marksSvg(report.marks)
+        );
+      },
+      format,
+    );
+    return { image, differs: differs as string[] | null };
   } catch (error) {
     const e = refusal(error);
     if (!e) throw error;

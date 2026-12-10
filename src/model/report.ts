@@ -17,6 +17,24 @@ export type Mark =
 /** Whether the garbled source lays out like the original, or the sender sent the original. */
 export const LAYOUTS = ['same', 'changed', 'original'] as const;
 
+/** The layout paths a sender's drawing can come from: the CLI's (`renderSvg`) or an editor's. */
+export const DRAWN_BY = ['cli', 'editor'] as const;
+
+/**
+ * What the sender's side drew, under the report's ids: each node's and group's box `[x, y, w, h]`,
+ * each line's points `[x1, y1, x2, y2, …]` and each line label's box, in the drawing's units. Triage compares it with a
+ * fresh draw of `source`: a bug in the sender's layout path, or one keyed on ids the hidden copy
+ * renamed, shows as a difference. Numbers and ids only: no text.
+ */
+export type Drawn = {
+  by: (typeof DRAWN_BY)[number];
+  boxes: Record<string, number[]>;
+  lines: Record<string, number[]>;
+  labels: Record<string, number[]>;
+};
+
+const KEYS = ['boxes', 'lines', 'labels'] as const;
+
 export type ReportBody = {
   source: string;
   marks: Mark[];
@@ -24,6 +42,8 @@ export type ReportBody = {
   /** The draftably version the report was sent from. */
   version: string;
   layout: (typeof LAYOUTS)[number];
+  /** The sender's drawing, when their side could draw it (a deck has none). */
+  drawn?: Drawn;
 };
 
 /** Lengths are in UTF-16 units, as `String.length` and an input's `maxlength` count them. */
@@ -34,7 +54,13 @@ export const REPORT_LIMITS = {
   version: 64,
   /** The farthest a mark's number may be from 0: a rasterizer need not draw anything larger. */
   coordinate: 1_000_000,
+  /** The sender's drawing: boxes, lines and labels in all, numbers in all, and an id's length. */
+  drawnItems: 4000,
+  drawnNumbers: 24_000,
+  drawnId: 200,
 };
+
+const num = (v: number) => Math.round(v * 100) / 100;
 
 const record = (v: unknown): v is Record<string, unknown> =>
   !!v && typeof v === 'object' && !Array.isArray(v);
@@ -66,13 +92,44 @@ function checkMark(mark: unknown): Mark | string {
   return out as Mark;
 }
 
+/** `drawn` as a sender's drawing with only its own fields, or the reason it is not one. */
+function checkDrawn(drawn: unknown): Drawn | string {
+  const bad = 'drawn must hold by, boxes, lines and labels.';
+  if (!record(drawn) || !DRAWN_BY.includes(drawn.by as Drawn['by'])) return bad;
+  const out: Drawn = { by: drawn.by as Drawn['by'], boxes: {}, lines: {}, labels: {} };
+  let items = 0,
+    numbers = 0;
+  for (const key of KEYS) {
+    const all = drawn[key];
+    if (!record(all)) return bad;
+    for (const [id, nums] of Object.entries(all)) {
+      if (!id || id.length > REPORT_LIMITS.drawnId)
+        return `A drawn id holds 1 to ${REPORT_LIMITS.drawnId} characters.`;
+      if (
+        !Array.isArray(nums) ||
+        (key === 'lines' ? nums.length % 2 || !nums.length : nums.length !== 4) ||
+        !nums.every(v => typeof v === 'number' && Math.abs(v) <= REPORT_LIMITS.coordinate)
+      )
+        return key === 'lines'
+          ? 'A drawn line is pairs of numbers.'
+          : 'A drawn box or label is four numbers: x, y, w, h.';
+      items++;
+      numbers += nums.length;
+      out[key][id] = nums as number[];
+    }
+  }
+  if (items > REPORT_LIMITS.drawnItems || numbers > REPORT_LIMITS.drawnNumbers)
+    return `A drawing holds at most ${REPORT_LIMITS.drawnItems} boxes, lines and labels, and ${REPORT_LIMITS.drawnNumbers} numbers.`;
+  return out;
+}
+
 /**
  * `body` as a report with only the fields above, or the reason it is not one. Whether `source`
  * compiles, and its size, are for the service to check.
  */
 export function checkReport(body: unknown): ReportBody | string {
   if (!record(body)) return 'The report must be a JSON object.';
-  const { source, marks, note, version, layout } = body;
+  const { source, marks, note, version, layout, drawn } = body;
   if (typeof source !== 'string' || !source.trim()) return 'source must be the diagram source.';
   if (typeof note !== 'string') return 'note must be text.';
   if (note.length > REPORT_LIMITS.note)
@@ -89,7 +146,104 @@ export function checkReport(body: unknown): ReportBody | string {
     if (typeof m === 'string') return m;
     checked.push(m);
   }
-  return { source, marks: checked, note, version, layout: layout as ReportBody['layout'] };
+  const report: ReportBody = {
+    source,
+    marks: checked,
+    note,
+    version,
+    layout: layout as ReportBody['layout'],
+  };
+  if (drawn !== undefined && drawn !== null) {
+    const d = checkDrawn(drawn);
+    if (typeof d === 'string') return d;
+    report.drawn = d;
+  }
+  return report;
+}
+
+type Box = { x: number; y: number; width: number; height: number };
+
+/** The boxes, lines and labels a drawing holds, as `Geometry` (runtime/geometry.ts) gives them. */
+export interface DrawnGeometry {
+  nodes: Record<string, Box>;
+  groups: Record<string, Box>;
+  edges: Record<string, { points: ReadonlyArray<{ x: number; y: number }>; label?: Box | null }>;
+}
+
+const tenth = (v: number) => Math.round(v * 10) / 10;
+
+/**
+ * `geo` as a sender's drawing. `rename` gives each id its name in the report, or null to leave
+ * the item out. Null when the drawing is over the limits.
+ */
+export function drawnOf(
+  geo: DrawnGeometry,
+  by: Drawn['by'],
+  rename: (id: string) => string | null,
+): Drawn | null {
+  const out: Drawn = { by, boxes: {}, lines: {}, labels: {} };
+  for (const [id, b] of [...Object.entries(geo.groups), ...Object.entries(geo.nodes)]) {
+    const name = rename(id);
+    if (name) out.boxes[name] = [b.x, b.y, b.width, b.height].map(tenth);
+  }
+  for (const [id, e] of Object.entries(geo.edges)) {
+    const name = rename(id);
+    if (!name) continue;
+    if (e.points.length) out.lines[name] = e.points.flatMap(p => [tenth(p.x), tenth(p.y)]);
+    if (e.label)
+      out.labels[name] = [e.label.x, e.label.y, e.label.width, e.label.height].map(tenth);
+  }
+  return typeof checkDrawn(out) === 'string' ? null : out;
+}
+
+/**
+ * The ids the sender drew (`sent`) somewhere other than `here` draws them, or that `here` does
+ * not draw, sorted. What only `here` draws is not counted: the sender's side may hide it (a
+ * collapsed group). A difference under one unit is the same place.
+ */
+export function drawnDiff(sent: Drawn, here: Drawn): string[] {
+  const out = new Set<string>();
+  for (const key of KEYS)
+    for (const [id, x] of Object.entries(sent[key])) {
+      const y = here[key][id];
+      if (!y || x.length !== y.length || x.some((v, i) => Math.abs(v - y[i]) >= 1)) out.add(id);
+    }
+  return [...out].sort();
+}
+
+/** A rect mark around `box`, `margin` units clear of it on every side. */
+export const markAround = (
+  box: { x: number; y: number; width: number; height: number },
+  margin = 8,
+): Mark => ({
+  kind: 'rect',
+  x: num(box.x - margin),
+  y: num(box.y - margin),
+  w: num(box.width + 2 * margin),
+  h: num(box.height + 2 * margin),
+});
+
+const SENT = '#2563eb';
+
+/**
+ * Where the sender's side drew the `ids` that a fresh draw puts elsewhere: dashed blue outlines
+ * and lines, to put after the drawing and before the marks.
+ */
+export function drawnSvg(drawn: Drawn, ids: string[]) {
+  const parts: string[] = [];
+  for (const id of ids) {
+    for (const b of [drawn.boxes[id], drawn.labels[id]])
+      if (b)
+        parts.push(
+          `<rect x="${num(b[0])}" y="${num(b[1])}" width="${num(b[2])}" height="${num(b[3])}" fill="none" stroke="${SENT}" stroke-width="2" stroke-dasharray="6 4"/>`,
+        );
+    const l = drawn.lines[id];
+    if (l)
+      parts.push(
+        `<polyline points="${l.map(num).join(' ')}" fill="none" stroke="${SENT}" stroke-width="2" stroke-dasharray="6 4"/>`,
+      );
+  }
+  return `<g class="report-sent">${parts.join('')}</g>`;
 }
 
 const INK = '#e5484d';
@@ -99,8 +253,6 @@ const xml = (s: string) =>
   s
     .replace(/[^\t\n\r -퟿-�\u{10000}-\u{10FFFF}]/gu, '')
     .replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
-
-const num = (v: number) => Math.round(v * 100) / 100;
 
 function markSvg(m: Mark) {
   if (m.kind === 'rect')

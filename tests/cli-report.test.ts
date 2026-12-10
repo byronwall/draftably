@@ -42,6 +42,17 @@ const PRIVATE = [...new Set(SOURCE.toLowerCase().match(/[a-z]{4,}/g))].filter(
   w => !SYNTAX.has(w) && !STOPWORDS.has(w),
 );
 
+/** An io that answers nothing and sends nowhere. */
+const fakeIO = (): ReportIO => ({
+  fetch: (async () => new Response('{}', { status: 201 })) as typeof fetch,
+  ask: async () => undefined,
+  print: () => {},
+  warn: () => {},
+  save: () => {},
+  open: () => {},
+  env: {},
+});
+
 /** Run `report` with a fake server; returns what it printed and every body it sent. */
 async function run(
   opts: Partial<ReportOptions>,
@@ -74,9 +85,10 @@ async function run(
   return { code, out: out.join('\n'), sent, opened };
 }
 
-const words = (body: { source?: unknown }) =>
+/** Every word a body or a link holds: its source, its marks and the sender's drawing. */
+const words = (body: object) =>
   new Set(
-    String(body.source)
+    JSON.stringify(body)
       .toLowerCase()
       .match(/[a-z]+/g),
   );
@@ -95,8 +107,62 @@ describe('draftably report', () => {
 
     expect((await run({ json: true })).out).toBe('{"id":"r1"}');
 
+    // The sender's drawing comes along, under the hidden ids.
+    expect(body.drawn).toMatchObject({ by: 'cli' });
+    expect(Object.keys((body.drawn as { boxes: object }).boxes)).toHaveLength(2);
+
     const original = await run({ original: true });
     expect(original.sent[0]).toMatchObject({ source: SOURCE, layout: 'original' });
+    expect(Object.keys(original.sent[0].drawn as object)).toContain('boxes');
+    expect((original.sent[0].drawn as { lines: object }).lines).toHaveProperty('settle');
+  });
+
+  it('boxes --mark ids, named as the sender wrote them, in the copy that is sent', async () => {
+    const marked = await run({ mark: ['payments', 'settle'] });
+    expect(marked.code).toBe(0);
+    const body = marked.sent[0] as { marks: Array<Record<string, number>>; source: string };
+    expect(body.marks.map(m => m.kind)).toEqual(['rect', 'rect']);
+    expect(PRIVATE.filter(w => words(body).has(w))).toEqual([]);
+    // Each rect holds its box in the hidden copy's drawing, with room to spare.
+    const { renderSvg } = await import('../src/runtime/render');
+    const geo = (await renderSvg(body.source)) as {
+      ok: true;
+      value: { geometry: { nodes: Record<string, { x: number; y: number }> } };
+    };
+    const [, payments] = Object.entries(geo.value.geometry.nodes).sort(([, a], [, b]) => a.x - b.x);
+    expect(body.marks[0].x).toBeLessThan(payments[1].x);
+    expect(body.marks[0].y).toBeLessThan(payments[1].y);
+
+    // Without --send the link opens with the marks on it.
+    const link = await run({ send: false, mark: ['ledger'] });
+    expect(link.code).toBe(0);
+    const opened = (await readReportLink(new URL(link.opened[0]).hash))!;
+    expect(opened.marks).toHaveLength(1);
+    expect(PRIVATE.filter(w => words(opened).has(w))).toEqual([]);
+
+    // An id the file does not draw sends nothing.
+    let err = '';
+    const unknown = await report(
+      SOURCE,
+      { dry: false, send: true, asIs: false, original: false, mark: ['nope'] },
+      { ...fakeIO(), warn: line => (err += line) },
+    );
+    expect([unknown, err]).toEqual([
+      2,
+      'No node, edge or group named nope. --mark takes an id from your file.',
+    ]);
+  });
+
+  it('keeps ids only with --keep-ids, and still hides the words', async () => {
+    const kept = (await run({ keepIds: true })).sent[0] as { source: string; drawn: object };
+    expect(kept.source).toMatch(/node ledger /);
+    expect(kept.source).toMatch(/edge settle ledger -> payments /);
+    const ids = new Set(['ledger', 'payments', 'settle']);
+    expect(PRIVATE.filter(w => !ids.has(w) && words(kept).has(w))).toEqual([]);
+    expect(Object.keys((kept.drawn as { boxes: object }).boxes).sort()).toEqual([
+      'ledger',
+      'payments',
+    ]);
   });
 
   it('asks before it sends a copy whose layout changed', async () => {
@@ -145,7 +211,7 @@ describe('draftably report', () => {
     const asIs = await link({}, 'a');
     expect(asIs.layout).toBe('changed');
     expect(PRIVATE.filter(w => words(asIs).has(w))).toEqual([]);
-    expect(await link({}, 'o')).toEqual({ source: SOURCE, layout: 'original' });
+    expect(await link({}, 'o')).toMatchObject({ source: SOURCE, layout: 'original' });
     const cancel = await run({ send: false }, { answers: ['c'] });
     expect([cancel.code, cancel.opened]).toEqual([1, []]);
   });
@@ -173,7 +239,7 @@ describe('draftably report', () => {
     expect(await main(['report', file, '--dry'])).toBe(0);
     // The copy alone is on stdout; the layout line is on stderr.
     expect(out).not.toContain('layout:');
-    expect(err.trim()).toBe('layout: same');
+    expect(err.trim()).toMatch(/^layout: same \(CLI layout, (curated|all) words\)$/);
     expect(PRIVATE.filter(w => new Set(out.toLowerCase().match(/[a-z]+/g)).has(w))).toEqual([]);
 
     out = err = '';
@@ -181,8 +247,10 @@ describe('draftably report', () => {
     const json = JSON.parse(out);
     expect(json.layout).toMatchObject({ state: 'same', moved: [] });
     expect(['curated', 'all']).toContain(json.layout.checkedWith);
+    expect(json.layout.path).toBe('CLI layout');
     expect(Object.keys(json.ids)).toContain('ledger');
     expect(json.source).not.toContain('ledger');
+    expect(Object.keys(json.drawn.boxes)).toContain(json.ids.ledger);
 
     const saved = path.join(dir, 'copy.draft');
     out = '';
