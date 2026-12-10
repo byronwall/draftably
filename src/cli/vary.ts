@@ -47,8 +47,12 @@ const esc = (s: string) =>
 const sizeText = (m: Metrics) => `${m.width}×${m.height}`;
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
-/** A path as one shell word, quoted only when it needs to be. */
-const word = (s: string) => (/^[\w./@:+,-]+$/.test(s) ? s : `'${s.replaceAll("'", `'\\''`)}'`);
+/**
+ * A path as one shell word, quoted only when it needs to be. Double quotes work in Windows'
+ * shells as well; single quotes are for the characters a POSIX shell expands inside them.
+ */
+const word = (s: string) =>
+  /^[\w./@:+,-]+$/.test(s) ? s : /["$`!]/.test(s) ? `'${s.replaceAll("'", `'\\''`)}'` : `"${s}"`;
 
 /** A change from the current file, signed: `+2`, `-8%`. */
 function delta(now: number, base: number, percent = false) {
