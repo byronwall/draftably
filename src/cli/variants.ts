@@ -59,6 +59,10 @@ export interface Metrics {
    * crossings (ranked by their own measures), plus each soft group drawn in pieces.
    */
   faults: number;
+  /** The faults that are not about distance: a long line saved never buys one of these. */
+  conflicts: number;
+  /** Pairs of connections that cross, as `check` lists them. */
+  pairs: number;
   /** Mean distance, in px, each box moved from where the current file draws it. */
   moved: number;
 }
@@ -125,6 +129,7 @@ function merged(s: Statement, attrs: Record<string, string | null>, recipe?: str
   }
   // A stated direction keeps `fit=` from turning the drawing, so no rewritten line holds both.
   if (
+    printStatement(next) !== printStatement(s) &&
     next.command === 'layout' &&
     next.attrs.some(([k, v]) => k === 'direction' && v.value !== 'auto')
   )
@@ -775,6 +780,8 @@ export interface CheckContext {
 
 /** Warnings the ranking already weighs by a measure: the target shape and the crossing count. */
 const MEASURED = new Set(['aspect', 'fit-direction', 'crossing']);
+/** Warnings that a line or box sits far off, which `improves` never trades a conflict for. */
+const DISTANCE = new Set(['stranded', 'detour']);
 
 interface Drawn {
   metrics: Omit<Metrics, 'moved'>;
@@ -829,6 +836,10 @@ export async function draw(source: string, context: CheckContext = {}): Promise<
     ...drawnConflicts(scene, doc, rects, routes),
   ];
   notes.push(...qualityNotes({ ...shown, metrics: measured }, context.fit));
+  // A soft group drawn in pieces no longer reads as one group, though `check` only notes it.
+  const faults = notes.filter(
+    d => (d.level === 'warning' && !MEASURED.has(d.code)) || d.code === 'soft-split',
+  );
   return {
     ...shown,
     notes,
@@ -838,10 +849,9 @@ export async function draw(source: string, context: CheckContext = {}): Promise<
       bends: result.report.bends + drawnBends,
       length: Math.round(result.report.length + drawnLength),
       warnings: notes.filter(d => d.level === 'warning').length,
-      // A soft group drawn in pieces no longer reads as one group, though `check` only notes it.
-      faults: notes.filter(
-        d => (d.level === 'warning' && !MEASURED.has(d.code)) || d.code === 'soft-split',
-      ).length,
+      faults: faults.length,
+      conflicts: faults.filter(d => !DISTANCE.has(d.code)).length,
+      pairs: notes.filter(d => d.code === 'crossing').length,
     },
     // The image size too: compare panels change the picture, not the geometry.
     key: [`${size[1]}x${size[2]}`, ...c]
@@ -996,9 +1006,10 @@ const GROWTH = 1.5;
 function keys(m: Metrics, goal: Goal): number[] {
   // With --fit, closeness to the target (in steps of 0.1) comes right after warnings.
   const fit = goal.fit ? [Math.round(fitError(m, goal.fit) * 10)] : [];
-  if (goal.prefer === 'compact') return [m.faults, ...fit, area(m), m.crossings, m.bends];
-  if (goal.prefer === 'stable') return [m.faults, ...fit, m.moved, m.crossings, area(m)];
-  return [m.faults, ...fit, m.crossings, area(m), m.bends];
+  const bad = [m.conflicts, m.faults];
+  if (goal.prefer === 'compact') return [...bad, ...fit, area(m), m.crossings, m.bends];
+  if (goal.prefer === 'stable') return [...bad, ...fit, m.moved, m.crossings, area(m)];
+  return [...bad, ...fit, m.crossings, area(m), m.bends];
 }
 
 const compareKeys = (a: number[], b: number[]) => {
@@ -1009,13 +1020,15 @@ const compareKeys = (a: number[], b: number[]) => {
 /**
  * Whether `m` is at least as good as the current file on faults, crossings and size, and
  * better on one of them. Only such a variant is recommended over keeping the file as it is.
- * Fewer faults with no more crossings is better: a conflict outweighs room.
+ * Fewer faults with no more crossings is better: a conflict outweighs room. A variant with more
+ * conflicts or crossing pairs than the file is never better, whatever else it clears.
  * With `--fit`, size means closeness to the target shape, so a variant may grow to fit it.
  * It never grows by more than half, for either: reshaping the same content needs little more
  * room, and more is empty space.
  */
 export function improves(m: Metrics, base: Metrics, fit?: Fit) {
-  if (m.faults > base.faults || m.crossings > base.crossings) return false;
+  const worse = (key: 'conflicts' | 'faults' | 'crossings' | 'pairs') => m[key] > base[key];
+  if (worse('conflicts') || worse('faults') || worse('crossings') || worse('pairs')) return false;
   if (m.faults < base.faults) return area(m) <= area(base) * GROWTH;
   const fewer = m.crossings < base.crossings;
   if (straighter(m, base)) return true;

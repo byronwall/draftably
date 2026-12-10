@@ -5,6 +5,7 @@
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { inlineSources } from '../dsl/inline-sources';
 import { formatSource } from '../dsl/syntax';
 import {
   applyEdits,
@@ -191,7 +192,8 @@ export async function runVary(file: string, source: string, opts: RunOptions) {
         d.svg,
         path.join(dir, `${id}.png`),
         2,
-        opts.noSource ? undefined : formatSource(d.source),
+        // With `src=` code inlined, as every export has it, so the PNG reopens as drawn.
+        opts.noSource ? undefined : formatSource(inlineSources(d.source, opts.check?.files)),
       ),
     ),
   ]);
