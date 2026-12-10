@@ -48,6 +48,11 @@ describe('graph api layout', () => {
     expect(out.edges['2 3']).toMatchObject({ source: '1', target: '_0' });
   });
 
+  it('takes an empty container without the advice about file lines', async () => {
+    const out = await layout({ nodes: [{ id: 'a' }], groups: [{ id: 'ext', label: 'External' }] });
+    expect(out.warnings).toEqual([]);
+  });
+
   it('keeps a size inside the file’s range and says so', async () => {
     const out = await layout({ nodes: [{ id: 'a', width: 12, height: 5000 }] });
     expect(out.nodes.a).toMatchObject({ width: 40, height: 1200 });
