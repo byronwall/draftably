@@ -1673,7 +1673,8 @@ button.folder-heading:hover {
   color: var(--text);
 }
 
-.format-picker button[aria-pressed='true'] {
+.format-picker button[aria-pressed='true'],
+.format-picker button[aria-checked='true'] {
   background: var(--surface);
   color: var(--text);
   box-shadow: 0 0 0 1px var(--line-strong);
