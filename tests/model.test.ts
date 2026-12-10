@@ -55,9 +55,24 @@ describe('routingFingerprint', () => {
 });
 
 describe('normalize', () => {
-  it('rejects unsafe and duplicate ids', () => {
-    const bad = { graph: { nodes: [{ id: '__proto__', title: 'x' }], edges: [] } };
-    expect(() => normalize(bad)).toThrow(/safe ID/);
+  it('keeps IDs named like JavaScript internals as own keys, and rejects duplicate ids', () => {
+    const ids = ['__proto__', 'constructor', 'prototype'];
+    const input = JSON.parse(
+      JSON.stringify({
+        graph: { nodes: ids.map(id => ({ id, title: id })), edges: [] },
+        layout: {
+          nodes: Object.fromEntries(ids.map((id, i) => [id, { x: i * 300, y: 0, w: 200, h: 80 }])),
+        },
+      }),
+    );
+    const doc = normalize(input);
+    for (const [i, id] of ids.entries()) {
+      expect(Object.hasOwn(doc.layout.nodes, id)).toBe(true);
+      expect(doc.layout.nodes[id]).toMatchObject({ x: i * 300, w: 200 });
+      expect(Object.hasOwn(doc.styles, id)).toBe(true);
+    }
+    // A missing ID reads as missing, not as Object's own `constructor`.
+    expect(doc.layout.containers.constructor).toBeUndefined();
     const dup = {
       graph: {
         nodes: [

@@ -182,7 +182,12 @@ export function toElk(root: ElkNode, out: LayoutResult, { pieces }: ElkInput): E
   const abs = new Map<string, ElkPoint>([[root.id, { x: 0, y: 0 }]]),
     parent = new Map<string, string>();
   const place = (n: ElkNode, from: ElkPoint): ElkNode => {
-    const b = n === root ? undefined : (out.nodes[n.id] ?? out.groups[n.id]),
+    const b =
+        n === root
+          ? undefined
+          : Object.hasOwn(out.nodes, n.id)
+            ? out.nodes[n.id]
+            : out.groups[n.id],
       at = b ? { x: b.x, y: b.y } : from;
     abs.set(n.id, at);
     for (const c of n.children ?? []) parent.set(c.id, n.id);
