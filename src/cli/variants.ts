@@ -989,6 +989,9 @@ const movedFrom = (base: Drawn['centers'], next: Drawn['centers']) => {
 
 const area = (m: Pick<Metrics, 'width' | 'height'>) => m.width * m.height;
 
+/** The most a recommended variant's area may grow over the file's. */
+const GROWTH = 1.5;
+
 /** Sort keys for a preference, most important first. Faults always come first. */
 function keys(m: Metrics, goal: Goal): number[] {
   // With --fit, closeness to the target (in steps of 0.1) comes right after warnings.
@@ -1006,20 +1009,21 @@ const compareKeys = (a: number[], b: number[]) => {
 /**
  * Whether `m` is at least as good as the current file on faults, crossings and size, and
  * better on one of them. Only such a variant is recommended over keeping the file as it is.
- * Fewer faults with no more crossings is always better: a conflict outweighs room.
- * With `--fit`, size means closeness to the target shape, so a variant may grow to fit it, but
- * by at most half: reshaping the same content needs little more room, and more is empty space.
+ * Fewer faults with no more crossings is better: a conflict outweighs room.
+ * With `--fit`, size means closeness to the target shape, so a variant may grow to fit it.
+ * It never grows by more than half, for either: reshaping the same content needs little more
+ * room, and more is empty space.
  */
 export function improves(m: Metrics, base: Metrics, fit?: Fit) {
   if (m.faults > base.faults || m.crossings > base.crossings) return false;
-  if (m.faults < base.faults) return true;
+  if (m.faults < base.faults) return area(m) <= area(base) * GROWTH;
   const fewer = m.crossings < base.crossings;
   if (straighter(m, base)) return true;
   if (!fit) return area(m) <= area(base) && (fewer || area(m) < area(base));
   const [now, was] = [fitError(m, fit), fitError(base, fit)];
   return (
     tighter(m, base, fit) ||
-    (area(m) <= area(base) * 1.5 && now <= was + 0.01 && (fewer || now < was - 0.05))
+    (area(m) <= area(base) * GROWTH && now <= was + 0.01 && (fewer || now < was - 0.05))
   );
 }
 
@@ -1047,7 +1051,7 @@ export const straighter = (m: Shaped, base: Shaped) =>
   base.bends - m.bends >= 2 &&
   m.bends * 2 <= base.bends &&
   m.width <= base.width * 1.05 &&
-  area(m) <= area(base) * 1.5;
+  area(m) <= area(base) * GROWTH;
 
 /** Label what stands out in each variant: the fewest crossings, the smallest, the least moved. */
 function tag(list: Variant[], fit?: Fit) {

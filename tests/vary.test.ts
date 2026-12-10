@@ -165,8 +165,9 @@ node b "Second part" in=req`,
     expect(improves(m(1200, 700), tall)).toBe(false);
     expect(improves(m(1200, 700), tall, 'slide')).toBe(true);
     expect(improves(m(1200, 700, 1), tall, 'slide')).toBe(false);
-    // Sprawl: the right shape, but three times the room.
+    // Sprawl: the right shape, but three times the room. Clearing a fault does not buy it either.
     expect(improves(m(1800, 1000), m(900, 600), 'slide')).toBe(false);
+    expect(improves(m(1800, 1000), { ...m(900, 600), faults: 1 }, 'slide')).toBe(false);
   });
 
   it('prefers straight lines and a much tighter drawing over a closer --fit shape', () => {
