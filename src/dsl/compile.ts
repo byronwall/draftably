@@ -3242,14 +3242,14 @@ function refinePass(
   return pos;
 }
 
+/** Lines from one box into the members of a group beside it that make the box a hub (`stretchHubs`). */
+const HUB_LINES = 3;
+
 /**
  * A node drawn larger than its slot may spill past it by this share of its scope's gap, in total
  * along each axis, before the slot grows: two facing neighbours still keep half the gap, and
  * never less than `SLOT_KEEP`, the room a line between them needs.
  */
-/** Lines from one box into the members of a group beside it that make the box a hub (`stretchHubs`). */
-const HUB_LINES = 3;
-
 const SLOT_SPILL = 0.5,
   SLOT_KEEP = 16;
 const spillOf = (gap: number) => Math.min(gap * SLOT_SPILL, Math.max(0, gap - SLOT_KEEP));
@@ -3894,7 +3894,9 @@ function layoutPass(
    * A box in a row with lines to `HUB_LINES` or more members of a sibling group that stacks
    * them across the row grows across to the group's size: the row lines both up by their start,
    * so each line can run straight out of the box's side to its member (#850). A column does the
-   * same with a group that lays its members out in a row. A member with a `size` line keeps it.
+   * same with a group that lays its members out in a row. Only a group next to the box counts:
+   * lines to a group past another item cross that item's lines anyway, and a taller box only
+   * spreads them. A box with a `size` line or a pin keeps its size.
    */
   function stretchHubs(
     scope: string,
@@ -3904,12 +3906,12 @@ function layoutPass(
   ) {
     if (arranged && governingLayout(m, scope)?.engine) return;
     const across = row ? 'h' : 'w';
-    for (const n of list) {
+    for (const [i, n] of list.entries()) {
       if (n.type !== 'node' || !(n.shape === 'box' || n.shape === 'pill')) continue;
-      if (m.hints.some(h => h.type === 'size' && h.id === n.id)) continue;
+      if (m.hints.some(h => (h.type === 'size' || h.type === 'pin') && h.id === n.id)) continue;
       let size = n[across];
-      for (const g of list) {
-        if (g.type !== 'group' || readsAlong(g.id) !== (row ? 'down' : 'right')) continue;
+      for (const g of [list[i - 1], list[i + 1]]) {
+        if (g?.type !== 'group' || readsAlong(g.id) !== (row ? 'down' : 'right')) continue;
         const members = new Set(
           m.edges.flatMap(e =>
             e.source === n.id
