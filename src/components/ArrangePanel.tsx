@@ -565,6 +565,9 @@ function LayoutType(props: { scope: string; shape: LayoutShape }) {
             )}
           </For>
         </div>
+        <Show when={props.shape.engine}>
+          <span class="engine-chip">Engine: {props.shape.recipe.replace(/-/g, ' ')}</span>
+        </Show>
         <p class="type-note" classList={{ bad: note().bad }} role="status">
           {note().text}
         </p>
