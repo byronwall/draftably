@@ -9,7 +9,8 @@ It offers:
 - short links that store the source;
 - a keyed REST API;
 - an MCP server with API-key and OAuth sign-in;
-- an account page for credits, API keys and connected apps.
+- an account page for credits, API keys and connected apps;
+- anonymous [diagram reports](#diagram-reports) that admins triage (off by default).
 
 The user guides are on the site:
 [Hosted render URLs](https://draftably.dev/docs/hosted-render-urls),
@@ -48,6 +49,8 @@ of its own.
 | `POST /api/v1/share`                             | The same, JSON in and out.                                              | optional       |
 | `GET /api/d/{id}.{svg,png}`                      | Draws a short link.                                                     | optional       |
 | `GET /api/d/{id}.draft`                          | The stored source as Draftably (Mermaid converted).                     | none           |
+| `POST /api/v1/reports`                           | Stores a [diagram report](#diagram-reports): `201 {id}`.                | none           |
+| `GET /api/v1/reports/status`                     | `{enabled}`: whether reports are on.                                    | none           |
 | `POST /api/v1/render`                            | `{code, format?, type?, scheme?, scale?}` to an image.                  | required       |
 | `POST /api/v1/validate`                          | `{code, type?}` to `{valid, type, diagnostics}`. Free.                  | required       |
 | `POST /api/v1/convert`                           | `{code, from: "mermaid"}` to `{draft, warnings}`. Free.                 | required       |
@@ -56,6 +59,7 @@ of its own.
 | `POST /mcp`                                      | MCP over Streamable HTTP, stateless, one server per request.            | key or OAuth   |
 | `/authorize`, `/oauth/*`, `/.well-known/oauth-*` | OAuth for MCP apps.                                                     | -              |
 | `/login`, `/logout`, `/auth/verify`, `/account*` | Email sign-in, credits, keys, connected apps, credit packs.             | session cookie |
+| `GET /account/reports`, `/account/reports/{id}`  | The diagram reports, for admins.                                        | session or key |
 
 `draftably.dev/d/{id}`, a short link's edit URL, is served by the site Worker. It reads
 `/api/d/{id}.draft` and opens the Playground.
@@ -87,6 +91,60 @@ of its own.
 | `share_diagram`    | Short `png`, `svg` and `edit` links                         | free         |
 | `language_guide`   | [`skills/draftably/SKILL.md`](../skills/draftably/SKILL.md) | free         |
 
+Admins also get the [report tools](#diagram-reports).
+
+## Diagram reports
+
+A person sends a diagram that draws badly. Their client replaces its words on their machine, so the
+layout stays and the text does not travel. An admin reads each report, and an agent groups them into
+one GitHub issue per cause. [`reports.ts`](../packages/service/src/reports.ts) holds the store; the
+body, its limits and the marks are [`src/model/report.ts`](../src/model/report.ts), which clients
+share.
+
+`REPORTS` turns the feature on (`"on"`; anything else is off). Off, `POST /api/v1/reports` and
+`/account/reports` answer 404, no report tool is listed, and `/api/v1/reports/status` says
+`{"enabled": false}`. To turn it on, set `REPORTS` and `ADMIN_EMAILS` in `wrangler.jsonc` and deploy.
+
+`POST /api/v1/reports` takes JSON, with no key:
+
+| Field     | Value                                                                                       |
+| --------- | ------------------------------------------------------------------------------------------- |
+| `source`  | Draftably source that compiles, at most 64 KB.                                              |
+| `marks`   | At most 100 of `{kind: "rect", x, y, w, h}`, `{kind: "arrow", x1, y1, x2, y2}` or           |
+|           | `{kind: "text", x, y, text}` (200 characters), in the SVG's `viewBox` units. Each number is |
+|           | at most 1,000,000 from 0.                                                                   |
+| `note`    | At most 2,000 characters; may be empty.                                                     |
+| `version` | The sender's draftably version, at most 64 characters.                                      |
+| `layout`  | `same` or `changed` (garbled text that lays out like the original, or not), or `original`.  |
+
+It answers `201 {"id"}`. A refusal is `{"error": "<message>"}`, text and not the REST error object:
+400 for a bad shape or a source that does not compile, 404 when off, 413 over 256 KB, 429 over a
+limit. One address may send `REPORTS_DAILY` reports (100) in 24 hours, and post 60 times a minute,
+refused posts included.
+
+**Admins** are the accounts whose email is in `ADMIN_EMAILS` (comma-separated). The pages take a
+session cookie or an API key; anyone else gets 403. `/mcp` takes a key or an OAuth app, lists the
+report tools only for an admin, and answers 403 when anyone else calls one by name.
+
+| Tool            | Does                                                                             |
+| --------------- | -------------------------------------------------------------------------------- |
+| `list_reports`  | The newest 50 by state or cause, with counts and causes. No offset: list again.  |
+| `get_report`    | A PNG with the marks drawn, the source, marks, note, both versions and layout.   |
+| `group_reports` | Puts up to 100 reports into a new cause (`title`) or an existing one.            |
+| `link_issue`    | Records a cause's issue URL (`https` only). The service never creates an issue.  |
+| `set_state`     | `new`, `grouped`, `fixed` or `wontfix` for a report, or a cause and its reports. |
+
+A report set to `new` leaves its cause. Grouping more reports into a `fixed` cause leaves the cause
+as it is, so a repeat after a fix is visible. A report is private: it has no share link, and only
+its id, sizes and counts are logged. Nothing deletes reports. To delete one, run in
+`packages/service`:
+
+```sh
+pnpm exec wrangler d1 execute draftably-service --remote --command "DELETE FROM reports WHERE id = '<id>'"
+```
+
+A report tool's call in `mcp_calls` holds only ids and sizes, never the report's text.
+
 ## Limits
 
 | Limit                      | Value                                         | Where it is set             |
@@ -103,6 +161,8 @@ of its own.
 | New short links            | 30 a minute per address                       | `LINK_LIMIT`                |
 | Sign-in emails             | 10 a minute per address                       | `LOGIN_LIMIT`               |
 | Sign-in links to one email | 5 unexpired links                             | `sendLoginLink` (`auth.ts`) |
+| Report posts               | 60 a minute per address                       | `ANON_LIMIT`                |
+| Stored reports             | 100 in 24 hours per address                   | `REPORTS_DAILY`             |
 
 - **Route work.** The limit counts work, not time, so the same source always draws the same. A
   drawing that runs out still returns, with `X-Draftably-Routing: rough` or `stopped`. The CLI has
@@ -126,6 +186,7 @@ with the error status, so an image tag shows why; it also sends `X-Draftably-Err
 | `ERR_SOURCE`        |    400 | A bad source or option.            |
 | `ERR_AUTH`          |    401 | No key, or a wrong or revoked one. |
 | `ERR_LIMIT_BALANCE` |    402 | Out of credits.                    |
+| `ERR_FORBIDDEN`     |    403 | A report tool, from a non-admin.   |
 | `ERR_NOT_FOUND`     |    404 | No such short link or `/v1` route. |
 | `ERR_SHARE`         |    409 | A short-link id collision.         |
 | `ERR_TOO_LARGE`     |    413 | A body over 256 KB.                |
@@ -242,9 +303,11 @@ D1 database `draftably-service`; the schema is in
 | `login_tokens`    | Hashed sign-in links.                                              |
 | `shares`          | Short-link sources, their notes, the account and a hash of the IP. |
 | `app_revocations` | Disconnected OAuth grants.                                         |
-| `mcp_calls`       | Every MCP tool call: full arguments (the source) and the reply.    |
+| `mcp_calls`       | MCP tool calls: arguments and reply; ids and sizes for reports.    |
+| `reports`         | Diagram reports: source, marks, note, versions, state, IP hash.    |
+| `causes`          | What reports have in common: a title, an issue URL and a state.    |
 
-Nothing deletes old `mcp_calls` or `shares` rows.
+Nothing deletes old `mcp_calls`, `shares` or `reports` rows.
 
 ## Run it locally
 

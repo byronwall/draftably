@@ -24,6 +24,8 @@ import {
   type GrantMeta,
   type OAuthEnv,
 } from './oauth';
+import { handleReportPages } from './report-pages';
+import { isAdmin, reportsOn, type ReportEnv } from './reports';
 import { checkoutUrl, PACKS, paidCreditsOn, type StripeEnv } from './stripe';
 import { note, noteError, scrub } from './obs';
 
@@ -50,7 +52,7 @@ const longDay = (iso: string) =>
     timeZone: 'UTC',
   });
 async function accountPage(
-  env: AuthEnv & StripeEnv & OAuthEnv,
+  env: AuthEnv & StripeEnv & OAuthEnv & ReportEnv,
   origin: string,
   account: { id: string; email: string },
   newKey?: string,
@@ -66,6 +68,7 @@ async function accountPage(
   ).results;
   // One page of apps is plenty: each app keeps one grant per account.
   const apps = (await env.OAUTH_PROVIDER.listUserGrants(account.id)).items;
+  const reports = reportsOn(env) && (await isAdmin(env, account.id));
   const day = (s: string | null) => (s ? longDay(s) : 'Never');
   const curl = newKey
     ? `curl -X POST ${origin}/api/v1/render \\
@@ -78,7 +81,7 @@ async function accountPage(
     'Account',
     `<div class="page-head"><div><h1>Account</h1>
 <p class="lead">Signed in as <b>${esc(account.email)}</b></p></div>
-<form method="post" action="/logout"><button class="button small">Sign out</button></form></div>
+<div class="row">${reports ? '<a class="button small" href="/account/reports">Reports</a>' : ''}<form method="post" action="/logout"><button class="button small">Sign out</button></form></div></div>
 ${bought ? '<p class="note"><b>Thanks.</b> Your credits appear here once Stripe confirms the payment, usually within seconds.</p>' : ''}
 ${
   newKey
@@ -155,7 +158,12 @@ const failed = (message: string, status = 400) =>
   );
 
 /** `/login`, `/logout`, `/auth/verify` and `/account*`. Null for other paths. */
-export async function handleAccount(req: Request, env: AuthEnv & StripeEnv & OAuthEnv, url: URL) {
+export async function handleAccount(
+  req: Request,
+  env: AuthEnv & StripeEnv & OAuthEnv & ReportEnv,
+  ctx: ExecutionContext,
+  url: URL,
+) {
   const path = url.pathname;
   const ours =
     path === '/login' ||
@@ -238,6 +246,8 @@ export async function handleAccount(req: Request, env: AuthEnv & StripeEnv & OAu
     return redirect(resumeAuthorize(url.origin, fields.get('next')) ?? '/account', cookie);
   }
   if (!path.startsWith('/account')) return null;
+  if (path === '/account/reports' || path.startsWith('/account/reports/'))
+    return handleReportPages(req, env, ctx, url);
   const account = await sessionAccount(req, env.DB);
   if (!account) return redirect('/login');
   if (req.method === 'POST' && path === '/account/keys') {

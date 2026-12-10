@@ -138,6 +138,7 @@ Plain TypeScript with no DOM or Solid dependencies, so it is unit tested directl
 | `raster.ts`          | SVG to PNG through resvg (`drawPng`), shared by the CLI and the render service.                                                           |
 | `embed.ts`           | `.draft` source in image metadata (PNG chunk, SVG `<metadata>`): writes and reads it. It does not read the strip.                         |
 | `strip.ts`           | The source strip: source drawn as a faint pixel band under a PNG; `decodeStrip` reads it when metadata is gone.                           |
+| `report.ts`          | A diagram report: its body, limits, marks and `marksSvg`. The service, the CLI and the /report page share it.                             |
 
 ## state/ — reactive application state
 

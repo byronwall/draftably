@@ -8,6 +8,9 @@
  * as the body, then `GET /api/d/{id}.{svg|png}`). Inputs:
  * good sources and options, a leading byte-order mark, Mermaid with and without `type`, a source
  * that does not draw, an empty source, one over 64 KB, a wrong key, and a body over 256 KB.
+ *
+ * Then diagram reports: what an anonymous post stores and refuses, the daily cap, who may read and
+ * triage them over `/mcp` and `/account/reports`, and that `REPORTS=off` hides all of it.
  */
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -298,4 +301,320 @@ for (const format of ['svg', 'png'] as const)
   }
 console.log(`Same price: ${prices.join(', ')}; hits and bad sources free on every transport.`);
 
+// Diagram reports. The proof env turns them on, caps an address at 3 a day and names one admin.
+const ADMIN = 'dft_cccccccccccc.proof-secret-admin-0123456789';
+const TOOLS = ['get_report', 'group_reports', 'link_issue', 'list_reports', 'set_state'];
+const full = (text: string) => createHash('sha256').update(text).digest('hex');
+const now = new Date().toISOString();
+/** An admin account with a key, and a signed-in session for it and for the `poor` account. */
+const seedAdmin = (s: typeof svc) =>
+  s.sql(
+    `INSERT INTO accounts (id, email, grant_left, grant_month, bought, created_at) VALUES
+     ('admin', 'admin@example.com', 0, '${now.slice(0, 7)}', 0, '${now}');
+     INSERT INTO keys (id, account_id, hash, label, created_at) VALUES
+     ('cccccccccccc', 'admin', '${full(ADMIN.split('.')[1])}', 'proof', '${now}');
+     INSERT INTO sessions (id, account_id, expires_at) VALUES
+     ('${full('admin-session')}', 'admin', '2999-01-01'), ('${full('poor-session')}', 'poor', '2999-01-01');`,
+  );
+seedAdmin(svc);
+
+// Each report holds words nothing else sends, so a search of what the service keeps finds them.
+const report = (over: object = {}) => ({
+  source: `${checkout}\n# quillsource\n`,
+  marks: [
+    { kind: 'rect', x: 40, y: 40, w: 220, h: 90 },
+    { kind: 'arrow', x1: 400, y1: 200, x2: 270, y2: 90 },
+    { kind: 'text', x: 410, y: 214, text: '</text><script>quillmark here $& </script>' },
+  ],
+  note: 'The boxes <script>alert(1)</script> overlap quillnote',
+  version: '0.0.1',
+  layout: 'same',
+  ...over,
+});
+const send = async (body: object | string) => {
+  const res = await post('/v1/reports', typeof body === 'string' ? body : JSON.stringify(body));
+  return { status: res.status, body: (await res.json()) as { id?: string; error?: unknown } };
+};
+const stored = () => svc.sql(`SELECT count(*) AS n FROM reports`)[0].n;
+const status = async (at: string) =>
+  (await (await fetch(`${at}/api/v1/reports/status`)).json()) as { enabled: boolean };
+
+assert.deepEqual(await status(base), { enabled: true });
+const first = await send(report());
+assert.equal(first.status, 201, JSON.stringify(first.body));
+const kept = svc.sql(`SELECT * FROM reports`)[0] as unknown as Record<string, string>;
+assert.equal(kept.id, first.body.id);
+assert.equal(kept.source, report().source);
+assert.deepEqual(JSON.parse(kept.marks), report().marks);
+assert.deepEqual([kept.state, kept.cause, kept.layout], ['new', null, 'same']);
+assert.match(kept.ip_hash, /^[0-9a-f]{16}$/);
+
+const refused: [string, object | string, number][] = [
+  ['not JSON', '{', 400],
+  ['a note over 2,000 characters', report({ note: 'n'.repeat(2001) }), 400],
+  ['101 marks', report({ marks: Array(101).fill(report().marks[0]) }), 400],
+  ['a source that does not compile', report({ source: 'node a "quillbroken' }), 400],
+  ['a Mermaid source', report({ source: mermaid }), 400],
+  ['a source over 64 KB', report({ source: huge }), 400],
+  ['a body over 256 KB', report({ note: pad }), 413],
+];
+for (const [name, body, want] of refused) {
+  const got = await send(body);
+  assert.equal(got.status, want, `${name}: ${JSON.stringify(got)}`);
+  assert.equal(typeof got.body.error, 'string', `${name}: ${JSON.stringify(got)}`);
+}
+assert.equal(stored(), 1);
+
+// Parallel posts can't pass the cap, and a report over 24 hours old no longer counts.
+const burst = await Promise.all(
+  Array.from({ length: 6 }, (_, i) => send(report({ marks: [], note: `seeded ${i}` }))),
+);
+assert.deepEqual(burst.map(r => r.status).sort(), [201, 201, 429, 429, 429, 429]);
+assert.equal(stored(), 3);
+assert.match(String((await send(report())).body.error), /limit of 3 reports/);
+svc.sql(
+  `UPDATE reports SET created = '${new Date(Date.now() - 25 * 3600_000).toISOString()}' WHERE id = '${first.body.id}'`,
+);
+assert.equal((await send(report({ marks: [], note: 'after a day' }))).status, 201);
+assert.equal((await send(report())).status, 429);
+console.log(
+  `Reports: one stored as sent; ${refused.length} bad posts refused (400, 413); 6 parallel posts left exactly 3 in the day, then 429.`,
+);
+
+interface ToolReply {
+  isError?: boolean;
+  content: { type: string; text?: string; data?: string }[];
+  tools: { name: string }[];
+}
+const mcp = async (key: string, method: string, params: object = {}) => {
+  const res = await post(
+    '/mcp',
+    JSON.stringify({ jsonrpc: '2.0', id: ++rpcId, method, params }),
+    key,
+  );
+  return {
+    status: res.status,
+    result: ((await res.json()) as { result?: ToolReply }).result!,
+  };
+};
+const listed = async (key: string) =>
+  (await mcp(key, 'tools/list')).result.tools
+    .map(t => t.name)
+    .filter(name => TOOLS.includes(name))
+    .sort();
+const page = (path: string, headers: Record<string, string> = {}) =>
+  fetch(`${base}${path}`, { headers, redirect: 'manual' });
+const cookie = (session: string) => ({ Cookie: `dft_session=${session}` });
+
+assert.deepEqual(await listed(KEYS.rich), []);
+assert.deepEqual(await listed(ADMIN), TOOLS);
+const args = { id: first.body.id, report_ids: [first.body.id], title: 't', state: 'fixed' };
+for (const name of TOOLS) {
+  const got = await mcp(KEYS.rich, 'tools/call', { name, arguments: args });
+  assert.equal(got.status, 403, `a non-admin key calling ${name}: ${got.status}`);
+}
+assert.equal(svc.sql(`SELECT count(*) AS n FROM reports WHERE state != 'new'`)[0].n, 0);
+const one = `/account/reports/${first.body.id}`;
+assert.equal((await page('/account/reports?page=Infinity', auth(ADMIN))).status, 200);
+for (const path of ['/account/reports', one]) {
+  assert.equal((await page(path)).status, 303, `signed out: ${path}`);
+  assert.equal((await page(path, auth(KEYS.rich))).status, 403, `non-admin key: ${path}`);
+  assert.equal((await page(path, cookie('poor-session'))).status, 403, `non-admin: ${path}`);
+  assert.equal((await page(path, auth(BAD_KEY))).status, 401, `wrong key: ${path}`);
+  assert.equal((await page(path, auth(ADMIN))).status, 200, `admin key: ${path}`);
+  assert.equal((await page(path, cookie('admin-session'))).status, 200, `admin: ${path}`);
+}
+assert.match(await (await page('/account', cookie('admin-session'))).text(), /account\/reports/);
+assert.doesNotMatch(
+  await (await page('/account', cookie('poor-session'))).text(),
+  /account\/reports/,
+);
+console.log(
+  'Admins only: a non-admin key sees no report tool and gets 403 calling each; the pages give 403 to a non-admin key or session.',
+);
+
+const call = async (name: string, args: object) => {
+  const { result } = await mcp(ADMIN, 'tools/call', { name, arguments: args });
+  return result;
+};
+const said = async (name: string, args: object) => {
+  const result = await call(name, args);
+  const text = result.content.find(c => c.type === 'text')!.text!;
+  assert.ok(!result.isError, `${name}: ${text}`);
+  return JSON.parse(text);
+};
+const fails = async (name: string, args: object, why: RegExp) => {
+  const result = await call(name, args);
+  assert.ok(result.isError, `${name} ${JSON.stringify(args)}`);
+  assert.match(result.content[0].text!, why);
+};
+
+const list = await said('list_reports', { state: 'new' });
+assert.equal(list.total, 4);
+assert.equal(list.counts.new, 4);
+assert.ok(!JSON.stringify(list).includes(kept.ip_hash), 'the address hash stays in the table');
+const ids = list.reports.map((r: { id: string }) => r.id) as string[];
+const bare = ids.find(id => id !== first.body.id)!;
+const picture = async (id: string) => {
+  const { content } = await call('get_report', { id });
+  assert.equal(content[0].type, 'image', content[0].text);
+  const png = Buffer.from(content[0].data!, 'base64');
+  assert.equal(png.toString('latin1', 1, 4), 'PNG');
+  return { png, details: JSON.parse(content[1].text!) };
+};
+const marked = await picture(first.body.id!);
+assert.equal(marked.details.source, report().source);
+assert.equal(marked.details.sent_from_version, '0.0.1');
+assert.ok(marked.details.drawn_with);
+assert.deepEqual(marked.details.marks, report().marks);
+assert.ok(!marked.png.equals((await picture(bare)).png), 'the marks are drawn on the PNG');
+if (process.env.PROOF_OUT) fs.writeFileSync(`${process.env.PROOF_OUT}/get-report.png`, marked.png);
+
+await fails('group_reports', { report_ids: [ids[0], '000000000000'], title: 'x' }, /No report/);
+await fails('group_reports', { report_ids: [ids[0]] }, /not both/);
+assert.equal((await said('list_reports', {})).causes.length, 0);
+const cause = await said('group_reports', {
+  report_ids: [first.body.id, bare],
+  title: 'Boxes overlap <b>in</b> checkout',
+});
+assert.equal(cause.added, 2);
+const issue = 'https://github.com/byronwall/draftably/issues/1';
+await fails('link_issue', { cause: cause.id, url: 'javascript:alert(1)' }, /https/);
+await said('link_issue', { cause: cause.id, url: issue });
+
+const html = async (path: string) => (await page(path, cookie('admin-session'))).text();
+const all = await html('/account/reports');
+assert.ok(all.includes('Boxes overlap &lt;b&gt;in&lt;/b&gt; checkout'), 'the cause, escaped');
+assert.ok(all.includes(`href="${issue}"`));
+assert.ok(!all.includes('<script>alert'), 'a note never runs');
+assert.equal((await html(`/account/reports?cause=${cause.id}`)).split(`href="${one}"`).length, 2);
+const view = await html(one);
+assert.ok(
+  view.includes('&lt;script&gt;alert(1)&lt;/script&gt;') && !view.includes('<script>alert'),
+);
+assert.ok(view.includes(issue) && view.includes('0.0.1'));
+const src = /<img src="data:image\/svg\+xml;charset=utf-8,([^"]+)"/.exec(view);
+const svg = decodeURIComponent(src![1]);
+assert.ok(svg.includes('<g class="report-marks">') && !svg.includes('<script'));
+if (process.env.PROOF_OUT) {
+  fs.writeFileSync(`${process.env.PROOF_OUT}/admin-list.html`, all);
+  fs.writeFileSync(`${process.env.PROOF_OUT}/admin-report.html`, view);
+}
+
+const states = () =>
+  svc.sql(`SELECT state, count(*) AS n FROM reports GROUP BY state ORDER BY state`);
+await call('set_state', { cause: cause.id, state: 'fixed' });
+assert.deepEqual(states(), [
+  { state: 'fixed', n: 2 },
+  { state: 'new', n: 2 },
+]);
+await call('set_state', { report: bare, state: 'new' });
+assert.equal(svc.sql(`SELECT cause FROM reports WHERE id = '${bare}'`)[0].cause, null);
+await fails('set_state', { report: bare, state: 'grouped' }, /no cause/);
+await fails('set_state', { cause: cause.id, state: 'new' }, /cause is/);
+await fails('get_report', { id: '000000000000' }, /No report/);
+
+// A source this version no longer draws still reads, with why.
+svc.sql(`UPDATE reports SET source = 'node a "unclosed' WHERE id = '${bare}'`);
+const old = await call('get_report', { id: bare });
+assert.equal(old.content.length, 1);
+assert.ok(JSON.parse(old.content[0].text!).draw_error);
+assert.match(await html(`/account/reports/${bare}`), /does not draw this source/);
+console.log(
+  'Triage: list, PNG with marks, 2 reports into 1 cause, issue linked and shown on the page, states set; an undrawable report still reads.',
+);
+
+// Deleting a report must delete its text: the call history keeps a report tool's ids and sizes.
+// The rows are written after each answer.
+await new Promise(r => setTimeout(r, 1000));
+const history = svc.sql(`SELECT tool, args, result FROM mcp_calls`) as unknown as Record<
+  string,
+  string
+>[];
+for (const name of ['get_report', 'list_reports'])
+  assert.ok(
+    history.some(c => c.tool === name),
+    `${name} calls are kept`,
+  );
+assert.ok(
+  history.some(c => c.tool === 'get_report' && c.args.includes(first.body.id!)),
+  'the id is kept',
+);
+const text = JSON.stringify(history);
+for (const words of ['quillnote', 'quillmark', 'quillsource', 'Boxes overlap'])
+  assert.ok(!text.includes(words), `mcp_calls holds ${words}`);
+console.log(`History: ${history.length} MCP calls kept, none with a report's text.`);
+
+// Triage re-lists a state after each group. Grouping takes a page out of `new`, so an offset would
+// skip the rest: the tool takes none.
+const many = Array.from({ length: 51 }, (_, i) => {
+  const id = i.toString(16).padStart(12, '0');
+  return `('${id}', '2026-01-01T00:00:${String(i).padStart(2, '0')}', 'node a', '[]', '', 'v', 'same', 'x')`;
+});
+svc.sql(`DELETE FROM reports`);
+svc.sql(
+  `INSERT INTO reports (id, created, source, marks, note, version, layout, ip_hash) VALUES ${many.join()}`,
+);
+const newest = await said('list_reports', { state: 'new' });
+assert.deepEqual([newest.reports.length, newest.total], [50, 51]);
+await said('group_reports', {
+  report_ids: newest.reports.map((r: { id: string }) => r.id),
+  title: 'first page',
+});
+const rest = await said('list_reports', { state: 'new', offset: 50 });
+assert.deepEqual(
+  rest.reports.map((r: { id: string }) => r.id),
+  ['000000000000'],
+  'listing new again gives the rest, whatever offset is sent',
+);
+console.log('Paging: 51 new reports; after the first 50 are grouped, listing new gives the last.');
+
+// The service log names a report by id and size, never by its text, stored or refused.
+assert.ok(svc.out.log.includes(`report: '${first.body.id}'`), 'the log names a stored report');
+for (const words of ['quillnote', 'quillmark', 'quillsource', 'quillbroken'])
+  assert.ok(!svc.out.log.includes(words), `the service log holds ${words}`);
+console.log('Log: it names a stored report by id and holds no report text.');
 svc.stop();
+
+const off = await startService('.wrangler/proof-boundary-off', { REPORTS: 'off' });
+seedAdmin(off);
+assert.deepEqual(await status(off.base), { enabled: false });
+const offPost = await fetch(`${off.base}/api/v1/reports`, {
+  method: 'POST',
+  body: JSON.stringify(report()),
+});
+assert.equal(offPost.status, 404);
+assert.equal(off.sql(`SELECT count(*) AS n FROM reports`)[0].n, 0);
+for (const path of ['/account/reports', one])
+  assert.equal((await fetch(`${off.base}${path}`, { headers: auth(ADMIN) })).status, 404);
+const offRpc = (method: string, params: object = {}) =>
+  fetch(`${off.base}/mcp`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json, text/event-stream',
+      ...auth(ADMIN),
+    },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
+  });
+const offTools = await offRpc('tools/list');
+const offNames = ((await offTools.json()) as { result: ToolReply }).result.tools.map(t => t.name);
+assert.ok(offNames.includes('render_diagram') && !offNames.some(n => TOOLS.includes(n)));
+// An admin who calls one by name anyway gets "not found", and a stored report stays unread.
+const hidden = 'aaaaaaaaaaaa';
+off.sql(
+  `INSERT INTO reports (id, created, source, marks, note, version, layout, ip_hash)
+   VALUES ('${hidden}', '2026-01-01', 'node a', '[]', 'quilloff', 'v', 'same', 'x')`,
+);
+const named = { id: hidden, report: hidden, report_ids: [hidden], title: 't', state: 'fixed' };
+for (const name of TOOLS) {
+  const reply = await (await offRpc('tools/call', { name, arguments: named })).text();
+  assert.match(reply, new RegExp(`Tool ${name} not found`));
+  assert.ok(!reply.includes('quilloff'), `${name} read a report while off`);
+}
+assert.equal(off.sql(`SELECT count(*) AS n FROM reports WHERE state = 'new'`)[0].n, 1);
+console.log(
+  'REPORTS=off: status false, POST and pages 404, report tools neither listed nor found.',
+);
+
+off.stop();
