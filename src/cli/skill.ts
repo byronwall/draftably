@@ -82,8 +82,44 @@ export function staleSkills(cwd: string, home = os.homedir()) {
     { dir: path.join(home, '.claude/skills'), flag: ' --global' },
   ].flatMap(({ dir, flag }) => {
     const file = path.join(dir, SKILL_NAME, 'SKILL.md');
-    return fs.existsSync(file) && fs.readFileSync(file, 'utf8') !== bundled
-      ? [{ path: path.dirname(file), fix: `draftably skill install${flag} --force` }]
+    const installed = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : bundled;
+    return installed !== bundled
+      ? [
+          {
+            path: path.dirname(file),
+            fix: `draftably skill install${flag} --force`,
+            adds: newParts(installed, bundled),
+          },
+        ]
       : [];
   });
+}
+
+/**
+ * The parts of `bundled` that `installed` lacks or words differently, by title: a `#` heading or
+ * a numbered step's bold lead (`11. **Offer a report**`). Lines before the first title are not a
+ * part.
+ */
+export function newParts(installed: string, bundled: string) {
+  const parts = (text: string) => {
+    const map = new Map<string, string>();
+    let title = '';
+    for (const line of text.split('\n')) {
+      const head = /^#+ (.+)/.exec(line) ?? /^\d+\. \*\*(.+?)\*\*/.exec(line);
+      if (head) title = head[1].replace(/[.:]$/, '');
+      if (title) map.set(title, (map.get(title) ?? '') + line + '\n');
+    }
+    return map;
+  };
+  const old = parts(installed);
+  return [...parts(bundled)]
+    .filter(([title, body]) => old.get(title)?.trim() !== body.trim())
+    .map(([t]) => t);
+}
+
+/** ` The new one adds or changes: A; B and 2 more.` for the `skill differs` note, or nothing. */
+export function addsNote(adds: string[]) {
+  if (!adds.length) return '';
+  const more = adds.length > 4 ? ` and ${adds.length - 4} more` : '';
+  return ` The new one adds or changes: ${adds.slice(0, 4).join('; ')}${more}.`;
 }

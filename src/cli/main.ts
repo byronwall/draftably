@@ -24,7 +24,7 @@ import { cliRootName, readCodeFiles, readImageFiles } from '../server/code-files
 import { gitRoot } from '../server/file-session';
 import { deckSheetSvg, renderSlideSvg, renderSvg } from './svg';
 import { draw, FITS, type Fit, type Metrics } from './variants';
-import { cliVersion, staleSkills } from './skill';
+import { addsNote, cliVersion, staleSkills } from './skill';
 import { svgSize } from './png';
 import { linkNotes, schemeNote, schemeNotes, svgHref } from './links';
 import { budgetNotes, exportHref, imagesOf } from './slide-images';
@@ -699,7 +699,7 @@ export async function main(argv: string[]): Promise<number> {
         // On stderr, so a script reading the results is unaffected.
         for (const stale of staleSkills(process.cwd()))
           console.error(
-            `note    The draftably skill in ${stale.path} differs from this version (${cliVersion()}). Update it: ${stale.fix}`,
+            `note    The draftably skill in ${stale.path} differs from this version (${cliVersion()}).${addsNote(stale.adds)} Update it: ${stale.fix}`,
           );
         if (all.length > 1)
           console.log(

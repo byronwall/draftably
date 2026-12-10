@@ -109,6 +109,9 @@ editor and computation workers.
   Drop or paste an export on the site, or run `draftably open architecture.svg`, to edit it again.
   `draftably extract architecture.png` prints the source. Use `--no-source` when an image should
   omit it. Image services that re-encode an upload can strip the embedded source.
+- **Report a badly drawn diagram.** `draftably report architecture.draft --dry` shows the copy a
+  report would send, with every word and id replaced on your machine. Drop `--dry` to mark the
+  problem and send it. See [Report a badly drawn diagram](https://draftably.dev/docs/report-a-diagram).
 
 Read the [CLI guide](https://draftably.dev/docs/cli) for commands and options, and
 [Save, share and reopen](https://draftably.dev/docs/saving) for storage and export behavior.

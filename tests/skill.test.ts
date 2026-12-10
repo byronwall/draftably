@@ -4,7 +4,7 @@ import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { compile } from '../src/dsl/compile';
 import { COLORS, DSL_SHAPES, ENGINE_PARAMS, ENGINES, ROUTING_PARAMS } from '../src/dsl/syntax';
-import { installSkill, skillSource, staleSkills } from '../src/cli/skill';
+import { addsNote, installSkill, skillSource, staleSkills } from '../src/cli/skill';
 
 const dirs: string[] = [];
 const temp = () => {
@@ -104,12 +104,20 @@ describe('stale skill', () => {
     installSkill({ cwd });
     installSkill({ cwd, global: true, home });
     expect(staleSkills(cwd, home)).toEqual([]);
-    fs.writeFileSync(path.join(home, '.claude/skills/draftably/SKILL.md'), 'old copy');
+    const file = path.join(home, '.claude/skills/draftably/SKILL.md');
+    const skill = fs.readFileSync(path.join(skillSource(), 'SKILL.md'), 'utf8');
+    const old = skill.replace(/^11\. \*\*Offer a report[^]*?(?=\n## )/m, '');
+    fs.writeFileSync(file, old.replace('`check` after editing', '`check` once'));
     expect(staleSkills(cwd, home)).toEqual([
       {
         path: path.join(home, '.claude/skills/draftably'),
         fix: 'draftably skill install --global --force',
+        adds: expect.arrayContaining(['Offer a report after two failed layout fixes']),
       },
     ]);
+    const [stale] = staleSkills(cwd, home);
+    expect(stale.adds).toHaveLength(2);
+    expect(addsNote(stale.adds)).toMatch(/^ The new one adds or changes: .*Offer a report/);
+    expect(addsNote([])).toBe('');
   });
 });
