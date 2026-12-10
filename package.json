@@ -46,6 +46,7 @@
     "prove:installed": "node scripts/prove-package.ts --browser",
     "prove:layout": "node scripts/prove-layout-tools.mjs",
     "prove:sequence": "node scripts/prove-sequence.mjs",
+    "prove:garble": "node --max-old-space-size=4096 scripts/prove-garble.ts",
     "prove:editors": "node scripts/prove-two-editors.mjs",
     "prove:handles": "node scripts/prove-handles.mjs",
     "prove:slots": "node scripts/prove-slots.mjs",

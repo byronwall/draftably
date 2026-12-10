@@ -130,6 +130,13 @@ Commands:
                             --base points it at another server, such as a local one.
   extract <image>           Print the .draft source embedded in a PNG, SVG or PDF export.
        [--write <file>]     Save it instead of printing it.
+  report <file> --dry       Print the file with its words hidden, as a report would send it,
+                            and whether hiding them changed the layout.
+  report <file> --send      Hide the words and send the file to draftably as a bad drawing.
+       [-m "<note>"]        -m adds a note. If hiding the words changed the layout, the CLI
+       [--as-is]            asks what to send; off a terminal it cancels unless --as-is sends
+       [--original]         the hidden copy or --original sends your own text. DRAFTABLY_API
+                            sets the server (default https://draftably.dev).
   open [file|folder]        Edit diagrams in the viewer; saves go back to the file.
        [--port N]           Without a file, start on a picker for the folder's diagrams,
                             a new diagram, or an example. --no-open skips the browser.
@@ -905,6 +912,31 @@ export async function main(argv: string[]): Promise<number> {
           ),
         );
         return 0;
+      }
+      case 'report': {
+        if (!flag('--dry') && !flag('--send')) {
+          console.log(usage('report'));
+          return 1;
+        }
+        // Reports hold draftably source only; another tool's file goes through `import` first.
+        if (/\.(mmd|mermaid|dot|gv|d2)$/i.test(file ?? ''))
+          throw new UsageError(
+            `${file} is not a draftably file. Run draftably import ${file} first, then report the .draft file.`,
+          );
+        const { report, reportIO } = await import('./report');
+        const source = await read(file);
+        return await report(
+          inlineSources(source, codeFiles(file!, source)),
+          {
+            dry: flag('--dry'),
+            send: flag('--send'),
+            note: option(rest, '-m') ?? option(rest, '--message'),
+            asIs: flag('--as-is'),
+            original: flag('--original'),
+            images: imageFiles(file!, source),
+          },
+          reportIO(),
+        );
       }
       case 'extract': {
         if (!file || !(isImageName(file) || /\.pdf(#|$)/i.test(file)))
