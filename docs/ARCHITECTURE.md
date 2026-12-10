@@ -92,26 +92,52 @@ Plain TypeScript with no DOM or Solid dependencies, so it is unit tested directl
 | File                 | Responsibility                                                                                                                            |
 | -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
 | `types.ts`           | The `Diagram` document and everything in it.                                                                                              |
+| `styles.ts`          | Shape kinds and their labels, inspector icons, default style and size, and the styles of version 1 node types.                            |
 | `document.ts`        | `normalize` validates any input (files, storage, clipboard) and migrates v1 files.                                                        |
 | `graph.ts`           | Lookups and hierarchy: children, ancestors, collapsed containers, selection roots.                                                        |
+| `panels.ts`          | The before and after versions of a document with change marks, for diff panels; unchanged objects keep their places.                      |
 | `edits.ts`           | Every document change: add, connect, wrap, delete, align, paste, intent, … Each mutates the document it is given.                         |
 | `geometry.ts`        | Rectangles, rounding and SVG path helpers.                                                                                                |
+| `bounds.ts`          | `drawingBounds`: the area everything drawn covers, shared by the CLI SVG, exports, thumbnails and fit-to-content.                         |
+| `camera.ts`          | The viewport camera: `fitCamera` frames bounds, `wheelZoomFactor` turns a wheel or pinch event into zoom.                                 |
+| `outline.ts`         | `rectsOutline`: one rounded SVG path for the union of rects, so touching boxes merge without seams.                                       |
 | `labels.ts`          | Title area, wrapping and label placement for every shape, shared by the compiler and the canvas.                                          |
+| `label-hits.ts`      | Text that cannot be read: a label on a label, shape, group title or line, or a title too long for its shape.                              |
+| `markers.ts`         | The `head=`, `tail=` and `message=` end marks: shapes, where a line stops short and the room a mark takes.                                |
+| `stack.ts`           | A `count` node's stacked outlines and its `×N` badge text.                                                                                |
+| `table.ts`           | Database table rows (`layout g table`): key glyph, name and type, sized and placed the same on canvas and SVG.                            |
+| `note.ts`            | `note` statements: wraps, places beside an object or message without moving layout, draws, and anchors a dropped note.                    |
 | `rich-text.ts`       | `[label](href)` links in notes and footnotes, wrapped as plain words wrap.                                                                |
 | `link.ts`            | `href=` kinds (URL, `.draft`, file with `:line:col`), link-base joins, editor URLs and the ↗ mark's position.                             |
 | `status.ts`          | One paint layer for diff marks and emphasis states. `withState` changes paint only, never geometry.                                       |
+| `surface.ts`         | The fill under a point (canvas, panel, group, phase band), which edge halos and label cards take.                                         |
+| `timeline.ts`        | A timeline's display list of marks, drawn by both the canvas and SVG: type, colors, validation and markup.                                |
 | `footnote.ts`        | The footnote block between the drawing and the key.                                                                                       |
+| `heading.ts`         | The title and subtitle above a drawing: type, wrapping, size and SVG markup.                                                              |
+| `legend.ts`          | The key under a drawing: lays out legend entries and change marks in rows and draws them.                                                 |
+| `frame.ts`           | `diagramFrame`: places heading, frame notes, footnotes and key round a drawing, for the canvas and exports.                               |
 | `code.ts`            | Code nodes: `codeLayout` sizes, wraps and clips a listing by mono columns. Each row points back to its source line.                       |
 | `code-table.ts`      | `table=on` code: `readTable` reads a body once into a `Table`, `drawTable` lays it out, `writeTable` gives text that reads back the same. |
 | `code-table-edit.ts` | The Editor's table edits as pure functions on one `Grid`: cells, rows, columns, alignment, paste, and the psql footer count.              |
 | `highlight.ts`       | Syntax colors for code nodes: a regex lexer per `lang=`, mapped to each theme's families at 4.5:1 contrast.                               |
 | `ranges.ts`          | Named line ranges on a code node: the band, margin bar and label tag (`rangeMarks`), drawn under the text.                                |
 | `code-src.ts`        | `src=` on a code node: the path and `#La-Lb` range, `lang=` from the extension, and the placeholder body.                                 |
+| `prose.ts`           | Slide prose: reads a Markdown subset (`readProse`), wraps it (`layoutProse`) and draws it (`proseSvg`).                                   |
+| `image-file.ts`      | A slide `image` file: format and size from the header, size limits, and refusal of an unsafe SVG.                                         |
 | `appearance.ts`      | Five preset themes, families with numeric shades, `resolveAppearance` and the dark variant (`forScheme`).                                 |
+| `colors.ts`          | `drawnSwatch`: the colors an object is drawn in, with the shade steps that keep nested boxes apart.                                       |
 | `fonts.ts`           | The bundled faces and deterministic text measurement from `font-metrics.json` (see `pnpm font-metrics`).                                  |
+| `font-faces.ts`      | The face table (family, weight, WOFF2 file) and the version stamps of the diagram and slide-prose fonts.                                  |
 | `routes.ts`          | Ports, edge-label placement and the call into the routing engine.                                                                         |
+| `icons.ts`           | SVG path data for the interface and shape icons.                                                                                          |
+| `iconify.ts`         | Iconify icons in boxes (Lucide by default): loads sets, searches, suggests near names and draws.                                          |
 | `static-scene.ts`    | A read-only scene for comparison candidates.                                                                                              |
+| `candidates.ts`      | Compare's candidates: measures each, drops repeat drawings, picks which to show and says how each differs.                                |
 | `samples.ts`         | The example catalog backed by `src/samples/*.json`.                                                                                       |
+| `examples.ts`        | The `examples/*.draft` files bundled into the viewer, with their titles and counts.                                                       |
+| `raster.ts`          | SVG to PNG through resvg (`drawPng`), shared by the CLI and the render service.                                                           |
+| `embed.ts`           | `.draft` source in image metadata (PNG chunk, SVG `<metadata>`): writes and reads it. It does not read the strip.                         |
+| `strip.ts`           | The source strip: source drawn as a faint pixel band under a PNG; `decodeStrip` reads it when metadata is gone.                           |
 
 ## state/ — reactive application state
 
