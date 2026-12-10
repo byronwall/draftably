@@ -110,9 +110,6 @@ function merged(s: Statement, attrs: Record<string, string | null>, recipe?: str
     next.args = [next.args[0], bare(recipe)];
     next.attrs = [];
   }
-  // A stated direction keeps `fit=` from turning the drawing, so a line that sets one drops it.
-  if (s.command === 'layout' && attrs.direction && attrs.direction !== 'auto')
-    next.attrs = next.attrs.filter(([k]) => k !== 'fit');
   // An engine replaces a built-in recipe (`layout root flow gap=48`): drop the recipe and its gap.
   if ('engine' in attrs && s.command === 'layout' && s.args.length > 1) {
     next.args = next.args.slice(0, 1);
@@ -126,6 +123,12 @@ function merged(s: Statement, attrs: Record<string, string | null>, recipe?: str
     else if (key === 'engine') next.attrs.unshift([key, bare(value)]);
     else next.attrs.push([key, bare(value)]);
   }
+  // A stated direction keeps `fit=` from turning the drawing, so no rewritten line holds both.
+  if (
+    next.command === 'layout' &&
+    next.attrs.some(([k, v]) => k === 'direction' && v.value !== 'auto')
+  )
+    next.attrs = next.attrs.filter(([k]) => k !== 'fit');
   return next;
 }
 

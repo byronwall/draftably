@@ -50,9 +50,9 @@ Dense layouts can require a fresh full route to verify quality.
    `npx draftably vary diagram.draft` tries the layouts that suit the diagram's shape and writes
    `diagram.vary/contact-sheet.png` (one image with every variant, `v0` is the file as it is)
    and a table of crossings, bends, size and warnings: the count `check --metrics` prints for
-   that variant, with the same `--fit`, so `[stranded]` and `[crossing]` count. A variant that
-   sets `direction=` drops `fit=` from that line. Look at the sheet, pick one (the table
-   marks a `recommended` variant), and run `npx draftably vary diagram.draft --apply v2` (or
+   that variant, with the same `--fit`, so `[stranded]` and `[crossing]` count. A variant never
+   writes `direction=` and `fit=` on one line: `direction=` stays. Look at the sheet, pick one
+   (the table marks a `recommended` variant), and run `npx draftably vary diagram.draft --apply v2` (or
    `--apply best`). It rewrites only the layout lines and runs `check`.
    To explore a setting yourself, `--try engine=layered --try direction` or `--try
 engine=layered,flow --try rank-gap` sweeps exact values (12 at most; `same as v1` means the setting had no effect),
