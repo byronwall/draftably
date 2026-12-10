@@ -103,7 +103,8 @@ share.
 
 `REPORTS` turns the feature on (`"on"`; anything else is off). Off, `POST /api/v1/reports` and
 `/account/reports` answer 404, no report tool is listed, and `/api/v1/reports/status` says
-`{"enabled": false}`. To turn it on, set `REPORTS` and `ADMIN_EMAILS` in `wrangler.jsonc` and deploy.
+`{"enabled": false}`. `REPORTS` is set in `wrangler.jsonc`. `ADMIN_EMAILS` is a Worker secret
+(`wrangler secret put ADMIN_EMAILS`), so a deploy keeps it and the addresses stay out of the repo.
 
 `POST /api/v1/reports` takes JSON, with no key:
 
