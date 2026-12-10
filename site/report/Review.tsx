@@ -425,14 +425,17 @@ export function Review(props: {
             <label class="report-keep">
               <input
                 type="checkbox"
-                // What the copy on screen was hidden with: Send sends that copy.
-                checked={!!props.copy.keptIds}
-                disabled={locked() || props.pending}
-                onChange={e => {
-                  const on = e.currentTarget.checked;
-                  e.currentTarget.checked = !!props.copy.keptIds;
-                  rehide()(on, { marks: marks(), note: note() });
+                ref={box => {
+                  // Shows the new choice while the copy is hidden again; once nothing is pending
+                  // it shows what the copy on screen was hidden with, which Send sends. A
+                  // cancelled choice so returns to the copy's.
+                  createEffect(() => {
+                    const kept = !!props.copy.keptIds;
+                    if (!props.pending) box.checked = kept;
+                  });
                 }}
+                disabled={locked() || props.pending}
+                onChange={e => rehide()(e.currentTarget.checked, { marks: marks(), note: note() })}
               />
               Keep IDs (they may hold private words)
             </label>
