@@ -1386,8 +1386,12 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
     fileSession,
     shownFile,
     fileMode,
-    /** A file or example is open and its source is still as it opened. */
-    asOpened: () => !!state.info() && !state.edited(),
+    /**
+     * A file or example is open and its source is what it opened with, or what the file holds
+     * now (no edit is unsaved or invalid). An example's edits are never saved: they stay edits.
+     */
+    asOpened: () =>
+      !!state.info() && (!state.edited() || (!exampleMode() && fileStatus() === 'saved')),
     exampleMode,
     scratchName,
     exampleEdited,

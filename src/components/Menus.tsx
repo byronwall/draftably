@@ -555,7 +555,11 @@ function ReportItem() {
       <hr />
       <MenuItem
         command="report-problem"
-        why={s.asOpened() ? undefined : 'Reporting is only for the diagram as it was opened.'}
+        why={
+          s.asOpened()
+            ? undefined
+            : 'Save your changes first. Reporting is for the diagram as the file holds it.'
+        }
       />
     </Show>
   );
