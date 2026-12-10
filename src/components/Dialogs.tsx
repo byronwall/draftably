@@ -58,6 +58,21 @@ export function Dialogs() {
                 <button type="button" class="button" onClick={closeDialog}>
                   Cancel
                 </button>
+                <Show when={request().other}>
+                  {other => (
+                    <button
+                      type="button"
+                      class="button"
+                      onClick={() => {
+                        const { run } = other();
+                        closeDialog();
+                        run();
+                      }}
+                    >
+                      {other().label}
+                    </button>
+                  )}
+                </Show>
                 <button
                   type="button"
                   class="button primary"

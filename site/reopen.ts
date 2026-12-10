@@ -1,19 +1,44 @@
 /**
- * Getting back to a diagram: a `.draft` file, or a PNG or SVG that draftably exported (they carry
- * their source), dropped or pasted anywhere on the site opens in the playground.
+ * Getting back to a diagram: a `.draft` file or its text, or a PNG or SVG that draftably exported
+ * (they carry their source), dropped or pasted anywhere on the site opens in the playground, or on
+ * the page that registered itself as the intake (/report).
  */
 import { createSignal } from 'solid-js';
 import { readImageSource } from '../src/model/embed';
 import { detectSource } from '../src/import/detect';
+import { readStripSource } from '../src/state/strip-source';
 
 export const REOPEN_HINT = 'Drop a draftably, DOT, Mermaid or D2 file to open it';
 
 export class ImportCancelled extends Error {}
 
+/**
+ * Pasted `.draft` text with no `diagram` line first, or null. The format needs no header, so text
+ * is a draft when it reads cleanly and holds something. Ordinary text does neither.
+ */
+async function draftText(text: string): Promise<string | null> {
+  if (!text.trim()) return null;
+  const [{ readSource }, { hasSlides, parseDeck }, { compile }] = await Promise.all([
+    import('../src/dsl/syntax'),
+    import('../src/dsl/slides'),
+    import('../src/dsl/compile'),
+  ]);
+  try {
+    const doc = readSource(text);
+    if (hasSlides(doc)) return parseDeck(doc) && text;
+    const { model, diagnostics } = await compile(text);
+    return model.objects.length && !diagnostics.some(d => d.level === 'error') ? text : null;
+  } catch {
+    return null;
+  }
+}
+
 async function convert(text: string, name = ''): Promise<string | null> {
   const detected = detectSource(text, { filename: name });
   if (detected.status === 'choose-fence') throw Error('Open one diagram at a time.');
-  if (detected.status !== 'detected' || detected.format === 'native') return null;
+  // A file's name sets its format, so only pasted text is ever left unnamed.
+  if (detected.status !== 'detected') return draftText(text);
+  if (detected.format === 'native') return detected.source;
   if (!['dot', 'mermaid', 'd2'].includes(detected.format))
     throw Error(`${detected.format} import is not supported yet.`);
   const { importBrowser } = await import('../src/import/browser');
@@ -39,7 +64,9 @@ export async function readDiagramFile(file: File): Promise<string | null> {
     return convert(await file.text(), file.name);
   }
   const bytes = new Uint8Array(await file.arrayBuffer());
-  const image = await readImageSource(bytes);
+  // A PNG whose host dropped the metadata chunk may still hold the source as a strip of pixels.
+  const png = bytes[0] === 0x89 && bytes[1] === 0x50;
+  const image = (await readImageSource(bytes)) ?? (png ? await readStripSource(file) : null);
   if (image != null) return image;
   // Only `.draft` text is source. A NUL byte means a binary file with that name.
   if (!/\.draft$/i.test(file.name) || bytes.includes(0)) return null;
@@ -58,7 +85,7 @@ export function unreadableFile(name: string) {
   return `${name} did not open. ${REOPEN_HINT}.`;
 }
 
-/** The source in pasted SVG markup, or null. */
+/** The source in pasted SVG markup or diagram text, or null. */
 export async function readPastedText(text: string): Promise<string | null> {
   if (/^\s*(<\?xml[^>]*>\s*)?<svg\b/.test(text))
     return readImageSource(new TextEncoder().encode(text));
@@ -69,3 +96,13 @@ export async function readPastedText(text: string): Promise<string | null> {
 const [incoming, setIncoming] = createSignal<{ source: string; at: number } | null>(null);
 export { incoming };
 export const deliver = (source: string) => setIncoming({ source, at: Date.now() });
+
+/** A page that takes dropped and pasted diagrams itself, in place of the playground. */
+export interface Intake {
+  /** What the drop veil says. */
+  hint: string;
+  file: (file: File) => void;
+  source: (source: string) => void;
+}
+const [intake, setIntake] = createSignal<Intake | null>(null);
+export { intake, setIntake };

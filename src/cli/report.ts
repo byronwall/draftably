@@ -1,11 +1,14 @@
 /**
  * `draftably report <file>`: send a badly drawn diagram to draftably with its words hidden. The
  * source is garbled here, on the sender's machine (`dsl/garble.ts`); the original text leaves
- * only with `--original`, or when the sender picks it after the layout changed.
+ * only with `--original`, or when the sender picks it after the layout changed. With `--send` it
+ * is posted from here; without, it opens on the /report page in a link's fragment, to be marked.
  */
+import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline/promises';
 import { garble } from '../dsl/garble';
 import type { ImageFiles } from '../model/image-file';
+import { reportLink } from '../lib/report-link';
 import { checkReport, type ReportBody } from '../model/report';
 import { cliVersion } from './skill';
 
@@ -17,6 +20,8 @@ export interface ReportOptions {
   original: boolean;
   /** A deck's pictures, read beside the file: the layout check draws the sender's with them. */
   images?: ImageFiles;
+  /** Print the /report link and leave the browser alone. */
+  noOpen?: boolean;
 }
 
 /** What `report` reaches outside itself; tests replace each one. */
@@ -25,6 +30,8 @@ export interface ReportIO {
   /** The answer to a question, or undefined when no one can answer (not a terminal, or EOF). */
   ask: (question: string) => Promise<string | undefined>;
   print: (line: string) => void;
+  /** Show a page in the sender's browser, where this platform has a way to. */
+  open: (url: string) => void;
   env: Record<string, string | undefined>;
 }
 
@@ -44,6 +51,9 @@ export const reportIO = (): ReportIO => ({
     }
   },
   print: line => console.log(line),
+  open: url => {
+    if (process.platform === 'darwin') spawn('open', [url], { stdio: 'ignore' });
+  },
   env: process.env,
 });
 
@@ -58,8 +68,8 @@ const ANSWERS = new Map([
 ] as const);
 
 /**
- * Garble `source` and print it (`dry`), or send it. `source` must already have its `src=` files
- * inlined. Returns the exit code.
+ * Garble `source` and print it (`dry`), send it (`send`), or open it on the /report page.
+ * `source` must already have its `src=` files inlined. Returns the exit code.
  */
 export async function report(source: string, opts: ReportOptions, io: ReportIO): Promise<number> {
   const g = await garble(source, { images: opts.images }),
@@ -95,20 +105,28 @@ export async function report(source: string, opts: ReportOptions, io: ReportIO):
     }
     pick = choice === 'original' ? 'original' : 'garbled';
   }
+  const text = pick === 'original' ? source : g.source,
+    layout = pick === 'original' ? 'original' : changed ? 'changed' : 'same',
+    base = (io.env.DRAFTABLY_API ?? 'https://draftably.dev').replace(/\/+$/, '');
+  if (!opts.send) {
+    const url = await reportLink(`${base}/report`, text, layout);
+    io.print(`Mark the problem and send it here:\n${url}`);
+    if (!opts.noOpen) io.open(url);
+    return 0;
+  }
   const body = checkReport({
-    source: pick === 'original' ? source : g.source,
+    source: text,
     marks: [],
     note: opts.note ?? '',
     // The CLI build defines no __DRAFTABLY_BUILD__; the package version is the same number.
     version: cliVersion(),
-    layout: pick === 'original' ? 'original' : changed ? 'changed' : 'same',
+    layout,
   } satisfies ReportBody);
   // Refuse here what the server would refuse, before anything leaves the machine.
   if (typeof body === 'string') {
     io.print(`Not sent: ${body}`);
     return 1;
   }
-  const base = (io.env.DRAFTABLY_API ?? 'https://draftably.dev').replace(/\/+$/, '');
   let res: Response;
   try {
     res = await io.fetch(`${base}/api/v1/reports`, {
@@ -128,10 +146,10 @@ export async function report(source: string, opts: ReportOptions, io: ReportIO):
     io.print('Reports are turned off right now.');
     return 1;
   }
-  const text = await res.text().catch(() => '');
-  let error = text;
+  const answer = await res.text().catch(() => '');
+  let error = answer;
   try {
-    error = (JSON.parse(text) as { error?: string }).error ?? text;
+    error = (JSON.parse(answer) as { error?: string }).error ?? answer;
   } catch {
     // Not JSON: print the text as it came.
   }

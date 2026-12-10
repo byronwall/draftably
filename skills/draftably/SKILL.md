@@ -110,6 +110,14 @@ engine=layered,flow --try rank-gap` sweeps exact values (12 at most; `same as v1
     other charts stay) and
     the importer's warnings. Add `--write` to apply, and `--accept-lossy` for fences with
     warnings. `import chart.mmd --output chart.draft` converts one Mermaid, DOT or D2 file.
+11. **Report a badly drawn diagram** to Draftably, only when the user asks.
+    `npx draftably report diagram.draft --dry` prints what a report would hold: every word is
+    replaced with another on this machine, while numbers, dates and common words stay.
+    `npx draftably report diagram.draft` opens draftably.dev/report, where the user marks the
+    problem and sends it. `--send -m "what is drawn badly"` sends at once. The note is sent as
+    written, so keep private words out of it. If hiding the words changed the layout, the command
+    asks, or stops off a terminal. Pass `--original`, which sends the user's own text, only when
+    the user says so.
 
 ## Syntax
 

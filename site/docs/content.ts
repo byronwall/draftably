@@ -44,6 +44,7 @@ const GROUPS: [string, string[]][] = [
       'themes',
       'import',
       'agent-skill',
+      'report-a-diagram',
       'examples',
     ],
   ],
@@ -303,8 +304,9 @@ const md = new Marked({
     link(t) {
       const href = resolveHref(t.href);
       const external = /^https?:/.test(href) && !href.startsWith(location.origin);
-      // The Editor and static downloads must bypass the site's client router.
-      const separate = href.startsWith(`${BASE}app/`) || href.startsWith(`${BASE}evaluations/`);
+      // The Editor and static downloads must bypass the site's client router. So must /report: a
+      // full load gives it a document that Google Analytics was never in.
+      const separate = ['app/', 'evaluations/', 'report'].some(to => href.startsWith(BASE + to));
       const attrs = external
         ? ' target="_blank" rel="noreferrer"'
         : separate

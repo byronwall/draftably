@@ -29,6 +29,7 @@ import { FileTime } from './FilesPanel';
 import { Icon } from './Icon';
 import './menus.css';
 import { exampleUrl, fileUrl, go, workspace } from '../state/launch';
+import { askReports, reportsOn } from '../state/report-problem';
 import { baseName } from './workspace-files';
 import { useDiagramSession } from './session-context';
 
@@ -198,13 +199,22 @@ function ToolsMenu(props: { anchor: MenuState['anchor'] }) {
   );
 }
 
-function MenuItem(props: { command: CommandId; label?: string; note?: string; checked?: boolean }) {
+function MenuItem(props: {
+  command: CommandId;
+  label?: string;
+  note?: string;
+  checked?: boolean;
+  /** Why the item is greyed, as a tooltip under its name. */
+  why?: string;
+}) {
   const command = () => commands[props.command] as { label: string; keys?: string; icon?: string };
   return (
     <button
       type="button"
       class="menu-item"
       classList={{ 'has-note': !!props.note }}
+      data-tip={props.why && command().label}
+      data-tip-hint={props.why}
       role={props.checked === undefined ? 'menuitem' : 'menuitemcheckbox'}
       aria-checked={props.checked}
       disabled={!commandEnabled(props.command)}
@@ -536,6 +546,21 @@ function LayoutMenu() {
   );
 }
 
+/** Last in Help: it can arrive after the menu opens without moving another item. */
+function ReportItem() {
+  const s = useDiagramSession();
+  onMount(askReports);
+  return (
+    <Show when={reportsOn() && s.fileMode()}>
+      <hr />
+      <MenuItem
+        command="report-problem"
+        why={s.asOpened() ? undefined : 'Reporting is only for the diagram as it was opened.'}
+      />
+    </Show>
+  );
+}
+
 function HelpMenu() {
   const s = useDiagramSession();
   return (
@@ -565,6 +590,7 @@ function HelpMenu() {
           )}
         </For>
       </Submenu>
+      <ReportItem />
     </>
   );
 }

@@ -3,6 +3,7 @@ import { createEffect, createSignal, on, onCleanup, onMount, Show } from 'solid-
 import {
   deliver,
   ImportCancelled,
+  intake,
   readDiagramFile,
   readPastedText,
   REOPEN_HINT,
@@ -41,10 +42,14 @@ export function Shell(props: RouteSectionProps) {
     errorTimer = setTimeout(() => setError(''), 3500);
   };
   const open = (source: string) => {
+    const own = intake();
+    if (own) return own.source(source);
     deliver(source);
     if (!location.pathname.endsWith('/play')) navigate('/play');
   };
   const openFile = async (file: File) => {
+    const own = intake();
+    if (own) return own.file(file);
     try {
       const source = await readDiagramFile(file);
       if (source == null) fail(unreadableFile(file.name));
@@ -74,6 +79,9 @@ export function Shell(props: RouteSectionProps) {
   const onPaste = async (e: ClipboardEvent) => {
     const file = e.clipboardData?.files[0];
     if (file) {
+      // A page with its own intake holds a draft: a picture pasted into its note is not a new
+      // diagram.
+      if (intake() && editable(e.target)) return;
       e.preventDefault();
       await openFile(file);
       return;
@@ -108,7 +116,7 @@ export function Shell(props: RouteSectionProps) {
       {props.children}
       <Show when={dragging() || error()}>
         <div class="drop-veil" classList={{ 'is-error': !!error() }} onClick={() => setError('')}>
-          {error() || REOPEN_HINT}
+          {error() || intake()?.hint || REOPEN_HINT}
         </div>
       </Show>
     </>

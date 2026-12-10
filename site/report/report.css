@@ -1,0 +1,368 @@
+/* The /report page: the playground's header over a diagram with marks, and one side column. */
+
+.report {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  height: 100dvh;
+}
+
+.report-head {
+  display: flex;
+  align-items: center;
+  gap: 28px;
+  flex: none;
+  height: 52px;
+  padding: 0 14px 0 20px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.report-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 14vh 24px 24px;
+  text-align: center;
+}
+
+.report-empty h1 {
+  margin: 0;
+  font-size: 26px;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+
+.report-empty p {
+  max-width: 52ch;
+  margin: 0;
+  color: var(--muted);
+  text-wrap: pretty;
+}
+
+.report-empty a {
+  color: var(--accent);
+  text-decoration: none;
+}
+
+/* Holds its line, so a problem moves nothing. */
+.report-empty .report-problem {
+  min-height: 1.55em;
+  color: var(--danger);
+}
+
+.report-body {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 360px;
+}
+
+.report-draw {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.report-bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  height: 44px;
+  padding: 0 10px;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.report-tool {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  gap: 6px;
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 13.5px;
+  cursor: pointer;
+}
+
+.report-tool svg {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+@media (hover: hover) {
+  .report-tool:hover:not(:disabled) {
+    background: var(--code);
+  }
+}
+
+.report-tool:active:not(:disabled) {
+  background: var(--code-hover);
+  transform: scale(0.97);
+}
+
+.report-tool[aria-pressed='true'] {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.report-tool:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.report-sep {
+  width: 1px;
+  height: 18px;
+  margin: 0 6px;
+  background: var(--line);
+}
+
+.report-zoom {
+  margin-left: auto;
+  min-width: 56px;
+  justify-content: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.report-canvas {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  overflow: auto;
+  padding: 16px;
+  scrollbar-gutter: stable;
+  background: var(--canvas);
+}
+
+/* `margin: auto` centers a small drawing and keeps a large one reachable by scrolling. */
+.report-sheet {
+  position: relative;
+  margin: auto;
+}
+
+.report-stage {
+  display: flex;
+  cursor: crosshair;
+  touch-action: pinch-zoom;
+  user-select: none;
+}
+
+.report-stage.is-locked {
+  cursor: default;
+}
+
+/* Cut at the drawing's edge, where the service cuts the maintainer's picture. */
+.report-stage > svg {
+  display: block;
+  overflow: hidden;
+}
+
+.report-picked {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.5;
+  stroke-dasharray: 5 4;
+}
+
+.report-type {
+  position: absolute;
+  width: 220px;
+  height: 28px;
+  margin-top: -14px;
+  padding: 0 8px;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+  background: #fff;
+  color: #c1272d;
+  font: 600 14px var(--font);
+}
+
+.report-broken {
+  margin: auto;
+  max-width: 48ch;
+  color: var(--muted);
+}
+
+.report-side {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  min-height: 0;
+  padding: 16px 16px 12px;
+  border-left: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.report-side h1 {
+  margin: 0;
+  font-size: 17px;
+  letter-spacing: -0.01em;
+}
+
+.report-side p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13.5px;
+  text-wrap: pretty;
+}
+
+.report-note {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.report-note textarea {
+  resize: vertical;
+  padding: 8px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-weight: 500;
+}
+
+.report-send {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* "Send report" turns into "Report another" in the same box. */
+.report-send > :first-child {
+  min-width: 132px;
+  justify-content: center;
+}
+
+/* Two lines are held, so an answer from the service moves nothing. */
+.report-side .report-answer {
+  height: 3.1em;
+  overflow: auto;
+  color: var(--ok);
+  font-weight: 600;
+}
+
+.report-side .report-answer.is-error {
+  color: var(--danger);
+}
+
+.report-side h2 {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13.5px;
+}
+
+.report-source {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 10px 12px;
+  overflow: auto;
+  border-radius: var(--radius);
+  background: var(--code);
+  font-size: 12px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.report-dialog {
+  width: min(520px, calc(100vw - 32px));
+  padding: 20px;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
+}
+
+.report-dialog::backdrop {
+  background: #0006;
+}
+
+.report-dialog h2 {
+  margin: 0 0 8px;
+  font-size: 17px;
+  text-wrap: balance;
+}
+
+.report-dialog p {
+  margin: 0 0 18px;
+  color: var(--muted);
+}
+
+.report-choices {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.report-choices .tool.quiet {
+  margin: 0 auto 0 0;
+}
+
+@media (max-width: 760px) {
+  .report {
+    height: auto;
+    min-height: 100dvh;
+  }
+
+  .report-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .report-canvas {
+    height: 60vh;
+    flex: none;
+  }
+
+  /* All five tools fit a phone's width. */
+  .report-bar {
+    gap: 2px;
+    padding: 0 6px;
+  }
+
+  .report-tool {
+    gap: 4px;
+    padding: 0 7px;
+  }
+
+  .report-sep {
+    margin: 0 2px;
+  }
+
+  .report-side {
+    border-left: 0;
+    border-top: 1px solid var(--line);
+  }
+
+  .report-source {
+    flex: none;
+    max-height: 50vh;
+  }
+}
+
+@media (max-width: 420px) {
+  .report-tool svg {
+    display: none;
+  }
+}

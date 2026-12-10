@@ -55,6 +55,12 @@ const SITE: Meta[] = [
       'Write .draft source and watch the diagram redraw as you type. Share a link, download SVG or PNG, or drop an exported diagram to keep editing.',
   },
   {
+    path: 'report',
+    title: 'Report a diagram · draftably',
+    description:
+      'Send a badly drawn diagram to draftably. Its words are replaced on your device first, so the layout travels and your text does not.',
+  },
+  {
     path: 'docs',
     title: 'Docs · draftably',
     description:

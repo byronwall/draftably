@@ -220,6 +220,7 @@ TypeScript shared by the browser and the command line.
 | `source-edits.ts`   | Helpers that add, change and remove single statements.                                          |
 | `project.ts`        | A compiled scene as an editor `Diagram`, and the canonical geometry the CLI prints.             |
 | `inline-sources.ts` | Exports: each `src=` on a code node becomes an inline `<<TAG` body, so the export stands alone. |
+| `garble.ts`         | Replaces a diagram's words for a report and says whether the layout changed.                    |
 | `slides.ts`         | Decks: reads `page`/`slide`/`text`, lays out the deck and draws each slide as SVG (see below).  |
 | `slide-blocks.ts`   | Slide stats, quotes, tables and images: read, measure and draw (see below).                     |
 | `views.ts`          | Views of a deck's model: turns a slide's `show` lines into the statements of its diagram.       |
@@ -467,6 +468,15 @@ The user guides live on the site: [Support](https://draftably.dev/docs/support),
 A Cloudflare Worker that draws diagrams for `draftably.dev`: image URLs, short links, a REST API and
 an MCP server. It bundles `@draftably/runtime` and shares the URL codec, the Mermaid importer and
 the PNG pipeline (`src/model/raster.ts`) with the CLI. See [Render service](SERVICE.md).
+
+## Diagram reports
+
+Three entry points send a badly drawn diagram, and each hides its words with `dsl/garble.ts` first:
+`draftably report` (`cli/report.ts`), the site's `/report` page (`site/report/`, which also draws
+the marks), and the editor's **Report a problem** (`state/report-problem.ts`). The CLI and the
+editor hand a diagram to the page in its URL fragment (`lib/report-link.ts`), which reaches no
+server, and /report loads no analytics. The service stores reports (see [Render service](SERVICE.md))
+and one setting, `REPORTS`, turns every entry point off.
 
 ## editor/ — the embeddable editor
 

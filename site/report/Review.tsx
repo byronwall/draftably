@@ -1,0 +1,367 @@
+import { createEffect, createResource, createSignal, For, on, onCleanup, Show } from 'solid-js';
+import { marksSvg, REPORT_LIMITS, type Mark } from '../../src/model/report';
+import { runtimeVersion } from '../../src/runtime/version';
+import { draw, paperOf } from '../draw';
+import { highlightHtml } from '../highlight';
+import type { Copy } from '../../src/lib/report-words';
+import { markAt, markBox, textAt, within, type Point } from './marks';
+import { sendReport } from './report';
+
+type Tool = Mark['kind'];
+const TOOLS: [Tool, string, string][] = [
+  ['rect', 'Rectangle', 'M2.5 3.5h11v9h-11z'],
+  ['arrow', 'Arrow', 'M3 13L13 3M6.5 3H13v6.5'],
+  ['text', 'Text', 'M3.5 4V3h9v1M8 3v10M6 13h4'],
+];
+
+const ZOOM = { min: 0.1, max: 4 };
+const clamp = (z: number) => Math.min(ZOOM.max, Math.max(ZOOM.min, z));
+const round = (v: number) => Math.round(v * 10) / 10;
+
+const NOTES = {
+  same: 'Your words were replaced on this device. Numbers stay, and so does the layout.',
+  changed:
+    'Your words were replaced on this device. Numbers stay. This changed the layout a little, and you chose to send it as is.',
+  original: 'This holds your original text, because you chose to send it.',
+};
+
+/** The diagram as it will be sent, with marks on top, a note and Send. */
+export function Review(props: {
+  copy: Copy;
+  /** Why a file dropped or pasted over this report did not open. */
+  refused: string;
+  onReset: () => void;
+}) {
+  const [drawing] = createResource(
+    () => props.copy.source,
+    source => draw(source),
+  );
+  const [marks, setMarks] = createSignal<Mark[]>([]);
+  const [history, setHistory] = createSignal<Mark[][]>([]);
+  const [tool, setTool] = createSignal<Tool>('rect');
+  const [picked, setPicked] = createSignal(-1);
+  const [shape, setShape] = createSignal<Mark | null>(null);
+  const [typing, setTyping] = createSignal<Point | null>(null);
+  const [note, setNote] = createSignal('');
+  const [state, setState] = createSignal<'editing' | 'sending' | 'sent'>('editing');
+  const [problem, setProblem] = createSignal('');
+  const [zoom, setZoom] = createSignal(1);
+  const [box, setBox] = createSignal({ x: 0, y: 0, w: 0, h: 0 });
+  let canvas!: HTMLDivElement;
+  let stage!: HTMLDivElement;
+  let layer: SVGGElement | undefined;
+
+  const sent = () => state() === 'sent';
+  // What was sent is what shows: no mark or word changes from the press on Send.
+  const locked = () => state() !== 'editing';
+
+  const change = (next: Mark[]) => {
+    setHistory(h => [...h, marks()]);
+    setMarks(next);
+  };
+  const add = (mark: Mark) => {
+    if (marks().length >= REPORT_LIMITS.marks)
+      return setProblem(`A report holds at most ${REPORT_LIMITS.marks} marks.`);
+    change([...marks(), mark]);
+    setPicked(marks().length - 1);
+  };
+  const undo = () => {
+    const before = history().at(-1);
+    if (!before || locked()) return;
+    setHistory(h => h.slice(0, -1));
+    setMarks(before);
+    setPicked(-1);
+  };
+  const remove = () => {
+    const i = picked();
+    if (i < 0 || locked()) return;
+    change(marks().filter((_, at) => at !== i));
+    setPicked(-1);
+  };
+
+  const fit = () => {
+    const { w, h } = box();
+    const room = canvas.getBoundingClientRect();
+    if (!w || !h || !room.width) return;
+    setZoom(clamp(Math.min(1.5, (room.width - 32) / w, (room.height - 32) / h)));
+  };
+
+  // The drawing goes in once; the marks layer is a group in the same SVG, so both share one set of
+  // `viewBox` units at every zoom, as they do when the service draws the report.
+  createEffect(
+    on(
+      () => drawing()?.svg,
+      svg => {
+        if (!svg) return;
+        // The SVG comes from our own renderer, which escapes every label.
+        stage.innerHTML = svg;
+        const el = stage.querySelector('svg')!;
+        const [x, y, w, h] = el.getAttribute('viewBox')!.split(/\s+/).map(Number);
+        layer = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+        layer.setAttribute('class', 'report-layer');
+        el.append(layer);
+        setBox({ x, y, w, h });
+        fit();
+      },
+    ),
+  );
+  createEffect(() => {
+    const el = stage.querySelector('svg');
+    const { w, h } = box();
+    el?.setAttribute('width', String(w * zoom()));
+    el?.setAttribute('height', String(h * zoom()));
+  });
+  createEffect(() => {
+    box();
+    const draft = shape();
+    const all = draft ? [...marks(), draft] : marks();
+    const on = marks()[picked()];
+    const ring = on && markBox(on);
+    if (!layer) return;
+    layer.innerHTML =
+      marksSvg(all) +
+      (ring
+        ? `<rect class="report-picked" x="${ring.x - 6}" y="${ring.y - 6}" width="${ring.w + 12}" height="${ring.h + 12}" rx="6"/>`
+        : '');
+  });
+
+  /** The pointer in `viewBox` units. */
+  const pointOf = (e: PointerEvent): Point => {
+    const svg = stage.querySelector('svg')!;
+    const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(svg.getScreenCTM()!.inverse());
+    return within({ x: round(p.x), y: round(p.y) }, box());
+  };
+
+  let drag: { from: Point; x: number; y: number } | undefined;
+  const dragged = (from: Point, to: Point): Mark | null => {
+    if (tool() === 'rect')
+      return {
+        kind: 'rect',
+        x: Math.min(from.x, to.x),
+        y: Math.min(from.y, to.y),
+        w: round(Math.abs(to.x - from.x)),
+        h: round(Math.abs(to.y - from.y)),
+      };
+    if (tool() === 'arrow') return { kind: 'arrow', x1: from.x, y1: from.y, x2: to.x, y2: to.y };
+    return null;
+  };
+  const moved = (e: PointerEvent) =>
+    !!drag && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 4;
+
+  const onDown = (e: PointerEvent) => {
+    if (e.button !== 0 || locked() || !layer || (e.target as Element).closest('input')) return;
+    e.preventDefault();
+    // A text still being typed is placed first.
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    stage.setPointerCapture(e.pointerId);
+    drag = { from: pointOf(e), x: e.clientX, y: e.clientY };
+  };
+  const onMove = (e: PointerEvent) => {
+    if (drag && moved(e)) setShape(dragged(drag.from, pointOf(e)));
+  };
+  const onUp = (e: PointerEvent) => {
+    if (!drag) return;
+    const mark = moved(e) ? dragged(drag.from, pointOf(e)) : null;
+    const at = drag.from;
+    drag = undefined;
+    setShape(null);
+    if (mark) return add(mark);
+    // A click picks the mark under it; the text tool types where there is none.
+    const i = markAt(marks(), at, 6 / zoom());
+    setPicked(i);
+    if (i < 0 && tool() === 'text') setTyping(at);
+  };
+
+  const place = (text: string) => {
+    const at = typing();
+    setTyping(null);
+    const words = text.trim();
+    if (at && words) add({ kind: 'text', ...textAt(at, words, box()), text: words });
+  };
+
+  const onWheel = (e: WheelEvent) => {
+    if (!e.ctrlKey && !e.metaKey) return;
+    e.preventDefault();
+    const was = zoom(),
+      next = clamp(was * Math.exp(-e.deltaY * 0.01)),
+      frame = canvas.getBoundingClientRect(),
+      px = e.clientX - frame.left,
+      py = e.clientY - frame.top,
+      left = canvas.scrollLeft,
+      top = canvas.scrollTop;
+    setZoom(next);
+    canvas.scrollLeft = ((left + px) * next) / was - px;
+    canvas.scrollTop = ((top + py) * next) / was - py;
+  };
+
+  const onKey = (e: KeyboardEvent) => {
+    if ((e.target as HTMLElement).closest('input, textarea')) return;
+    if (e.key === 'Delete' || e.key === 'Backspace') remove();
+    else if ((e.metaKey || e.ctrlKey) && e.key === 'z') undo();
+    else if (e.key === 'Escape') setPicked(-1);
+    else return;
+    e.preventDefault();
+  };
+  window.addEventListener('keydown', onKey);
+  onCleanup(() => window.removeEventListener('keydown', onKey));
+
+  const send = async () => {
+    setState('sending');
+    setProblem('');
+    setPicked(-1);
+    const refused = await sendReport(
+      {
+        source: props.copy.source,
+        marks: marks(),
+        note: note(),
+        version: runtimeVersion,
+        layout: props.copy.layout,
+      },
+      location.origin,
+    );
+    setState(refused ? 'editing' : 'sent');
+    if (refused) setProblem(refused);
+  };
+
+  const broken = () => drawing() && !drawing()!.svg;
+
+  return (
+    <div class="report-body">
+      <section class="report-draw" aria-label="Diagram and marks">
+        <div class="report-bar" role="toolbar" aria-label="Marks">
+          <For each={TOOLS}>
+            {([id, label, path]) => (
+              <button
+                type="button"
+                class="report-tool"
+                aria-pressed={tool() === id}
+                disabled={locked()}
+                onClick={() => setTool(id)}
+              >
+                <svg viewBox="0 0 16 16" aria-hidden="true">
+                  <path d={path} />
+                </svg>
+                {label}
+              </button>
+            )}
+          </For>
+          <span class="report-sep" />
+          <button
+            type="button"
+            class="report-tool"
+            disabled={!history().length || locked()}
+            onClick={undo}
+          >
+            Undo
+          </button>
+          <button
+            type="button"
+            class="report-tool"
+            disabled={picked() < 0 || locked()}
+            onClick={remove}
+          >
+            Delete
+          </button>
+          <button type="button" class="report-tool report-zoom" title="Fit to view" onClick={fit}>
+            {Math.round(zoom() * 100)}%
+          </button>
+        </div>
+        <div
+          class="report-canvas"
+          ref={canvas}
+          style={{ background: drawing()?.svg ? paperOf(drawing()!.svg!) : undefined }}
+          onWheel={onWheel}
+        >
+          <Show when={broken()}>
+            <p class="report-broken">
+              This page cannot draw this diagram. You can still send it with a note.
+            </p>
+          </Show>
+          <div class="report-sheet">
+            <div
+              class="report-stage"
+              classList={{ 'is-locked': locked() }}
+              ref={stage}
+              onPointerDown={onDown}
+              onPointerMove={onMove}
+              onPointerUp={onUp}
+              onPointerCancel={() => ((drag = undefined), setShape(null))}
+            />
+            <Show when={typing()}>
+              {at => (
+                <input
+                  class="report-type"
+                  aria-label="Mark text"
+                  maxlength={REPORT_LIMITS.markText}
+                  style={{
+                    left: `${(at().x - box().x) * zoom()}px`,
+                    top: `${(at().y - box().y) * zoom()}px`,
+                  }}
+                  ref={input => queueMicrotask(() => input.focus())}
+                  onKeyDown={e => {
+                    if (e.key === 'Enter') place(e.currentTarget.value);
+                    if (e.key === 'Escape') setTyping(null);
+                  }}
+                  onBlur={e => place(e.currentTarget.value)}
+                />
+              )}
+            </Show>
+          </div>
+        </div>
+      </section>
+      <aside class="report-side">
+        <h1>This is exactly what we receive.</h1>
+        <p>
+          {NOTES[props.copy.layout]} Your marks and note are sent as you write them, so leave
+          private words out.
+        </p>
+        <label class="report-note">
+          What is wrong?
+          <textarea
+            rows={4}
+            maxlength={REPORT_LIMITS.note}
+            placeholder="This line crosses the box."
+            disabled={locked()}
+            value={note()}
+            onInput={e => setNote(e.currentTarget.value)}
+          />
+        </label>
+        <div class="report-send">
+          <Show
+            when={!sent()}
+            fallback={
+              <button type="button" class="tool" onClick={() => props.onReset()}>
+                Report another
+              </button>
+            }
+          >
+            <button
+              type="button"
+              class="tool primary"
+              disabled={state() === 'sending' || !drawing()}
+              onClick={() => void send()}
+            >
+              Send report
+            </button>
+            <button type="button" class="tool quiet" onClick={() => props.onReset()}>
+              Start over
+            </button>
+          </Show>
+        </div>
+        <p
+          class="report-answer"
+          classList={{ 'is-error': !sent() && !!(problem() || props.refused) }}
+          role="status"
+        >
+          {sent() ? 'Thanks, sent.' : problem() || props.refused}
+        </p>
+        <h2>Diagram source we receive</h2>
+        <pre class="report-source">
+          {/* highlightHtml escapes the source. */}
+          {/* eslint-disable-next-line solid/no-innerhtml */}
+          <code innerHTML={highlightHtml(props.copy.source)} />
+        </pre>
+      </aside>
+    </div>
+  );
+}

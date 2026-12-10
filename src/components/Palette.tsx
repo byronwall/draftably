@@ -8,6 +8,7 @@ import {
   type CommandId,
 } from '../state/commands';
 import { exampleUrl, fileUrl, go, workspace } from '../state/launch';
+import { askReports } from '../state/report-problem';
 import { closeDialog } from '../state/ui';
 import { Highlight } from './controls';
 import { Icon } from './Icon';
@@ -105,6 +106,8 @@ export function Palette() {
   const previousFocus = document.activeElement as HTMLElement | null;
 
   onMount(() => dialog.showModal());
+  // The report entry is listed once the site says reports are on.
+  onMount(askReports);
 
   const close = () => {
     dialog.close();

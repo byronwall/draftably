@@ -158,7 +158,11 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
     const [compiling, setCompiling] = createSignal(false);
     /** The open example came back with unsaved edits from an earlier visit. */
     const [restored, setRestored] = createSignal(false);
+    /** The source has been edited since it opened, saved or not, undone or not. */
+    const [edited, setEdited] = createSignal(false);
     return {
+      edited,
+      setEdited,
       restored,
       setRestored,
       compiling,
@@ -548,6 +552,8 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
   let externalDuringSave: { source: string; revision: string } | null = null;
 
   async function save() {
+    // Every kept edit, undo and redo is saved through here.
+    state.setEdited(true);
     if (hostSave) {
       // A host owns the text: it receives every kept edit and stores it however it likes.
       diskSource = localSource;
@@ -1179,6 +1185,7 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
     if (!restored) return;
     state.setUndoStack([{ before: source, after: kept, label: 'Restore unsaved edits' }]);
     state.setRestored(true);
+    state.setEdited(true);
   }
 
   /** Set while a host owns the source (`openSource`): it receives each kept edit. */
@@ -1246,6 +1253,7 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
     forgetLastFile();
     if (!info.example) scratchKey = '';
     state.setRestored(false);
+    state.setEdited(false);
     exampleOriginal = info.example ? info.source : '';
     s.disableBrowserStorage();
     s.setCommitHandler(handleEdit);
@@ -1378,6 +1386,8 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
     fileSession,
     shownFile,
     fileMode,
+    /** A file or example is open and its source is still as it opened. */
+    asOpened: () => !!state.info() && !state.edited(),
     exampleMode,
     scratchName,
     exampleEdited,

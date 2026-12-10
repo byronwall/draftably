@@ -11,13 +11,13 @@
  */
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
-import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
 import { createProof, sleep, waitFor as wait } from './lib/proof.mjs';
 
 import { proofCases } from './lib/proof-cases.ts';
+import { serveSite } from './lib/site-server.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const dist = path.join(root, 'dist-site');
@@ -25,32 +25,8 @@ const proof = createProof(path.join(root, 'tmp/proof-site'));
 const { check } = proof;
 const BASE = '/draftably/';
 
-const TYPES = {
-  '.html': 'text/html',
-  '.js': 'text/javascript',
-  '.css': 'text/css',
-  '.svg': 'image/svg+xml',
-  '.png': 'image/png',
-  '.json': 'application/json',
-  '.zip': 'application/zip',
-  '.wasm': 'application/wasm',
-};
-
-/** A file by path, a folder's index.html, or 404.html with a 404: what GitHub Pages does. */
-const server = http.createServer((req, res) => {
-  const route = decodeURIComponent(new URL(req.url, 'http://site').pathname);
-  const send = (file, status = 200) => {
-    res.writeHead(status, { 'content-type': TYPES[path.extname(file)] ?? 'text/plain' });
-    fs.createReadStream(file).pipe(res);
-  };
-  const local = path.join(dist, route.slice(BASE.length - 1));
-  const file = [local, path.join(local, 'index.html'), `${local}.html`].find(
-    f => route.startsWith(BASE) && fs.existsSync(f) && fs.statSync(f).isFile(),
-  );
-  send(file ?? path.join(dist, '404.html'), file ? 200 : 404);
-});
-await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-const site = `http://127.0.0.1:${server.address().port}${BASE}`;
+const served = await serveSite(dist, BASE);
+const site = served.url;
 
 const browser = await chromium.launch();
 const open = async (url, viewport = { width: 1440, height: 900 }, device = {}) => {
@@ -1048,5 +1024,5 @@ for (const [name, run] of proofCases(Object.entries(journeys))) {
 }
 await proof.capture();
 await browser.close();
-server.close();
+served.close();
 proof.finish(dist);

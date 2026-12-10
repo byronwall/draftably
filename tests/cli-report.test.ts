@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { main } from '../src/cli/main';
 import { report, type ReportIO, type ReportOptions } from '../src/cli/report';
 import { STOPWORDS } from '../src/dsl/garble-words';
+import { readReportLink } from '../src/lib/report-link';
 import { REPORT_LIMITS } from '../src/model/report';
 
 // One switch lets a test see a garbled copy whose layout changed, which no small file gives on
@@ -47,7 +48,8 @@ async function run(
   { status = 201, answers = [] }: { status?: number; answers?: string[] } = {},
 ) {
   const sent: Array<Record<string, unknown>> = [],
-    out: string[] = [];
+    out: string[] = [],
+    opened: string[] = [];
   const io: ReportIO = {
     fetch: (async (url: string, init: RequestInit) => {
       expect(url).toBe('https://reports.test/api/v1/reports');
@@ -59,6 +61,7 @@ async function run(
     // Past the last answer the input is closed.
     ask: async () => answers.shift(),
     print: line => out.push(line),
+    open: url => opened.push(url),
     env: { DRAFTABLY_API: 'https://reports.test/' },
   };
   const code = await report(
@@ -66,10 +69,10 @@ async function run(
     { dry: false, send: true, asIs: false, original: false, ...opts },
     io,
   );
-  return { code, out: out.join('\n'), sent };
+  return { code, out: out.join('\n'), sent, opened };
 }
 
-const words = (body: Record<string, unknown>) =>
+const words = (body: { source?: unknown }) =>
   new Set(
     String(body.source)
       .toLowerCase()
@@ -119,6 +122,30 @@ describe('draftably report', () => {
     expect(again.sent[0].layout).toBe('changed');
   });
 
+  it('opens /report with only hidden words in the link', async () => {
+    const link = async (opts: Partial<ReportOptions>, answer?: string) => {
+      const ran = await run({ send: false, ...opts }, { answers: answer ? [answer] : [] });
+      expect([ran.code, ran.sent, ran.opened.length]).toEqual([0, [], 1]);
+      expect(ran.out).toContain(ran.opened[0]);
+      const url = new URL(ran.opened[0]);
+      expect(url.origin + url.pathname).toBe('https://reports.test/report');
+      // All of the diagram is after the #, which a browser keeps to itself.
+      expect(url.search).toBe('');
+      return (await readReportLink(url.hash))!;
+    };
+    const hidden = await link({});
+    expect(hidden.layout).toBe('same');
+    expect(PRIVATE.filter(w => words(hidden).has(w))).toEqual([]);
+
+    force.changed = true;
+    const asIs = await link({}, 'a');
+    expect(asIs.layout).toBe('changed');
+    expect(PRIVATE.filter(w => words(asIs).has(w))).toEqual([]);
+    expect(await link({}, 'o')).toEqual({ source: SOURCE, layout: 'original' });
+    const cancel = await run({ send: false }, { answers: ['c'] });
+    expect([cancel.code, cancel.opened]).toEqual([1, []]);
+  });
+
   it('prints the server answer', async () => {
     expect((await run({}, { status: 404 })).out).toBe('Reports are turned off right now.');
     const big = await run({}, { status: 413 });
@@ -129,7 +156,7 @@ describe('draftably report', () => {
     expect(long.out).toBe(`Not sent: The note holds at most ${REPORT_LIMITS.note} characters.`);
   });
 
-  it('prints the hidden copy with --dry, and usage with neither flag', async () => {
+  it('prints the hidden copy with --dry', async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'draftably-report-'));
     const file = path.join(dir, 'a.draft');
     fs.writeFileSync(file, SOURCE);
@@ -138,9 +165,6 @@ describe('draftably report', () => {
     expect(await main(['report', file, '--dry'])).toBe(0);
     expect(out.trimEnd().split('\n').at(-1)).toBe('layout: same');
     expect(PRIVATE.filter(w => new Set(out.toLowerCase().match(/[a-z]+/g)).has(w))).toEqual([]);
-    out = '';
-    expect(await main(['report', file])).toBe(1);
-    expect(out).toContain('report <file> --send');
     vi.spyOn(console, 'error').mockImplementation((...parts) => void (out += parts.join(' ')));
     expect(await main(['report', path.join(dir, 'a.mmd'), '--send'])).not.toBe(0);
     expect(out).toContain('is not a draftably file');

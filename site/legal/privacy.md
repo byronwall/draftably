@@ -1,6 +1,6 @@
 # Privacy
 
-Last updated 25 November 2026.
+Last updated 9 December 2026.
 
 Draftably is made by Byron Wall. This page says what Draftably collects, why, and who else handles
 it. Questions and requests go to [hello@draftably.dev](mailto:hello@draftably.dev).
@@ -14,10 +14,28 @@ the browser never sends to a server.
 Two commands are the exception, because they make a URL for the render service: `draftably url`,
 and the MCP tools `image_url` and `share_diagram`. The section below covers what happens when that URL is opened.
 
+[Diagram reports](#diagram-reports) are the other exception, and only when you send one. The editor
+asks draftably.dev whether reports are on when you open its Help menu or command palette. That
+request carries no diagram.
+
 ## This website
 
 draftably.dev uses Google Analytics to count visits: the pages you open, your browser and device,
 and a rough location from your IP address. Google sets cookies for this. Cloudflare serves the site.
+
+## Diagram reports
+
+You can send a diagram that draws badly. Your words are replaced on your own machine first, unless
+you choose to send your original text. [Report a diagram](/docs/report-a-diagram) says what is
+replaced and what stays.
+
+The service stores the diagram source you sent, your marks and note, the draftably version, whether
+hiding the words changed the layout, when you sent it, and a hash of your IP address (never the
+address itself). A report has no public link. The maintainer reads it to fix the drawing. Reports
+are kept until they are deleted. To have one deleted, write to
+[hello@draftably.dev](mailto:hello@draftably.dev).
+
+The report page does not load Google Analytics.
 
 ## The render service
 
