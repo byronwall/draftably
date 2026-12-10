@@ -688,8 +688,13 @@ export function laneBends(cfg: EdgeLayout, a: Rect, b: Rect): EdgeLayout {
       lane.leave !== undefined
         ? [point(lane.leave, a[v] + depth(a) - LANE_INSET), point(lane.leave, at)]
         : [point(back ? a[u] + LANE_INSET : a[u] + length(a) - LANE_INSET, at)];
+  // A line that leaves past the band's end runs back along the lane from `leave`: it turns at
+  // the first corner of the target it reaches, or drops at `leave` when that is over the target.
+  // The far corner would make it double back to a port nearer the middle.
   if (lane.enter !== undefined)
     waypoints.push(point(lane.enter, at), point(lane.enter, b[v] + LANE_INSET));
+  else if (lane.leave !== undefined)
+    waypoints.push(point(clamp(lane.leave, b[u] + LANE_INSET, b[u] + length(b) - LANE_INSET), at));
   else waypoints.push(point(back ? b[u] + length(b) - LANE_INSET : b[u] + LANE_INSET, at));
   // The lane decides which way the edge leaves and arrives, so the router needn't try the rest.
   return {
