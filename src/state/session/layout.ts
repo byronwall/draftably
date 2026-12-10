@@ -70,6 +70,8 @@ export interface LayoutPreview {
     shape?: ShapeChange;
     /** The connection preset asked for, which Keep saves with the shape. */
     routing?: RoutingSettings;
+    /** Boxes released in this preview. A further direction or format keeps them released. */
+    released?: string[];
   };
 }
 
@@ -392,8 +394,9 @@ export function createLayout(s: DocumentPart & FileSessionPart & EditorPart & Sc
 
   /**
    * Preview a change to the scope's `layout` line, on top of any direction or format already being
-   * previewed. A choice that returns to the file ends the preview. With no change, this removes the
-   * scope's soft refinements, so the recipe alone draws it; `keepPlaced` keeps its hand placements.
+   * previewed, keeping the boxes released in it. A choice that returns to the file ends the preview,
+   * unless boxes were released in it. With no change, this removes the scope's soft refinements, so
+   * the recipe alone draws it; `keepPlaced` keeps its hand placements.
    */
   async function previewShape(change: ShapeChange, keepPlaced = false): Promise<LayoutOutcome> {
     const blocked = s.fileBlocked(),
@@ -406,6 +409,7 @@ export function createLayout(s: DocumentPart & FileSessionPart & EditorPart & Sc
     const file = layoutShape(s.currentSource(), scope),
       held = state.preview()?.file,
       routing = held?.routing,
+      released = held?.released,
       shape: ShapeChange = { ...held?.shape, ...asked, ...change };
     // A row or column says its direction by name, so a direction chosen before the type would
     // turn the new type into the other one.
@@ -413,16 +417,17 @@ export function createLayout(s: DocumentPart & FileSessionPart & EditorPart & Sc
     for (const key of Object.keys(shape) as Array<keyof LayoutShape & keyof ShapeChange>)
       if (shape[key] === file[key]) delete shape[key];
     const fresh = !Object.keys(change).length;
-    if (!Object.keys(shape).length && !fresh && !routing) return endPreview();
+    if (!Object.keys(shape).length && !fresh && !routing && !released) return endPreview();
     const next =
       Object.keys(shape).length || fresh ? s.sourceWithShape(scope, shape, keepPlaced) : null;
     if (fresh && !next?.removed) {
       if (!keepPlaced) toast('Nothing to reset: the recipe already draws this.');
       return { status: 'cancelled' };
     }
-    const source = routing
-      ? s.sourceWithRouting(routing, next?.source ?? s.currentSource())
-      : next!.source;
+    let source = next?.source ?? s.currentSource();
+    if (routing) source = s.sourceWithRouting(routing, source);
+    const release = released ? s.sourceWithRelease(new Set(released), source) : null;
+    if (release) source = release.source;
     const line = s.changedLines(source).join(' · ') || null;
     asked = shape;
     return showRecipe(
@@ -431,9 +436,10 @@ export function createLayout(s: DocumentPart & FileSessionPart & EditorPart & Sc
         label: 'Arrange',
         message: line ?? 'Removed hand placements',
         line,
-        removed: next?.removed ?? 0,
+        removed: (next?.removed ?? 0) + (release?.removed ?? 0),
         shape,
         routing,
+        released,
       },
       { preview: true },
     );
@@ -454,6 +460,7 @@ export function createLayout(s: DocumentPart & FileSessionPart & EditorPart & Sc
         removed: held?.removed ?? 0,
         shape: held?.shape,
         routing,
+        released: held?.released,
       },
       { preview: true },
     );
@@ -671,6 +678,7 @@ export function createLayout(s: DocumentPart & FileSessionPart & EditorPart & Sc
           removed: (held?.removed ?? 0) + next.removed,
           shape: held?.shape,
           routing: held?.routing,
+          released: held ? [...(held.released ?? []), ...ids] : undefined,
         },
         { preview: !!held },
       );
