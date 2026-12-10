@@ -95,7 +95,7 @@ describe('marksSvg', () => {
 });
 
 describe('drawnDiff', () => {
-  it('names what moved a unit or more, and what only one side drew', () => {
+  it('names what the sender drew a unit or more away, or that is not drawn here', () => {
     const a: Drawn = {
       by: 'editor',
       boxes: { a: [0, 0, 10, 10], b: [5, 5, 1, 1] },
@@ -106,6 +106,6 @@ describe('drawnDiff', () => {
       boxes: { a: [0.6, 0, 10, 10], b: [6, 5, 1, 1], c: [0, 0, 1, 1] },
       lines: {},
     };
-    expect(drawnDiff(a, b)).toEqual(['b', 'c', 'e']);
+    expect(drawnDiff(a, b)).toEqual(['b', 'e']);
   });
 });

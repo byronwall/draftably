@@ -189,21 +189,18 @@ export function drawnOf(
 }
 
 /**
- * The ids drawn in a different place in `a` and in `b`, or drawn in only one, sorted. A
- * difference under one unit is the same place.
+ * The ids the sender drew (`sent`) somewhere other than `here` draws them, or that `here` does
+ * not draw, sorted. What only `here` draws is not counted: the sender's side may hide it (a
+ * collapsed group). A difference under one unit is the same place.
  */
-export function drawnDiff(a: Drawn, b: Drawn): string[] {
-  const out = new Set<string>();
-  for (const key of ['boxes', 'lines'] as const) {
-    const ids = new Set([...Object.keys(a[key]), ...Object.keys(b[key])]);
-    for (const id of ids) {
-      const x = a[key][id],
-        y = b[key][id];
-      if (!x || !y || x.length !== y.length || x.some((v, i) => Math.abs(v - y[i]) >= 1))
-        out.add(id);
+export function drawnDiff(sent: Drawn, here: Drawn): string[] {
+  const out: string[] = [];
+  for (const key of ['boxes', 'lines'] as const)
+    for (const [id, x] of Object.entries(sent[key])) {
+      const y = here[key][id];
+      if (!y || x.length !== y.length || x.some((v, i) => Math.abs(v - y[i]) >= 1)) out.push(id);
     }
-  }
-  return [...out].sort();
+  return out.sort();
 }
 
 /** A rect mark around `box`, `margin` units clear of it on every side. */
