@@ -37,6 +37,10 @@ Dense layouts can require a fresh full route to verify quality.
    change it to x=140 y=60"). Apply the fix, or remove the refinement, and run `check` again
    until no conflict is left. A conflict with no line means layout could not avoid it: move the
    boxes apart with `near`, or split the group.
+   `[empty-group]` is a group nothing names with `in=`, so it draws as an empty frame.
+   `[indent-ignored]` is an indented `node` or `group` line under a `group` line with no `in=`:
+   indentation means nothing, so add the `in=` the message names. `format` keeps that
+   indentation until you do.
    Check several files at once with `check a.draft b.draft` or a folder (one line per file;
    exit 1 if any fails), and add `--quiet` to leave out `info` notes. Every command has `--help`.
    When a box sits in an odd place, `check --hints` shows each refinement's target with its raw

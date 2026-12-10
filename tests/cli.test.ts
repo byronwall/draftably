@@ -78,6 +78,30 @@ describe('cli', () => {
   });
 });
 
+describe('indented members', () => {
+  // The repro from draftably#856: members indented as in YAML, none with in=.
+  const source =
+    'group callers "Who calls it"\n  node a "A"\n  node b "B"\nnode c "C"\nedge e1 a -> c\nedge e2 b -> c\n';
+
+  it('warns on the empty group and each ignored indent, and format keeps the indentation', async () => {
+    const file = write('indent.draft', source);
+    const { code, out } = await run('check', file);
+    expect(code).toBe(0);
+    expect(out).toContain(
+      'line 1: Group callers has no members. Add in=callers to the nodes that belong in it. [empty-group]',
+    );
+    expect(out).toContain(
+      'line 2: Indentation means nothing; add in=callers to put a in group callers. [indent-ignored]',
+    );
+    expect(out).toContain('Warnings: 3 nodes, 1 group, 2 connections.');
+    await run('format', file, '--write');
+    expect(fs.readFileSync(file, 'utf8')).toBe(source);
+    // Once the line says in=, the indentation has nothing left to say.
+    await run('set', file, 'a', 'in=callers');
+    expect(fs.readFileSync(file, 'utf8')).toContain('\nnode a "A" in=callers\n  node b "B"\n');
+  });
+});
+
 describe('check --metrics', () => {
   it('prints what vary measures and reads --fit without taking it for a file', async () => {
     const { code, out } = await run('check', good, '--metrics', '--fit', 'tall');

@@ -86,6 +86,12 @@ export interface Statement {
    * holding only `TAG`, are kept verbatim. The statement spans all of them.
    */
   body?: HereBody;
+  /**
+   * An indented `node` or `group` line with no `in=` under a `group` line: the author likely meant
+   * it as a member of `under`. `check` warns, and printing keeps the indentation `text` so the
+   * sign of what was meant is not formatted away.
+   */
+  indented?: { text: string; under: string };
 }
 
 export interface HereBody {
@@ -219,7 +225,25 @@ export function readSource(source: string): SourceDoc {
     }
     lines.push(statementOf(tokens, columns, comment, line, body));
   }
+  markIndented(lines, texts);
   return { lines };
+}
+
+/**
+ * Set `indented` on the lines that read as members of a group but are not. A group holds the
+ * lines indented further than it, up to the next line that is not.
+ */
+function markIndented(lines: SourceLine[], texts: string[]) {
+  const open: Array<{ indent: number; id: string }> = [];
+  for (const s of lines) {
+    if (s.kind !== 'statement') continue;
+    const text = /^\s*/.exec(texts[s.line - 1])![0];
+    while (open.length && open.at(-1)!.indent >= text.length) open.pop();
+    if (s.command !== 'node' && s.command !== 'group') continue;
+    if (open.length && !s.attrs.some(([k]) => k === 'in'))
+      s.indented = { text, under: open.at(-1)!.id };
+    if (s.command === 'group' && s.args[0]) open.push({ indent: text.length, id: s.args[0].value });
+  }
 }
 
 function statementOf(
@@ -273,14 +297,17 @@ export function printStatement(s: Statement): string {
     ...s.attrs.map(([k, v]) => k + '=' + printWord(v, bare)),
     ...(s.body ? ['<<' + s.body.tag] : []),
   ];
-  const head = parts.join(' ') + (s.comment ? ' ' + s.comment : '');
+  // Indentation stays only while it still says something `in=` does not.
+  const indent = s.attrs.some(([k]) => k === 'in') ? '' : (s.indented?.text ?? '');
+  const head = indent + parts.join(' ') + (s.comment ? ' ' + s.comment : '');
   // The body and its closing line print exactly as written.
   return s.body ? [head, ...s.body.lines, s.body.close].join('\n') : head;
 }
 
 /**
  * Print source consistently: one space between words, no indentation, at most one blank line in a
- * row, and a final newline. Comments and statement order are kept.
+ * row, and a final newline. Comments and statement order are kept, and so is the indentation of a
+ * line `check` warns `indent-ignored` about.
  */
 export function printSource(doc: SourceDoc): string {
   const out: string[] = [];
@@ -1616,7 +1643,30 @@ export function parseModel(source: string | SourceDoc, files?: CodeFiles): Model
     if (l.algorithm === 'timeline')
       for (const o of m.objects) if (o.type === 'group' && o.parent === l.scope) o.frame = 'none';
   validateReferences(m);
+  warnMembership(doc, m);
   return m;
+}
+
+/** Groups that draw as empty frames, and indented lines that were likely meant to fill one. */
+function warnMembership(doc: SourceDoc, m: Model) {
+  const filled = new Set(m.objects.map(o => o.parent));
+  for (const s of doc.lines) {
+    if (s.kind !== 'statement') continue;
+    const warn = (code: string, message: string) =>
+      m.warnings.push({ code, message, line: s.line });
+    const id = s.args[0]?.value;
+    if (s.indented)
+      warn(
+        'indent-ignored',
+        `Indentation means nothing; add in=${s.indented.under} to put ${id} in group ${s.indented.under}.`,
+      );
+    // A `<<TAG` body lists a group's members itself.
+    if (s.command === 'group' && !s.body && !filled.has(id))
+      warn(
+        'empty-group',
+        `Group ${id} has no members. Add in=${id} to the nodes that belong in it.`,
+      );
+  }
 }
 
 /**
