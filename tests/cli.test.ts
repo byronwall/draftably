@@ -150,7 +150,7 @@ describe('vary', () => {
 });
 
 describe('vary --out', () => {
-  it('prints an Apply command that works as printed', async () => {
+  it('prints an Apply command that works as printed, and no rewrite touches an export', async () => {
     const file = write(
         'apply/chain.draft',
         fs.readFileSync('docs/intent/diagram-quality/issues/i601-straight-chain/v0.draft', 'utf8'),
@@ -164,6 +164,22 @@ describe('vary --out', () => {
     const applied = await run(...command.split(' '));
     expect(applied.code).toBe(0);
     expect(applied.out).toContain('Applied v1');
+    // Data loss: these commands read the source inside a PDF and wrote that text over the PDF.
+    const pdf = path.join(dir, 'apply/chain.pdf');
+    expect((await run('pdf', file, '-o', pdf)).code).toBe(0);
+    const bytes = fs.readFileSync(pdf);
+    for (const args of [
+      ['vary', pdf, '--apply', 'v1', '--out', path.join(dir, 'apply/out')],
+      ['format', pdf, '--write'],
+      ['set', pdf, 'a', 'label=Z'],
+      ['rm', pdf, 'a'],
+      ['mv', pdf, 'a', 'z'],
+    ]) {
+      const refused = await run(...args);
+      expect(refused.out).toContain(`${pdf} is an export.`);
+      expect(refused.code).toBe(1);
+      expect(fs.readFileSync(pdf).equals(bytes)).toBe(true);
+    }
   });
 });
 

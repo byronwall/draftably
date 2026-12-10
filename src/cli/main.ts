@@ -272,6 +272,17 @@ function editDistance(a: string, b: string) {
 }
 
 /**
+ * Refuse a command that rewrites its input when the input is an export. `read` gives the source
+ * inside a PNG, SVG or PDF, and writing that text back would destroy the file.
+ */
+function refuseExport(command: string, file: string) {
+  if (/\.pdf(#|$)/i.test(file) || isImageName(file))
+    throw new UsageError(
+      `${command} rewrites a .draft file, and ${file} is an export. Run draftably extract ${file} --write <name>.draft, then edit that.`,
+    );
+}
+
+/**
  * Whether `file` is a `.draft` file on disk, the only input whose `src=` lines read files. The
  * test is on the path `read` opens and its kind, not on the label: a PDF's source is named
  * `x.pdf#name.draft`, and that label ends in `.draft` too.
@@ -720,8 +731,7 @@ export async function main(argv: string[]): Promise<number> {
         }
         const formatted = formatSource(source);
         if (flag('--write')) {
-          if (isImageName(file!))
-            throw new UsageError('format --write rewrites a .draft file only.');
+          refuseExport('format --write', file!);
           fs.writeFileSync(path.resolve(file), formatted);
           console.log(`Formatted ${file}.`);
         } else process.stdout.write(formatted);
@@ -856,7 +866,7 @@ export async function main(argv: string[]): Promise<number> {
         const { applyVariant, runVary, savedVariant } = await import('./vary');
         const { FITS, parseTry } = await import('./variants');
         if (pick) {
-          if (isImageName(file!)) throw new UsageError('vary --apply rewrites a .draft file only.');
+          refuseExport('vary --apply', file!);
           const done = applyVariant(file!, source, pick, out);
           console.log(done.changes.length ? `Applied ${done.id}:\n${done.text}` : done.text);
           if (!done.changes.length) return 0;
@@ -905,7 +915,8 @@ export async function main(argv: string[]): Promise<number> {
       case 'set':
       case 'rm':
       case 'mv': {
-        if (!file || isImageName(file)) throw new UsageError(`${command} rewrites a .draft file.`);
+        if (!file) throw new UsageError(`${command} rewrites a .draft file.`);
+        refuseExport(command, file);
         const { removeIds, renameId, setFields, slidesShowing } = await import('./edit');
         const source = await read(file),
           args = rest.filter(a => !a.startsWith('--'));
