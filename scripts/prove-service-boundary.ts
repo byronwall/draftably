@@ -330,7 +330,7 @@ const report = (over: object = {}) => ({
   version: '0.0.1',
   layout: 'same',
   // The sender's editor drew `web` far from where a fresh draw puts it.
-  drawn: { by: 'editor', boxes: { web: [5000, 5000, 120, 40] }, lines: {} },
+  drawn: { by: 'editor', boxes: { web: [5000, 5000, 120, 40] }, lines: {}, labels: {} },
   ...over,
 });
 const send = async (body: object | string) => {
@@ -360,10 +360,14 @@ const refused: [string, object | string, number][] = [
   ['a Mermaid source', report({ source: mermaid }), 400],
   ['a source over 64 KB', report({ source: huge }), 400],
   ['a body over 256 KB', report({ note: pad }), 413],
-  ['a drawing from an unknown path', report({ drawn: { by: 'figma', boxes: {}, lines: {} } }), 400],
+  [
+    'a drawing from an unknown path',
+    report({ drawn: { by: 'figma', boxes: {}, lines: {}, labels: {} } }),
+    400,
+  ],
   [
     'a drawn box of three numbers',
-    report({ drawn: { by: 'cli', boxes: { a: [1, 2, 3] }, lines: {} } }),
+    report({ drawn: { by: 'cli', boxes: { a: [1, 2, 3] }, lines: {}, labels: {} } }),
     400,
   ],
 ];
@@ -478,7 +482,7 @@ assert.ok(marked.details.drawn_with);
 assert.deepEqual(marked.details.marks, report().marks);
 assert.equal(marked.details.sender_drawing.by, 'editor');
 assert.ok(marked.details.sender_drawing.differs_from_this_draw.includes('web'));
-assert.deepEqual(marked.details.sender_drawing.sent.web, [5000, 5000, 120, 40]);
+assert.deepEqual(marked.details.sender_drawing.sent.web, { box: [5000, 5000, 120, 40] });
 assert.ok(!marked.png.equals((await picture(bare)).png), 'the marks are drawn on the PNG');
 if (process.env.PROOF_OUT) fs.writeFileSync(`${process.env.PROOF_OUT}/get-report.png`, marked.png);
 

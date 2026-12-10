@@ -15,8 +15,15 @@ import {
 import { renderSvg } from '../runtime/render';
 import type { Geometry } from '../runtime/geometry';
 
-/** The source a report holds, what was done to its words, the sender's drawing and marks. */
-export type Copy = Pick<ReportBody, 'source' | 'layout' | 'drawn'> & { marks?: Mark[] };
+/**
+ * The source a report holds, what was done to its words, the sender's drawing and marks. A page
+ * that hides the words again also carries whether ids were kept and the note typed so far.
+ */
+export type Copy = Pick<ReportBody, 'source' | 'layout' | 'drawn'> & {
+  marks?: Mark[];
+  keptIds?: boolean;
+  note?: string;
+};
 
 /** The layout path `garble` checks a hidden copy with: the CLI's, which the page and service use. */
 export const CHECKED_WITH = 'CLI layout';

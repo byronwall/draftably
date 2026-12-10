@@ -49,8 +49,13 @@ export function Review(props: {
   /** Why a file dropped or pasted over this report did not open. */
   refused: string;
   onReset: () => void;
-  /** Whether ids stay as written, when this page hid the words and can hide them again. */
-  keepIds?: { on: boolean; set: (on: boolean, marks: Mark[]) => void };
+  /** A new copy of the same diagram is being made: nothing may be sent from this one. */
+  pending?: boolean;
+  /**
+   * Hide the words again with ids kept or not, carrying the marks and note over. Only when this
+   * page hid the words itself.
+   */
+  rehide?: (keepIds: boolean, carry: { marks: Mark[]; note: string }) => void;
 }) {
   const [drawing] = createResource(
     () => props.copy.source,
@@ -71,7 +76,8 @@ export function Review(props: {
   const [picked, setPicked] = createSignal(-1);
   const [shape, setShape] = createSignal<Mark | null>(null);
   const [typing, setTyping] = createSignal<Point | null>(null);
-  const [note, setNote] = createSignal('');
+  // eslint-disable-next-line solid/reactivity
+  const [note, setNote] = createSignal(props.copy.note ?? '');
   const [state, setState] = createSignal<'editing' | 'sending' | 'sent'>('editing');
   const [problem, setProblem] = createSignal('');
   const [reportId, setReportId] = createSignal('');
@@ -411,17 +417,22 @@ export function Review(props: {
         <h1>This is exactly what we receive.</h1>
         <p>
           {NOTES[props.copy.layout]}
-          {props.keepIds?.on ? ' Your ids stay as you wrote them.' : ''} Your marks and note are
+          {props.copy.keptIds ? ' Your ids stay as you wrote them.' : ''} Your marks and note are
           sent as you write them, so leave private words out.
         </p>
-        <Show when={props.keepIds}>
-          {keep => (
+        <Show when={props.rehide}>
+          {rehide => (
             <label class="report-keep">
               <input
                 type="checkbox"
-                checked={keep().on}
-                disabled={locked()}
-                onChange={e => keep().set(e.currentTarget.checked, marks())}
+                // What the copy on screen was hidden with: Send sends that copy.
+                checked={!!props.copy.keptIds}
+                disabled={locked() || props.pending}
+                onChange={e => {
+                  const on = e.currentTarget.checked;
+                  e.currentTarget.checked = !!props.copy.keptIds;
+                  rehide()(on, { marks: marks(), note: note() });
+                }}
               />
               Keep IDs (they may hold private words)
             </label>
@@ -458,7 +469,7 @@ export function Review(props: {
             <button
               type="button"
               class="tool primary"
-              disabled={state() === 'sending' || !drawing()}
+              disabled={state() === 'sending' || !drawing() || props.pending}
               onClick={() => void send()}
             >
               Send report

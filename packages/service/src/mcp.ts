@@ -241,7 +241,14 @@ function reportTools(mcp: McpServer, env: ReportEnv) {
                 by: sent.by,
                 differs_from_this_draw: differs,
                 sent: Object.fromEntries(
-                  (differs ?? []).map(id => [id, sent.boxes[id] ?? sent.lines[id] ?? null]),
+                  (differs ?? []).map(id => [
+                    id,
+                    {
+                      ...(sent.boxes[id] ? { box: sent.boxes[id] } : {}),
+                      ...(sent.lines[id] ? { line: sent.lines[id] } : {}),
+                      ...(sent.labels[id] ? { label: sent.labels[id] } : {}),
+                    },
+                  ]),
                 ),
               }
             : null,

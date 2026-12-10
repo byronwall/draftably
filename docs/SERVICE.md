@@ -117,11 +117,11 @@ share.
 | `note`    | At most 2,000 characters; may be empty.                                                      |
 | `version` | The sender's draftably version, at most 64 characters.                                       |
 | `layout`  | `same` or `changed` (garbled text that lays out like the original, or not), or `original`.   |
-| `drawn`   | Optional. What the sender's side drew, under the report's ids: `{by, boxes, lines}`. `by` is |
-|           | `cli` or `editor`; `boxes` maps each node and group id to `[x, y, w, h]`; `lines` maps each  |
-|           | edge id to its points `[x1, y1, x2, y2, …]`. At most 4,000 boxes and lines, 24,000 numbers,  |
-|           | ids of 200 characters. Numbers and ids only: the client leaves out any item whose new id     |
-|           | holds a word the hidden source does not.                                                     |
+| `drawn`   | Optional. What the sender's side drew, under the report's ids: `{by, boxes, lines, labels}`. |
+|           | `by` is `cli` or `editor`; `boxes` maps each node and group id to `[x, y, w, h]`; `lines`    |
+|           | maps each edge id to its points `[x1, y1, x2, y2, …]`; `labels` maps each edge id to its     |
+|           | label's box. At most 4,000 items, 24,000 numbers, ids of 200 characters. Numbers and ids     |
+|           | only: the client leaves out any item whose new id holds a word the hidden source does not.   |
 
 It answers `201 {"id"}`, and the page and `report --send` show that ID (`Sent: <id>`). A refusal is `{"error": "<message>"}`, text and not the REST error object:
 400 for a bad shape or a source that does not compile, 404 when off, 413 over 256 KB, 429 over a

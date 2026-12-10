@@ -22,7 +22,7 @@ export const DRAWN_BY = ['cli', 'editor'] as const;
 
 /**
  * What the sender's side drew, under the report's ids: each node's and group's box `[x, y, w, h]`,
- * and each line's points `[x1, y1, x2, y2, …]`, in the drawing's units. Triage compares it with a
+ * each line's points `[x1, y1, x2, y2, …]` and each line label's box, in the drawing's units. Triage compares it with a
  * fresh draw of `source`: a bug in the sender's layout path, or one keyed on ids the hidden copy
  * renamed, shows as a difference. Numbers and ids only: no text.
  */
@@ -30,7 +30,10 @@ export type Drawn = {
   by: (typeof DRAWN_BY)[number];
   boxes: Record<string, number[]>;
   lines: Record<string, number[]>;
+  labels: Record<string, number[]>;
 };
+
+const KEYS = ['boxes', 'lines', 'labels'] as const;
 
 export type ReportBody = {
   source: string;
@@ -51,7 +54,7 @@ export const REPORT_LIMITS = {
   version: 64,
   /** The farthest a mark's number may be from 0: a rasterizer need not draw anything larger. */
   coordinate: 1_000_000,
-  /** The sender's drawing: boxes and lines in all, numbers in all, and an id's length. */
+  /** The sender's drawing: boxes, lines and labels in all, numbers in all, and an id's length. */
   drawnItems: 4000,
   drawnNumbers: 24_000,
   drawnId: 200,
@@ -91,12 +94,12 @@ function checkMark(mark: unknown): Mark | string {
 
 /** `drawn` as a sender's drawing with only its own fields, or the reason it is not one. */
 function checkDrawn(drawn: unknown): Drawn | string {
-  const bad = 'drawn must hold by, boxes and lines.';
+  const bad = 'drawn must hold by, boxes, lines and labels.';
   if (!record(drawn) || !DRAWN_BY.includes(drawn.by as Drawn['by'])) return bad;
-  const out: Drawn = { by: drawn.by as Drawn['by'], boxes: {}, lines: {} };
+  const out: Drawn = { by: drawn.by as Drawn['by'], boxes: {}, lines: {}, labels: {} };
   let items = 0,
     numbers = 0;
-  for (const key of ['boxes', 'lines'] as const) {
+  for (const key of KEYS) {
     const all = drawn[key];
     if (!record(all)) return bad;
     for (const [id, nums] of Object.entries(all)) {
@@ -104,19 +107,19 @@ function checkDrawn(drawn: unknown): Drawn | string {
         return `A drawn id holds 1 to ${REPORT_LIMITS.drawnId} characters.`;
       if (
         !Array.isArray(nums) ||
-        (key === 'boxes' ? nums.length !== 4 : nums.length % 2 || !nums.length) ||
+        (key === 'lines' ? nums.length % 2 || !nums.length : nums.length !== 4) ||
         !nums.every(v => typeof v === 'number' && Math.abs(v) <= REPORT_LIMITS.coordinate)
       )
-        return key === 'boxes'
-          ? 'A drawn box is four numbers: x, y, w, h.'
-          : 'A drawn line is pairs of numbers.';
+        return key === 'lines'
+          ? 'A drawn line is pairs of numbers.'
+          : 'A drawn box or label is four numbers: x, y, w, h.';
       items++;
       numbers += nums.length;
       out[key][id] = nums as number[];
     }
   }
   if (items > REPORT_LIMITS.drawnItems || numbers > REPORT_LIMITS.drawnNumbers)
-    return `A drawing holds at most ${REPORT_LIMITS.drawnItems} boxes and lines, and ${REPORT_LIMITS.drawnNumbers} numbers.`;
+    return `A drawing holds at most ${REPORT_LIMITS.drawnItems} boxes, lines and labels, and ${REPORT_LIMITS.drawnNumbers} numbers.`;
   return out;
 }
 
@@ -158,11 +161,13 @@ export function checkReport(body: unknown): ReportBody | string {
   return report;
 }
 
-/** The boxes and lines a drawing holds, as `Geometry` (runtime/geometry.ts) gives them. */
+type Box = { x: number; y: number; width: number; height: number };
+
+/** The boxes, lines and labels a drawing holds, as `Geometry` (runtime/geometry.ts) gives them. */
 export interface DrawnGeometry {
-  nodes: Record<string, { x: number; y: number; width: number; height: number }>;
-  groups: Record<string, { x: number; y: number; width: number; height: number }>;
-  edges: Record<string, { points: ReadonlyArray<{ x: number; y: number }> }>;
+  nodes: Record<string, Box>;
+  groups: Record<string, Box>;
+  edges: Record<string, { points: ReadonlyArray<{ x: number; y: number }>; label?: Box | null }>;
 }
 
 const tenth = (v: number) => Math.round(v * 10) / 10;
@@ -176,14 +181,17 @@ export function drawnOf(
   by: Drawn['by'],
   rename: (id: string) => string | null,
 ): Drawn | null {
-  const out: Drawn = { by, boxes: {}, lines: {} };
+  const out: Drawn = { by, boxes: {}, lines: {}, labels: {} };
   for (const [id, b] of [...Object.entries(geo.groups), ...Object.entries(geo.nodes)]) {
     const name = rename(id);
     if (name) out.boxes[name] = [b.x, b.y, b.width, b.height].map(tenth);
   }
   for (const [id, e] of Object.entries(geo.edges)) {
     const name = rename(id);
-    if (name && e.points.length) out.lines[name] = e.points.flatMap(p => [tenth(p.x), tenth(p.y)]);
+    if (!name) continue;
+    if (e.points.length) out.lines[name] = e.points.flatMap(p => [tenth(p.x), tenth(p.y)]);
+    if (e.label)
+      out.labels[name] = [e.label.x, e.label.y, e.label.width, e.label.height].map(tenth);
   }
   return typeof checkDrawn(out) === 'string' ? null : out;
 }
@@ -194,13 +202,13 @@ export function drawnOf(
  * collapsed group). A difference under one unit is the same place.
  */
 export function drawnDiff(sent: Drawn, here: Drawn): string[] {
-  const out: string[] = [];
-  for (const key of ['boxes', 'lines'] as const)
+  const out = new Set<string>();
+  for (const key of KEYS)
     for (const [id, x] of Object.entries(sent[key])) {
       const y = here[key][id];
-      if (!y || x.length !== y.length || x.some((v, i) => Math.abs(v - y[i]) >= 1)) out.push(id);
+      if (!y || x.length !== y.length || x.some((v, i) => Math.abs(v - y[i]) >= 1)) out.add(id);
     }
-  return out.sort();
+  return [...out].sort();
 }
 
 /** A rect mark around `box`, `margin` units clear of it on every side. */
@@ -224,11 +232,11 @@ const SENT = '#2563eb';
 export function drawnSvg(drawn: Drawn, ids: string[]) {
   const parts: string[] = [];
   for (const id of ids) {
-    const b = drawn.boxes[id];
-    if (b)
-      parts.push(
-        `<rect x="${num(b[0])}" y="${num(b[1])}" width="${num(b[2])}" height="${num(b[3])}" fill="none" stroke="${SENT}" stroke-width="2" stroke-dasharray="6 4"/>`,
-      );
+    for (const b of [drawn.boxes[id], drawn.labels[id]])
+      if (b)
+        parts.push(
+          `<rect x="${num(b[0])}" y="${num(b[1])}" width="${num(b[2])}" height="${num(b[3])}" fill="none" stroke="${SENT}" stroke-width="2" stroke-dasharray="6 4"/>`,
+        );
     const l = drawn.lines[id];
     if (l)
       parts.push(

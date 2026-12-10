@@ -43,11 +43,13 @@ describe('checkReport', () => {
       { source: ' ' },
       { note: undefined },
       { layout: 'moved' },
-      { drawn: { by: 'figma', boxes: {}, lines: {} } },
-      { drawn: { by: 'cli', boxes: { a: [0, 0, 1] }, lines: {} } },
-      { drawn: { by: 'cli', boxes: {}, lines: { e: [0, 0, 1] } } },
-      { drawn: { by: 'cli', boxes: { ['x'.repeat(201)]: [0, 0, 1, 1] }, lines: {} } },
-      { drawn: { by: 'cli', boxes: {}, lines: { e: [0, 'a'] } } },
+      { drawn: { by: 'figma', boxes: {}, lines: {}, labels: {} } },
+      { drawn: { by: 'cli', boxes: {}, lines: {} } },
+      { drawn: { by: 'cli', boxes: { a: [0, 0, 1] }, lines: {}, labels: {} } },
+      { drawn: { by: 'cli', boxes: {}, lines: { e: [0, 0, 1] }, labels: {} } },
+      { drawn: { by: 'cli', boxes: {}, lines: {}, labels: { e: [0, 0, 1, 1, 1] } } },
+      { drawn: { by: 'cli', boxes: { ['x'.repeat(201)]: [0, 0, 1, 1] }, lines: {}, labels: {} } },
+      { drawn: { by: 'cli', boxes: {}, lines: { e: [0, 'a'] }, labels: {} } },
       // Past the numbers a drawing may hold, though each line is fine.
       {
         drawn: {
@@ -56,6 +58,7 @@ describe('checkReport', () => {
           lines: Object.fromEntries(
             Array.from({ length: 13 }, (_, i) => [`e${i}`, Array(2000).fill(1)]),
           ),
+          labels: {},
         },
       },
     ];
@@ -64,7 +67,12 @@ describe('checkReport', () => {
   });
 
   it('keeps a drawing with only its own fields', () => {
-    const drawn = { by: 'editor', boxes: { a: [0, 0, 10, 10] }, lines: { e: [0, 0, 5, 5] } };
+    const drawn = {
+      by: 'editor',
+      boxes: { a: [0, 0, 10, 10] },
+      lines: { e: [0, 0, 5, 5] },
+      labels: { e: [1, 1, 3, 2] },
+    };
     expect(check({ drawn: { ...drawn, label: 'Otter' } })).toEqual({ ...report, drawn });
     expect(check({ drawn: null })).toEqual(report);
   });
@@ -100,12 +108,17 @@ describe('drawnDiff', () => {
       by: 'editor',
       boxes: { a: [0, 0, 10, 10], b: [5, 5, 1, 1] },
       lines: { e: [0, 0, 9, 9] },
+      labels: { e: [1, 1, 4, 2] },
     };
     const b: Drawn = {
       by: 'cli',
       boxes: { a: [0.6, 0, 10, 10], b: [6, 5, 1, 1], c: [0, 0, 1, 1] },
       lines: {},
+      labels: {},
     };
     expect(drawnDiff(a, b)).toEqual(['b', 'e']);
+    // A label that moved names its line, though the line stayed.
+    const moved = { ...a, labels: { e: [1, 30, 4, 2] } };
+    expect(drawnDiff(moved, { ...a, by: 'cli' })).toEqual(['e']);
   });
 });
