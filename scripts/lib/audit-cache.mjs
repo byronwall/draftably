@@ -1,12 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-/** Report files a compare run writes; a run that doesn't write one removes the stale copy. */
+/** Report files a compare run writes; a published run that doesn't write one removes the stale copy. */
 const REPORTS = ['compare.md', 'coverage.md', 'review.html', 'review.pdf'];
-
-export function clearReports(outDir) {
-  for (const name of REPORTS) fs.rmSync(path.join(outDir, name), { force: true });
-}
 
 export async function baselineCache(dir, render, load) {
   const valid = () => {

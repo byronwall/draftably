@@ -6,14 +6,13 @@ import path from 'node:path';
 import {
   assertResults,
   baselineCache,
-  clearReports,
   publishRun,
   runDir,
   selectedInputs,
   unknownSlugs,
 } from '../scripts/lib/audit-cache.mjs';
 
-test('failed base removes stale reports and invalid cache; retry rerenders', async () => {
+test('failed base removes invalid cache; retry rerenders', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'audit-cache-test-'));
   const cache = path.join(dir, 'cache');
   const load = at => JSON.parse(fs.readFileSync(path.join(at, 'metrics.json'), 'utf8'));
@@ -23,11 +22,6 @@ test('failed base removes stale reports and invalid cache; retry rerenders', asy
     fs.writeFileSync(path.join(cache, 'metrics.json'), JSON.stringify(metrics));
   };
   try {
-    fs.writeFileSync(path.join(dir, 'compare.md'), 'old success');
-    fs.writeFileSync(path.join(dir, 'coverage.md'), 'old coverage');
-    clearReports(dir);
-    assert.equal(fs.existsSync(path.join(dir, 'compare.md')), false);
-    assert.equal(fs.existsSync(path.join(dir, 'coverage.md')), false);
     // A drawing that fails to render passes the result check, so the error names it and its cause.
     await assert.rejects(
       baselineCache(

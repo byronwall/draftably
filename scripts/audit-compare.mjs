@@ -32,7 +32,6 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
   assertResults,
   baselineCache,
-  clearReports,
   publishRun,
   runDir,
   selectedInputs,
@@ -74,7 +73,6 @@ if (args.length) {
   process.exit(1);
 }
 
-clearReports(publishDir);
 const outDir = runDir(publishDir);
 // A run that gets past its arguments publishes what it wrote even when it fails, so its logs
 // sit where its messages point; one that stops on its arguments leaves the last results alone.
