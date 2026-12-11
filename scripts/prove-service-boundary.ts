@@ -349,7 +349,8 @@ assert.equal(kept.id, first.body.id);
 assert.equal(kept.source, report().source);
 assert.deepEqual(JSON.parse(kept.marks), report().marks);
 assert.deepEqual(JSON.parse(kept.drawn), report().drawn);
-assert.deepEqual([kept.state, kept.cause, kept.layout], ['new', null, 'same']);
+assert.deepEqual([kept.state, kept.layout], ['new', 'same']);
+assert.equal(svc.sql(`SELECT count(*) AS n FROM report_causes`)[0].n, 0);
 assert.match(kept.ip_hash, /^[0-9a-f]{16}$/);
 
 const refused: [string, object | string, number][] = [
@@ -527,10 +528,46 @@ assert.deepEqual(states(), [
   { state: 'new', n: 2 },
 ]);
 await call('set_state', { report: bare, state: 'new' });
-assert.equal(svc.sql(`SELECT cause FROM reports WHERE id = '${bare}'`)[0].cause, null);
+assert.equal(svc.sql(`SELECT count(*) AS n FROM report_causes WHERE report = '${bare}'`)[0].n, 0);
 await fails('set_state', { report: bare, state: 'grouped' }, /no cause/);
 await fails('set_state', { cause: cause.id, state: 'new' }, /cause is/);
 await fails('get_report', { id: '000000000000' }, /No report/);
+
+// A report may name two problems: it is in two causes, and fixed only when both are.
+const second = await said('group_reports', { report_ids: [first.body.id], title: 'Arrow detours' });
+assert.equal(second.added, 1);
+assert.equal(
+  (await said('group_reports', { report_ids: [first.body.id], cause: second.id })).added,
+  0,
+  'a repeat adds nothing',
+);
+const both = (await picture(first.body.id!)).details;
+assert.deepEqual(
+  both.causes.map((c: { id: string }) => c.id),
+  [cause.id, second.id],
+  'grouping adds a cause and keeps the first',
+);
+assert.equal(both.state, 'grouped', 'a new open cause reopens a fixed report');
+const inSecond = (await said('list_reports', { cause: second.id })).reports;
+assert.deepEqual(
+  inSecond.map((r: { id: string; causes: string[] }) => [r.id, r.causes]),
+  [[first.body.id, [cause.id, second.id]]],
+  'list_reports shows every cause of a report, and filters by any of them',
+);
+const twice = await html(one);
+assert.ok(twice.includes('Boxes overlap &lt;b&gt;') && twice.includes('Arrow detours'));
+await fails('set_state', { report: first.body.id, state: 'fixed' }, new RegExp(second.id));
+await call('set_state', { cause: cause.id, state: 'fixed' });
+assert.equal((await picture(first.body.id!)).details.state, 'grouped', 'one open cause is enough');
+const closing = await call('set_state', { cause: second.id, state: 'fixed' });
+assert.match(closing.content[0].text!, /1 fixed/);
+assert.equal((await picture(first.body.id!)).details.state, 'fixed');
+await call('set_state', { report: first.body.id, state: 'new' });
+assert.equal(
+  svc.sql(`SELECT count(*) AS n FROM report_causes WHERE report = '${first.body.id}'`)[0].n,
+  0,
+  'a report set to new leaves all its causes',
+);
 
 // A source this version no longer draws still reads, with why.
 svc.sql(`UPDATE reports SET source = 'node a "unclosed' WHERE id = '${bare}'`);
@@ -540,6 +577,32 @@ assert.ok(JSON.parse(old.content[0].text!).draw_error);
 assert.match(await html(`/account/reports/${bare}`), /does not draw this source/);
 console.log(
   'Triage: list, PNG with marks, 2 reports into 1 cause, issue linked and shown on the page, states set; an undrawable report still reads.',
+);
+
+// Migration 0009 runs before the new Worker starts, so for a few seconds the old Worker still writes
+// `reports.cause` alone: group_reports sets it, a report set to new clears it. These are its two
+// statements. The new Worker reads only report_causes, which the triggers in 0009 keep in step.
+svc.sql(`INSERT INTO causes (id, title) VALUES ('oldcause', 'From the old Worker')`);
+svc.sql(`UPDATE reports SET cause = 'oldcause', state = 'grouped' WHERE id = '${bare}'`);
+const grouped = await said('list_reports', { cause: 'oldcause' });
+assert.deepEqual(
+  grouped.reports.map((r: { id: string; state: string; causes: string[] }) => [
+    r.id,
+    r.state,
+    r.causes,
+  ]),
+  [[bare, 'grouped', ['oldcause']]],
+  'a group by the old Worker shows',
+);
+svc.sql(`UPDATE reports SET state = 'new', cause = NULL WHERE id = '${bare}'`);
+assert.equal(
+  (await said('list_reports', { cause: 'oldcause' })).total,
+  0,
+  'a reset by the old Worker shows',
+);
+svc.sql(`DELETE FROM causes WHERE id = 'oldcause'`);
+console.log(
+  'Deploy window: the old Worker grouping a report, then resetting it, reads the same through the new Worker.',
 );
 
 // Deleting a report must delete its text: the call history keeps a report tool's ids and sizes.

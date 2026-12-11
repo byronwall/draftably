@@ -137,16 +137,22 @@ report tools only for an admin, and answers 403 when anyone else calls one by na
 
 | Tool            | Does                                                                             |
 | --------------- | -------------------------------------------------------------------------------- |
-| `list_reports`  | The newest 50 by state or cause, with counts and causes. No offset: list again.  |
+| `list_reports`  | The newest 50 by state or cause, with counts and causes. Each report lists all   |
+|                 | its cause ids. No offset: list again.                                            |
 | `get_report`    | A PNG with the marks drawn, the source, marks, note, app, versions and layout.   |
 |                 | `sender_drawing` names the ids the sender's side drew elsewhere than this draw,  |
 |                 | with the sent box or line of each; the PNG outlines them in dashed blue.         |
-| `group_reports` | Puts up to 100 reports into a new cause (`title`) or an existing one.            |
+| `group_reports` | Adds a new cause (`title`) or an existing one to up to 100 reports. A report     |
+|                 | keeps the causes it has, so one that names two problems is in two causes.        |
 | `link_issue`    | Records a cause's issue URL (`https` only). The service never creates an issue.  |
 | `set_state`     | `new`, `grouped`, `fixed` or `wontfix` for a report, or a cause and its reports. |
+|                 | A report is `fixed` only when every one of its causes is.                        |
 
-A report set to `new` leaves its cause. Grouping more reports into a `fixed` cause leaves the cause
-as it is, so a repeat after a fix is visible. A report is private: it has no share link, and only
+A report set to `new` leaves all its causes. Grouping more reports into a `fixed` cause leaves the
+cause as it is, and the reports `grouped`, so a repeat after a fix is visible. A cause that is set
+gives each of its reports a state by one rule: `grouped` while any of the report's causes is open,
+`fixed` only when every one is fixed, otherwise `wontfix`. Setting a report `fixed` by hand is
+refused while one of its causes is open. A report is private: it has no share link, and only
 its id, sizes and counts are logged. Nothing deletes reports. To delete one, run in
 `packages/service`:
 
@@ -317,6 +323,7 @@ D1 database `draftably-service`; the schema is in
 | `mcp_calls`       | MCP tool calls: arguments and reply; ids and sizes for reports.          |
 | `reports`         | Diagram reports: source, marks, note, drawing, versions, state, IP hash. |
 | `causes`          | What reports have in common: a title, an issue URL and a state.          |
+| `report_causes`   | Which causes each report is in: a report may be in several.              |
 
 Nothing deletes old `mcp_calls`, `shares` or `reports` rows.
 

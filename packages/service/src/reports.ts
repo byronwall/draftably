@@ -166,7 +166,8 @@ export interface ReportRow {
   id: string;
   created: string;
   state: State;
-  cause: string | null;
+  /** Ids of every cause the report is in, oldest first. */
+  causes: string[];
   layout: ReportBody['layout'];
   version: string;
   /** The app that made the report and its release, such as `cli 0.25.0`; null from older senders. */
@@ -183,57 +184,67 @@ export async function listReports(
   db: D1Database,
   filter: { state?: State; cause?: string; limit: number; offset: number },
 ) {
-  const where = `WHERE (?1 IS NULL OR state = ?1) AND (?2 IS NULL OR cause = ?2)`;
+  const where = `WHERE (?1 IS NULL OR state = ?1) AND (?2 IS NULL OR EXISTS
+    (SELECT 1 FROM report_causes rc WHERE rc.report = reports.id AND rc.cause = ?2))`;
   const match = [filter.state ?? null, filter.cause ?? null] as const;
   const [rows, total, states, causes] = await db.batch([
     db
       .prepare(
-        `SELECT id, created, state, cause, layout, version, app, note,
-                json_array_length(marks) AS marks
+        `SELECT id, created, state, layout, version, app, note, json_array_length(marks) AS marks,
+                (SELECT json_group_array(cause) FROM
+                  (SELECT cause FROM report_causes WHERE report = reports.id ORDER BY rowid)) AS causes
          FROM reports ${where} ORDER BY created DESC, id LIMIT ?3 OFFSET ?4`,
       )
       .bind(...match, filter.limit, filter.offset),
     db.prepare(`SELECT count(*) AS n FROM reports ${where}`).bind(...match),
     db.prepare(`SELECT state, count(*) AS n FROM reports GROUP BY state`),
     db.prepare(
-      `SELECT c.id, c.title, c.issue_url, c.state, count(r.id) AS reports
-       FROM causes c LEFT JOIN reports r ON r.cause = c.id GROUP BY c.id ORDER BY c.rowid DESC`,
+      `SELECT c.id, c.title, c.issue_url, c.state, count(rc.report) AS reports
+       FROM causes c LEFT JOIN report_causes rc ON rc.cause = c.id GROUP BY c.id ORDER BY c.rowid DESC`,
     ),
   ]);
   const counts = Object.fromEntries(STATES.map(s => [s, 0])) as Record<State, number>;
   for (const s of states.results as { state: State; n: number }[]) counts[s.state] = s.n;
   return {
     total: (total.results[0] as { n: number }).n,
-    reports: rows.results as ReportRow[],
+    reports: (rows.results as (Omit<ReportRow, 'causes'> & { causes: string })[]).map(r => ({
+      ...r,
+      causes: JSON.parse(r.causes) as string[],
+    })),
     counts,
     causes: causes.results as Cause[],
   };
 }
 
-/** One report with its cause, or a 404. The sender's address hash stays in the table. */
+/** One report with its causes, or a 404. The sender's address hash stays in the table. */
 export async function getReport(db: D1Database, id: string) {
-  const row = await db
-    .prepare(
-      `SELECT r.id, r.created, r.state, r.cause, r.layout, r.version, r.app, r.note, r.source,
-              r.marks, r.drawn, c.title AS cause_title, c.issue_url, c.state AS cause_state
-       FROM reports r LEFT JOIN causes c ON c.id = r.cause WHERE r.id = ?1`,
-    )
-    .bind(id)
-    .first<
-      Omit<ReportRow, 'marks'> & {
+  const [report, causes] = await db.batch([
+    db
+      .prepare(
+        `SELECT id, created, state, layout, version, app, note, source, marks, drawn
+         FROM reports WHERE id = ?1`,
+      )
+      .bind(id),
+    db
+      .prepare(
+        `SELECT c.id, c.title, c.issue_url, c.state FROM report_causes rc
+         JOIN causes c ON c.id = rc.cause WHERE rc.report = ?1 ORDER BY rc.rowid`,
+      )
+      .bind(id),
+  ]);
+  const row = report.results[0] as
+    | (Omit<ReportRow, 'marks' | 'causes'> & {
         source: string;
         marks: string;
         drawn: string | null;
-        cause_title: string | null;
-        issue_url: string | null;
-        cause_state: State | null;
-      }
-    >();
+      })
+    | undefined;
   if (!row) throw new ApiError(404, 'ERR_NOT_FOUND', `No report ${id}.`);
   return {
     ...row,
     marks: JSON.parse(row.marks) as Mark[],
     drawn: row.drawn ? (JSON.parse(row.drawn) as Drawn) : null,
+    causes: causes.results as Omit<Cause, 'reports'>[],
     drawn_with: runtimeVersion,
   };
 }
@@ -303,18 +314,22 @@ export async function groupReports(
   const cause = into.cause
     ? await causeRow(db, into.cause)
     : { id: newId(), title: title!, issue_url: null, state: 'grouped' as const };
-  await db.batch([
+  // A report keeps the causes it has: this adds one. A repeat is a no-op. Grouped even into a
+  // fixed cause, so a repeat after a fix shows.
+  const done = await db.batch([
     ...(into.cause
       ? []
       : [db.prepare(`INSERT INTO causes (id, title) VALUES (?1, ?2)`).bind(cause.id, cause.title)]),
     db
       .prepare(
-        `UPDATE reports SET cause = ?2, state = 'grouped'
-         WHERE id IN (SELECT value FROM json_each(?1))`,
+        `INSERT OR IGNORE INTO report_causes (report, cause) SELECT value, ?2 FROM json_each(?1)`,
       )
       .bind(wanted, cause.id),
+    db
+      .prepare(`UPDATE reports SET state = 'grouped' WHERE id IN (SELECT value FROM json_each(?1))`)
+      .bind(wanted),
   ]);
-  return { ...cause, added: found.size };
+  return { ...cause, added: done.at(-2)!.meta.changes };
 }
 
 /** Record the GitHub issue for a cause. */
@@ -334,8 +349,22 @@ export async function linkIssue(db: D1Database, cause: string, url: string) {
 }
 
 /**
- * Set the state of one report, or of a cause and all its reports. A report set to `new` leaves its
- * cause; only a report in a cause can be `grouped`.
+ * A report's state from its causes, for the reports in the cause `?1`: grouped while any of its
+ * causes is open, fixed only when every one is fixed, otherwise wontfix.
+ */
+const FROM_CAUSES = `UPDATE reports SET state = CASE
+    WHEN EXISTS (SELECT 1 FROM report_causes rc JOIN causes c ON c.id = rc.cause
+                 WHERE rc.report = reports.id AND c.state = 'grouped') THEN 'grouped'
+    WHEN NOT EXISTS (SELECT 1 FROM report_causes rc JOIN causes c ON c.id = rc.cause
+                     WHERE rc.report = reports.id AND c.state != 'fixed') THEN 'fixed'
+    ELSE 'wontfix' END
+  WHERE id IN (SELECT report FROM report_causes WHERE cause = ?1)`;
+
+/**
+ * Set the state of one report, or of a cause. A cause sets its reports by the rule above, so a
+ * report in two causes is fixed only when both are. A report set to `new` leaves every cause; only
+ * a report in a cause can be `grouped`, and only one whose causes are all fixed (or that has none)
+ * can be `fixed`.
  */
 export async function setState(
   db: D1Database,
@@ -349,24 +378,57 @@ export async function setState(
       throw new ApiError(
         400,
         'ERR_SOURCE',
-        'A cause is grouped, fixed or wontfix. Set a report to new to take it out of its cause.',
+        'A cause is grouped, fixed or wontfix. Set a report to new to take it out of its causes.',
       );
     await causeRow(db, target.cause);
-    const [, reports] = await db.batch([
+    const [, , now] = await db.batch([
       db.prepare(`UPDATE causes SET state = ?2 WHERE id = ?1`).bind(target.cause, state),
-      db.prepare(`UPDATE reports SET state = ?2 WHERE cause = ?1`).bind(target.cause, state),
+      db.prepare(FROM_CAUSES).bind(target.cause),
+      db
+        .prepare(
+          `SELECT r.state, count(*) AS n FROM report_causes rc JOIN reports r ON r.id = rc.report
+           WHERE rc.cause = ?1 GROUP BY r.state ORDER BY r.state`,
+        )
+        .bind(target.cause),
     ]);
-    return `Cause ${target.cause} and its ${reports.meta.changes} reports are ${state}.`;
+    const counts = now.results as { state: State; n: number }[],
+      total = counts.reduce((sum, c) => sum + c.n, 0);
+    return (
+      `Cause ${target.cause} is ${state}. Its ${total} ${total === 1 ? 'report is' : 'reports are'} now ` +
+      (counts.map(c => `${c.n} ${c.state}`).join(', ') || 'none') +
+      '.' +
+      (counts.some(c => c.state !== state)
+        ? ' A report with another cause that is not fixed stays as that cause leaves it.'
+        : '')
+    );
   }
-  const done = await db
-    .prepare(
-      `UPDATE reports SET state = ?2, cause = CASE WHEN ?2 = 'new' THEN NULL ELSE cause END
-       WHERE id = ?1 AND (?2 != 'grouped' OR cause IS NOT NULL)`,
-    )
-    .bind(target.report, state)
-    .run();
+  const done = (
+    await db.batch([
+      ...(state === 'new'
+        ? [db.prepare(`DELETE FROM report_causes WHERE report = ?1`).bind(target.report)]
+        : []),
+      db
+        .prepare(
+          `UPDATE reports SET state = ?2 WHERE id = ?1
+           AND (?2 != 'grouped' OR EXISTS (SELECT 1 FROM report_causes WHERE report = ?1))
+           AND (?2 != 'fixed' OR NOT EXISTS (SELECT 1 FROM report_causes rc
+                JOIN causes c ON c.id = rc.cause WHERE rc.report = ?1 AND c.state != 'fixed'))`,
+        )
+        .bind(target.report, state),
+    ])
+  ).at(-1)!;
   if (!done.meta.changes) {
-    await getReport(db, target.report!);
+    // A 404 when there is no such report.
+    const { causes } = await getReport(db, target.report!);
+    if (state === 'fixed')
+      throw new ApiError(
+        400,
+        'ERR_SOURCE',
+        `Report ${target.report} is in causes that are not fixed: ${causes
+          .filter(c => c.state !== 'fixed')
+          .map(c => c.id)
+          .join(', ')}. Set those fixed.`,
+      );
     throw new ApiError(
       400,
       'ERR_SOURCE',

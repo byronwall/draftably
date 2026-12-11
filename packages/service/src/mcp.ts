@@ -200,7 +200,7 @@ function reportTools(mcp: McpServer, env: ReportEnv) {
   mcp.registerTool(
     'list_reports',
     {
-      description: `List diagram reports, newest first, with the count in each state and every cause. get_report shows one. There is no offset: after you group or set the state of the ones listed, list the same state again for the rest. ${UNTRUSTED}`,
+      description: `List diagram reports, newest first (each with the ids of all its causes), with the count in each state and every cause. get_report shows one. There is no offset: after you group or set the state of the ones listed, list the same state again for the rest. ${UNTRUSTED}`,
       inputSchema: {
         state: state.optional().describe('Only reports in this state.'),
         cause: id.optional().describe('Only reports in this cause.'),
@@ -224,7 +224,7 @@ function reportTools(mcp: McpServer, env: ReportEnv) {
   mcp.registerTool(
     'get_report',
     {
-      description: `One diagram report: a PNG of the diagram drawn by this version with the sender's marks in red, and, where the sender's side (CLI or editor) drew something elsewhere, a dashed blue outline of where they saw it. Then the source, marks, note, app (the CLI, editor or site release that made it), versions, layout flag and sender_drawing: which layout path drew it and the ids it puts elsewhere, with both boxes or lines. ${UNTRUSTED}`,
+      description: `One diagram report: a PNG of the diagram drawn by this version with the sender's marks in red, and, where the sender's side (CLI or editor) drew something elsewhere, a dashed blue outline of where they saw it. Then its causes, the source, marks, note, app (the CLI, editor or site release that made it), versions, layout flag and sender_drawing: which layout path drew it and the ids it puts elsewhere, with both boxes or lines. ${UNTRUSTED}`,
       inputSchema: { id },
     },
     async args =>
@@ -274,7 +274,7 @@ function reportTools(mcp: McpServer, env: ReportEnv) {
     'group_reports',
     {
       description:
-        'Group reports that share one cause. Give a title to make a new cause, or the id of an existing cause. The reports become grouped.',
+        'Add a cause to reports that share it. Give a title to make a new cause, or the id of an existing cause. A report keeps the causes it has, and may have several; each becomes grouped. A report is fixed only when all its causes are.',
       inputSchema: {
         report_ids: z.array(id).min(1).max(REPORT_LIMITS.marks),
         title: z.string().max(200).optional().describe('A new cause: what draws wrong.'),
@@ -301,7 +301,7 @@ function reportTools(mcp: McpServer, env: ReportEnv) {
     'set_state',
     {
       description:
-        'Set the state of one report, or of a cause and all its reports: new, grouped, fixed or wontfix. A report set to new leaves its cause.',
+        'Set the state of one report, or of a cause and its reports: new, grouped, fixed or wontfix. A report in two causes is fixed only when both are, so a cause set to fixed leaves such a report grouped. A report set to new leaves all its causes.',
       inputSchema: { report: id.optional(), cause: id.optional(), state },
     },
     async ({ report, cause, state }) =>
