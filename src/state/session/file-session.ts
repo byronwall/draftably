@@ -52,6 +52,7 @@ import type { RoutingResult } from '../../engines/routing-engine';
 import { runShared } from '../../lib/engine-tasks';
 import { cacheScene, cachedScene } from '../../lib/scene-cache';
 import type { CodeFiles } from '../../model/code-src';
+import type { ImageFiles, WireImages } from '../../model/image-file';
 import { normalize, routingFingerprint } from '../../model/document';
 import type { Diagram, LayoutSettings, RoutingSettings } from '../../model/types';
 import { clone } from '../../model/geometry';
@@ -96,6 +97,8 @@ export interface FileSessionInfo {
   file?: string;
   /** The files its `src=` code nodes name, read by the file server (files only). */
   files?: CodeFiles;
+  /** A deck's image files, base64 (files only). */
+  images?: WireImages;
 }
 
 export type FileStatus = 'saved' | 'saving' | 'invalid' | 'conflict' | 'failed' | 'offline';
@@ -496,11 +499,22 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
   let codeFiles: CodeFiles | undefined;
   /** The files as one string, which keys compiled scenes along with the source. */
   let codeFilesKey = '';
+  /** A deck's `image src=` files, as the CLI reads them; the static app has none. */
+  let imageFiles: ImageFiles | undefined;
   /** Take the server's copy of the `src=` files; true when it differs from the one shown. */
-  function takeFiles(files: CodeFiles | undefined) {
-    const key = files && Object.keys(files).length ? JSON.stringify(files) : '';
+  function takeFiles({ files, images }: { files?: CodeFiles; images?: WireImages }) {
+    const some = (o?: object) => !!o && Object.keys(o).length > 0,
+      key = some(files) || some(images) ? JSON.stringify([files ?? {}, images ?? {}]) : '';
     if (key === codeFilesKey) return false;
-    codeFiles = key ? files : undefined;
+    codeFiles = some(files) ? files : undefined;
+    imageFiles = some(images)
+      ? Object.fromEntries(
+          Object.entries(images!).map(([src, f]) => [
+            src,
+            typeof f === 'string' ? { bytes: Uint8Array.from(atob(f), c => c.charCodeAt(0)) } : f,
+          ]),
+        )
+      : undefined;
     codeFilesKey = key;
     return true;
   }
@@ -529,13 +543,13 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
    */
   function checkEdit(file: string, source = file): Scene | null {
     if (!isDeckSource(file)) return checkSource(file, codeFiles);
-    parseDeck(file, codeFiles);
+    parseDeck(file, codeFiles, imageFiles);
     return source === file ? null : checkSource(source, codeFiles);
   }
 
   /** A deck, laid out as the CLI lays it out. Its diagrams are small, so this runs here. */
   async function compileDeck(source: string): Promise<Compiled> {
-    const deck = await layoutDeckView(source, codeFiles);
+    const deck = await layoutDeckView(source, codeFiles, imageFiles);
     return { scene: deck.empty, deck };
   }
 
@@ -773,7 +787,7 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
         diskSource = sending;
         diskRevision = body.revision;
         // The save may name another src= file; draw it once the server has read it.
-        if (takeFiles(body.files)) void showSource(localSource);
+        if (takeFiles(body)) void showSource(localSource);
         if (!saveAgain) break;
       }
       state.setSave('idle');
@@ -817,7 +831,7 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
       }
       if (state.info() !== session) return;
       if (heard !== before) continue;
-      if (takeFiles(info.files) && info.revision === diskRevision) void showSource(localSource);
+      if (takeFiles(info) && info.revision === diskRevision) void showSource(localSource);
       return onExternalChange(info.source, info.revision);
     }
   }
@@ -1485,7 +1499,7 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
     // A page named in the URL belongs to the file the page opened with, not the next one.
     if (state.info()) setSlide({ name: null, step: 0 });
     state.setInfo(info);
-    takeFiles(info.files);
+    takeFiles(info);
     return acceptDisk(info.source, info.revision);
   }
 
@@ -1529,16 +1543,17 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
     events.addEventListener('source', event => {
       if (fileEvents !== events) return;
       streamHeard++;
-      const { source, revision, files } = JSON.parse((event as MessageEvent).data);
-      if (takeFiles(files) && revision === diskRevision) void showSource(localSource);
+      const data = JSON.parse((event as MessageEvent).data),
+        { source, revision } = data;
+      if (takeFiles(data) && revision === diskRevision) void showSource(localSource);
       onExternalChange(source, revision);
     });
     // A file a `src=` code node names changed on disk: draw the current source with it.
     events.addEventListener('files', event => {
       if (fileEvents !== events) return;
       streamHeard++;
-      const { files } = JSON.parse((event as MessageEvent).data);
-      if (takeFiles(files) && !state.sourceError()) void showSource(localSource);
+      if (takeFiles(JSON.parse((event as MessageEvent).data)) && !state.sourceError())
+        void showSource(localSource);
     });
     events.addEventListener('error', () => {
       if (fileEvents !== events) return;
@@ -1562,7 +1577,7 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
           // than what it read: showing the read would put an older file on screen as the current
           // one. Read again, so a change from before the reopen is still caught.
           if (streamHeard !== heardThen || diskRevision !== revision) continue;
-          if (takeFiles(info.files) && info.revision === diskRevision) void showSource(localSource);
+          if (takeFiles(info) && info.revision === diskRevision) void showSource(localSource);
           if (info.revision !== diskRevision) onExternalChange(info.source, info.revision);
           return;
         }
@@ -1667,6 +1682,7 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
     deckPage,
     slideStep,
     editFile,
+    pageLocked,
     showSlide,
     slideFrom,
   };
@@ -1682,7 +1698,6 @@ function readSlideParam(urlState: boolean | undefined): { name: string | null; s
   return { name, step: Math.max(0, Number(at) || 0) };
 }
 
-    pageLocked,
 function writeSlideParam(urlState: boolean | undefined, name: string, step: number) {
   if (!urlState) return;
   const url = new URL(location.href);

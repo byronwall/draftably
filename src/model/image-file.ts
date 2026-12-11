@@ -14,6 +14,8 @@ export type ImageType = 'png' | 'jpeg' | 'webp' | 'gif' | 'svg';
 export type ImageFile = { bytes: Uint8Array } | { error: string };
 /** Files by the path the `src=` gives, relative to the `.draft` file. */
 export type ImageFiles = Record<string, ImageFile>;
+/** Image files as JSON carries them from the file server: base64 bytes, or why it was not read. */
+export type WireImages = Record<string, string | { error: string }>;
 
 /** A file read for drawing: what it is, its size in pixels and its bytes. */
 export interface ImageInfo {
