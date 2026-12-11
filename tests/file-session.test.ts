@@ -220,3 +220,40 @@ it('keeps a box released in a Direction preview through the next Direction and K
   s.acceptPreview();
   expect(await settled()).not.toContain('pin web');
 });
+
+it('draws one line when Connect writes over a table row line', async () => {
+  const s = await session();
+  const settled = async () => {
+    for (let i = 0; i < 100 && s.fileCompiling(); i++)
+      await new Promise(resolve => setTimeout(resolve, 0));
+    return s.currentSource();
+  };
+  await s.openExampleSession(
+    'row-line',
+    'Row line',
+    [
+      'diagram "Row line" version=1',
+      'group orgs "orgs" <<T',
+      '  id  uuid  pk',
+      'T',
+      'layout orgs table',
+      'group users "users" <<T',
+      '  id      uuid  pk',
+      '  org_id  uuid  fk -> orgs.id',
+      'T',
+      'layout users table',
+      '',
+    ].join('\n'),
+  );
+  await settled();
+  const between = () =>
+    s.doc.graph.edges.filter(e => [e.from, e.to].sort().join(' ') === 'orgs.id users.org_id')
+      .length;
+  expect(between()).toBe(1);
+  s.setConnectFrom({ id: 'orgs.id', side: 'auto' });
+  s.completeConnection('users.org_id');
+  // The written line replaces the row's own line at once, not only after the redraw.
+  expect(between()).toBe(1);
+  expect(await settled()).toContain('edge orgs-id-users-org-id orgs.id -> users.org_id');
+  expect(between()).toBe(1);
+});

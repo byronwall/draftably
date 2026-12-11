@@ -870,6 +870,12 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
       was = planned && (JSON.parse(before) as Diagram);
     s.setDoc(
       produce(d => {
+        // A row's own line that a written edge replaced is gone from the checked source.
+        const gone = d.graph.edges.filter(e => e.inferred && !ends.has(mapId(e.id)));
+        for (const e of gone) {
+          d.graph.edges.splice(d.graph.edges.indexOf(e), 1);
+          delete d.layout.edges[e.id];
+        }
         for (const e of d.graph.edges) {
           const end = ends.get(mapId(e.id));
           if (!end) continue;
