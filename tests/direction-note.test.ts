@@ -56,4 +56,12 @@ describe('check --metrics crossing-penalty note', () => {
     expect(e7.points.length - 2).toBeLessThanOrEqual(2);
     expect(await penaltyNotes(source, drawn)).toEqual([]);
   });
+
+  it('names a line that still detours past the other lines as drawn (#879)', async () => {
+    // At the default price, e2 would still cross the lines between it and its end, so it keeps a
+    // 1420px detour. The docs promise this note for it, not a hard 1.75x cap.
+    const source = fs.readFileSync('tests/fixtures/crossing-detour-1200.draft', 'utf8');
+    const [note] = await penaltyNotes(source, await draw(source));
+    expect(note?.message).toMatch(/^crossing-penalty=1200 sends e2 \(n1 -> n6\) round other lines/);
+  });
 });

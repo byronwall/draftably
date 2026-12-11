@@ -1,0 +1,40 @@
+diagram "Routing penalty" version=1
+node n0 "n0"
+size n0 width=131 height=60
+pin n0 x=15 y=12
+node n1 "n1"
+size n1 width=127 height=52
+pin n1 x=293 y=27
+node n2 "n2"
+size n2 width=126 height=76
+pin n2 x=523 y=63
+node n3 "n3"
+size n3 width=117 height=59
+pin n3 x=56 y=188
+node n4 "n4"
+size n4 width=110 height=74
+pin n4 x=256 y=178
+node n5 "n5"
+size n5 width=127 height=79
+pin n5 x=508 y=187
+node n6 "n6"
+size n6 width=125 height=88
+pin n6 x=27 y=377
+node n7 "n7"
+size n7 width=94 height=56
+pin n7 x=297 y=418
+node n8 "n8"
+size n8 width=108 height=50
+pin n8 x=534 y=413
+edge e0 n5 -> n8
+edge e1 n3 -> n1
+edge e2 n1 -> n6
+edge e3 n3 -> n4
+edge e4 n0 -> n1
+edge e5 n0 -> n8
+edge e6 n6 -> n0
+edge e7 n4 -> n2
+edge e8 n5 -> n4
+edge e9 n1 -> n3
+edge e10 n0 -> n3
+routing crossing-penalty=1200
