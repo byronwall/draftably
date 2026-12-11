@@ -159,8 +159,26 @@ export function createContext(input: RouteInput, rawOptions: RoutingOptions) {
     [e.cfg.flow, rawOptions.direction].find(d => d === 'right' || d === 'down');
   // Each route's score when `findIn` chose it, to weigh a gated route against an open one.
   const scores = new WeakMap<Route, number>();
+  // A lane layout's lanes as one outline, a clearance in from their frames: a line between two
+  // lanes stays inside it, as a line inside a group stays inside the group's walls below.
+  const lanes = [...groups.values()].filter(g => g.lane && !g.collapsed),
+    left = Math.min(...lanes.map(g => g.x)),
+    top = Math.min(...lanes.map(g => g.y)),
+    laneBox = lanes.length
+      ? inflate(
+          {
+            x: left,
+            y: top,
+            w: Math.max(...lanes.map(g => g.x + g.w)) - left,
+            h: Math.max(...lanes.map(g => g.y + g.h)) - top,
+          },
+          -s.clearance,
+        )
+      : null,
+    inLane = (id: string) => ancestors(id).some(g => groups.get(g)?.lane);
   const obsFor = (e: RouteEdge, open = openBands.has(e.id)) => {
     const allowed = new Set([...ancestors(e.from), ...ancestors(e.to)]),
+      laned = !!laneBox && inLane(e.from) && inLane(e.to),
       // A line that ends on a group's frame meets the border from outside. The frame stub stands
       // for the group, so the members and title flush against the border must not block the
       // line's last run (a table's cells fill it to the border on every side).
@@ -183,12 +201,16 @@ export function createContext(input: RouteInput, rawOptions: RoutingOptions) {
     for (const [id, g] of groups) {
       if (g.collapsed) continue;
       if (framed.has(id)) continue;
-      if (!allowed.has(id)) obstacles.push(inflate(g, s.clearance));
+      // A lane between the ends of a line between lanes is no wall: the way round would leave the
+      // lanes. The line crosses it as `findAmong`'s `loose` crosses a group: square through its
+      // band, anywhere beside its title.
+      const crossed = laned && !!g.lane && !allowed.has(id);
+      if (!allowed.has(id) && !crossed) obstacles.push(inflate(g, s.clearance));
       else {
         // The title blocks the header band. Beside it, a line may cross the band
         // straight into the group but not run along it under the border.
         const title = Math.max(1, Math.min(g.w - 6, g.titleWidth ?? Infinity)),
-          band = { y: g.y + 2, h: (g.titleHeight ?? 28) + s.clearance },
+          band = { y: g.y + (crossed ? 0 : 2), h: (g.titleHeight ?? 28) + s.clearance },
           lip = Math.max(s.clearance, s.standoff);
         obstacles.push({ id: id + ':header', x: g.x + 3, w: title, ...band });
         if (titleBands)
@@ -202,7 +224,7 @@ export function createContext(input: RouteInput, rawOptions: RoutingOptions) {
             y: g.y - lip,
             h: band.y + band.h - g.y + lip,
             across: true,
-            ...(open ? {} : { gates: [] }),
+            ...(open || crossed ? {} : { gates: [] }),
           });
         else if (title < g.w - 6)
           obstacles.push({
@@ -219,7 +241,7 @@ export function createContext(input: RouteInput, rawOptions: RoutingOptions) {
     for (const t of input.marks ?? [])
       obstacles.push(e.ranges?.includes(t.id) ? { id: t.id, ...t.text } : t);
     const common = ancestors(e.from).find(id => ancestors(e.to).includes(id))!;
-    const g = groups.get(common);
+    const g = groups.get(common) ?? (laned ? laneBox! : undefined);
     if (g) {
       const wall = 2000000;
       obstacles.push(

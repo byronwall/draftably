@@ -3596,11 +3596,17 @@ function layoutPass(
     // The edge behind a ranked pair, which may end on a card inside a boxed group.
     const edgeOf = (a: string, b: string) =>
       m.edges.find(e => owner(e.source) === a && owner(e.target) === b);
-    // An out-and-back handoff: a step in another lane between two neighbours in one lane, keyed
-    // by the return's target. Both legs run level on the neighbours' row into the one gap between
-    // them and turn at the step's two ports, a port gap apart, so that gap is the site of both
-    // labels: it holds the way out's run, the two ports and the way back's run.
+    // An out-and-back handoff: a step in another lane between two neighbours on one side, keyed
+    // by the return's target. Each leg runs level on its neighbour's row into the one gap between
+    // the neighbours and turns at the step's two ports, a port gap apart, so that gap is the site
+    // of both labels: it holds the way out's run, the two ports and the way back's run.
     const returns = new Map<string, { a: string; b: string }>();
+    // Whether `x`'s lane lies above (-1) or below (1) `y`'s, or 0 when they share one. Both
+    // neighbours on one side of the step make an out-and-back, in one lane or two.
+    const side = (x: string, y: string) =>
+      Math.sign(
+        list.findIndex(l => l.id === laneOf.get(x)) - list.findIndex(l => l.id === laneOf.get(y)),
+      );
     for (const [i, layer] of layers.entries()) {
       if (!right || layer.length !== 1) continue;
       const b = layer[0],
@@ -3611,8 +3617,8 @@ function layoutPass(
         !fixed.has(c) &&
         rank.get(a) === i - 1 &&
         rank.get(c) === i + 1 &&
-        laneOf.get(a) === laneOf.get(c) &&
-        laneOf.get(a) !== laneOf.get(b)
+        side(a, b) &&
+        side(a, b) === side(c, b)
       )
         returns.set(c, { a, b });
     }
@@ -3653,7 +3659,12 @@ function layoutPass(
       ports = Math.max(m.routing.portGap ?? 16, m.routing.edgeGap ?? 16);
     const laneEnd = new Map<string, number>(),
       laneFloor: number[] = [],
+      // Where a rank may start for its handoff to cross a lane's title band beside the title.
+      titleFloor: number[] = [],
       trailingGap: number[] = [];
+    // Where rank `i` starts for its middle to sit a pitch past `lane`'s title.
+    const besideTitle = (lane: Item, i: number) =>
+      33 + measureText(lane.label, look.groupTitle) + LANE_PITCH - GROUP_INSET - longest[i] / 2;
     let length = 0,
       nextRank = 0;
     for (const [i, layer] of layers.entries()) {
@@ -3664,6 +3675,7 @@ function layoutPass(
       // Align single handoffs, but keep space around a fork or join. An
       // unrelated member of the preceding rank does not block another lane.
       let earliest = nextRank;
+      titleFloor.push(-Infinity);
       if (
         right &&
         source &&
@@ -3683,18 +3695,35 @@ function layoutPass(
         earliest = label
           ? starts[i - 1] + longest[i - 1] + label.w / 2 - longest[i] / 2
           : starts[i - 1] + LANE_PITCH;
-        const lane = list.find(l => l.id === laneOf.get(target))!;
-        if (list.indexOf(lane) > list.findIndex(l => l.id === laneOf.get(source)))
-          earliest = Math.max(
-            earliest,
-            33 +
-              measureText(lane.label, look.groupTitle) +
-              LANE_PITCH -
-              GROUP_INSET -
-              longest[i] / 2,
-          );
+        // The line crosses the lower lane's title band, beside its title: the target's lane on
+        // the way down, the source's on the way up.
+        const into = list.findIndex(l => l.id === laneOf.get(target)),
+          from = list.findIndex(l => l.id === laneOf.get(source)),
+          lane = list[Math.max(into, from)];
+        if (into !== from) {
+          titleFloor[i] = besideTitle(lane, i);
+          earliest = Math.max(earliest, titleFloor[i]);
+        }
       }
       for (const id of layer) {
+        // A line up out of a lane leaves its card's top, the only way across the lane's own
+        // title band: that top sits beside the title.
+        const lane = list.find(l => l.id === laneOf.get(id))!;
+        if (
+          right &&
+          m.edges.some(e => {
+            const t = owner(e.target);
+            return (
+              owner(e.source) === id &&
+              e.from === 'auto' &&
+              !!t &&
+              list.findIndex(l => l.id === laneOf.get(t)) < list.indexOf(lane)
+            );
+          })
+        ) {
+          titleFloor[i] = Math.max(titleFloor[i], besideTitle(lane, i));
+          earliest = Math.max(earliest, titleFloor[i]);
+        }
         const from = legs.get(id);
         if (from && !plain.has(id)) {
           const r = rank.get(from)!,
@@ -3748,7 +3777,12 @@ function layoutPass(
         (l, j) => j > i && l.some(k => laneOf.get(k) === laneOf.get(id)),
       );
       const limit = following < 0 ? length : starts[following] - trailingGap[i];
-      if (middle >= laneFloor[i] && middle >= starts[i - 1] && middle + major(id) <= limit) {
+      if (
+        middle >= laneFloor[i] &&
+        middle >= starts[i - 1] &&
+        middle >= titleFloor[i] &&
+        middle + major(id) <= limit
+      ) {
         balanced.set(id, middle - starts[i]);
         if (following >= 0)
           laneFloor[following] = Math.max(
@@ -3903,6 +3937,26 @@ function layoutPass(
       // track's room to run in.
       trackRoom.set(lane, Math.max(stack(over, false), cleared.has(lane) ? LANE_STACK_GAP : 0));
     }
+    // A lane's cards fill it from its title band to a bottom inset that the next lane's band
+    // takes, so no line runs level inside it except along the cards' own row. A handoff to a
+    // lane other than the next rank's needs such a run: its source lane grows a corridor under
+    // its cards for it, so the line keeps inside the lane frames rather than going round them.
+    for (const e of m.edges) {
+      const a = owner(e.source),
+        b = owner(e.target);
+      if (!a || !b || laneOf.get(a) === laneOf.get(b) || rank.get(b) === rank.get(a)! + 1) continue;
+      const lane = laneOf.get(a)!;
+      belowRoom.set(lane, Math.max(belowRoom.get(lane) ?? 0, LANE_PITCH));
+    }
+    // A diamond with a line at each tip is reached at its top tip from a track over the cards.
+    for (const id of ids)
+      if (
+        byId.get(id)?.shape === 'diamond' &&
+        m.edges.filter(e => e.source === id || e.target === id).length >= 4
+      ) {
+        const lane = laneOf.get(id)!;
+        trackRoom.set(lane, Math.max(trackRoom.get(lane) ?? 0, LANE_STACK_GAP));
+      }
     const shift = new Map<string, number>();
     // When a skip needs a diamond's top tip, the handoff from the lane above
     // enters its left tip. Slide the source into unused space past the lane title.

@@ -46,7 +46,10 @@ export function projectScene(scene: Scene, view: ViewState = {}): Diagram {
   doc.appearance = clone(scene.model.appearance);
   const cells = new Set(scene.model.layouts.filter(l => l.algorithm === 'cells').map(l => l.scope)),
     tables = new Set(scene.model.layouts.filter(l => l.table).map(l => l.scope)),
-    band = cellsBandFor(scene.look.groupTitle.lineHeight);
+    band = cellsBandFor(scene.look.groupTitle.lineHeight),
+    lanes = scene.model.layouts.some(
+      l => l.scope === 'root' && l.algorithm === 'lanes' && !l.engine,
+    );
   const hinted = (type: string, id: string) =>
     scene.model.hints.some(h => h.type === type && 'id' in h && h.id === id);
   for (const o of scene.objects) {
@@ -78,6 +81,7 @@ export function projectScene(scene: Scene, view: ViewState = {}): Diagram {
         manualSize: true,
         ...(cells.has(o.id) ? { cellsBand: band } : {}),
         ...(tables.has(o.id) ? { table: true as const } : {}),
+        ...(lanes && o.parent === 'root' ? { lane: true as const } : {}),
         ...(scene.cells.has(o.id) ? { cellsChrome: clone(scene.cells.get(o.id)!) } : {}),
       });
     } else {

@@ -23,6 +23,11 @@ export interface RouteGroupInput extends Rect {
   titleWidth?: number;
   /** Height of the title band the router keeps clear; 28 when unset. */
   titleHeight?: number;
+  /**
+   * A lane of a lane layout. A line between lanes stays inside the lanes' outline, and crosses a
+   * lane that holds neither end square through it.
+   */
+  lane?: boolean;
 }
 
 export interface RouteEdgeInput {
