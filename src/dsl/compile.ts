@@ -3589,11 +3589,34 @@ function layoutPass(
         returns.set(c, { a, b });
     }
     // In a chain of out-and-backs, one leg is the way back of one and the way out of the next, and
-    // the router draws it for only one of them. The chain keeps the plain handoff placement.
+    // the router may draw it in either gap. So a chain balances no middle step. Instead each leg,
+    // keyed by its later card, keeps its run's room in both rows: in its source's row from the
+    // source's end to the target's port, and in its target's row from the source's port to the
+    // target's start. A diamond leaves by a side tip, never by a port in its middle (#825). A
+    // chain that starts at a diamond and hands up to the lane above keeps the plain handoffs: the
+    // diamond's tip then runs straight up into the next card, where the room would push that card,
+    // or the one after it, so far that the leg goes round the diamond's far side, out of the lanes.
     const chained = [...returns].filter(
       ([c, { b }]) => returns.has(b) || [...returns.values()].some(r => r.b === c),
     );
-    for (const [c] of chained) returns.delete(c);
+    const legs = new Map<string, string>(),
+      order = (id: string) => list.findIndex(l => l.id === laneOf.get(id));
+    for (const [c, { a, b }] of chained) {
+      legs.set(b, a).set(c, b);
+      returns.delete(c);
+    }
+    const plain = new Set<string>();
+    for (const [b, a] of legs) {
+      if (
+        legs.has(a) ||
+        byId.get(a)?.shape !== 'diamond' ||
+        predecessor.get(a) ||
+        order(b) > order(a)
+      )
+        continue;
+      for (let k: string | undefined = b; k; k = [...legs].find(([, f]) => f === k)?.[0])
+        plain.add(k);
+    }
     // A leg's level run: its label's room, or a short stub.
     const run = (a: string, b: string) => {
         const label = edgeOf(a, b)?.label;
@@ -3644,6 +3667,16 @@ function layoutPass(
           );
       }
       for (const id of layer) {
+        const from = legs.get(id);
+        if (from && !plain.has(id)) {
+          const r = rank.get(from)!,
+            room = run(from, id) + ports / 2;
+          earliest = Math.max(
+            earliest,
+            starts[r] + longest[r] + room - longest[i] / 2,
+            byId.get(from)?.shape === 'diamond' ? 0 : starts[r] + longest[r] / 2 + room,
+          );
+        }
         const back = returns.get(id);
         if (back) {
           const r = rank.get(back.a)!;
