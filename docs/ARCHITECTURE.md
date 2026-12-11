@@ -227,6 +227,7 @@ TypeScript shared by the browser and the command line.
 | `slide-blocks.ts`   | Slide stats, quotes, tables and images: read, measure and draw (see below).                     |
 | `views.ts`          | Views of a deck's model: turns a slide's `show` lines into the statements of its diagram.       |
 | `slide-source.ts`   | One slide's diagram as a source of its own, and the splice that writes its edits back.          |
+| `slide-edits.ts`    | The slide inspector's edits: a block's words, settings and body, and the slide's own lines.     |
 
 ### The slide layer
 
@@ -316,6 +317,12 @@ unchanged.
   slide. `layout root` is written as `layout <id>.diagram`. An edit to a line the slide shows from
   the model is refused: it belongs to every slide that shows it. A print page is not edited on
   the canvas yet.
+- **Blocks.** A click on a text, stat, quote, table or image block, or on the title, picks it
+  (`slideBlock`, which every canvas selection change clears). The Properties tab then shows its
+  fields (`SlideInspector`). Each field rewrites one statement by its line
+  (`dsl/slide-edits.ts`): a block's quoted words, settings and heredoc body, or the slide's
+  title, subtitle, `say`, `build` and `layout <id>` lines. An unchanged value keeps the way it
+  was written.
 
 Groups and the opinionated root layouts follow a few rules:
 

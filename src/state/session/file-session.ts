@@ -227,6 +227,26 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
    * own; a step only changes what draws. Resolves true once another page is on screen, for the
    * caller to fit it.
    */
+  /** Edit the deck's text with `edit` (a function of the whole file) as one undoable step. */
+  function editFile(edit: (file: string) => string, label: string) {
+    if (state.compiling() || state.sourceError()) {
+      toast(
+        state.sourceError()
+          ? 'Fix the error in the file first.'
+          : 'Still laying out the file. Try again in a moment.',
+      );
+      return Promise.resolve(false);
+    }
+    let next;
+    try {
+      next = edit(localSource);
+    } catch (error) {
+      toast(error instanceof Error ? error.message : String(error));
+      return Promise.resolve(false);
+    }
+    return commitFile(next, label, label);
+  }
+
   async function showSlide(name: string, step = 0): Promise<boolean> {
     const view = deckView();
     if (!view) return false;
@@ -239,6 +259,7 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
       queued = null;
       commands.length = 0;
     }
+    if (!same) s.setSlideBlock(null);
     setSlide({ name: page.name, step: Math.max(0, Math.min(step, page.layout.steps.length)) });
     writeSlideParam(s.options.urlState, page.name, slideStep());
     if (same) return false;
@@ -1092,14 +1113,24 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
     let next;
     try {
       next = toFile(source);
+    } catch (error) {
+      if (!(error instanceof UnsupportedEdit)) throw error;
+      toast(error.message);
+      return false;
+    }
+    return commitFile(next, label, message, source);
+  }
+
+  /** Save a new version of the whole file as one undoable edit, checked first. */
+  async function commitFile(next: string, label: string, message: string, source = next) {
+    try {
       if (next === localSource) {
         toast('Nothing to change.');
         return false;
       }
       checkEdit(next, source);
     } catch (error) {
-      if (error instanceof UnsupportedEdit) toast(error.message);
-      else if (error instanceof DslError) toast(`That change cannot be saved. ${error.message}`);
+      if (error instanceof DslError) toast(`That change cannot be saved. ${error.message}`);
       else throw error;
       return false;
     }
@@ -1631,6 +1662,7 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
     deckView,
     deckPage,
     slideStep,
+    editFile,
     showSlide,
     slideFrom,
   };
