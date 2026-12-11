@@ -73,6 +73,8 @@ export interface RuntimeNote {
   /** For `DRAFT_ROUTE_UNFINISHED`: how routing ended, `rough` or `stopped`. */
   nativeCode?: string;
   location?: { line?: number };
+  /** The nodes, groups or lines the note is about, as the renderer names them. */
+  itemIds?: readonly string[];
 }
 
 /**
@@ -103,7 +105,16 @@ export function drawWithGeometry(source: string, opts: DrawOptions, notes?: Runt
         d?.code ?? 'unknown',
       );
     }
-    notes?.push(...result.diagnostics.filter(d => d.severity !== 'error'));
+    // A note about one item with no line of its own (a blocked link) gets the line it is declared on.
+    const lines = new Map(result.value.items.map(i => [i.id, i.line]));
+    notes?.push(
+      ...result.diagnostics
+        .filter(d => d.severity !== 'error')
+        .map(d => {
+          const line = d.location ? undefined : lines.get(d.itemIds?.[0] ?? '');
+          return d.itemIds?.length === 1 && line ? { ...d, location: { line } } : d;
+        }),
+    );
     s.setAttribute('svg_bytes', byteSize(result.value.svg));
     return { svg: result.value.svg, geometry: result.value.geometry };
   });
