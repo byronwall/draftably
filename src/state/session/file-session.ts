@@ -234,6 +234,9 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
     setSlide({ name: page.name, step: Math.max(0, Math.min(step, page.layout.steps.length)) });
     writeSlideParam(s.options.urlState, page.name, slideStep());
     if (same) return false;
+    // A newer revision is being laid out: it draws the page now chosen when it lands. Drawing the
+    // shown revision here would replace it with an older one.
+    if (state.compiling()) return true;
     return !!(await showSource(shownSource || localSource, []));
   }
 
