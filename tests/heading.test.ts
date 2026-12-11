@@ -61,6 +61,10 @@ describe('heading', () => {
     expect(lines(svg('Checkout', 2))).toBe(1);
     const two = svg(title, 2);
     expect(lines(two)).toBe(2);
+    // Just wider than four boxes: the 2 lines are balanced, not a full line and a word or two.
+    const wide = svg(`${title}, and every refund reaches the same account`, 4),
+      [first, second] = [...wide.matchAll(/font-size="20"[^>]*>([^<]*)</g)].map(m => m[1]);
+    expect(Math.abs(first.length - second.length)).toBeLessThan(10);
     expect(width(two)).toBe(width(svg('Checkout', 2)));
     // Over one small box, 2 lines still hold it: the frame widens only as far as that needs.
     const long = svg(`${title} ${title}`, 1);
