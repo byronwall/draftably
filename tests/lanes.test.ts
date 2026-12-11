@@ -270,6 +270,109 @@ describe('a swimlane skip past another card', () => {
     }
   });
 
+  // The diamond's own input holds the tip the feeder would slide round to, so the skip there
+  // takes the far tip and the feeder the track tip (#826).
+  it.each([
+    ['a skip out', 'Ext', 'edge ce c -> e'],
+    [
+      'a skip in, below a long title',
+      'External service review and approval desk',
+      'edge sc s -> c',
+    ],
+  ])('keeps a feeder inside the lanes when the diamond has %s', (_, title, skip) => {
+    const scene = checkSource(
+      [
+        'group intake "Intake"',
+        'node a "Receive" in=intake',
+        'node b "Confirm" in=intake',
+        `group ext "${title}"`,
+        ...['s', 'm'].map(id => `node ${id} "${id}" in=ext`),
+        'node c "Valid?" in=ext shape=diamond',
+        ...['d', 'e'].map(id => `node ${id} "${id}" in=ext`),
+        ...['ab', 'ac', 'sm', 'mc', 'cd', 'de'].map(id => `edge ${id} ${id[0]} -> ${id[1]}`),
+        skip,
+        // With direction=auto the router gets no reading direction and leaves Receive by its top.
+        'layout root lanes direction=right',
+      ].join('\n'),
+    );
+    const { byId } = scene;
+    const [intake, ext, c] = ['intake', 'ext', 'c'].map(id => byId.get(id)!);
+    const feeder = canonicalGeometry(projectScene(scene)).routes.find(r => r.id === 'ac')!;
+    for (const p of feeder.points) {
+      expect(p.y).toBeGreaterThanOrEqual(intake.y);
+      expect(p.y).toBeLessThanOrEqual(ext.y + ext.h);
+      expect(p.x).toBeLessThanOrEqual(intake.x + intake.w);
+    }
+    expect(feeder.points.at(-1)).toEqual({ x: c.x + c.w / 2, y: c.y });
+  });
+
+  // With direction=auto the router has no reading direction, so the skip keeps its track and
+  // the feeder its route inside the lanes (#826).
+  it('keeps a labelled feeder inside the lanes with direction=auto', async () => {
+    const out = await renderSvg(
+      [
+        'diagram "Submission" version=1',
+        'group u "Intake"',
+        'group v "External service review and approval desk"',
+        'group w "Archive"',
+        'node a "Customer" in=u',
+        'node b "Triage" in=u',
+        ...['c Clarify', 'd Escalate', 'f Resolve', 'g Record'].map(s => {
+          const [id, name] = s.split(' ');
+          return `node ${id} "${name}" in=v`;
+        }),
+        'node e "Approve?" in=v shape=diamond',
+        'node h "Archive record" in=w',
+        ...['ab', 'cd', 'de', 'ef', 'fg', 'eg', 'gh'].map(id => `edge ${id} ${id[0]} -> ${id[1]}`),
+        'edge ae a -> e "Confirm approval before sending the record"',
+        'layout root lanes',
+      ].join('\n'),
+    );
+    expect(out.ok).toBe(true);
+    const g = out.ok ? out.value.geometry! : undefined;
+    const lanes = Object.values(g?.groups ?? {});
+    for (const p of g!.edges.ae.points) {
+      expect(p.x).toBeGreaterThanOrEqual(Math.min(...lanes.map(l => l.x)));
+      expect(p.x).toBeLessThanOrEqual(Math.max(...lanes.map(l => l.x + l.width)));
+      expect(p.y).toBeGreaterThanOrEqual(Math.min(...lanes.map(l => l.y)));
+      expect(p.y).toBeLessThanOrEqual(Math.max(...lanes.map(l => l.y + l.height)));
+    }
+  });
+
+  // A chain that starts at a decision handing up keeps every line inside the lanes when the card it
+  // hands up to is wider (#825). At width 330 the leg leaves the lanes on main too.
+  it.each([undefined, 220])(
+    'keeps a decision-first chain inside the lanes (card width %s)',
+    async width => {
+      const out = await renderSvg(
+        [
+          'diagram "C" version=1',
+          'group y "Service"',
+          'group x "Customer"',
+          'node a "Open ticket" in=x shape=diamond',
+          'node b "Check address" in=y',
+          'node c "Need approval?" in=x',
+          'node d "Receive reply" in=y',
+          'edge e0 a -> b "yes"',
+          'edge e1 b -> c',
+          'edge e2 c -> d "yes"',
+          'layout root lanes',
+          ...(width ? [`size b width=${width}`] : []),
+        ].join('\n'),
+      );
+      expect(out.ok).toBe(true);
+      const g = out.ok ? out.value.geometry! : undefined;
+      const lanes = Object.values(g?.groups ?? {});
+      for (const e of Object.values(g!.edges))
+        for (const p of e.points) {
+          expect(p.x).toBeGreaterThanOrEqual(Math.min(...lanes.map(l => l.x)));
+          expect(p.x).toBeLessThanOrEqual(Math.max(...lanes.map(l => l.x + l.width)));
+          expect(p.y).toBeGreaterThanOrEqual(Math.min(...lanes.map(l => l.y)));
+          expect(p.y).toBeLessThanOrEqual(Math.max(...lanes.map(l => l.y + l.height)));
+        }
+    },
+  );
+
   it.each(['right', 'down'])('gives overlapping skips their own tracks (direction=%s)', dir => {
     const scene = checkSource(
       [
