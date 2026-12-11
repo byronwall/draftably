@@ -25,6 +25,7 @@ import {
   type OAuthEnv,
 } from './oauth';
 import { handleReportPages } from './report-pages';
+import { readForm } from './request';
 import { isAdmin, reportsOn, type ReportEnv } from './reports';
 import { checkoutUrl, PACKS, paidCreditsOn, type StripeEnv } from './stripe';
 import { note, noteError, scrub } from './obs';
@@ -180,7 +181,8 @@ export async function handleAccount(
       note({ login: 'form' });
       return loginForm();
     }
-    const fields = await req.formData();
+    const fields = await readForm(req);
+    if (fields instanceof Response) return fields;
     const email = cleanEmail(String(fields.get('email') ?? ''));
     const next = authorizeNext(fields.get('next'));
     if (!email) {
@@ -234,7 +236,8 @@ export async function handleAccount(
         { current: 'account' },
       );
     }
-    const fields = await req.formData();
+    const fields = await readForm(req);
+    if (fields instanceof Response) return fields;
     const email = await useLoginToken(env.DB, String(fields.get('token') ?? ''));
     if (!email) {
       note({ login: 'link_dead' });
@@ -251,12 +254,14 @@ export async function handleAccount(
   const account = await sessionAccount(req, env.DB);
   if (!account) return redirect('/login');
   if (req.method === 'POST' && path === '/account/keys') {
-    const form = await req.formData();
+    const form = await readForm(req);
+    if (form instanceof Response) return form;
     const key = await createKey(env.DB, account.id, String(form.get('label') ?? ''));
     return accountPage(env, url.origin, account, key);
   }
   if (req.method === 'POST' && path === '/account/buy') {
-    const form = await req.formData();
+    const form = await readForm(req);
+    if (form instanceof Response) return form;
     const to = await checkoutUrl(env, account.id, String(form.get('pack') ?? ''), url.origin);
     return to ? redirect(to) : new Response('No such pack.', { status: 400 });
   }

@@ -320,6 +320,48 @@ const seedAdmin = (s: typeof svc) =>
   );
 seedAdmin(svc);
 
+// The sign-in, account and OAuth consent forms read their body under the same 256 KB limit as every
+// other route: a 300 KB form is a 413 before any field is read. Each is a same-origin POST.
+const formRefusals = await Promise.all(
+  [
+    ['/login', ''],
+    ['/auth/verify', ''],
+    ['/account/keys', 'dft_session=poor-session'],
+    ['/account/buy', 'dft_session=poor-session'],
+    ['/authorize', 'dft_session=poor-session'],
+  ].map(async ([route, session]) => {
+    const res = await fetch(`${base}${route}`, {
+      method: 'POST',
+      headers: {
+        Origin: base,
+        'Content-Type': 'application/x-www-form-urlencoded',
+        ...(session ? { Cookie: session } : {}),
+      },
+      body: `email=${'x'.repeat(300 * 1024)}`,
+      redirect: 'manual',
+    });
+    return `${route} ${res.status}`;
+  }),
+);
+assert.deepEqual(
+  formRefusals,
+  ['/login', '/auth/verify', '/account/keys', '/account/buy', '/authorize'].map(r => `${r} 413`),
+);
+assert.equal(
+  (
+    await fetch(`${base}/login`, {
+      method: 'POST',
+      headers: { Origin: base, 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: 'email=not-an-address',
+    })
+  ).status,
+  400,
+  'a small form still reads',
+);
+console.log(
+  `Forms: a 300 KB body is a 413 on ${formRefusals.length} routes; a small form still reads.`,
+);
+
 // Each report holds words nothing else sends, so a search of what the service keeps finds them.
 const report = (over: object = {}) => ({
   source: `${checkout}\n# quillsource\n`,
