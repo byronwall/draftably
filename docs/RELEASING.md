@@ -37,6 +37,16 @@ The release flow follows explorEDA and Product Grid:
    docs-only fix between releases, run **Deploy the site to Cloudflare** by hand. It needs the
    `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` repository secrets.
 
+Everything on draftably.dev ships this way: the landing page, the playground, the docs, the editor
+at `/app` and the **report page** (`/report`, `site/report/`). A merged fix to any of them reaches
+the live site only on a release or a manual **Deploy the site to Cloudflare** run. Until then the
+live page keeps the old behavior, and reports it sends carry the old page's data. The live page
+names its build in each report (`app`: `site 0.25.0`, or `site 0.25.0+<commit>` from a manual run),
+so triage can tell whether a report predates a fix. The render service (`draftably-api`, which
+stores reports) deploys on its own when a push to `main` changes the service or the code it bundles
+(**Deploy the API to Cloudflare**); it runs the new migrations first. To ship a report page fix at once, run the site deploy by hand after
+the merge.
+
 A pull request that changes shipped files (`src/`, `index.html`, `examples/`, `docs/DSL.md`,
 `packages/cli/`) must add a changeset; CI runs `pnpm changeset:check` to enforce it. Use
 `pnpm changeset add --empty` for a change that needs no release.
