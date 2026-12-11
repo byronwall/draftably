@@ -1,4 +1,5 @@
-import { parseDeck, isSection } from './slides';
+import { parseDeck } from './slides';
+import { sectionOf } from './slide-edits';
 import { bare, printSource, printStatement, readSource, type Statement } from './syntax';
 import { statements } from './source-edits';
 import { UnsupportedEdit } from './translate';
@@ -39,13 +40,7 @@ export function slideSource(file: string, id: string, files?: CodeFiles): SlideS
       ...own.map(s => ({ s, kind: 'own' as const, at: index.get(s.line)! })),
     ];
   const text = printSource({ lines: origins.map(o => o.s) });
-  const head = index.get(slide.line)!,
-    heads = doc.lines.flatMap((l, i) =>
-      l.kind === 'statement' && isSection(l.command) ? [i] : [],
-    ),
-    next = heads.find(i => i > head) ?? doc.lines.length;
-  let end = next - 1;
-  while (end > head && doc.lines[end].kind !== 'statement') end--;
+  const { end, heads } = sectionOf(doc, slide.line);
 
   function splice(edited: string): string {
     const now = statements(readSource(edited)),

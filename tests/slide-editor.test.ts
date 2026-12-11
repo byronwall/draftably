@@ -2,7 +2,14 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { parseDeck, slideSvg, type DiagramBlock } from '../src/dsl/slides';
 import { slideSource } from '../src/dsl/slide-source';
-import { formatSource, parseModel } from '../src/dsl/syntax';
+import {
+  blockFields,
+  replaceStatement,
+  setSlide,
+  slideFields,
+  withFields,
+} from '../src/dsl/slide-edits';
+import { formatSource, parseModel, type Statement } from '../src/dsl/syntax';
 import { UnsupportedEdit } from '../src/dsl/translate';
 import { layoutDeckView } from '../src/state/session/deck';
 
@@ -135,5 +142,84 @@ describe('slide source', () => {
     );
     // Removing it is refused too: the line belongs to every slide that shows the model.
     expect(() => all.splice(all.text.replace(line + '\n', ''))).toThrow(UnsupportedEdit);
+  });
+});
+
+/**
+ * The slide inspector shows a block's words, settings and body, and the slide's title, subtitle,
+ * notes, build and arrangement. Each field writes one statement of the slide.
+ */
+describe('slide inspector', () => {
+  it('writes back the same file for every block and slide it shows unchanged', () => {
+    let blocks = 0;
+    for (const path of decks) {
+      const src = readFileSync(path, 'utf8'),
+        same = formatSource(src);
+      for (const slide of parseDeck(src).slides) {
+        if (slide.span !== undefined || !slide.title) continue;
+        expect(setSlide(src, slide.line, slideFields(src, slide.line)), `${path}#${slide.id}`).toBe(
+          same,
+        );
+        for (const b of slide.blocks) {
+          if (b.kind === 'diagram' || !b.line) continue;
+          const out = replaceStatement(src, b.line, (s: Statement) =>
+            withFields(s, blockFields(s)),
+          );
+          expect(out, `${path}#${b.id}`).toBe(same);
+          blocks++;
+        }
+      }
+    }
+    expect(blocks).toBeGreaterThan(20);
+  });
+
+  it('sets a block and the slide settings as the deck reads them', () => {
+    const file = readFileSync('examples/slides/deck.draft', 'utf8'),
+      why = parseDeck(file).slides.find(s => s.id === 'why')!,
+      text = why.blocks.find(b => b.kind === 'text')!;
+    let out = replaceStatement(file, text.line, s => {
+      const f = blockFields(s);
+      return withFields(s, {
+        words: ['What changed'],
+        attrs: { ...f.attrs, color: 'blue' },
+        body: f.body!.replace('retries read', 'retries now read'),
+      });
+    });
+    out = setSlide(out, why.line, {
+      title: 'A decline keeps the cart',
+      subtitle: 'Since March',
+      notes: 'First note\nSecond note',
+      build: 'block',
+      arrange: 'column',
+    });
+    const slide = parseDeck(out).slides.find(s => s.id === 'why')!,
+      block = slide.blocks.find(b => b.kind === 'text')!;
+    expect(slide.title).toBe('A decline keeps the cart');
+    expect(slide.subtitle).toBe('Since March');
+    expect(slide.say).toEqual(['First note', 'Second note']);
+    expect(slide.build?.by).toBe('block');
+    expect(slide.arrange?.mode).toBe('column');
+    expect(block.kind === 'text' && block.heading).toBe('What changed');
+    expect(block.kind === 'text' && block.color).toBe('blue');
+    expect(section(out, 'why')).toContain('  - [Payments](@payments) retries now read');
+    // Every other slide stays as it was.
+    expect(out.replace(section(out, 'why'), '')).toBe(
+      formatSource(file).replace(section(formatSource(file), 'why'), ''),
+    );
+    // Clearing them removes their lines.
+    const back = setSlide(out, slide.line, {
+      ...slideFields(out, slide.line),
+      subtitle: '',
+      notes: '',
+      build: 'off',
+      arrange: 'auto',
+    });
+    const cleared = parseDeck(back).slides.find(s => s.id === 'why')!;
+    expect([cleared.subtitle, cleared.say, cleared.build, cleared.arrange]).toEqual([
+      undefined,
+      [],
+      undefined,
+      undefined,
+    ]);
   });
 });
