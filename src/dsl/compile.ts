@@ -3025,17 +3025,40 @@ function refinePass(
           ((r.a === id && r.b === h.ref) || (r.b === id && r.a === h.ref)) &&
           (h.side === 'right' || h.side === 'left' ? r.w : r.h) - 2 * LABEL_RUN + 8 <= 40,
       ),
-      anchored = local.some(p => p.type === 'pin' || p.type === 'stay' || p.type === 'nudge'),
-      gap = h.implicitGap && h.strength === 'prefer' && labelled && !anchored ? 40 : h.gap;
-    let x = p.x + (b.w - a.w) / 2,
-      y = p.y + (b.h - a.h) / 2;
-    if (h.side === 'right' || h.side === 'left') {
-      x = h.side === 'right' ? p.x + b.w + gap : p.x - a.w - gap;
-      y += h.offset;
-    } else {
-      y = h.side === 'below' ? p.y + b.h + gap : p.y - a.h - gap;
-      x += h.offset;
-    }
+      at = (gap: number) => {
+        let x = p.x + (b.w - a.w) / 2,
+          y = p.y + (b.h - a.h) / 2;
+        if (h.side === 'right' || h.side === 'left') {
+          x = h.side === 'right' ? p.x + b.w + gap : p.x - a.w - gap;
+          y += h.offset;
+        } else {
+          y = h.side === 'below' ? p.y + b.h + gap : p.y - a.h - gap;
+          x += h.offset;
+        }
+        return { x, y };
+      };
+    // The wider gap moves this box on. It keeps the plain gap when that move would bring it into a
+    // corridor beside a box held by a pin, stay or nudge, whose lines keep their way out. A hold
+    // anywhere else in the scope, as a drag writes, leaves the wider gap (#877).
+    const wide = at(40),
+      clear = 2 * GAP_STANDOFF,
+      crowds = local.some(o => {
+        if (!(o.type === 'pin' || o.type === 'stay' || o.type === 'nudge')) return false;
+        if (o.id === id) return true;
+        if (o.id === h.ref) return false;
+        const q = o.type === 'pin' ? { x: o.x, y: o.y } : pos.get(o.id),
+          n = by.get(o.id);
+        return (
+          !!q &&
+          !!n &&
+          wide.x < q.x + n.w + clear &&
+          q.x < wide.x + a.w + clear &&
+          wide.y < q.y + n.h + clear &&
+          q.y < wide.y + a.h + clear
+        );
+      }),
+      gap = h.implicitGap && h.strength === 'prefer' && labelled && !crowds ? 40 : h.gap;
+    const { x, y } = at(gap);
     pos.set(id, { x, y });
     weight.set(id, 5);
     intended.set(id, { pos: { x, y }, hint: h });
