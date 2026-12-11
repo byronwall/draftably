@@ -58,6 +58,7 @@ import { type EditKind } from './document';
 import { toast, type ToastAction } from '../toast';
 import type { DocumentPart } from './document';
 import type { CanvasTextPart } from './canvas-text';
+import { isDeckSource, layoutDeckView, pageOf, sceneOf, type DeckView } from './deck';
 
 /**
  * Read icon sets the local server has installed (`/api/icons`), so a served file draws the
@@ -112,6 +113,8 @@ export const DRAFT_ID = 'untitled';
 type Routes = { fingerprint: string; result: RoutingResult };
 interface Compiled {
   scene: Scene;
+  /** A deck: every page; `scene` is then the shown page's diagram, picked when it is shown. */
+  deck?: DeckView;
   /** Routes drawn off the main thread, for the document `fingerprint` describes, or on their way. */
   routes?: Routes | Promise<Routes | undefined>;
 }
@@ -198,6 +201,57 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
    */
   const [shownFile, setShownFile] = createSignal<FileSessionInfo | null>(null);
   const fileMode = () => !!state.info();
+
+  // --- Decks --------------------------------------------------------------------------------------
+
+  /** The open file's pages when it is a deck, as last drawn; null for a diagram. */
+  const [deckView, setDeckView] = createSignal<DeckView | null>(null);
+  /** The page shown, by name (`why`, `runbook~2`, `p2`), and its build step: 0 draws it whole. */
+  const [slide, setSlide] = createSignal(readSlideParam(s.options.urlState));
+  /** The deck page on screen, or null when the file is a diagram. */
+  const deckPage = () => {
+    const view = deckView();
+    return view ? pageOf(view, slide().name) : null;
+  };
+  /** The shown page's build step, from 1; 0 draws the page whole. A stale step counts as 0. */
+  const slideStep = () => {
+    const page = deckPage(),
+      k = slide().step;
+    return page && k <= page.layout.steps.length ? k : 0;
+  };
+
+  /**
+   * Show the page `name` at `step`. Another page projects its own diagram, so the selection is its
+   * own; a step only changes what draws. Resolves true once another page is on screen, for the
+   * caller to fit it.
+   */
+  async function showSlide(name: string, step = 0): Promise<boolean> {
+    const view = deckView();
+    if (!view) return false;
+    const page = pageOf(view, name),
+      same = page === deckPage();
+    if (same && step === slideStep()) return false;
+    setSlide({ name: page.name, step: Math.max(0, Math.min(step, page.layout.steps.length)) });
+    writeSlideParam(s.options.urlState, page.name, slideStep());
+    if (same) return false;
+    return !!(await showSource(shownSource || localSource, []));
+  }
+
+  /**
+   * The page and step `by` from the shown one: `by` pages, or `by` steps through each page's steps
+   * with `steps`. Null at either end of the deck.
+   */
+  function slideFrom(by: number, steps = false): { name: string; step: number } | null {
+    const view = deckView(),
+      page = deckPage();
+    if (!view || !page) return null;
+    if (steps) {
+      const k = slideStep() + by;
+      if (k >= 0 && k <= page.layout.steps.length) return { name: page.name, step: k };
+    }
+    const next = view.pages[page.n - 1 + by];
+    return next ? { name: next.name, step: steps && by < 0 ? next.layout.steps.length : 0 } : null;
+  }
   /** True while an example is open: edits are kept in this browser only. */
   const exampleMode = () => !!state.info()?.example;
   /** What a scratch copy is called on screen. */
@@ -236,7 +290,8 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
               : 'saved';
   const sourceError = state.sourceError;
   const fileScene = state.scene;
-  const fileDiagnostics = (): Diagnostic[] => state.scene()?.diagnostics ?? [];
+  const fileDiagnostics = (): Diagnostic[] =>
+    deckView()?.layout.diagnostics ?? state.scene()?.diagnostics ?? [];
   const conflictProposal = state.proposal;
   const movedByChange = state.movedByChange;
   const fileCompiling = state.compiling;
@@ -389,12 +444,18 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
     const key = codeFilesKey ? source + '\0' + codeFilesKey : source;
     let scene = compiled.get(key);
     if (!scene) {
-      scene = compileOffThread(source, key);
+      scene = isDeckSource(source) ? compileDeck(source) : compileOffThread(source, key);
       compiled.set(key, scene);
       scene.catch(() => compiled.delete(key));
       while (compiled.size > 16) compiled.delete(compiled.keys().next().value!);
     }
     return scene;
+  }
+
+  /** A deck, laid out as the CLI lays it out. Its diagrams are small, so this runs here. */
+  async function compileDeck(source: string): Promise<Compiled> {
+    const deck = await layoutDeckView(source, codeFiles);
+    return { scene: deck.empty, deck };
   }
 
   /**
@@ -439,9 +500,10 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
   ): Promise<Scene | null> {
     const ticket = ++showing;
     state.setCompiling(true);
-    let scene: Scene, routes: Compiled['routes'];
+    let scene: Scene, routes: Compiled['routes'], deck: DeckView | undefined;
     try {
-      ({ scene, routes } = await compileCached(source));
+      ({ scene, routes, deck } = await compileCached(source));
+      if (deck) scene = sceneOf(deck, pageOf(deck, slide().name));
     } catch (error) {
       if (ticket !== showing) return null;
       state.setCompiling(false);
@@ -501,6 +563,7 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
       if (!s.selectedText())
         s.setSelection(typeof selection === 'function' ? selection() : selection);
       state.setScene(scene);
+      setDeckView(deck ?? null);
       state.setSourceError(null);
       state.setCompiling(false);
     });
@@ -1181,6 +1244,7 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
     s.setHistoryHandler(null);
     state.setInfo(null);
     setShownFile(null);
+    setDeckView(null);
   }
 
   /**
@@ -1286,6 +1350,8 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
       canUndo: () => state.undoStack().length > 0,
       canRedo: () => state.redoStack().length > 0,
     });
+    // A page named in the URL belongs to the file the page opened with, not the next one.
+    if (state.info()) setSlide({ name: null, step: 0 });
     state.setInfo(info);
     takeFiles(info.files);
     return acceptDisk(info.source, info.revision);
@@ -1461,7 +1527,27 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
     markExampleSaved,
     fileStatusText,
     whenDrawn,
+    deckView,
+    deckPage,
+    slideStep,
+    showSlide,
+    slideFrom,
   };
 }
 
 export type FileSessionPart = ReturnType<typeof createFileSession>;
+
+/** The page and step in the URL (`?slide=why@2`), when the session follows the URL. */
+function readSlideParam(urlState: boolean | undefined): { name: string | null; step: number } {
+  const raw = urlState ? new URLSearchParams(location.search).get('slide') : null;
+  if (!raw) return { name: null, step: 0 };
+  const [name, at] = raw.split('@');
+  return { name, step: Math.max(0, Number(at) || 0) };
+}
+
+function writeSlideParam(urlState: boolean | undefined, name: string, step: number) {
+  if (!urlState) return;
+  const url = new URL(location.href);
+  url.searchParams.set('slide', step ? `${name}@${step}` : name);
+  history.replaceState(history.state, '', url);
+}

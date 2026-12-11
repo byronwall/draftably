@@ -211,12 +211,15 @@ function DocumentTitle() {
   const s = useDiagramSession();
   const [draft, setDraft] = createSignal(s.doc.title);
   let editing = false;
+  // A deck's name is its `deck` line; the canvas holds one slide's diagram, which has none.
+  const deck = () => s.deckView()?.layout.deck;
   createEffect(() => {
-    const title = s.doc.title;
+    const title = deck() ? (deck()!.title ?? '') : s.doc.title;
     if (!editing) setDraft(title);
   });
   const commit = () => {
     editing = false;
+    if (deck()) return;
     const title = draft().trim() || 'Untitled diagram';
     setDraft(title);
     if (title !== s.doc.title)
@@ -237,9 +240,11 @@ function DocumentTitle() {
     <div class="title-block">
       <input
         class="title-input"
-        aria-label="Diagram title"
+        aria-label={deck() ? 'Deck title' : 'Diagram title'}
         spellcheck={false}
         value={draft()}
+        placeholder={deck() ? 'Untitled deck' : undefined}
+        readOnly={!!deck()}
         disabled={s.timelineOpen()}
         onFocus={() => (editing = true)}
         onInput={e => setDraft(e.currentTarget.value)}

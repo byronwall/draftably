@@ -14,6 +14,7 @@ import { Overlay } from './Overlay';
 import { Frame } from './Frame';
 import { Notes } from './Notes';
 import { TextHits } from './TextHits';
+import { SlidePage, StepBar } from './SlidePage';
 import { StateBar } from './StateBar';
 import { ZoomControls } from './ZoomControls';
 import { KeptPlacements } from './KeptPlacements';
@@ -191,6 +192,7 @@ export function Canvas(props: CanvasProps) {
           }}
           transform={`translate(${camera().x},${camera().y}) scale(${camera().k})`}
         >
+          <SlidePage part="under" />
           <Show when={!empty()}>
             <Frame />
           </Show>
@@ -259,6 +261,7 @@ export function Canvas(props: CanvasProps) {
               )}
             </For>
           </g>
+          <SlidePage part="over" />
           <For each={s.routeIds().filter(id => s.canReconnect(id))}>
             {id => (
               <Show when={s.routesById().get(id)}>
@@ -314,7 +317,7 @@ export function Canvas(props: CanvasProps) {
         </svg>
       </Show>
 
-      <Show when={empty()}>
+      <Show when={empty() && !s.deckPage()}>
         <div class="empty-canvas">
           <h2>Draw something.</h2>
           <p>
@@ -325,7 +328,9 @@ export function Canvas(props: CanvasProps) {
       </Show>
       <InlineEditor />
       <CodeEditor />
-      <StateBar />
+      <Show when={s.deckPage()} fallback={<StateBar />}>
+        <StepBar />
+      </Show>
       <ZoomControls />
       <KeptPlacements />
       <TimelineDeck />

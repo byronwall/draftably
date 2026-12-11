@@ -121,7 +121,7 @@ export function createWorkspace(root: string): Workspace {
     if (cached?.modified === modified) return cached.svg;
     const source = fs.readFileSync(full, 'utf8'),
       files = readCodeFiles(source, full, root);
-    // A deck shows its first slide, so the list has a picture of a file the editor cannot draw.
+    // A deck shows its first slide, as the editor opens on it.
     // Reading the source runs inside the promise: a half-written file (an open quote) is a 422,
     // never an unhandled rejection that stops the server (break-it C9).
     const draw = (async () => {

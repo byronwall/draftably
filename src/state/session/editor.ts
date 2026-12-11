@@ -7,6 +7,7 @@ import { clamp, rectUnion } from '../../model/geometry';
 import { findNode, objectRect } from '../../model/graph';
 import type { NodeGeometry, Point, PortSide, Rect } from '../../model/types';
 import type { DocumentPart } from './document';
+import type { FileSessionPart } from './file-session';
 import type { ScenePart } from './scene';
 import { ZOOM_MAX, ZOOM_MIN } from '../../runtime/camera';
 
@@ -54,7 +55,7 @@ export const MAX_ZOOM = ZOOM_MAX;
 const FIT_SHARE = 0.92;
 export { NodeGeometry };
 
-export function createEditor(s: DocumentPart & ScenePart) {
+export function createEditor(s: DocumentPart & ScenePart & FileSessionPart) {
   const state = (() => {
     const [tool, setTool] = createSignal<Tool>('select');
     const [connectFrom, setConnectFrom] = createSignal<{ id: string; side: PortSide } | null>(null);
@@ -180,11 +181,15 @@ export function createEditor(s: DocumentPart & ScenePart) {
    * than zoom out to the minimum.
    */
   function fitView() {
-    const { width: w, height: h } = stageSize();
-    if (!s.doc.graph.nodes.length && !s.doc.graph.groups.length) return;
+    const { width: w, height: h } = stageSize(),
+      page = s.deckPage();
+    if (!page && !s.doc.graph.nodes.length && !s.doc.graph.groups.length) return;
     fitPending = w <= 1 || h <= 1;
     if (fitPending) return;
-    const b = s.viewerFrame(),
+    // A deck page fits whole, its diagram with it.
+    const b = page
+        ? { ...page.origin, w: page.layout.page.w, h: page.layout.page.h }
+        : s.viewerFrame(),
       pad = 16,
       bottom = 60,
       k = clamp(

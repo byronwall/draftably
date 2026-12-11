@@ -57,6 +57,28 @@ function focusedObject(target: Element) {
 }
 
 /**
+ * On a deck: PageDown and PageUp show the next and previous page, Home and End the first and last;
+ * with Alt, PageDown and PageUp walk the build steps too. False when the key is not one of these.
+ */
+function deckKey(e: KeyboardEvent) {
+  const s = activeSession(),
+    pages = s.deckView()?.pages;
+  if (!pages || e.ctrlKey || e.metaKey || e.shiftKey) return false;
+  const by = e.key === 'PageDown' ? 1 : e.key === 'PageUp' ? -1 : 0,
+    edge = e.altKey
+      ? undefined
+      : e.key === 'Home'
+        ? pages[0]
+        : e.key === 'End'
+          ? pages.at(-1)
+          : undefined;
+  if (!by && !edge) return false;
+  const next = edge ? { name: edge.name, step: 0 } : s.slideFrom(by, e.altKey);
+  if (next) void s.showSlide(next.name, next.step).then(shown => shown && s.fitView());
+  return true;
+}
+
+/**
  * Run the canvas shortcut for `e`. True when the key was used, or belongs to a field, so the host
  * should not act on it. `closeMenu` lets Escape close the host's open menu, before it clears the
  * selection; it returns true when it closed one.
@@ -213,6 +235,7 @@ export function handleCanvasKey(e: KeyboardEvent, closeMenu?: () => boolean): bo
     return (e.preventDefault(), activeSession().markSelectedAs('end'), true);
   if (e.altKey && key === 'r')
     return (e.preventDefault(), runCanvasCommand(e.shiftKey ? 'auto-ports' : 'reroute'), true);
+  if (deckKey(e)) return (e.preventDefault(), true);
   if ((key === '[' || key === ']') && !e.altKey && activeSession().stepState(key === ']' ? 1 : -1))
     return (e.preventDefault(), true);
   if ((e.key === 'Delete' || e.key === 'Backspace') && activeSession().selectedText()) {
