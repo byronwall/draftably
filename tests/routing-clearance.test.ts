@@ -140,6 +140,26 @@ describe('routing clearance', () => {
     expect(closestParallel(ab.points, input.nodes[2])).toBeGreaterThanOrEqual(20);
   });
 
+  it('keeps a clearer route the crowded-line retry finds (#749)', () => {
+    // ab ran 10px beside c. The retry found a route a standoff clear of c, then lost it to its
+    // own score, which favoured the crowded route.
+    const input: RouteInput = {
+      nodes: [
+        box('a', 187, 284, 103, 101),
+        box('b', 174, 11, 82, 70),
+        box('c', 189, 153, 82, 89),
+        box('d', 23, 307, 108, 58),
+      ],
+      groups: [],
+      edges: [edge('ab', 'a', 'b'), edge('da', 'd', 'a')],
+    };
+    const { routes, report } = RouteLab.compute(input, { tidy: false });
+    const ab = routes.find(r => r.id === 'ab')!;
+    expect(ab.blocked).toBe(false);
+    expect(closestParallel(ab.points, input.nodes[2])).toBeGreaterThanOrEqual(20);
+    expect(report.length).toBeLessThanOrEqual(361.5);
+  });
+
   it('keeps the waypoint on a clear route without crossing an earlier leg', () => {
     const waypoint = { x: 425, y: 280 };
     const input: RouteInput = {
