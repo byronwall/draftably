@@ -1,5 +1,5 @@
 /** Automatic layout: bounded passes, previewed rebuilds, and the layout lab's options. */
-import { batch, createEffect, createSignal, on } from 'solid-js';
+import { batch, createEffect, createMemo, createSignal, on } from 'solid-js';
 import { LANES_HOLD } from '../../dsl/layout-edits';
 import {
   LayoutLab,
@@ -593,12 +593,20 @@ export function createLayout(s: DocumentPart & FileSessionPart & EditorPart & Sc
   });
 
   // A preview, a running layout and the kept boxes belong to the slide they were made on.
+  // Only a change of page counts: a build step or a new revision of the same page keeps them. The
+  // new page's drawing replaces the preview, so nothing is restored.
+  const pageName = createMemo(() => s.deckPage()?.name);
   createEffect(
     on(
-      () => s.deckPage()?.name,
+      pageName,
       () => {
-        job++;
-        discardPreview();
+        cancelLayout();
+        if (state.preview())
+          batch(() => {
+            state.setPreview(null);
+            s.setAnimationGeometry(null);
+            s.setPersistenceBlocked(false);
+          });
         setKept(null);
       },
       { defer: true },
