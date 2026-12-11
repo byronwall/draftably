@@ -185,14 +185,16 @@ function BlockSettings(props: { block: Block }) {
     s.liveSource();
     const doc = readSource(s.currentSource());
     return doc.lines.find(
-      (l): l is Statement => l.kind === 'statement' && l.line === props.block.line,
+      (l): l is Statement =>
+        l.kind === 'statement' && l.line === props.block.line && l.command === props.block.kind,
     );
   });
   const fields = () => (statement() ? blockFields(statement()!) : null);
   const set = (patch: (f: BlockFields) => BlockFields) => {
     const line = props.block.line;
     void s.editFile(
-      f => replaceStatement(f, line, st => withFields(st, patch(blockFields(st)))),
+      f =>
+        replaceStatement(f, line, props.block.kind, st => withFields(st, patch(blockFields(st)))),
       `Edit ${KINDS[props.block.kind].toLowerCase()}`,
     );
   };

@@ -229,11 +229,14 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
    */
   /** Edit the deck's text with `edit` (a function of the whole file) as one undoable step. */
   function editFile(edit: (file: string) => string, label: string) {
-    if (state.compiling() || state.sourceError()) {
+    // A Source draft on screen draws lines the file does not hold yet.
+    if (state.compiling() || state.sourceError() || shownSource !== localSource) {
       toast(
         state.sourceError()
           ? 'Fix the error in the file first.'
-          : 'Still laying out the file. Try again in a moment.',
+          : state.compiling()
+            ? 'Still laying out the file. Try again in a moment.'
+            : 'Save your edit in Source first.',
       );
       return Promise.resolve(false);
     }

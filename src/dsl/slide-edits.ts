@@ -5,6 +5,7 @@ import {
   quoted,
   readSource,
   type SourceDoc,
+  type HereBody,
   type Statement,
   type Word,
 } from './syntax';
@@ -86,11 +87,9 @@ export function withFields(s: Statement, f: BlockFields): Statement {
           k => [k, keep(s.attrs.find(([a]) => a === k)?.[1], f.attrs[k].trim())] as [string, Word],
         ),
     ],
-    pad = s.body ? indentOf(s.body.lines) || '  ' : '',
-    body =
-      s.body && f.body !== undefined
-        ? { ...s.body, lines: f.body.split('\n').map(l => (l.trim() ? pad + l : '')) }
-        : s.body;
+    // A body keeps its own indent; an empty one takes two spaces.
+    pad = !s.body ? '' : s.body.lines.some(l => l.trim()) ? indentOf(s.body.lines) : '  ',
+    body = s.body && f.body !== undefined ? hereBody(s.body, f.body, pad) : s.body;
   return {
     ...s,
     args: [...s.args.filter(w => !w.quoted), ...words.map(quoted)],
@@ -99,15 +98,34 @@ export function withFields(s: Statement, f: BlockFields): Statement {
   };
 }
 
+/** A heredoc body of `text`; a line that reads as its closing tag gets the tag a number. */
+function hereBody(was: HereBody, text: string, pad: string): HereBody {
+  const lines = text.split('\n').map(l => (l.trim() ? pad + l : '')),
+    taken = new Set(lines.map(l => l.trim()));
+  let tag = was.tag;
+  for (let n = 2; taken.has(tag); n++) tag = `${was.tag}${n}`;
+  return tag === was.tag ? { ...was, lines } : { tag, lines, close: tag };
+}
+
 /** An unchanged value keeps the way the author wrote it. */
 const keep = (was: Word | undefined, v: string): Word => (was?.value === v ? was : word(v));
 const word = (v: string): Word => (/^[\w.%+\-#/:]+$/.test(v) ? bare(v) : quoted(v));
 
-/** The file with the statement read from `line` replaced. */
-export function replaceStatement(file: string, line: number, next: (s: Statement) => Statement) {
+/**
+ * The file with the `command` statement read from `line` replaced. Throws when that line holds
+ * something else: the file changed since the slide was drawn.
+ */
+export function replaceStatement(
+  file: string,
+  line: number,
+  command: string,
+  next: (s: Statement) => Statement,
+) {
   const doc = readSource(file),
-    at = doc.lines.findIndex(l => l.kind === 'statement' && l.line === line);
-  if (at < 0) throw new Error(`No statement on line ${line}.`);
+    at = doc.lines.findIndex(
+      l => l.kind === 'statement' && l.line === line && l.command === command,
+    );
+  if (at < 0) throw new Error('The file changed since this slide was drawn. Try again.');
   doc.lines[at] = next(doc.lines[at] as Statement);
   return printSource(doc);
 }

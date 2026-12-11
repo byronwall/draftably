@@ -162,7 +162,7 @@ describe('slide inspector', () => {
         );
         for (const b of slide.blocks) {
           if (b.kind === 'diagram' || !b.line) continue;
-          const out = replaceStatement(src, b.line, (s: Statement) =>
+          const out = replaceStatement(src, b.line, b.kind, (s: Statement) =>
             withFields(s, blockFields(s)),
           );
           expect(out, `${path}#${b.id}`).toBe(same);
@@ -177,7 +177,7 @@ describe('slide inspector', () => {
     const file = readFileSync('examples/slides/deck.draft', 'utf8'),
       why = parseDeck(file).slides.find(s => s.id === 'why')!,
       text = why.blocks.find(b => b.kind === 'text')!;
-    let out = replaceStatement(file, text.line, s => {
+    let out = replaceStatement(file, text.line, 'text', s => {
       const f = blockFields(s);
       return withFields(s, {
         words: ['What changed'],
