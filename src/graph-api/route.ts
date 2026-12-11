@@ -89,7 +89,8 @@ export function edgeIds(edges: EdgeIn[]) {
 
 /** Whether the box spanned by `a` and `b` overlaps the inside of `r`; its outline does not count. */
 function through(a: Point, b: Point, r: Rect) {
-  const e = 0.5;
+  // As small as `inside`'s margin: a piece that dips under half a pixel in still gets checked.
+  const e = 1e-3;
   return (
     Math.max(a.x, b.x) > r.x + e &&
     Math.min(a.x, b.x) < r.x + r.w - e &&
