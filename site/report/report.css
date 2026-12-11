@@ -179,7 +179,7 @@
   cursor: default;
 }
 
-/* Cut at the drawing's edge, where the service cuts the maintainer's picture. */
+/* The `viewBox` holds a margin around the drawing, and grows to hold marks past it. */
 .report-stage > svg {
   display: block;
   overflow: hidden;

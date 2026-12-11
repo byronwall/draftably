@@ -247,6 +247,7 @@ export async function drawReport(
   try {
     const image = await drawMarked(
       report.source,
+      report.marks,
       geometry => {
         const here = geometry && drawnOf(geometry, 'cli', id => id);
         if (report.drawn && here) differs = drawnDiff(report.drawn, here);

@@ -278,3 +278,77 @@ function markSvg(m: Mark) {
 /** The marks as an SVG group, to put last in the diagram's `<svg>`. */
 export const marksSvg = (marks: Mark[]) =>
   `<g class="report-marks">${marks.map(markSvg).join('')}</g>`;
+
+/** A box in the drawing's units, as an SVG `viewBox` gives it. */
+export type Rect = { x: number; y: number; w: number; h: number };
+
+/** The space a mark takes. A text's width is estimated from its longest line. */
+export function markBox(m: Mark): Rect {
+  if (m.kind === 'rect')
+    return {
+      x: Math.min(m.x, m.x + m.w),
+      y: Math.min(m.y, m.y + m.h),
+      w: Math.abs(m.w),
+      h: Math.abs(m.h),
+    };
+  if (m.kind === 'arrow')
+    return {
+      x: Math.min(m.x1, m.x2),
+      y: Math.min(m.y1, m.y2),
+      w: Math.abs(m.x2 - m.x1),
+      h: Math.abs(m.y2 - m.y1),
+    };
+  const lines = m.text.split(/\r?\n/);
+  return {
+    x: m.x,
+    y: m.y - 15,
+    w: Math.max(...lines.map(l => l.length)) * 8.4,
+    h: 20 + (lines.length - 1) * 19,
+  };
+}
+
+/** The farthest the canvas grows past the drawing, so one stray number cannot shrink the image
+ * to nothing. */
+const REACH = 2000;
+
+/**
+ * `drawing` grown to hold `marks`: `margin` more on every side, and on a side where a mark comes
+ * near the edge or passes it, `room` past that mark.
+ */
+export function canvasBox(drawing: Rect, marks: Mark[], margin = 0, room = 12): Rect {
+  const boxes = marks.map(markBox);
+  const grow = (past: (b: Rect) => number) =>
+    Math.min(REACH, Math.max(margin, ...boxes.map(b => past(b) + room)));
+  const right = drawing.x + drawing.w,
+    bottom = drawing.y + drawing.h;
+  const x = Math.floor(drawing.x - grow(b => drawing.x - b.x)),
+    y = Math.floor(drawing.y - grow(b => drawing.y - b.y));
+  return {
+    x,
+    y,
+    w: Math.ceil(right + grow(b => b.x + b.w - right)) - x,
+    h: Math.ceil(bottom + grow(b => b.y + b.h - bottom)) - y,
+  };
+}
+
+/** `svg` with its canvas, paper and size grown to hold `marks` drawn past its edges. */
+export function growSvg(svg: string, marks: Mark[]) {
+  const root = /viewBox="(\S+) (\S+) (\S+) (\S+)" width="[\d.]+" height="[\d.]+"/.exec(svg);
+  if (!root) return svg;
+  const [x, y, w, h] = root.slice(1).map(Number),
+    to = canvasBox({ x, y, w, h }, marks);
+  if (to.x === x && to.y === y && to.w === w && to.h === h) return svg;
+  const at = `x="${to.x}" y="${to.y}" width="${to.w}" height="${to.h}"`;
+  return (
+    svg
+      .replace(
+        root[0],
+        `viewBox="${to.x} ${to.y} ${to.w} ${to.h}" width="${to.w}" height="${to.h}"`,
+      )
+      // The renderer's paper rect is the first thing after its definitions.
+      .replace(
+        /<\/defs><rect x="[^"]*" y="[^"]*" width="[^"]*" height="[^"]*"/,
+        `</defs><rect ${at}`,
+      )
+  );
+}
