@@ -67,15 +67,15 @@ export function textRows(d: Diagram, id: string): string | undefined {
 
 /**
  * Whether the row a text id named at `opened` may be another row now: a row above it or the row
- * itself changed, or the count changed while the next row was its exact twin (then a removed row
- * and a removed twin read the same).
+ * itself changed, or the count changed while the next row was its exact twin, then or now (a row
+ * removed or copied next to its twin reads the same as its twin).
  */
 export function rowMoved(opened: string | undefined, now: string | undefined) {
   if (opened === now) return false;
   if (!opened || !now) return true;
   const a = JSON.parse(opened),
     b = JSON.parse(now);
-  return a.above !== b.above || a.row !== b.row || (a.count !== b.count && a.twin);
+  return a.above !== b.above || a.row !== b.row || (a.count !== b.count && (a.twin || b.twin));
 }
 
 /**

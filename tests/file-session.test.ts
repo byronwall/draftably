@@ -280,14 +280,30 @@ it('does not save a legend row edit onto the row that took its index', async () 
   s.finishInlineEdit(true);
   expect(await settled()).toContain('legend amber "Same"');
   expect(s.currentSource()).not.toContain('Renamed');
-  // A row below the edited one going away leaves its index alone, so the edit saves.
+  // Edit row `id` of `rows` while another writer swaps in `next` (or nothing), then save.
   const notes = 'diagram "Notes" version=1\nnode a "A"\n';
-  await s.openExampleSession('note-below', 'Note below', notes + 'note "First"\nnote "Second"\n');
-  await settled();
-  s.startInlineEdit('@note:0');
-  s.setInlineDraft('First edited');
-  await s.typeSource(notes + 'note "First"\n', 1);
-  await settled();
-  s.finishInlineEdit(true);
-  expect(await settled()).toContain('note "First edited"');
+  const race = async (rows: string, id: string, next?: string) => {
+    await s.openExampleSession(`race-${id}`, 'Race', notes + rows);
+    await settled();
+    s.startInlineEdit(id);
+    s.setInlineDraft('Edited');
+    if (next !== undefined) await s.typeSource(notes + next, 1);
+    await settled();
+    s.finishInlineEdit(true);
+    return settled();
+  };
+  // With no other writer the edit saves.
+  expect(await race('note "First"\nnote "Second"\n', '@note:1')).toContain('note "Edited"');
+  // A row below the edited one going away leaves its index alone, so the edit saves.
+  expect(
+    await race('note "First"\nnote "Second"\n', '@note:0', 'note "First"\n'),
+  ).toContain('note "Edited"');
+  // A row added above, the edited row or its twin removed, or a twin copied next to it: refused.
+  for (const [rows, id, next] of [
+    ['note "First"\nnote "Second"\n', '@note:1', 'note "Zero"\nnote "First"\nnote "Second"\n'],
+    ['footnote "A"\nfootnote "B"\n', '@footnote:1', 'footnote "Z"\nfootnote "A"\nfootnote "B"\n'],
+    ['note "Same"\nnote "Same"\n', '@note:0', 'note "Same"\n'],
+    ['note "Check"\nnote "Later"\n', '@note:0', 'note "Check"\nnote "Check"\nnote "Later"\n'],
+  ])
+    expect(await race(rows, id, next)).not.toContain('Edited');
 });
