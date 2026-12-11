@@ -1,4 +1,5 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
+import { RouteLab } from '../src/engines/routing-engine';
 import { renderSvg, validate } from '../src/runtime';
 
 // A layered DAG of 20 labeled nodes in 5 groups: groups make routing costly (TASK-0099 W6.8).
@@ -53,4 +54,23 @@ it('a limited Compare keeps both color schemes', async () => {
   const r = await renderSvg(source, { colorScheme: 'auto', limits: { maxRouteWork: 1_000 } });
   expect(r.ok && end(r)).toBe('stopped');
   expect(r.ok && r.value.svg.includes('light-dark(')).toBe(true);
+});
+
+it('a check with the render link policy routes a drawing with a dropped link only once', async () => {
+  // The renderer drops a relative link before it routes; a check that kept it would key the route
+  // cache differently and route the same drawing a second time.
+  const source = grouped().replace(/^(node n3 .*)$/m, '$1 href="src/a.ts"');
+  const links = { mode: 'safe' as const, resolve: ({ href }: { href: string }) => href };
+  const limits = { maxRouteWork: 16_000_000 };
+  const compute = vi.spyOn(RouteLab, 'compute');
+  try {
+    expect(end(await renderSvg(source, { links, limits }))).toBe('full');
+    const drawn = compute.mock.calls.length;
+    expect(drawn).toBeGreaterThan(0);
+    const checked = await validate(source, { layoutChecks: true, links, limits });
+    expect(checked.ok).toBe(true);
+    expect(compute.mock.calls.length).toBe(drawn);
+  } finally {
+    compute.mockRestore();
+  }
 });

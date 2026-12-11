@@ -82,6 +82,12 @@ export interface ValidateOptions {
    * they cost about one render, far more than compiling.
    */
   layoutChecks?: boolean;
+  /**
+   * The link policy the drawing is rendered with. The checks then see the document as rendering
+   * does, with the links it drops removed, so both route it alike and the route cache serves
+   * the second.
+   */
+  links?: LinkPolicy;
 }
 
 export interface ItemSummary {

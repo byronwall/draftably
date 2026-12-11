@@ -577,7 +577,7 @@ export async function validate(
     // With layoutChecks, the notes `draftably check` gives, so the service's check matches the
     // CLI's. A drawing conflict can itself be an error.
     const notes = options.layoutChecks
-      ? checkNotes(scene, [], routeWorkOf(limits))
+      ? checkNotes(scene, [], routeWorkOf(limits), doc => applyLinks(doc, options))
       : scene.diagnostics;
     const diagnostics = notes.map(d => ({
       code: 'DRAFT_COMPILE',

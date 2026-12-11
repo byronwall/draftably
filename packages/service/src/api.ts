@@ -4,7 +4,7 @@
  * everything else is free.
  */
 import { validate } from '@draftably/runtime';
-import { MAX_SOURCE_BYTES, SourceError } from '../../../src/lib/render-url';
+import { MAX_SOURCE_BYTES, SourceError, webLinks } from '../../../src/lib/render-url';
 import { ROUTING_HEADER } from './render';
 import { keyAccount, type AuthEnv } from './auth';
 import { balance } from './credits';
@@ -92,6 +92,9 @@ export async function checkDiagram(
   const result = await validate(draft, {
     limits: { maxSourceBytes: MAX_SOURCE_BYTES, maxRouteWork: ROUTE_WORK },
     layoutChecks,
+    // The links the drawing is rendered with, so the checks route the same document and reuse
+    // the routes the share's render just made.
+    links: webLinks(draft),
   });
   if (!result.ok)
     noteError('ERR_SOURCE', result.diagnostics.find(d => d.severity === 'error')?.code);

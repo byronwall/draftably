@@ -63,7 +63,7 @@ export const textLink = (options: RenderOptions) => (href: string) => {
 };
 
 /** The host resolves first; final validation never trusts the callback or authored link-base. */
-export function applyLinks(doc: Diagram, options: RenderOptions): Diagnostic[] {
+export function applyLinks(doc: Diagram, options: Pick<RenderOptions, 'links'>): Diagnostic[] {
   const diagnostics: Diagnostic[] = [];
   for (const item of [...doc.graph.nodes, ...doc.graph.groups]) {
     if (!item.href) continue;
