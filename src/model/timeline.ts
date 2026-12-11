@@ -244,7 +244,8 @@ export function markSvg(look: ResolvedAppearance, m: TimelineMark, backdrop?: st
   let out = shapeSvg(look, m, backdrop);
   if (m.id && (m.k === 'line' || (m.k === 'path' && m.stroke)))
     out = out.replace(/\/>$/, ' class="edge-stroke"/>');
-  return m.id ? `<g data-id="${escText(m.id)}">${out}</g>` : out;
+  // A link may share its id with a row, so the viewer tells them apart by `data-kind`.
+  return m.id ? `<g data-id="${escText(m.id)}" data-kind="edge">${out}</g>` : out;
 }
 
 function shapeSvg(look: ResolvedAppearance, m: TimelineMark, backdrop?: string): string {

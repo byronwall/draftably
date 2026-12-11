@@ -227,6 +227,26 @@ node b "Beta" at=2025-01-05`;
     viewer.destroy();
   });
 
+  it('tells a timeline link from the row that shares its id', async () => {
+    const element = host(),
+      viewer = mountViewer(element);
+    const timeline = `layout root timeline
+node deploy "Deploy" at=2025-01-01
+node test "Test" at=2025-01-05
+edge deploy deploy -> test "Dependency"`;
+    expect((await viewer.update(timeline)).status).toBe('committed');
+    const activated: string[] = [];
+    viewer.on('itemactivate', event => activated.push(`${event.kind}:${event.id}`));
+    const svg = element.querySelector('svg')!;
+    const link = svg.querySelector('[data-id="deploy"][data-kind="edge"] path')!;
+    link.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    svg
+      .querySelector('rect[data-id="deploy"]')!
+      .dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    expect(activated).toEqual(['edge:deploy', 'node:deploy']);
+    viewer.destroy();
+  });
+
   it('keeps the last successful drawing visible after invalid source', async () => {
     const element = host(),
       viewer = mountViewer(element);

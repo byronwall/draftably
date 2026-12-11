@@ -135,7 +135,7 @@ const TAGS = new Set(
   ),
 );
 const ATTRS = new Set(
-  'aria-labelledby role id data-id data-phase data-state data-theme data-panel-edges data-panel-nodes xmlns viewBox width height x y x1 y1 x2 y2 cx cy r rx ry d points transform fill fill-rule fill-opacity stroke stroke-opacity stroke-width stroke-linecap stroke-linejoin stroke-dasharray opacity font-family font-size font-weight text-anchor dominant-baseline dy text-decoration marker-start marker-end markerWidth markerHeight markerUnits refX refY orient class clip-path nonce href target rel'.split(
+  'aria-labelledby role id data-id data-kind data-phase data-state data-theme data-panel-edges data-panel-nodes xmlns viewBox width height x y x1 y1 x2 y2 cx cy r rx ry d points transform fill fill-rule fill-opacity stroke stroke-opacity stroke-width stroke-linecap stroke-linejoin stroke-dasharray opacity font-family font-size font-weight text-anchor dominant-baseline dy text-decoration marker-start marker-end markerWidth markerHeight markerUnits refX refY orient class clip-path nonce href target rel'.split(
     ' ',
   ),
 );
@@ -349,8 +349,12 @@ export function mountViewer(host: HTMLElement, options: ViewerOptions = {}): Vie
   /** Nodes with a body hide their drawn title; the anchors event names every target. */
   const tellAnchors = () => {
     const ids = new Set(anchorLayer.bodyIds());
+    // A body slot names a node; a timeline link with the same id keeps its label.
     for (const g of viewport.querySelectorAll<SVGElement>(':scope > svg [data-id]'))
-      g.toggleAttribute('data-draft-body', ids.has(g.getAttribute('data-id')!));
+      g.toggleAttribute(
+        'data-draft-body',
+        ids.has(g.getAttribute('data-id')!) && g.getAttribute('data-kind') !== 'edge',
+      );
     emit('anchors', { anchors: anchorLayer.anchors() });
   };
   let lastDiagnostics: { revision: number; diagnostics: readonly Diagnostic[]; stale: boolean } = {
@@ -563,6 +567,19 @@ export function mountViewer(host: HTMLElement, options: ViewerOptions = {}): Vie
   };
   viewport.addEventListener('pointerup', endPan);
   viewport.addEventListener('pointercancel', endPan);
+  /**
+   * The item a mark draws. A mark with `data-kind` (a timeline link, which may share a row's id)
+   * names that kind; another mark names the item with its id, a node or group before an edge.
+   */
+  const itemAt = (target: Element | null) => {
+    const mark = target?.closest('[data-id]'),
+      id = mark?.getAttribute('data-id'),
+      kind = mark?.getAttribute('data-kind'),
+      items = drawing?.items.filter(value => value.id === id) ?? [];
+    return kind
+      ? items.find(value => value.kind === kind)
+      : (items.find(value => value.kind !== 'edge') ?? items[0]);
+  };
   viewport.addEventListener('click', event => {
     if (fromHost(event)) return;
     const target = event.target instanceof win.Element ? event.target : null;
@@ -580,15 +597,13 @@ export function mountViewer(host: HTMLElement, options: ViewerOptions = {}): Vie
       }
       return;
     }
-    const id = target?.closest('[data-id]')?.getAttribute('data-id');
-    const item = drawing?.items.find(value => value.id === id);
+    const item = itemAt(target);
     if (item) emit('itemactivate', { id: item.id, kind: item.kind, input: 'pointer', revision });
   });
   viewport.addEventListener('contextmenu', event => {
     if (fromHost(event)) return;
     const target = event.target instanceof win.Element ? event.target : null;
-    const id = target?.closest('[data-id]')?.getAttribute('data-id') ?? null;
-    const item = id ? drawing?.items.find(value => value.id === id) : undefined;
+    const item = itemAt(target);
     emit('contextmenu', {
       id: item?.id ?? null,
       ...(item ? { kind: item.kind } : {}),
@@ -767,9 +782,12 @@ export function mountViewer(host: HTMLElement, options: ViewerOptions = {}): Vie
                   input: 'keyboard',
                   revision: id,
                 });
-                const mark = Array.from(viewport.querySelectorAll('[data-id]')).find(
-                  element => element.getAttribute('data-id') === item.id,
-                );
+                const marks = Array.from(viewport.querySelectorAll('[data-id]')).filter(
+                    element => element.getAttribute('data-id') === item.id,
+                  ),
+                  mark =
+                    marks.find(element => element.getAttribute('data-kind') === item.kind) ??
+                    marks.find(element => !element.hasAttribute('data-kind'));
                 if (mark) {
                   const target = mark.getBoundingClientRect();
                   const frame = viewport.getBoundingClientRect();
