@@ -1,12 +1,16 @@
 name: Deploy the API to Cloudflare
 
-# Every push to main that changes the service or the code it bundles deploys draftably-api.
+# Every push to main that changes the service or the code it bundles deploys draftably-api. The
+# Worker bundles packages/ (the service and @draftably/runtime), src/ (the renderer, the model and
+# the fonts) and the language guide skills/draftably/SKILL.md, so all three are in `paths`.
 # Migrations run first, so new code never meets an old schema. Run it by hand to redeploy.
 on:
   push:
     branches: [main]
     paths:
       - packages/**
+      - src/**
+      - skills/draftably/SKILL.md
       - pnpm-lock.yaml
       - .github/workflows/deploy-api.yml
   workflow_dispatch:
