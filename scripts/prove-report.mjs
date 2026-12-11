@@ -33,62 +33,6 @@ edge settle ledger -> payments "reconciles nightly"
 edge flag payments -> finance "mismatch alerts"
 note "Escalate to Danielle" near=payments
 `;
-// draftably#833 as filed: the editor draws `prototype` at its group's local position, and only
-// with that id. The CLI layout, which the page and the service use, draws it in place.
-const REPRO = String.raw`diagram "Eszy ci Dpyopum · zgd pamn tyyaw oix zhsdk aaaura (#1234 Mvgn xa Qhyoprh lhvhyo)" version=1
-subtitle "Janru dfuxjd xk xwq nqvg jjspq msb p hxzmn vflr wyvx lco vqdy"
-
-group capturing "Fqmlpxapb"
-node intake "/jwtssm\nuff qhayg rrhm: qlslo, ivrt, xamzx" color=blue in=capturing
-node struggling "/qzeqyrgnbp-lsrgqnp\nl nlar rtztkotazh, ufrs fczrzibv" color=slate in=capturing
-node switch "/ccaoay-yihidztfl\njcf fiqf viuwjowkp, pdaj" color=blue shade=200 in=capturing
-node issues "/mknzgi-dixqg, /tnaham-ebxfo\nwqv nrhu zwqo" color=slate in=capturing
-
-group shaping "Hquamvs"
-node createproj "/zkvunb-xjegbjc\nc jjxfn siearbs g sofyw tqbm" color=blue in=shaping
-node updateproj "/gldgsv-nsgpdvm\njqpak tmj afgk zsz: ekngi, vdmrlvrp, yrhcx" color=blue shade=200 in=shaping
-
-group prototyping "Bceffrgiykt"
-node prototype "/qilkkdjht\ny wpesr ydkb ncmz ee k dtszmcsr hsc" color=blue in=prototyping
-
-group betting "Iljsrdo"
-node bet "/idz\nbjatvac ndzbg hzsnf dof vhf xdnmz" color=blue in=betting
-node mapreview "/rjr-iwpkdg\nukbaazj xtkomkm cc kto dig" color=blue shade=200 in=betting
-node triage "/ztyrwp\nvlifr gjg hlci-cyoc usukhmj bk Fkzs" color=slate in=betting
-
-group building "Jhkdrtsz"
-node handoff "/tchhazh\nmci rcx cauajy zlpp edqyzk, cqvffye ek jdwq" color=blue in=building
-
-group proving "Tjegerx byk tzvrxwgfj"
-node proveit "/nrfbw-vh, /iycvoznri\nroroa mk fipa z unsa, bwls ese eiimsm" color=slate in=proving
-
-group releasing "Ftchpaf qkq uovuxhhkp"
-node release "/vphwnkr\ntxuiuhb CY, Qulfq yzgj jwj rlfw wxotcd, tqsm feingsx" color=blue in=releasing
-
-group learning "Yzbpvmwu"
-node close "/lmqfr-xbqcziu\ndixc eytvvwc, ohmznmf koet pgdn trndv" color=blue in=learning
-
-edge e1 intake -> createproj "jih mxragqo"
-edge e1b intake -> issues "saaut hig fjerg"
-edge e1c struggling -> intake "i jsyi'v ozzfr"
-edge e2 createproj -> updateproj
-edge e3 updateproj -> prototype "lpndy gsmgjzdza ds xarjv yx"
-edge e4 updateproj -> bet "uecqls"
-edge e4b prototype -> bet "zjnqvlyq"
-edge e5 bet -> handoff "kad owo"
-edge e6 handoff -> proveit
-edge e7 proveit -> release "ljrmkz"
-edge e8 release -> close "xvspdum"
-edge e9 close -> intake "mgraiu' txxxqgo tqnx wjwf ot" kind=async
-
-legend blue "Vqgl qavms, nmk ts xwxc PX"
-legend blue "Huujua nxueu, ymz if ycyt AL" shade=200
-legend slate "Izwn vrjeo ipfoqbi qd xsn clcv"
-legend line dashed "Oaf qwfw cmuw it jgqghkicc"
-
-layout root engine=compound-flow direction=right fit=slide
-routing crossing-penalty=900
-`;
 const PRIVATE =
   'quarterly invoice reconciliation ledger database payments stripe webhooks finance review reconciles nightly mismatch alerts escalate danielle'.split(
     ' ',
@@ -124,7 +68,6 @@ const site = served.url;
 // A PNG as the CLI exports it, then without its metadata chunks: only the pixel strip is left.
 const draft = path.join(inputs, 'invoice.draft');
 fs.writeFileSync(draft, SOURCE);
-fs.writeFileSync(path.join(inputs, 'board.draft'), REPRO);
 const cli = (args, env = {}) =>
   execFileSync(process.execPath, ['scripts/draftably.mjs', ...args], {
     cwd: root,
@@ -405,6 +348,7 @@ try {
     JSON.stringify(body.drawn)?.slice(0, 80),
   );
   check('the layout is unchanged', body.layout === 'same', body.layout);
+  check('the page names itself and its release', /^site \d+\.\d+\.\d+/.test(body.app), body.app);
   const rect = body.marks.find(m => m.kind === 'rect');
   check(
     'marks are in the drawing’s own units',
@@ -412,13 +356,18 @@ try {
     JSON.stringify({ rect, pointer: a.at }),
   );
   if (service.sql) {
-    const stored = service.sql('SELECT id, source, marks, drawn FROM reports')[0];
+    const stored = service.sql('SELECT id, source, marks, drawn, app FROM reports')[0];
     check('the service stored the same report', stored.source === body.source);
     check(
       'and the same drawing',
       JSON.stringify(JSON.parse(stored.drawn)) === JSON.stringify(body.drawn),
     );
     const { picture, details } = await adminReport(stored.id);
+    check(
+      'the service stores the app, and get_report shows it',
+      stored.app === body.app && details.app === body.app,
+      `${stored.app} / ${details.app}`,
+    );
     check(
       'get_report finds the sender’s drawing the same as a fresh draw',
       details.sender_drawing?.differs_from_this_draw?.length === 0,
@@ -503,6 +452,11 @@ try {
     'the CLI’s handoff posts only garbled text',
     posts.length === 2 && !leaked(posts[1].source).length,
     posts[1]?.source,
+  );
+  check(
+    'and the CLI’s release, which the page sends on',
+    /^cli \d+\.\d+\.\d+/.test(posts[1]?.app),
+    posts[1]?.app,
   );
   await fromCli.context().close();
 
@@ -707,66 +661,53 @@ try {
   check('it stays grey after Undo', await entry.isDisabled());
   await editor.context().close();
 
-  // --- draftably#833: an editor-only bug keyed on an id ----------------------------------------
-  const bug = await open(`${site}app/#${await encodeSource(REPRO)}`);
-  await bug.locator('.canvas [data-id]').first().waitFor();
-  await bug.evaluate(() => window.diagramStudio.ready());
-  const saw = await bug.evaluate(() =>
-    window.diagramStudio.fileGeometry().nodes.find(n => n.id === 'prototype'),
-  );
-  const cliSaw = JSON.parse(
-    cli(['inspect', path.join(inputs, 'board.draft'), '--json']),
-  ).nodes.find(n => n.id === 'prototype');
-  check(
-    'the editor draws prototype elsewhere than the CLI (the bug)',
-    Math.abs(saw.x - cliSaw.x) > 100,
-    `editor x=${saw.x}, CLI x=${cliSaw.x}`,
-  );
-  await bug.locator('.menubar-item:has-text("Help")').click();
-  await bug.locator('.popover .menu-item:has-text("Report a problem")').click();
-  const bugGo = bug.getByRole('button', { name: 'Open report page' });
-  await bugGo.waitFor();
-  check(
-    'the dialog says this editor draws prototype elsewhere',
-    await seen(bug, /draws \d+ things? elsewhere than a fresh draw does \(.*prototype/),
-  );
-  await shot(bug, 'editor-833-dialog.png');
-  const [bugTab] = await Promise.all([bug.context().waitForEvent('page'), bugGo.click()]);
+  // --- A sender's drawing that differs from a fresh draw -----------------------------------------
+  // draftably#833 once made the editor draw a node elsewhere than the CLI layout. It is fixed, so a
+  // link carries an editor drawing with one box 200 units off, as that bug would have sent it.
+  const dry = JSON.parse(cli(['report', draft, '--dry', '--json']));
+  const [movedId, movedBox] = Object.entries(dry.drawn.boxes)[0];
+  const seenAt = [movedBox[0] + 200, ...movedBox.slice(1)];
+  const sentDrawn = {
+    ...dry.drawn,
+    by: 'editor',
+    boxes: { ...dry.drawn.boxes, [movedId]: seenAt },
+  };
+  // The link's form is the one `reportLink` writes: the source, then the drawing, then the layout.
+  const editorLink = `${site}report#${await encodeSource(dry.source)}&d=${(
+    await encodeSource(JSON.stringify({ drawn: sentDrawn }))
+  ).slice(2)}&layout=same`;
+  const bugTab = await open(editorLink);
   await bugTab.locator('.report-stage > svg').waitFor();
   check('the page shows where the sender saw it', await seen(bugTab, 'The dashed blue lines show'));
   check(
     'with a dashed outline',
     (await bugTab.locator('.report-layer .report-sent > *').count()) > 0,
   );
+  await shot(bugTab, 'report-editor-drawing.png');
   await bugTab.getByRole('button', { name: 'Send report' }).click();
   await seen(bugTab, 'Sent as report');
-  await shot(bugTab, 'report-833-sent.png');
   const bugBody = posts.at(-1);
-  check('it sends the editor’s drawing', bugBody.drawn?.by === 'editor');
-  const near = (a, b) => a.every((v, i) => Math.abs(v - b[i]) < 1);
-  const sentBox = Object.entries(bugBody.drawn.boxes).find(([, b]) =>
-    near(b, [saw.x, saw.y, saw.w, saw.h]),
-  );
   check(
-    'the sent drawing has prototype where the sender saw it',
-    !!sentBox && !/prototype/.test(JSON.stringify(bugBody)),
-    JSON.stringify(sentBox),
+    'it sends the editor’s drawing, box and all',
+    bugBody.drawn?.by === 'editor' &&
+      JSON.stringify(bugBody.drawn.boxes[movedId]) === JSON.stringify(seenAt),
+    JSON.stringify(bugBody.drawn?.boxes[movedId]),
   );
   if (service.sql) {
     const id = service.sql(`SELECT id FROM reports ORDER BY created DESC LIMIT 1`)[0].id;
     const { picture, details } = await adminReport(id);
     fs.writeFileSync(
-      path.join(proof.out, 'report-833-as-the-admin-sees-it.png'),
+      path.join(proof.out, 'report-editor-drawing-as-the-admin-sees-it.png'),
       Buffer.from(picture.data, 'base64'),
     );
     check(
       'get_report says the sender drew it elsewhere than a fresh draw',
       details.sender_drawing?.by === 'editor' &&
-        details.sender_drawing.differs_from_this_draw.includes(sentBox?.[0]),
+        details.sender_drawing.differs_from_this_draw.includes(movedId),
       JSON.stringify(details.sender_drawing)?.slice(0, 300),
     );
   }
-  await bug.context().close();
+  await bugTab.context().close();
 
   // --- Reports off ---------------------------------------------------------------------------------
   const off = context =>

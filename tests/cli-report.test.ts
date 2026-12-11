@@ -102,6 +102,7 @@ describe('draftably report', () => {
     const body = hidden.sent[0];
     expect(body).toMatchObject({ marks: [], note: 'boxes overlap', layout: 'same' });
     expect(typeof body.version).toBe('string');
+    expect(body.app).toBe(`cli ${body.version}`);
     expect(PRIVATE).toHaveLength(15);
     expect(PRIVATE.filter(w => words(body).has(w))).toEqual([]);
 
@@ -138,6 +139,8 @@ describe('draftably report', () => {
     expect(link.code).toBe(0);
     const opened = (await readReportLink(new URL(link.opened[0]).hash))!;
     expect(opened.marks).toHaveLength(1);
+    // The link says which CLI made it, for the page to send on.
+    expect(opened.app).toMatch(/^cli \d+\.\d+\.\d+$/);
     expect(PRIVATE.filter(w => words(opened).has(w))).toEqual([]);
 
     // An id the file does not draw sends nothing.
