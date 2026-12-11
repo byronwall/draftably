@@ -244,6 +244,14 @@ edge deploy deploy -> test "Dependency"`;
       .querySelector('rect[data-id="deploy"]')!
       .dispatchEvent(new MouseEvent('click', { bubbles: true }));
     expect(activated).toEqual(['edge:deploy', 'node:deploy']);
+    // Focus on the link's outline button stays on the link across an update.
+    element
+      .querySelector<HTMLButtonElement>(
+        '.draft-viewer__outline button[data-item-id="deploy"][data-item-kind="edge"]',
+      )!
+      .focus();
+    await viewer.update(timeline.replace('"Test"', '"Verify"'));
+    expect((document.activeElement as HTMLElement).dataset.itemKind).toBe('edge');
     viewer.destroy();
   });
 

@@ -762,9 +762,10 @@ export function mountViewer(host: HTMLElement, options: ViewerOptions = {}): Vie
           // The rebuild drops a focused outline button: give focus back to the same item's
           // button, or to the drawing when that item is gone, so a screen reader keeps its place.
           const focused = (outline.getRootNode() as Document | ShadowRoot).activeElement;
-          const focusedId = outline.contains(focused)
-            ? (focused as HTMLElement).dataset.itemId
-            : undefined;
+          // A timeline link may share its id with a row, so the kind names the button too.
+          const [focusedId, focusedKind] = outline.contains(focused)
+            ? [(focused as HTMLElement).dataset.itemId, (focused as HTMLElement).dataset.itemKind]
+            : [];
           outline.replaceChildren(
             ...drawing.items.map(item => {
               const li = doc.createElement('li');
@@ -775,6 +776,7 @@ export function mountViewer(host: HTMLElement, options: ViewerOptions = {}): Vie
                 (item.kind === 'edge' ? `${item.from ?? '?'} to ${item.to ?? '?'}` : item.id);
               button.textContent = `${item.kind}: ${label}`;
               button.dataset.itemId = item.id;
+              button.dataset.itemKind = item.kind;
               button.addEventListener('click', () => {
                 emit('itemactivate', {
                   id: item.id,
@@ -816,7 +818,8 @@ export function mountViewer(host: HTMLElement, options: ViewerOptions = {}): Vie
           );
           if (focusedId !== undefined) {
             const again = Array.from(outline.querySelectorAll<HTMLButtonElement>('button')).find(
-              button => button.dataset.itemId === focusedId,
+              button =>
+                button.dataset.itemId === focusedId && button.dataset.itemKind === focusedKind,
             );
             (again ?? viewport).focus({ preventScroll: true });
           }
