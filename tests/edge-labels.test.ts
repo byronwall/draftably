@@ -148,6 +148,18 @@ pin d x=195 y=110`;
       expect(blocked(scene)).not.toContain('out');
     }
   });
+  // A drag writes a stay for the box it moves. One on another box of the group keeps the gap.
+  it('keeps the Srcly fingerprint gap when another box in the group stays (#877)', async () => {
+    const source = fs.readFileSync(
+      'docs/intent/diagram-quality/corpus/srcly-scan-lifecycle/e2.draft',
+      'utf8',
+    );
+    const pool = (await compile(source)).byId.get('pool')!;
+    const scene = await compile(`${source}\nstay pool x=${pool.localX} y=${pool.localY + 8}`),
+      a = scene.byId.get('jobs')!,
+      b = scene.byId.get('cache')!;
+    expect(b.localY - a.localY - a.h).toBe(40);
+  });
   it('keeps the Srcly fingerprint on its direct near edge', async () => {
     const source = fs.readFileSync(
       'docs/intent/diagram-quality/corpus/srcly-scan-lifecycle/e2.draft',
