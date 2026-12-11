@@ -137,16 +137,27 @@ export function createCanvasText() {
   const [selectedText, setText] = createSignal<string | null>(null);
   /** A slide's block picked on the canvas, or `slide` for its own settings. */
   const [slideBlock, setSlideBlock] = createSignal<string | null>(null);
+  /** Saves in flight that keep the picked block: their redraw is not the author's selection. */
+  let holds = 0;
   return {
     selectedText,
     /** Every change of the canvas selection passes here, so it also drops a picked slide block. */
     setSelectedText: (id: string | null) =>
       batch(() => {
         setText(id);
-        setSlideBlock(null);
+        if (!holds) setSlideBlock(null);
       }),
     slideBlock,
     setSlideBlock,
+    /** Keep the picked block while `run` saves and redraws, so its fields stay open and focused. */
+    async holdSlideBlock<T>(run: () => Promise<T>): Promise<T> {
+      holds++;
+      try {
+        return await run();
+      } finally {
+        holds--;
+      }
+    },
   };
 }
 
