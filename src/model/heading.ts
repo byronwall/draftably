@@ -36,8 +36,36 @@ export function subtitleMeasure(look: ResolvedAppearance, room: number) {
   return Math.round(Math.min(Math.max(room, MIN_MEASURE), Math.max(max, MIN_MEASURE)));
 }
 
+/** Widths the heading wraps to: the title to the drawing (`titleMeasure`), the subtitle to `subtitleMeasure`. */
+export type HeadingWrap = { title: number; subtitle: number };
+
+/** The title wraps to the drawing's width, but never narrower than 360px. */
+export const titleMeasure = (room: number) => Math.round(Math.max(room, MIN_MEASURE));
+
+/**
+ * The title's lines: one line when it fits in `width`; otherwise wrapped to `width`, made wider
+ * where needed so that it takes 2 lines at most, with the 2 lines balanced.
+ */
+function titleLines(text: string, width: number, type: Type) {
+  const full = measureText(text, type);
+  if (full <= width) return [text];
+  let lo = width,
+    hi = Math.ceil(full);
+  while (hi - lo > 1) {
+    const mid = Math.floor((lo + hi) / 2);
+    if (wrapLines(text, mid, type).length > 2) lo = mid;
+    else hi = mid;
+  }
+  const w = wrapLines(text, lo, type).length <= 2 ? lo : hi;
+  return wrapLines(text, w, type, true);
+}
+
 /** Size of the heading block, including the gap under it. Zero when there is nothing to draw. */
-export function headingSize(look: ResolvedAppearance, heading: Heading | undefined, wrap: number) {
+export function headingSize(
+  look: ResolvedAppearance,
+  heading: Heading | undefined,
+  wrap: HeadingWrap,
+) {
   const lines = headingLines(look, heading, 0, 0, wrap);
   if (!lines.length) return { w: 0, h: 0 };
   return {
@@ -47,15 +75,15 @@ export function headingSize(look: ResolvedAppearance, heading: Heading | undefin
 }
 
 /**
- * Each line of the heading with its own type and box, top-left corner at (x, y). The title is one
- * line; the subtitle wraps to `wrap` (`subtitleMeasure`).
+ * Each line of the heading with its own type and box, top-left corner at (x, y). The title takes
+ * one line, or 2 when it is wider than `wrap.title`; the subtitle wraps to `wrap.subtitle`.
  */
 export function headingLines(
   look: ResolvedAppearance,
   heading: Heading | undefined,
   x: number,
   y: number,
-  wrap: number,
+  wrap: HeadingWrap,
 ) {
   const t = types(look),
     out: Array<{
@@ -70,7 +98,9 @@ export function headingLines(
   for (const key of ['title', 'subtitle'] as const) {
     const text = heading?.[key];
     if (!text) continue;
-    for (const line of key === 'title' ? [text] : wrapLines(text, wrap, t.subtitle)) {
+    for (const line of key === 'title'
+      ? titleLines(text, wrap.title, t.title)
+      : wrapLines(text, wrap.subtitle, t.subtitle)) {
       out.push({
         key,
         text: line,
@@ -93,7 +123,7 @@ export function headingMarkup(
   heading: Heading | undefined,
   x: number,
   y: number,
-  wrap: number,
+  wrap: HeadingWrap,
 ): string {
   return headingLines(look, heading, x, y, wrap)
     .map(

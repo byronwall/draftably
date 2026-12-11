@@ -27,7 +27,7 @@ export function headingSlot(doc: Diagram, frame: DiagramFrame, key: Key) {
       frame.heading.wrap,
     ),
     line = lines.find(l => l.key === key),
-    title = lines.find(l => l.key === 'title'),
+    title = lines.findLast(l => l.key === 'title'),
     w = Math.max(240, frame.x + frame.w - frame.heading.x - 40),
     // A wrapped subtitle edits over all its lines.
     h = types[key].lineHeight * Math.max(1, lines.filter(l => l.key === key).length);

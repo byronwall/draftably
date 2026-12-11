@@ -47,6 +47,25 @@ describe('heading', () => {
     expect(lines(wide)).toBeLessThan(lines(long));
   });
 
+  // #881: a title wider than the drawing wraps to it, at 2 lines at most; one that fits stays on one.
+  it('wraps a title wider than the drawing to 2 lines at most', () => {
+    const body = (n: number) =>
+        Array.from({ length: n }, (_, i) => `node n${i} "Step ${i}"`).join('\n') + '\n',
+      svg = (title: string, n: number) =>
+        renderSvg(projectScene(checkSource(`diagram "${title}" version=1\n${body(n)}`))),
+      width = (s: string) => Number(/<svg[^>]* width="([\d.]+)"/.exec(s)![1]),
+      lines = (s: string) => s.split('font-size="20"').length - 1;
+    const title = 'Orders now persist before payment so a retry never charges the card twice';
+    expect(lines(svg('Checkout', 2))).toBe(1);
+    const two = svg(title, 2);
+    expect(lines(two)).toBe(2);
+    expect(width(two)).toBe(width(svg('Checkout', 2)));
+    // Over one small box, 2 lines still hold it: the frame widens only as far as that needs.
+    const long = svg(`${title} ${title}`, 1);
+    expect(lines(long)).toBe(2);
+    expect(width(long)).toBeLessThan(width(svg(`${title} ${title}`.replace(/ /g, '_'), 1)));
+  });
+
   it('allows one subtitle', () => {
     expect(() => parseModel('subtitle "a"\nsubtitle "b"\n')).toThrow(/Duplicate/);
   });

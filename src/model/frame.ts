@@ -4,7 +4,7 @@
  * what an export draws.
  */
 import type { Heading, LegendEntry, ResolvedAppearance } from './appearance';
-import { headingSize, subtitleMeasure } from './heading';
+import { headingSize, subtitleMeasure, titleMeasure } from './heading';
 import { footnoteSize, type Footnote } from './footnote';
 import { legendSize } from './legend';
 import type { PlacedNote } from './note';
@@ -40,8 +40,9 @@ export function diagramFrame(
   const anchored = notes.filter(n => !n.inFrame).map(n => n.rect),
     area = anchored.length ? rectUnion([drawing, rectUnion(anchored, FRAME_PAD)]) : drawing,
     inFrame = notes.filter(n => n.inFrame),
-    // The subtitle wraps to the drawing, or to the frame a `width=` sets.
-    wrap = subtitleMeasure(look, (heading?.width ?? area.w) - FRAME_PAD * 2),
+    // The title and subtitle wrap to the drawing, or to the frame a `width=` sets.
+    room = (heading?.width ?? area.w) - FRAME_PAD * 2,
+    wrap = { title: titleMeasure(room), subtitle: subtitleMeasure(look, room) },
     lines = headingSize(look, heading, wrap),
     block = inFrame.reduce((h, n) => h + n.rect.h + NOTE_GAP, lines.h ? 0 : -NOTE_GAP),
     head = inFrame.length
