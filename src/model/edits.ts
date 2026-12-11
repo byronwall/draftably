@@ -395,7 +395,9 @@ export function insertStep(
   const to = edge.to,
     { head, tail: _tail, fromRange: _from, ...ends } = clone(edge);
   edge.to = id;
-  delete edge.head;
+  // A tree line (a mind-map branch or a reporting line) stays one: both halves draw headless,
+  // and no end is written that would take either out of the tree.
+  if (!edge.branch) delete edge.head;
   delete edge.toRange;
   doc.layout.edges[edge.id] = { fromSide: cfg.fromSide || 'auto', toSide: 'auto' };
   const second = uid('e');

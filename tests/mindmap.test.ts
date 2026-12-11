@@ -10,6 +10,7 @@ import { removeReferences } from '../src/dsl/source-edits';
 import { drawnShade } from '../src/model/colors';
 import type { Diagram } from '../src/model/types';
 import { normalize } from '../src/model/document';
+import * as edits from '../src/model/edits';
 import { resolveAppearance } from '../src/model/appearance';
 
 const sample = fs.readFileSync(path.join(__dirname, '../examples/launch-plan.draft'), 'utf8');
@@ -176,6 +177,56 @@ describe('layout … mindmap', () => {
     // Undirected, the line drops its ends instead of keeping one the parser refuses.
     const loose = await edit(d => (d.graph.edges.find(e => e.id === 'e1')!.directed = false));
     expect(loose).toContain('edge e1 r -> b directed=false\n');
+  });
+
+  it('keeps tree lines as they are through Quick extend, Connect and Paste', async () => {
+    for (const layout of ['mindmap', 'orgchart']) {
+      const source = [
+        'node r "R"',
+        'node a "A"',
+        'node b "B"',
+        'edge e0 r -> a',
+        'edge e1 a -> b',
+        'edge peer r -> b "Peer review" constraint=false',
+        `layout root ${layout} root=r`,
+      ].join('\n');
+      const edit = async (change: (d: Diagram) => void) => {
+        const scene = await compile(source),
+          before = normalize(structuredClone(projectScene(scene))),
+          after = structuredClone(before);
+        change(after);
+        const next = printSource(
+          translateEdit({
+            source: readSource(source),
+            scene,
+            before,
+            after: normalize(after),
+            label: 'Edit',
+            selection: [],
+          }).source,
+        );
+        const drawn = await compile(next);
+        // Each topic's parent in the saved file's tree.
+        const parents = Object.fromEntries(
+          drawn.edges.filter(e => e.branch).map(e => [e.target, e.source]),
+        );
+        return { next, parents };
+      };
+      // Quick extend on a branch: both halves stay plain tree lines.
+      const split = await edit(d => edits.insertStep(d, 'e1', undefined, { x: 0, y: 0 }));
+      expect(split.next, layout).not.toContain('head=arrow');
+      expect(split.parents.b, layout).not.toBe('a');
+      expect(split.parents.b, layout).toBeDefined();
+      expect(split.parents[split.parents.b], layout).toBe('a');
+      // Connect from the root to B, which already hangs off A: B keeps A as its parent.
+      const link = await edit(d => edits.addEdge(d, { from: 'r', to: 'b' }));
+      expect(link.parents, layout).toMatchObject({ a: 'r', b: 'a' });
+      // A copy of the peer link stays out of the tree.
+      const paste = await edit(d =>
+        Object.assign(d, edits.pasteFragment(d, edits.copyFragment(d, ['peer'])).doc),
+      );
+      expect(paste.parents, layout).toMatchObject({ a: 'r', b: 'a' });
+    }
   });
 
   it("takes only the scope's own members as topics", async () => {

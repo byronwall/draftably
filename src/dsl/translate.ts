@@ -519,6 +519,7 @@ export function translateEdit(input: EditInput): EditResult {
       maps.some(
         m => layoutParent(objects, sid(e.from)) === m && layoutParent(objects, sid(e.to)) === m,
       );
+  const beforeEdges = new Map(before.graph.edges.map(e => [e.id, e]));
   const writeEdge = (e: DiagramEdge, s: Statement, old?: DiagramEdge) => {
     // An action has its own line: its participant and its label. A self-message turns into one,
     // and back, when its kind changes.
@@ -533,8 +534,14 @@ export function translateEdit(input: EditInput): EditResult {
     if (!old || old.status !== e.status) setMark(s, e.status);
     if (!old || old.was !== e.was)
       setAttr(s, 'was', e.was !== undefined ? quoted(e.was) : undefined);
+    // A new line to a topic that keeps its parent line is a cross-link. Plain, it would be a tree
+    // line too, and the first one in reading order would take the topic from its parent.
+    const parented =
+      !old &&
+      inMap(e) &&
+      after.graph.edges.some(x => x.branch && x.to === e.to && beforeEdges.get(x.id)?.to === e.to);
     if (!old || old.constraint !== e.constraint)
-      setAttr(s, 'constraint', e.constraint === false ? bare('false') : undefined);
+      setAttr(s, 'constraint', e.constraint === false || parented ? bare('false') : undefined);
     // An end on a code range keeps its range name, while that node still has the range.
     const has = (id: string, range: string) =>
         after.graph.nodes.some(n => n.id === id && n.code?.ranges?.some(r => r.name === range)),
@@ -578,7 +585,6 @@ export function translateEdit(input: EditInput): EditResult {
     setAttr(s, 'answers', e.replyTo ? bare(sid(e.replyTo)) : undefined);
     ports(after.layout.edges[e.id], s);
   };
-  const beforeEdges = new Map(before.graph.edges.map(e => [e.id, e]));
   for (const e of after.graph.edges) {
     const old = beforeEdges.get(e.id);
     if (!old) {
