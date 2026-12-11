@@ -4,6 +4,9 @@ import { standoffRun } from '../engines/routing/cost';
 import type { Context } from '../engines/routing/context';
 import type { Point, Route } from '../engines/routing/types';
 
+/** Arcs times cards a resize grid may test when it is set up. */
+const GRID_BUDGET = 2_000_000;
+
 export function createGrid(ctx: Context) {
   const { s, state } = ctx,
     gap = s.edgeGap,
@@ -12,10 +15,20 @@ export function createGrid(ctx: Context) {
   const axis = (horizontal: boolean) => {
     const pos = horizontal ? 'x' : 'y',
       size = horizontal ? 'w' : 'h';
-    const coordinates = new Set<number>();
-    const add = (v: number) => coordinates.add(round(v));
+    // Kept sorted, so a spare line checks only its two neighbours, not every line (#753).
+    const coordinates: number[] = [];
+    const add = (v: number) => {
+      const r = round(v),
+        i = below(coordinates, r);
+      if (coordinates[i] !== r) coordinates.splice(i, 0, r);
+    };
     const spare = (v: number) => {
-      if (![...coordinates].some(c => Math.abs(c - v) < gap * 0.4)) add(v);
+      const i = below(coordinates, v);
+      if (
+        !(i > 0 && v - coordinates[i - 1] < gap * 0.4) &&
+        !(i < coordinates.length && coordinates[i] - v < gap * 0.4)
+      )
+        add(v);
     };
     for (const r of state.routes)
       for (const p of [r.points[0], r.points.at(-1)!]) if (!horizontal) add(p[pos]);
@@ -26,14 +39,17 @@ export function createGrid(ctx: Context) {
     for (const [face, sign] of faces) add(face + sign * clearance);
     for (const [face, sign] of faces) spare(face + sign * s.standoff);
     for (let k = 1; k <= 7; k++) for (const [face, sign] of faces) spare(face + sign * k * gap);
-    return [...coordinates].sort((a, b) => a - b);
+    return coordinates;
   };
   const X = axis(true),
     Y = axis(false),
     nx = X.length,
     ny = Y.length,
     count = nx * ny;
-  if (count > 120000) return;
+  // Setting up the arcs tests each against every card. Past this budget a fresh route is
+  // cheaper (#753): the benchmark's 60-line schemas need at most 0.3 million, 220 independent
+  // row pairs 22.6 million (483 ms against 16 ms fresh).
+  if (count > 120000 || count * ctx.rects.size > GRID_BUDGET) return;
   const H = new Float64Array(count),
     V = new Float64Array(count);
   const boxes = ctx.obsFor(ctx.edges[0]);

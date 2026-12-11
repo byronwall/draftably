@@ -161,16 +161,21 @@ function crossed(points: Point[], path: string, nodes: Obstacle[], ends: [string
     lo: { x: Math.min(...ps.map(p => p.x)), y: Math.min(...ps.map(p => p.y)) },
     hi: { x: Math.max(...ps.map(p => p.x)), y: Math.max(...ps.map(p => p.y)) },
   }));
+  const lo = { x: Math.min(...all.map(p => p.lo.x)), y: Math.min(...all.map(p => p.lo.y)) },
+    hi = { x: Math.max(...all.map(p => p.hi.x)), y: Math.max(...all.map(p => p.hi.y)) };
   return nodes
-    .filter(o =>
-      all.some(({ ps, lo, hi }, i) => {
-        if (
-          ps.length === 2 &&
-          ((i === 0 && o.id === ends[0]) || (i === all.length - 1 && o.id === ends[1]))
-        )
-          return false;
-        return through(lo, hi, o.r) && along(ps).some(p => inside(p, o));
-      }),
+    .filter(
+      o =>
+        // A node clear of the whole line's box is clear of each piece.
+        through(lo, hi, o.r) &&
+        all.some(({ ps, lo, hi }, i) => {
+          if (
+            ps.length === 2 &&
+            ((i === 0 && o.id === ends[0]) || (i === all.length - 1 && o.id === ends[1]))
+          )
+            return false;
+          return through(lo, hi, o.r) && along(ps).some(p => inside(p, o));
+        }),
     )
     .map(o => o.id);
 }
@@ -252,6 +257,15 @@ export function route(graph: RouteIn, previous?: Routed): Routed {
   const key =
     new Set(ids).size === ids.length ? resizeKey(graph, ids, doc.settings.routing) : undefined;
   const prior = previous && snapshots.get(previous);
+  // The nodes a drawn line runs through. A resize checks its lines before the strict step below
+  // checks the same drawn paths again, so each path is checked once.
+  const hitsBy = new Map<string, string[]>(),
+    hitsOf = (points: Point[], path: string, ends: [string, string]) => {
+      const k = ends.join('\n') + '\n' + (path || JSON.stringify(points));
+      let hits = hitsBy.get(k);
+      if (!hits) hitsBy.set(k, (hits = crossed(points, path, boxes, ends)));
+      return hits;
+    };
   const { vg, rects } = visibleRects(doc);
   let baseline: ReturnType<typeof routesFor> | undefined;
   const fresh = () => (baseline ??= routesFor(doc, vg, rects, quality));
@@ -269,10 +283,9 @@ export function route(graph: RouteIn, previous?: Routed): Routed {
           routeInput(doc, vg, rects),
           { ...doc.settings.routing, quick: quality === 'quick' },
           r =>
-            !crossed(
+            !hitsOf(
               r.points,
               drawnPath(r.points, edgeById.get(r.id), doc.settings.routing.cornerRadius),
-              boxes,
               [r.from, r.to],
             ).length,
           () => fresh().result.routes,
@@ -292,9 +305,7 @@ export function route(graph: RouteIn, previous?: Routed): Routed {
   let held = 0;
   for (const [id, e] of Object.entries(out.edges)) {
     const hits =
-      avoidNodes === 'strict' || e.blocked
-        ? crossed(e.points, e.path, boxes, [e.source, e.target])
-        : [];
+      avoidNodes === 'strict' || e.blocked ? hitsOf(e.points, e.path, [e.source, e.target]) : [];
     if (avoidNodes === 'strict' && (e.blocked || hits.length)) {
       if (!e.blocked) held++;
       edges[id] = { ...e, points: [], path: '', label: null, blocked: true, crosses: hits };
