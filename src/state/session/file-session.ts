@@ -1033,7 +1033,7 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
   function exactSource(drops: Drop[]) {
     const source = readSource(editSource());
     keepDropped(source, drops);
-    return toFile(printSource(source));
+    return printSource(source);
   }
 
   /** Save a `stay` where each dropped object was let go, in place of its `near`. */
@@ -1053,7 +1053,7 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
       return !o || Math.abs(o.x - d.x) > 1 || Math.abs(o.y - d.y) > 1;
     });
     if (!off.length) return;
-    const next = exactSource(off);
+    const next = toFile(exactSource(off));
     state.setUndoStack(stack => [...stack.slice(0, -1), { ...stack.at(-1)!, after: next }]);
     carryPending(next);
     setLocal(next);

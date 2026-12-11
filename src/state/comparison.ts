@@ -257,6 +257,10 @@ export function openComparison(mode: ComparisonMode = 'layout') {
     toast(blocked);
     return;
   }
+  if (activeSession().deckPage()) {
+    toast('Compare works on a diagram file for now. On a slide, use the Arrange choices.');
+    return;
+  }
   if (activeSession().layoutPreview()) {
     toast('Keep or discard the current layout preview before comparing.');
     return;

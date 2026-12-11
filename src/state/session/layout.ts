@@ -1,5 +1,5 @@
 /** Automatic layout: bounded passes, previewed rebuilds, and the layout lab's options. */
-import { batch, createEffect, createSignal } from 'solid-js';
+import { batch, createEffect, createSignal, on } from 'solid-js';
 import { LANES_HOLD } from '../../dsl/layout-edits';
 import {
   LayoutLab,
@@ -17,6 +17,7 @@ import {
   type ShapeChange,
 } from '../../dsl/layout-edits';
 import { compileWithout } from '../../dsl/conflicts';
+import { UnsupportedEdit } from '../../dsl/translate';
 import type { Scene } from '../../dsl/compile';
 import type {
   Diagram,
@@ -303,7 +304,15 @@ export function createLayout(s: DocumentPart & FileSessionPart & EditorPart & Sc
       whole = !s.diagramClipped();
     state.setBusy(true);
     try {
-      const projected = await s.projectSource(file.source);
+      let projected;
+      try {
+        projected = await s.projectSource(file.source);
+      } catch (error) {
+        // On a slide, a change to a line its `show` draws belongs to the model.
+        if (!(error instanceof UnsupportedEdit)) throw error;
+        toast(error.message);
+        return { status: 'error', message: error.message };
+      }
       if (job !== thisJob || s.revision() !== startRevision) return { status: 'cancelled' };
       const old = clone(s.doc.layout.nodes);
       if (preview) {
@@ -576,11 +585,25 @@ export function createLayout(s: DocumentPart & FileSessionPart & EditorPart & Sc
   // Any other edit ends the kept boxes, and so does leaving a preview they were shown on: their
   // ghosts describe the drawing before it.
   createEffect(() => {
+    // On a deck the bar holds the slide's own source, so it is compared with that.
     const k = kept(),
-      drawn = state.preview()?.file?.source ?? s.liveSource(),
+      drawn = state.preview()?.file?.source ?? (s.liveSource(), s.editSource()),
       revision = s.revision();
     if (k && !releasing && (revision !== k.revision || drawn !== k.source)) setKept(null);
   });
+
+  // A preview, a running layout and the kept boxes belong to the slide they were made on.
+  createEffect(
+    on(
+      () => s.deckPage()?.name,
+      () => {
+        job++;
+        discardPreview();
+        setKept(null);
+      },
+      { defer: true },
+    ),
+  );
 
   /** A box's name as the canvas shows it. */
   const placementTitle = (id: string) =>
