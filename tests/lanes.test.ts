@@ -433,6 +433,12 @@ describe('swimlane handoff spacing', () => {
         'edge bc b -> c "asks"\nedge cd c -> d "answers"',
     ],
     [
+      'a chain from a decision that hands up to the lane above (#825)',
+      'group y "Service"\ngroup x "Customer"\nnode a "Open ticket" in=x shape=diamond\n' +
+        'node b "Check address" in=y\nnode c "Need approval?" in=x\nnode d "Receive reply" in=y\n' +
+        'edge e0 a -> b "yes"\nedge e1 b -> c\nedge e2 c -> d "yes"',
+    ],
+    [
       'fixed',
       'group intake "Intake"\nnode i2 "Step two" in=intake\nnode i4 "Step four" in=intake\n' +
         'group review "Review"\nnode r1 "Step one" in=review\nnode r3 "Step three" in=review\n' +
@@ -442,8 +448,16 @@ describe('swimlane handoff spacing', () => {
     const out = await renderSvg(`diagram "Handoffs" version=1\n${body}\nlayout root lanes`);
     expect(out.ok).toBe(true);
     const edges = Object.values((out.ok && out.value.geometry?.edges) || {});
+    const lanes = Object.values((out.ok && out.value.geometry?.groups) || {});
     for (const e of edges) {
       expect(e.blocked).toBe(false);
+      // Every line stays inside the lane frames.
+      for (const p of e.points) {
+        expect(p.x).toBeGreaterThanOrEqual(Math.min(...lanes.map(l => l.x)));
+        expect(p.x).toBeLessThanOrEqual(Math.max(...lanes.map(l => l.x + l.width)));
+        expect(p.y).toBeGreaterThanOrEqual(Math.min(...lanes.map(l => l.y)));
+        expect(p.y).toBeLessThanOrEqual(Math.max(...lanes.map(l => l.y + l.height)));
+      }
       // No other line runs under the label.
       if (e.label)
         for (const o of edges.filter(o => o !== e))
