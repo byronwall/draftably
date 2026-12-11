@@ -172,10 +172,12 @@ doesn't share the exit's span. A C down a channel into the facing side of a box 
 column or row reads as drafted and doesn't count, nor does a fold's wrap or a return lane that
 arrives along the reading direction into a box's leading side), **shared-segment**
 (unrelated edges run along the same line), **edge-through-group** (an edge cuts through a group
-holding neither end), **edge-through-title-band** (a line enters a group's title band. Two
+holding neither end; a lane that a line between two other lanes crosses doesn't count),
+**edge-through-title-band** (a line enters a group's title band. Two
 crossings don't count: straight into or out of a top member, and, since round 5's decision 3, a
 line to or from any member that crosses the whole band straight across, clear of the title text,
-which the router allows when going round the group would be over 1.75× longer. A line running
+which the router allows when going round the group would be over 1.75× longer, and a line between
+two lanes that crosses a lane's whole band straight across, clear of the title text. A line running
 along the band, through the title, or to something outside the group still counts),
 **arrives-below** (the last run climbs into the target's bottom although the source does not sit
 below it: reads as backwards; added after the 23 October viewer feedback), **back edges** (against the reading direction; an edge that wraps onto the next row of a folded
