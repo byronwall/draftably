@@ -184,7 +184,10 @@ export function Canvas(props: CanvasProps) {
         <g
           ref={world}
           class="scene"
-          classList={{ connecting: s.tool() === 'connect', reflowing: !!s.drag()?.shift }}
+          classList={{
+            connecting: s.tool() === 'connect' || !!s.connectFrom(),
+            reflowing: !!s.drag()?.shift,
+          }}
           transform={`translate(${camera().x},${camera().y}) scale(${camera().k})`}
         >
           <Show when={!empty()}>

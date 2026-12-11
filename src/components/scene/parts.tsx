@@ -21,7 +21,8 @@ import { truncateText } from '../../model/fonts';
 import type { NodeLabel } from '../../model/labels';
 import { rowParts, type TableRow } from '../../model/table';
 import { markerMarkup } from '../../model/legend';
-import type { Rect } from '../../model/types';
+import { portPoint } from '../../model/routes';
+import type { Rect, ShapeKind, Side } from '../../model/types';
 import { SceneGlyph } from '../Icon';
 import { useSessionIfAny } from '../session-context';
 import type { DiagramSession } from '../../state/session';
@@ -231,37 +232,110 @@ const CURSORS: Record<string, string> = {
   w: 'ew',
 };
 
-/** Square handles that keep a constant screen size. Shapes use corners only. */
+/**
+ * Resize handles in screen pixels, the same size at every zoom: 8px squares with an invisible
+ * 14px target around each. Shapes (`corners`) show the four corner squares and resize from their
+ * edges through invisible strips; containers show all eight squares.
+ */
 export function ResizeHandles(props: { rect: Rect; zoom: number; corners?: boolean }) {
-  const size = () => 7 / props.zoom;
-  // An invisible 14 px target around the mark, shifted outward so it takes little of the body.
-  const hit = () => 14 / props.zoom;
+  const px = (n: number) => n / props.zoom;
+  const edges = HANDLES.filter(([side]) => side.length === 1);
+  const squares = () => HANDLES.filter(([side]) => !props.corners || side.length === 2);
   return (
-    <For each={HANDLES.filter(([side]) => !props.corners || side.length === 2)}>
-      {([side, fx, fy]) => (
-        <>
-          <rect
-            class="resize-handle resize-hit"
-            data-resize={side}
-            x={props.rect.w * fx - hit() / 2 + (fx - 0.5) * 2 * (3 / props.zoom)}
-            y={props.rect.h * fy - hit() / 2 + (fy - 0.5) * 2 * (3 / props.zoom)}
-            width={hit()}
-            height={hit()}
-            style={{ cursor: `${CURSORS[side]}-resize` }}
-          />
-          <rect
-            class="resize-handle"
-            data-resize={side}
-            x={props.rect.w * fx - size() / 2}
-            y={props.rect.h * fy - size() / 2}
-            width={size()}
-            height={size()}
-            rx={1 / props.zoom}
-            style={{ cursor: `${CURSORS[side]}-resize` }}
-            aria-label={props.corners ? 'Resize shape' : 'Resize container only'}
-          />
-        </>
-      )}
+    <>
+      <Show when={props.corners}>
+        <For each={edges}>
+          {([side, fx, fy]) => {
+            const across = side === 'n' || side === 's';
+            // A strip hugs its edge, mostly outside it, and stops short of the corner targets.
+            const len = () => (across ? props.rect.w : props.rect.h) - px(14);
+            return (
+              <rect
+                class="handle-hit handle-strip"
+                data-resize={side}
+                x={across ? px(7) : props.rect.w * fx - px(4) + (fx - 0.5) * 2 * px(2)}
+                y={across ? props.rect.h * fy - px(4) + (fy - 0.5) * 2 * px(2) : px(7)}
+                width={across ? len() : px(8)}
+                height={across ? px(8) : len()}
+                style={{ cursor: `${CURSORS[side]}-resize` }}
+              />
+            );
+          }}
+        </For>
+      </Show>
+      <For each={squares()}>
+        {([side, fx, fy]) => (
+          <>
+            <rect
+              class="handle-hit"
+              data-resize={side}
+              x={props.rect.w * fx - px(7) + (fx - 0.5) * 2 * px(3)}
+              y={props.rect.h * fy - px(7) + (fy - 0.5) * 2 * px(3)}
+              width={px(14)}
+              height={px(14)}
+              style={{ cursor: `${CURSORS[side]}-resize` }}
+            />
+            <rect
+              class="handle-mark"
+              data-resize={side}
+              x={props.rect.w * fx - px(4)}
+              y={props.rect.h * fy - px(4)}
+              width={px(8)}
+              height={px(8)}
+              rx={px(1)}
+              style={{ cursor: `${CURSORS[side]}-resize` }}
+              aria-label={props.corners ? 'Resize shape' : 'Resize container only'}
+            />
+          </>
+        )}
+      </For>
+    </>
+  );
+}
+
+const PORT_TURN: Record<Side, number> = { right: 0, bottom: 90, left: 180, top: -90 };
+
+/**
+ * A node's connection ports, drawn in screen pixels inside the box: a hollow ring on a short tick
+ * out to the edge. Hovering grows the ring into an accent "+". A press drags to connect; a click
+ * adds a connected shape on that side. Only a selected node (or a connection in progress) shows
+ * them, and only a selected node takes focus on them.
+ */
+export function PortMarks(props: {
+  shape: ShapeKind;
+  w: number;
+  h: number;
+  zoom: number;
+  sides: Side[];
+  selected?: boolean;
+}) {
+  return (
+    <For each={props.sides}>
+      {side => {
+        const p = () => portPoint(props.shape, { x: 0, y: 0, w: props.w, h: props.h }, side);
+        // Ring distance inside the edge, in screen px: 12, less on a box too small to hold it.
+        const inset = () =>
+          Math.min(
+            12,
+            (side === 'top' || side === 'bottom' ? props.h : props.w) * props.zoom * 0.25,
+          );
+        return (
+          <g
+            class="port-mark"
+            data-port={side}
+            transform={`translate(${p().x},${p().y}) scale(${1 / props.zoom}) rotate(${PORT_TURN[side]})`}
+            role={props.selected ? 'button' : undefined}
+            tabindex={props.selected ? 0 : undefined}
+            aria-label={`Add connected shape ${side}`}
+          >
+            <circle class="port-hit" cx={-inset()} r={Math.min(7, inset() * 0.7)} />
+            <path class="port-tick" d={`M${4 - inset()} 0H0`} />
+            <circle class="port-ring" cx={-inset()} r={4} />
+            <circle class="port-grown" cx={-inset()} r={7} />
+            <path class="port-plus" transform={`translate(${-inset()},0)`} d="M-4 0h8M0 -4v8" />
+          </g>
+        );
+      }}
     </For>
   );
 }

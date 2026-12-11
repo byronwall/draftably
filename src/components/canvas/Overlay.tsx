@@ -1,8 +1,8 @@
 import { createMemo, For, Show } from 'solid-js';
 import { SculptLab } from '../../engines/sculpt-engine';
 import { center } from '../../model/geometry';
-import { findNode, isGroup, onTimeline, styleOf } from '../../model/graph';
-import { portPoint, sideToward, SIDE_VECTORS } from '../../model/routes';
+import { findNode, isGroup, styleOf } from '../../model/graph';
+import { portPoint, sideToward } from '../../model/routes';
 import { drawnRect } from '../../model/ranges';
 import { resolveAppearance } from '../../model/appearance';
 import type { NodeLayout, Point, Side } from '../../model/types';
@@ -15,7 +15,6 @@ export function Overlay() {
     <g class="overlay-layer">
       <GestureFeedback />
       <ConnectionPreview />
-      <QuickAddButtons />
       <TimelineGhosts />
       <HeldObjects />
       <BrushCursor />
@@ -111,66 +110,6 @@ function ConnectionPreview() {
     return roundedPath(points, s.doc.settings.routing.cornerRadius);
   });
   return <Show when={path()}>{d => <path class="connection-preview" d={d()} />}</Show>;
-}
-
-/** "+" buttons beside a single selected shape that add a connected shape. */
-function QuickAddButtons() {
-  const s = useDiagramSession();
-  const owner = () => {
-    const id = s.singleSelection();
-    const visible =
-      id &&
-      findNode(s.doc, id) &&
-      !s.sculptGeometry() &&
-      s.tool() !== 'brush' &&
-      !s.drag() &&
-      !s.inlineEditId() &&
-      !s.connectFrom() &&
-      !s.timeline() &&
-      // A timeline row adds its neighbours by date in the source, not beside its box.
-      !onTimeline(s.doc, id);
-    return visible ? id : null;
-  };
-  return (
-    <Show when={owner()}>
-      {id => (
-        <For each={['right', 'bottom'] as Side[]}>
-          {side => {
-            const k = () => s.doc.camera.k;
-            const at = () => {
-              const p = portPoint(
-                  styleOf(s.doc, id()).shape,
-                  drawnRect(
-                    findNode(s.doc, id()),
-                    resolveAppearance(s.doc.appearance),
-                    s.geometry(id()),
-                  ),
-                  side,
-                ),
-                v = SIDE_VECTORS[side];
-              return { x: p.x + (v.x * 26) / k(), y: p.y + (v.y * 26) / k() };
-            };
-            const size = () => 22 / k();
-            return (
-              <g
-                class="quick-add"
-                data-quick-add={side}
-                data-owner={id()}
-                role="button"
-                tabindex="0"
-                aria-label={`Add connected shape ${side}`}
-              >
-                <circle cx={at().x} cy={at().y} r={size() / 2} />
-                <path
-                  d={`M${at().x - size() / 4} ${at().y}h${size() / 2}M${at().x} ${at().y - size() / 4}v${size() / 2}`}
-                />
-              </g>
-            );
-          }}
-        </For>
-      )}
-    </Show>
-  );
 }
 
 /** Dashed outlines showing where shapes go next while scrubbing a timeline. */

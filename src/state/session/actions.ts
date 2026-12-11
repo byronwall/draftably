@@ -403,7 +403,7 @@ export function createActions(
   }
 
   /**
-   * Add a connected shape next to the selection (Tab, Alt+arrow, quick-add buttons).
+   * Add a connected shape next to the selection (Tab, Alt+arrow, a click or Enter on a port).
    * With a connection selected, split it instead.
    */
   function quickExtend({
