@@ -13,8 +13,10 @@
  * triage them over `/mcp` and `/account/reports`, and that `REPORTS=off` hides all of it.
  */
 import assert from 'node:assert/strict';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
 import { build } from 'esbuild';
 import { KEYS, startService } from './lib/local-service.ts';
 
@@ -554,6 +556,40 @@ assert.deepEqual(
   [[first.body.id, [cause.id, second.id]]],
   'list_reports shows every cause of a report, and filters by any of them',
 );
+// The CLI does the same over HTTP with the admin key, and an ordinary key finds no tool.
+const cli = (key: string, ...args: string[]) =>
+  spawnSync(process.execPath, ['scripts/draftably.mjs', 'reports', ...args], {
+    encoding: 'utf8',
+    env: { ...process.env, DRAFTABLY_API: base, DRAFTABLY_API_KEY: key },
+  });
+const table = cli(ADMIN, 'list');
+assert.equal(table.status, 0, table.stderr);
+assert.ok(table.stdout.includes(first.body.id!) && table.stdout.includes('Arrow detours'));
+const viaCli = JSON.parse(
+  execFileSync(
+    process.execPath,
+    ['scripts/draftably.mjs', 'reports', 'group', bare, '--title', 'From the CLI'],
+    {
+      encoding: 'utf8',
+      env: { ...process.env, DRAFTABLY_API: base, DRAFTABLY_API_KEY: ADMIN },
+    },
+  ),
+);
+assert.equal(viaCli.added, 1);
+assert.match(cli(ADMIN, 'state', '--cause', viaCli.id, 'fixed').stdout, /1 fixed/);
+const cliPng = `${fs.mkdtempSync(`${os.tmpdir()}/report-`)}/cli-report.png`;
+const shown = cli(ADMIN, 'show', bare, '--png', cliPng);
+assert.equal(shown.status, 0, shown.stderr);
+assert.deepEqual(
+  JSON.parse(shown.stdout).causes.map((c: { id: string }) => c.id),
+  [viaCli.id],
+);
+assert.ok(fs.readFileSync(cliPng).subarray(1, 4).toString() === 'PNG');
+const refusedKey = cli(KEYS.rich, 'list');
+assert.equal(refusedKey.status, 1);
+assert.match(refusedKey.stderr, /not an admin key/);
+await call('set_state', { report: bare, state: 'new' });
+
 const twice = await html(one);
 assert.ok(twice.includes('Boxes overlap &lt;b&gt;') && twice.includes('Arrow detours'));
 await fails('set_state', { report: first.body.id, state: 'fixed' }, new RegExp(second.id));

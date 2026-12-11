@@ -148,6 +148,26 @@ report tools only for an admin, and answers 403 when anyone else calls one by na
 | `set_state`     | `new`, `grouped`, `fixed` or `wontfix` for a report, or a cause and its reports. |
 |                 | A report is `fixed` only when every one of its causes is.                        |
 
+**Triage with no MCP connection.** `draftably reports list|show|group|link|state` calls the same
+tools over HTTP with an admin key, so an agent or a person with a shell needs no MCP client and no
+`wrangler`:
+
+```sh
+export DRAFTABLY_API_KEY=dft_…          # an admin's key; --key <dft_…> works too, but shell history keeps it
+draftably reports list --state new       # the newest reports and every cause (--json for the tool's JSON)
+draftably reports show 80676216dbab --png tmp/report.png
+draftably reports group 80676216dbab 5de990b73cb0 --title "Line detours over its group"
+draftably reports group 80676216dbab --cause <id>      # a second cause on the same report
+draftably reports link <cause> https://github.com/byronwall/draftably/issues/849
+draftably reports state 80676216dbab wontfix
+draftably reports state --cause <id> fixed             # a cause and its reports
+```
+
+`DRAFTABLY_API` (or `--api`) names another server; the key goes only to an `https` server or to
+localhost. A key that is not an admin's gets `That key is not an admin key`. `show` prints the
+report as JSON with a warning that its text came from an anonymous sender; `list` strips control
+characters from the notes it prints.
+
 A report set to `new` leaves all its causes. Grouping more reports into a `fixed` cause leaves the
 cause as it is, and the reports `grouped`, so a repeat after a fix is visible. A cause that is set
 gives each of its reports a state by one rule: `grouped` while any of the report's causes is open,

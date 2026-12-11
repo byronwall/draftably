@@ -153,6 +153,21 @@ Commands:
        [--original]         the hidden copy or --original sends your own text. It prints
        [--json]             Sent: <id>, the report's ID (--json prints { "id": … }).
                             DRAFTABLY_API sets the server (default https://draftably.dev).
+  reports list              Triage diagram reports as an admin, with no MCP connection: each
+       [--state <s>]        subcommand calls the report tool of the same name on the server
+       [--cause <id>]       over HTTP with an admin API key (dft_…) from DRAFTABLY_API_KEY
+       [--limit N]          or --key. DRAFTABLY_API or --api sets the server (default
+       [--json]             https://draftably.dev). list prints the newest reports (50 unless
+                            --limit) with their causes; --json prints the tool's JSON.
+  reports show <id>         Print one report as JSON: causes, source, marks, note, the app that
+       [--png <file>]       made it, and the ids drawn elsewhere. --png saves the picture.
+  reports group <id>…       Add a cause to reports: --title "…" makes a new cause, --cause <id>
+       --title "…"          uses one. A report keeps its causes and may be in several.
+       | --cause <id>
+  reports link <cause> <url>  Record a cause's GitHub issue (an https URL).
+  reports state <id> <state>  Set a report new, grouped, fixed or wontfix; --cause <id> <state>
+       [--cause <id>]       sets a cause and its reports. A report is fixed only when all its
+                            causes are.
   open [file|folder]        Edit diagrams in the viewer; saves go back to the file.
        [--port N]           Without a file, start on a picker for the folder's diagrams,
                             a new diagram, or an example. --no-open skips the browser.
@@ -1031,6 +1046,14 @@ export async function main(argv: string[]): Promise<number> {
           },
           reportIO(),
         );
+      }
+      case 'reports': {
+        const { parseReports, reports, REPORTS_VALUED } = await import('./reports');
+        const { reportIO } = await import('./report');
+        rejectUnknown(argv.slice(1), ['--json', ...REPORTS_VALUED], REPORTS_VALUED);
+        const call = parseReports(argv.slice(1), name => option(argv.slice(1), name));
+        if (typeof call === 'string') throw new UsageError(call);
+        return await reports(call, reportIO());
       }
       case 'extract': {
         if (!file || !(isImageName(file) || /\.pdf(#|$)/i.test(file)))

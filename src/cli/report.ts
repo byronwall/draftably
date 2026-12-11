@@ -43,8 +43,8 @@ export interface ReportIO {
   print: (line: string) => void;
   /** A status line for a person, kept off the stdout a script reads. */
   warn: (line: string) => void;
-  /** Save text to a file. */
-  save: (file: string, text: string) => void;
+  /** Save text or bytes to a file. */
+  save: (file: string, data: string | Uint8Array) => void;
   /** Show a page in the sender's browser, where this platform has a way to. */
   open: (url: string) => void;
   env: Record<string, string | undefined>;
@@ -67,7 +67,7 @@ export const reportIO = (): ReportIO => ({
   },
   print: line => console.log(line),
   warn: line => console.error(line),
-  save: (file, text) => fs.writeFileSync(file, text),
+  save: (file, data) => fs.writeFileSync(file, data),
   open: url => {
     if (process.platform === 'darwin') spawn('open', [url], { stdio: 'ignore' });
   },
