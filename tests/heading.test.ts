@@ -7,6 +7,8 @@ import { translateEdit } from '../src/dsl/translate';
 import { clone } from '../src/model/geometry';
 import type { Diagram } from '../src/model/types';
 import { normalize } from '../src/model/document';
+import { resolveAppearance } from '../src/model/appearance';
+import { diagramFrame } from '../src/model/frame';
 
 const SOURCE = `diagram "Checkout" version=1
 subtitle "Orders now persist before payment"
@@ -45,6 +47,51 @@ describe('heading', () => {
     const wide = long.replace('version=1', 'version=1 width=2400');
     expect(width(wide)).toBe(2400);
     expect(lines(wide)).toBeLessThan(lines(long));
+  });
+
+  // #881: a title wider than the drawing wraps to it, at 2 lines at most; one that fits stays on one.
+  it('wraps a title wider than the drawing to 2 lines at most', () => {
+    const body = (n: number) =>
+        Array.from({ length: n }, (_, i) => `node n${i} "Step ${i}"`).join('\n') + '\n',
+      svg = (title: string, n: number) =>
+        renderSvg(projectScene(checkSource(`diagram "${title}" version=1\n${body(n)}`))),
+      width = (s: string) => Number(/<svg[^>]* width="([\d.]+)"/.exec(s)![1]),
+      lines = (s: string) => s.split('font-size="20"').length - 1;
+    const title = 'Orders now persist before payment so a retry never charges the card twice';
+    expect(lines(svg('Checkout', 2))).toBe(1);
+    const two = svg(title, 2);
+    expect(lines(two)).toBe(2);
+    // Just wider than four boxes: the 2 lines are balanced, not a full line and a word or two.
+    const wide = svg(`${title}, and every refund reaches the same account`, 4),
+      [first, second] = [...wide.matchAll(/font-size="20"[^>]*>([^<]*)</g)].map(m => m[1]);
+    expect(Math.abs(first.length - second.length)).toBeLessThan(10);
+    expect(width(two)).toBe(width(svg('Checkout', 2)));
+    // Over one small box, 2 lines still hold it: the frame widens only as far as that needs.
+    const long = svg(`${title} ${title}`, 1);
+    expect(lines(long)).toBe(2);
+    expect(width(long)).toBeLessThan(width(svg(`${title} ${title}`.replace(/ /g, '_'), 1)));
+  });
+
+  // A drag never narrows the frame past its own width, which `width=` must not change (#881).
+  it("keeps the frame's own width when width= is set", () => {
+    const look = resolveAppearance(projectScene(checkSource('node a "A"\n')).appearance),
+      title = 'Orders now persist before payment so a retry never charges the card twice',
+      drawing = { x: 0, y: 0, w: 400, h: 120 },
+      frame = (width?: number) => diagramFrame(look, { title, width }, [], [], drawing);
+    expect(frame(1000).natural).toBe(frame().w);
+    expect(frame().w).toBeLessThan(frame(1000).w);
+  });
+
+  // A middle dot keeps with the word after it; the title still takes 2 lines (#881).
+  it('keeps a title with a separator on 2 lines', () => {
+    const svg = renderSvg(
+      projectScene(
+        checkSource(
+          'diagram "Payment retries preserve the order · Send refresh events only on change" version=1\nnode a "Payment"\n',
+        ),
+      ),
+    );
+    expect(svg.split('font-size="20"').length - 1).toBe(2);
   });
 
   it('allows one subtitle', () => {

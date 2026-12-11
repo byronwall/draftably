@@ -110,7 +110,9 @@ draw the `diagram` title and the `subtitle` line above the drawing, left-aligned
 in one frame round the drawing, so a copied image still says what it shows and why it matters.
 Like the legend, they never move anything. A file without either draws no heading. The frame is
 as wide as the drawing, the title and the legend; `width=` on the `diagram` line makes it wider
-(`diagram "Checkout" version=1 width=900`), for room on the right. The title is one line. The
+(`diagram "Checkout" version=1 width=900`), for room on the right. The title is one line while
+it fits; a title wider than the drawing wraps to the drawing's width (at least 360px), and takes 2
+lines at most, so the frame widens only as far as 2 lines need. The
 subtitle wraps to the drawing's width, at least 360px and at most about 70 characters, so it never
 widens the frame. Keep it to one short takeaway, about 10 words: `check` warns `heading-prose` when
 it wraps at 70 characters. A diagram stands on its own; the drawing says the rest.
