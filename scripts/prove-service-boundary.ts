@@ -579,6 +579,22 @@ console.log(
   'Triage: list, PNG with marks, 2 reports into 1 cause, issue linked and shown on the page, states set; an undrawable report still reads.',
 );
 
+// Migration 0009 runs before the new Worker starts, so for a few seconds the old Worker still writes
+// `reports.cause` alone: group_reports sets it, a report set to new clears it. These are its two
+// statements. The new Worker reads only report_causes, which the triggers in 0009 keep in step.
+svc.sql(`INSERT INTO causes (id, title) VALUES ('oldcause', 'From the old Worker')`);
+svc.sql(`UPDATE reports SET cause = 'oldcause', state = 'grouped' WHERE id = '${bare}'`);
+const grouped = await said('list_reports', { cause: 'oldcause' });
+assert.deepEqual(
+  grouped.reports.map((r: { id: string; state: string; causes: string[] }) => [r.id, r.state, r.causes]),
+  [[bare, 'grouped', ['oldcause']]],
+  'a group by the old Worker shows',
+);
+svc.sql(`UPDATE reports SET state = 'new', cause = NULL WHERE id = '${bare}'`);
+assert.equal((await said('list_reports', { cause: 'oldcause' })).total, 0, 'a reset by the old Worker shows');
+svc.sql(`DELETE FROM causes WHERE id = 'oldcause'`);
+console.log('Deploy window: the old Worker grouping a report, then resetting it, reads the same through the new Worker.');
+
 // Deleting a report must delete its text: the call history keeps a report tool's ids and sizes.
 // The rows are written after each answer.
 await new Promise(r => setTimeout(r, 1000));
