@@ -1,4 +1,5 @@
 import { createContext, type Context } from './context.ts';
+import { undetour } from './detour.ts';
 import { find, retryLane } from './find.ts';
 import { cmp } from './geometry.ts';
 import { improve } from './improve.ts';
@@ -68,6 +69,7 @@ export function finish(ctx: Context): RoutingResult {
   const before = metrics(state.routes);
   const accepted = improve(ctx),
     repaired = repair(ctx);
+  if (undetour(ctx)) syncOpen();
   if (!rawOptions.quick) {
     recover();
     syncOpen();

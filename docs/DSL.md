@@ -1635,7 +1635,9 @@ with the line number, such as `Expected crossing-penalty from 0 to 1200; got 200
 
 The router adds the costs to the route length in pixels and keeps the cheapest route. So
 `bend-penalty=32` means the router accepts a route up to 32 pixels longer to remove one bend, and
-`crossing-penalty=360` a route up to 360 pixels longer to remove one crossing.
+`crossing-penalty=360` a route up to 360 pixels longer to remove one crossing. A raised
+`crossing-penalty` still never sends a line more than 1.75 times the length of the route the
+default would take: past that, the line takes the crossings.
 
 `clearance` is a hard limit. `standoff` is a preference: a line comes closer only when no clearer
 route exists. Only a group's title blocks its header band, so a line can enter a group straight

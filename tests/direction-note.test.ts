@@ -44,15 +44,16 @@ layout root engine=compound-spring aspect=1.6 fit=slide`;
 });
 
 describe('check --metrics crossing-penalty note', () => {
-  it('names the line a high crossing penalty sends round others (#608)', async () => {
+  it('has nothing to name once the router takes the crossing itself (#608, #879)', async () => {
+    // At crossing-penalty=900, e7 went round other lines at 1046px where the default takes 430px.
+    // Over 1.75 times the direct route, the router now takes the crossing, so no note is due.
     const source = fs.readFileSync(
       'docs/intent/diagram-quality/issues/i608-detour-vs-crossing/v0.draft',
       'utf8',
     );
-    const [note] = await penaltyNotes(source, await draw(source));
-    expect(note?.code).toBe('crossing-detour');
-    expect(note?.ids).toEqual(['e7']);
-    const plain = source.replace('crossing-penalty=900', 'crossing-penalty=360');
-    expect(await penaltyNotes(plain, await draw(plain))).toEqual([]);
+    const drawn = await draw(source),
+      e7 = drawn.routes.find(r => r.id === 'e7')!;
+    expect(e7.points.length - 2).toBeLessThanOrEqual(2);
+    expect(await penaltyNotes(source, drawn)).toEqual([]);
   });
 });
