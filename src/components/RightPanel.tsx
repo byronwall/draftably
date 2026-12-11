@@ -1,4 +1,5 @@
 import { Match, Switch } from 'solid-js';
+import { useDiagramSession } from './session-context';
 import {
   inspectorWidth,
   resetInspectorWidth,
@@ -15,6 +16,7 @@ import { SourcePanel } from './SourcePanel';
 
 /** The right side: the selection's properties and the diagram's arrangement, one at a time. */
 export function RightPanel() {
+  const s = useDiagramSession();
   return (
     <aside class="panel inspector-panel" aria-label="Inspector">
       <header class="sidebar-head">
@@ -55,6 +57,12 @@ export function RightPanel() {
         />
       </header>
       <Switch fallback={<Inspector />}>
+        <Match when={rightTab() === 'arrange' && s.pageLocked()}>
+          <p class="panel-scroll inspector-note">
+            A print page places its panels from the file: <code>columns=</code> on the{' '}
+            <code>page</code> line, and <code>span=</code> on a panel. Edit them in Source.
+          </p>
+        </Match>
         <Match when={rightTab() === 'arrange'}>
           <ArrangePanel />
         </Match>

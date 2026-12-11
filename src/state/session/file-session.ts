@@ -1682,6 +1682,7 @@ function readSlideParam(urlState: boolean | undefined): { name: string | null; s
   return { name, step: Math.max(0, Number(at) || 0) };
 }
 
+    pageLocked,
 function writeSlideParam(urlState: boolean | undefined, name: string, step: number) {
   if (!urlState) return;
   const url = new URL(location.href);

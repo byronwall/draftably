@@ -36,7 +36,7 @@ export function SlidePage(props: { part: Exclude<SlidePart, 'whole'> }) {
           </Show>
           {/* eslint-disable-next-line solid/no-innerhtml -- our own `slideSvg` markup */}
           <g innerHTML={markup()} />
-          <Show when={props.part === 'under' && !page().layout.panels}>
+          <Show when={props.part === 'under'}>
             <BlockHits />
           </Show>
         </g>
@@ -52,20 +52,24 @@ export function SlidePage(props: { part: Exclude<SlidePart, 'whole'> }) {
 function BlockHits() {
   const s = useDiagramSession();
   const hits = createMemo(() => {
-    const l = s.deckPage()!.layout,
-      title = l.title && {
-        id: 'slide',
-        x: l.title.x,
-        y: l.title.y,
-        w: l.title.layout.w,
-        h: l.title.layout.h,
-      };
-    return [
-      ...(title ? [title] : []),
-      ...l.blocks
+    const l = s.deckPage()!.layout;
+    // A print page's own title is the deck's; its panels are the sections a click picks.
+    return (l.panels ? l.panels.map(p => p.layout) : [l]).flatMap(x => [
+      ...(x.title
+        ? [
+            {
+              id: `slide:${x.slide.id}`,
+              x: x.title.x,
+              y: x.title.y,
+              w: x.title.layout.w,
+              h: x.title.layout.h,
+            },
+          ]
+        : []),
+      ...x.blocks
         .filter(b => b.kind !== 'diagram')
         .map(b => ({ id: b.id, x: b.x, y: b.y, w: b.w, h: b.h })),
-    ];
+    ]);
   });
   return (
     <g class="slide-hits" pointer-events="all">
