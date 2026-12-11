@@ -36,6 +36,7 @@ import {
   paramAttr,
   ROUTING_PARAMS,
   type Fit,
+  type Hint,
   type SourceDoc,
   type Statement,
   type Word,
@@ -249,6 +250,7 @@ export function setLayoutShape(
   scene: Scene,
   scope: string,
   change: ShapeChange,
+  keepPlaced = false,
 ): number {
   if (change.builtin) useBuiltIn(source, scope);
   if (change.recipe) setRecipe(source, scene, scope, change.recipe);
@@ -282,7 +284,7 @@ export function setLayoutShape(
   }
   if (change.ruler !== undefined) setAttr(line, 'ruler', change.ruler ? undefined : bare('off'));
   if (change.root) setAttr(line, 'root', bare(change.root));
-  return removeRefinements(source, scene, scope);
+  return removeRefinements(source, scene, scope, keepPlaced);
 }
 
 /** Replace an engine line with the built-in recipe. A root recipe keeps a stated direction. */
@@ -328,17 +330,49 @@ function inside(scene: Scene, scope: string) {
   );
 }
 
-/** Remove soft position refinements in a scope, so its arrangement shows. Returns how many. */
-function removeRefinements(source: SourceDoc, scene: Scene, scope: string) {
-  const ids = scope === 'root' ? new Set(scene.objects.map(o => o.id)) : inside(scene, scope);
-  const before = source.lines.length;
-  removeWhere(source, s => {
-    if (['near', 'nudge', 'stay'].includes(s.command)) return ids.has(s.args[0]?.value);
+const scopeIds = (scene: Scene, scope: string) =>
+  scope === 'root' ? new Set(scene.objects.map(o => o.id)) : inside(scene, scope);
+
+/**
+ * Remove soft position refinements in a scope, so its arrangement shows. Returns how many.
+ * `keepPlaced` keeps the hand placements (`near`, `nudge`, `stay`), as Lay out again does.
+ */
+function removeRefinements(source: SourceDoc, scene: Scene, scope: string, keepPlaced = false) {
+  const ids = scopeIds(scene, scope);
+  return removeCounted(source, s => {
+    if (['near', 'nudge', 'stay'].includes(s.command))
+      return !keepPlaced && ids.has(s.args[0]?.value);
     if (s.command === 'align')
       return getAttr(s, 'strength')?.value !== 'required' && ids.has(s.args[1]?.value);
     return false;
   });
+}
+
+function removeCounted(source: SourceDoc, test: (s: Statement) => boolean) {
+  const before = source.lines.length;
+  removeWhere(source, test);
   return before - source.lines.length;
+}
+
+/** Lines that hold one box where it was put: a drag writes `stay`; `near`, `nudge` and `pin` too. */
+const PLACEMENTS: Hint['type'][] = ['stay', 'near', 'nudge', 'pin'];
+
+/** The boxes in a scope that a placement line holds, in file order, with those lines' numbers. */
+export function handPlacements(scene: Scene, scope: string): Map<string, number[]> {
+  const ids = scopeIds(scene, scope),
+    held = new Map<string, number[]>();
+  for (const h of scene.model.hints)
+    if (PLACEMENTS.includes(h.type) && 'id' in h && ids.has(h.id))
+      held.set(h.id, [...(held.get(h.id) ?? []), h.line]);
+  return held;
+}
+
+/** Release boxes: remove every placement line that names one, so the layout places it. */
+export function releasePlacements(source: SourceDoc, ids: Set<string>): number {
+  return removeCounted(
+    source,
+    s => PLACEMENTS.includes(s.command as Hint['type']) && ids.has(s.args[0]?.value),
+  );
 }
 
 /**

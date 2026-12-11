@@ -17,6 +17,7 @@ import { ROUTE_PRESETS, type RoutePreset } from '../state/session/routing';
 import { runCanvasCommand } from '../state/canvas-commands';
 import { Checkbox, NumberField, RangeField, SelectField, tip } from './controls';
 import { IntentSummary } from './Inspector';
+import { HandPlacements } from './HandPlacements';
 import { useDiagramSession } from './session-context';
 import type { DiagramSession } from '../state/session';
 
@@ -148,6 +149,9 @@ export function ArrangePanel() {
 
   return (
     <div class="panel-scroll arrange">
+      <Show when={s.fileMode()}>
+        <HandPlacements />
+      </Show>
       <Subject line={s.fileMode() ? recipeLine(s, scope(), shape()) : null} />
 
       <Show when={s.fileMode() && canReshape() && shape()}>

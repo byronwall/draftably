@@ -1,5 +1,5 @@
 /** Automatic layout: bounded passes, previewed rebuilds, and the layout lab's options. */
-import { batch, createSignal } from 'solid-js';
+import { batch, createEffect, createSignal } from 'solid-js';
 import { LANES_HOLD } from '../../dsl/layout-edits';
 import {
   LayoutLab,
@@ -10,8 +10,21 @@ import {
 import { normalize } from '../../model/document';
 import { clamp, clone } from '../../model/geometry';
 import { findGroup, holdTimelines, selectionRoots } from '../../model/graph';
-import { layoutShape, type LayoutShape, type ShapeChange } from '../../dsl/layout-edits';
-import type { Diagram, LayoutAlgorithmId, NodeGeometry, RoutingSettings } from '../../model/types';
+import {
+  handPlacements,
+  layoutShape,
+  type LayoutShape,
+  type ShapeChange,
+} from '../../dsl/layout-edits';
+import { compileWithout } from '../../dsl/conflicts';
+import type { Scene } from '../../dsl/compile';
+import type {
+  Diagram,
+  LayoutAlgorithmId,
+  NodeGeometry,
+  Rect,
+  RoutingSettings,
+} from '../../model/types';
 import { CancelledError, startEngineTask, type RunningTask } from '../../lib/engine-tasks';
 import { sourceScope, UnstorableLayout } from './file-session';
 import { toast } from '../toast';
@@ -21,6 +34,25 @@ import type { EditorPart } from './editor';
 import type { ScenePart } from './scene';
 
 export type LabScope = 'auto' | LayoutScope;
+
+/**
+ * The boxes a Lay out again kept where they were placed by hand, shown on the canvas until the
+ * next edit. `ghosts` holds where the layout alone would put each one, as they are computed.
+ */
+export interface KeptPlacements {
+  /** The source the run drew; each ghost is it compiled without that box's placement lines. */
+  source: string;
+  scope: string;
+  ids: string[];
+  ghosts: Record<string, Rect>;
+  /** Releases made from the canvas bar since the run, which its Undo takes back one at a time. */
+  released: number;
+  /** The revision drawn when they were shown; another edit ends them. */
+  revision: number;
+}
+
+/** Ghosts computed per kept box, at most. Each one is a compile in the worker. */
+const GHOST_LIMIT = 12;
 
 export interface LayoutPreview {
   before: string;
@@ -38,6 +70,8 @@ export interface LayoutPreview {
     shape?: ShapeChange;
     /** The connection preset asked for, which Keep saves with the shape. */
     routing?: RoutingSettings;
+    /** Boxes released in this preview. A further direction or format keeps them released. */
+    released?: string[];
   };
 }
 
@@ -300,7 +334,7 @@ export function createLayout(s: DocumentPart & FileSessionPart & EditorPart & Sc
   ) {
     const scope = state.labScope(),
       engine = state.labEngine();
-    if (s.fileMode() && mode === 'rebuild' && !engine) return previewShape({});
+    if (s.fileMode() && mode === 'rebuild' && !engine) return layOutAgain();
     return runLayout({
       ...(scope === 'auto' ? currentScope() : { scope }),
       mode,
@@ -360,10 +394,11 @@ export function createLayout(s: DocumentPart & FileSessionPart & EditorPart & Sc
 
   /**
    * Preview a change to the scope's `layout` line, on top of any direction or format already being
-   * previewed. A choice that returns to the file ends the preview. With no change, this removes the
-   * scope's hand placements, so the recipe alone draws it.
+   * previewed, keeping the boxes released in it. A choice that returns to the file ends the preview,
+   * unless boxes were released in it. With no change, this removes the scope's soft refinements, so
+   * the recipe alone draws it; `keepPlaced` keeps its hand placements.
    */
-  async function previewShape(change: ShapeChange): Promise<LayoutOutcome> {
+  async function previewShape(change: ShapeChange, keepPlaced = false): Promise<LayoutOutcome> {
     const blocked = s.fileBlocked(),
       scope = arrangeScope();
     if (blocked || !scope) {
@@ -374,6 +409,7 @@ export function createLayout(s: DocumentPart & FileSessionPart & EditorPart & Sc
     const file = layoutShape(s.currentSource(), scope),
       held = state.preview()?.file,
       routing = held?.routing,
+      released = held?.released,
       shape: ShapeChange = { ...held?.shape, ...asked, ...change };
     // A row or column says its direction by name, so a direction chosen before the type would
     // turn the new type into the other one.
@@ -381,15 +417,17 @@ export function createLayout(s: DocumentPart & FileSessionPart & EditorPart & Sc
     for (const key of Object.keys(shape) as Array<keyof LayoutShape & keyof ShapeChange>)
       if (shape[key] === file[key]) delete shape[key];
     const fresh = !Object.keys(change).length;
-    if (!Object.keys(shape).length && !fresh && !routing) return endPreview();
-    const next = Object.keys(shape).length || fresh ? s.sourceWithShape(scope, shape) : null;
+    if (!Object.keys(shape).length && !fresh && !routing && !released) return endPreview();
+    const next =
+      Object.keys(shape).length || fresh ? s.sourceWithShape(scope, shape, keepPlaced) : null;
     if (fresh && !next?.removed) {
-      toast('Nothing to reset: the recipe already draws this.');
+      if (!keepPlaced) toast('Nothing to reset: the recipe already draws this.');
       return { status: 'cancelled' };
     }
-    const source = routing
-      ? s.sourceWithRouting(routing, next?.source ?? s.currentSource())
-      : next!.source;
+    let source = next?.source ?? s.currentSource();
+    if (routing) source = s.sourceWithRouting(routing, source);
+    const release = released ? s.sourceWithRelease(new Set(released), source) : null;
+    if (release) source = release.source;
     const line = s.changedLines(source).join(' · ') || null;
     asked = shape;
     return showRecipe(
@@ -398,9 +436,10 @@ export function createLayout(s: DocumentPart & FileSessionPart & EditorPart & Sc
         label: 'Arrange',
         message: line ?? 'Removed hand placements',
         line,
-        removed: next?.removed ?? 0,
+        removed: (next?.removed ?? 0) + (release?.removed ?? 0),
         shape,
         routing,
+        released,
       },
       { preview: true },
     );
@@ -421,6 +460,7 @@ export function createLayout(s: DocumentPart & FileSessionPart & EditorPart & Sc
         removed: held?.removed ?? 0,
         shape: held?.shape,
         routing,
+        released: held?.released,
       },
       { preview: true },
     );
@@ -525,6 +565,145 @@ export function createLayout(s: DocumentPart & FileSessionPart & EditorPart & Sc
     openDocument(clone(saved), 'Restore layout checkpoint');
   }
 
+  // --- Hand placements --------------------------------------------------------------------------
+
+  const [kept, setKept] = createSignal<KeptPlacements | null>(null);
+  /** A kept box the pointer is on, in the Arrange panel's list or on its ghost. */
+  const [pointedPlacement, setPointedPlacement] = createSignal<string | null>(null);
+  /** Set while a release from the canvas bar redraws, so that edit does not end the bar. */
+  let releasing = false;
+
+  // Any other edit ends the kept boxes, and so does leaving a preview they were shown on: their
+  // ghosts describe the drawing before it.
+  createEffect(() => {
+    const k = kept(),
+      drawn = state.preview()?.file?.source ?? s.liveSource(),
+      revision = s.revision();
+    if (k && !releasing && (revision !== k.revision || drawn !== k.source)) setKept(null);
+  });
+
+  /** A box's name as the canvas shows it. */
+  const placementTitle = (id: string) =>
+    s.doc.graph.nodes.find(n => n.id === id)?.title ??
+    s.doc.graph.groups.find(g => g.id === id)?.title ??
+    id;
+
+  /** The boxes placed by hand in the Arrange panel's scope (the whole diagram for a loose one). */
+  function placedHere(): Array<{ id: string; title: string }> {
+    const scene = s.fileMode() ? s.fileScene() : null;
+    if (!scene) return [];
+    return [...handPlacements(scene, arrangeScope() ?? 'root').keys()].map(id => ({
+      id,
+      title: placementTitle(id),
+    }));
+  }
+
+  /** The scene `source` draws: the open file's, or a fresh compile of a preview. */
+  const sceneOf = async (source: string): Promise<Scene> =>
+    source === s.currentSource() && s.fileScene() ? s.fileScene()! : s.placeScene(source);
+
+  /**
+   * Show the boxes in `scope` that `source` holds by hand, and compute where the layout alone would
+   * put each one: the same source compiled in the worker without that box's placement lines, by
+   * the rule `check --hints` uses. The bar shows at once; each ghost follows when it is computed.
+   */
+  async function showKept(source: string, scope: string, released = 0) {
+    const scene = await sceneOf(source),
+      held = handPlacements(scene, scope);
+    if (!held.size) return setKept(null);
+    const shown: KeptPlacements = {
+      source,
+      scope,
+      ids: [...held.keys()],
+      ghosts: {},
+      released,
+      revision: s.revision(),
+    };
+    setKept(shown);
+    for (const [id, lines] of [...held].slice(0, GHOST_LIMIT))
+      void compileWithout(source, new Set(lines), s.placeScene).then(
+        raw => {
+          const o = raw.byId.get(id),
+            now = kept();
+          if (!o || now?.source !== source) return;
+          setKept({ ...now, ghosts: { ...now.ghosts, [id]: { x: o.x, y: o.y, w: o.w, h: o.h } } });
+        },
+        () => {},
+      );
+  }
+
+  /**
+   * Lay out again from the file's recipe. Boxes placed by hand stay where they are, and the canvas
+   * shows where the recipe alone would put each one so it can be released. Other soft refinements
+   * are removed in a preview, as before.
+   */
+  async function layOutAgain(): Promise<LayoutOutcome> {
+    const scope = arrangeScope(),
+      scene = s.fileScene();
+    if (!scope || !scene || !handPlacements(scene, scope).size) return previewShape({});
+    const outcome = await previewShape({}, true);
+    if (outcome.status !== 'cancelled' && outcome.status !== 'recipe-preview') return outcome;
+    if (outcome.status === 'cancelled' && s.fileBlocked()) return outcome;
+    await showKept(state.preview()?.file?.source ?? s.currentSource(), scope);
+    return outcome.status === 'cancelled'
+      ? { status: 'recipe', source: s.currentSource() }
+      : outcome;
+  }
+
+  /**
+   * Release boxes placed by hand: remove their placement lines and lay out again. Saved as one
+   * edit, like Keep; on top of a preview it stays part of that preview. From the canvas bar, the
+   * bar stays to show the boxes still kept.
+   */
+  async function releasePlacements(ids: string[], fromBar = false): Promise<LayoutOutcome> {
+    const blocked = s.fileBlocked();
+    if (blocked) {
+      toast(blocked);
+      return { status: 'error', message: blocked };
+    }
+    const held = state.preview()?.file,
+      next = s.sourceWithRelease(new Set(ids), held?.source);
+    if (!next.removed) return { status: 'cancelled' };
+    const what = ids.length === 1 ? placementTitle(ids[0]) : `${ids.length} boxes`,
+      shown = kept();
+    setPointedPlacement(null);
+    releasing = fromBar && !!shown;
+    try {
+      const outcome = await showRecipe(
+        {
+          source: next.source,
+          label: 'Release hand placement',
+          message: `released ${what}`,
+          line: null,
+          removed: (held?.removed ?? 0) + next.removed,
+          shape: held?.shape,
+          routing: held?.routing,
+          released: held ? [...(held.released ?? []), ...ids] : undefined,
+        },
+        { preview: !!held },
+      );
+      if (releasing && outcome.status !== 'cancelled')
+        await showKept(next.source, shown!.scope, shown!.released + 1);
+      return outcome;
+    } finally {
+      releasing = false;
+    }
+  }
+
+  /** The canvas bar's Undo: take back its last release and show the boxes kept again. */
+  async function undoRelease() {
+    const shown = kept();
+    if (!shown?.released || state.preview()) return;
+    releasing = true;
+    s.undo();
+    s.whenDrawn(() => {
+      releasing = false;
+      void showKept(s.currentSource(), shown.scope, shown.released - 1);
+    });
+  }
+
+  const dismissKept = () => setKept(null);
+
   // Starting an edit keeps the previewed layout, as if Keep had been pressed.
   s.onBeforeEdit(() => acceptPreview());
   return {
@@ -558,6 +737,14 @@ export function createLayout(s: DocumentPart & FileSessionPart & EditorPart & Sc
     captureCheckpoint,
     setDocumentOpener,
     restoreCheckpoint,
+    keptPlacements: kept,
+    dismissKept,
+    placedHere,
+    placementTitle,
+    pointedPlacement,
+    setPointedPlacement,
+    releasePlacements,
+    undoRelease,
   };
 }
 

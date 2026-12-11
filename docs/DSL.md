@@ -2615,8 +2615,10 @@ drawing.
 - **Lines have too many bends, or run too close.** Change one setting on the `routing` line. See
   [Routing](#routing).
 - **Shapes overlap or crowd after a resize or other edits.** Select **Lay out again** (**Shift L**)
-  at the top of **Arrange**. It runs the automatic layout from the file's recipe and previews the
-  result. Soft position refinements inside the scope go; pins and sizes stay.
+  at the top of **Arrange**. It runs the automatic layout from the file's recipe. Boxes placed by
+  hand (`stay`, `near`, `nudge` and `pin` lines) stay where they are: a dashed outline shows where
+  the layout alone would put each one. Click an outline to release that box, or select **Release
+  all** to remove every placement line. Other soft refinements go in a preview; sizes stay.
 - **Shapes are close, but a few lines are stretched or uneven.** Select **Tidy** (**L**).
 - **A group is out of shape after edits.** Select **Reflow group**. It removes the soft refinements
   inside the group. To clear one object, select **Clear manual markers**.
@@ -2632,7 +2634,8 @@ drawing.
 | Action               | What it changes                              | Applies to                                  | How to reverse                         |
 | -------------------- | -------------------------------------------- | ------------------------------------------- | -------------------------------------- |
 | Tidy                 | Small moves from the current drawing         | The selection, a group or the whole diagram | Undo                                   |
-| Lay out again        | A preview of the recipe, without refinements | The whole diagram or one group              | Discard the preview, or Undo           |
+| Lay out again        | The recipe again; hand placements stay       | The whole diagram or one group              | Discard the preview, or Undo           |
+| Release              | Removes a box's placement lines              | One box, or all in the scope                | Undo                                   |
 | Direction or Format  | A preview of the scope's `layout` line       | The whole diagram or one group              | Discard the preview, or Undo           |
 | Compare alternatives | Nothing until you Apply a candidate          | The whole diagram or one group              | Close it, or Undo after Apply          |
 | Layout timeline      | Steps from the current drawing               | The diagram                                 | Close it, or Undo a kept step          |
@@ -2640,8 +2643,9 @@ drawing.
 | Reroute              | Connection paths. Shapes stay where they are | Every connection                            | Not needed: the source does not change |
 
 The **Arrange** panel (**Alt L**) follows the selection: with nothing selected it arranges the whole
-diagram, and with one group selected it arranges that group. **Lay out again** at its top runs the
-automatic layout once more.
+diagram, and with one group selected it arranges that group. When boxes in that scope are placed
+by hand, its top lists them, with **Release** for each one and **Release all**. Point at a row to
+outline that box on the canvas. **Lay out again** runs the automatic layout once more.
 
 A resize in the Editor saves a `size` line and compiles the file again, so the layout runs from
 the recipe and neighbours move to make room. **Direction** and **Format** show what

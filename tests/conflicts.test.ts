@@ -1,7 +1,8 @@
 import fs from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { compile } from '../src/dsl/compile';
-import { hintMoves, sceneConflicts } from '../src/dsl/conflicts';
+import { compileWithout, hintMoves, sceneConflicts } from '../src/dsl/conflicts';
+import { handPlacements } from '../src/dsl/layout-edits';
 
 const conflicts = async (lines: string[]) =>
   sceneConflicts(await compile(['diagram "Conflicts" version=1', ...lines].join('\n')));
@@ -55,6 +56,32 @@ describe('drawing conflicts', () => {
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ id: 'b', hint: 'pin', line: 5, final: { x: 300, y: 200 } });
     expect(rows[0].delta).toBeGreaterThan(100);
+  });
+
+  it('puts the editor ghost of a box placed by hand where releasing it moves the box', async () => {
+    // Three boxes dragged in examples/checkout.draft, as the editor writes them.
+    const base = fs.readFileSync('examples/checkout.draft', 'utf8') + '\n# Layout refinements\n',
+      lines = ['stay web x=-24 y=18', 'stay orders x=12 y=-30', 'stay db x=40 y=26'],
+      ghostOf = async (source: string, id: string) => {
+        const held = handPlacements(await compile(source), 'root');
+        const o = (await compileWithout(source, new Set(held.get(id)))).byId.get(id)!;
+        return { x: o.x, y: o.y };
+      };
+    // With one placement, the ghost is the raw position `check --hints` reports.
+    for (const line of lines) {
+      const source = base + line + '\n',
+        id = line.split(' ')[1],
+        { rows } = await hintMoves(source, await compile(source));
+      expect(await ghostOf(source, id)).toEqual(rows[0].raw);
+    }
+    // With three, it is where Release puts that box while the others stay placed. The others
+    // still push it, so it can differ from `check --hints`, which drops every refinement.
+    const source = base + lines.join('\n') + '\n';
+    for (const line of lines) {
+      const id = line.split(' ')[1],
+        released = (await compile(source.replace(line + '\n', ''))).byId.get(id)!;
+      expect(await ghostOf(source, id)).toEqual({ x: released.x, y: released.y });
+    }
   });
 
   it('lets lines cross a soft group, which draws a tint and not a box', async () => {

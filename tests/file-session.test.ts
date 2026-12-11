@@ -199,3 +199,24 @@ it('saves Inspector fields through the session, and clears them', async () => {
   s.transact('Edit constraint', d => edits.setEdge(d, 'e', { constraint: undefined }));
   expect(await settled()).not.toContain('constraint');
 });
+
+it('keeps a box released in a Direction preview through the next Direction and Keep', async () => {
+  const fs = await import('node:fs');
+  const s = await session();
+  (document as { hidden?: boolean }).hidden = true;
+  const settled = async () => {
+    for (let i = 0; i < 100 && (s.fileCompiling() || s.layoutBusy()); i++)
+      await new Promise(resolve => setTimeout(resolve, 0));
+    return s.currentSource();
+  };
+  const checkout = fs.readFileSync('examples/checkout.draft', 'utf8');
+  await s.openExampleSession('released', 'Released', checkout + '\npin web x=20 y=30\n');
+  await settled();
+  s.setSelection([]);
+  await s.previewShape({ direction: 'down' });
+  await s.releasePlacements(['web']);
+  await s.previewShape({ direction: 'right' });
+  expect(s.layoutPreview()?.file?.source).not.toContain('pin web');
+  s.acceptPreview();
+  expect(await settled()).not.toContain('pin web');
+});

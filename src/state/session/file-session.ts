@@ -38,6 +38,7 @@ import {
 import { removeWhere, settleTimelines } from '../../dsl/source-edits';
 import { staleLines } from '../../dsl/stale';
 import {
+  releasePlacements,
   setLayoutRecipe,
   setLayoutShape,
   type ShapeChange,
@@ -993,12 +994,28 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
     return { source: printSource(source), removed };
   }
 
-  /** The current source with a change to what a scope's `layout` line says. */
-  function sourceWithShape(scope: string, change: ShapeChange) {
+  /**
+   * The current source with a change to what a scope's `layout` line says. `keepPlaced` keeps the
+   * boxes placed by hand, as Lay out again does.
+   */
+  function sourceWithShape(scope: string, change: ShapeChange, keepPlaced = false) {
     const source = readSource(localSource),
-      removed = setLayoutShape(source, state.scene()!, scope, change);
+      removed = setLayoutShape(source, state.scene()!, scope, change, keepPlaced);
     return { source: printSource(source), removed };
   }
+
+  /** `base` (the current source by default) without the placement lines of these boxes. */
+  function sourceWithRelease(ids: Set<string>, base = localSource) {
+    const source = readSource(base),
+      removed = releasePlacements(source, ids);
+    return { source: printSource(source), removed };
+  }
+
+  /** Compile a variant of the file for its positions only: in the worker, and without routes. */
+  const placeScene = (source: string): Promise<Scene> =>
+    runShared({ kind: 'compile', source, files: codeFiles }).catch(() =>
+      compile(source, codeFiles),
+    );
 
   /** The `layout` or `routing` line that `source` adds to the file, as saving it would write. */
   function changedLines(source: string, base = localSource) {
@@ -1420,6 +1437,8 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
     fileBlocked,
     sourceWithRecipe,
     sourceWithShape,
+    sourceWithRelease,
+    placeScene,
     changedLines,
     changedLine,
     sourceWithRouting,

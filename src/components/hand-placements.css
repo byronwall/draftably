@@ -1,0 +1,228 @@
+/* Boxes placed by hand: the canvas layer after Lay out again, and the Arrange panel's list. */
+
+.kept-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 24;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.kept {
+  position: absolute;
+  inset: 0;
+  transition: opacity 0.24s ease-out;
+}
+
+.kept.fading {
+  opacity: 0;
+}
+
+.kept-outline {
+  position: absolute;
+  box-sizing: border-box;
+  border: 2px solid var(--accent);
+  border-radius: var(--radius);
+}
+
+.kept-leaders {
+  position: absolute;
+  inset: 0;
+}
+
+.kept-leaders line {
+  stroke: var(--muted);
+  stroke-width: 1;
+  stroke-dasharray: 1 4;
+  stroke-linecap: round;
+}
+
+.kept-ghost {
+  position: absolute;
+  box-sizing: border-box;
+  padding: 0;
+  border: 1.5px dashed var(--line-strong);
+  border-radius: var(--radius);
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+  pointer-events: auto;
+  transition:
+    background-color 0.12s,
+    border-color 0.12s;
+}
+
+.kept-ghost:hover,
+.kept-ghost:focus-visible {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent-soft) 45%, transparent);
+}
+
+.kept-ghost:active {
+  background: var(--accent-soft);
+}
+
+.kept-ghost:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.kept-ghost-name {
+  position: absolute;
+  top: 4px;
+  left: 7px;
+  color: var(--muted);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+}
+
+.kept-ghost:hover .kept-ghost-name,
+.kept-ghost:focus-visible .kept-ghost-name {
+  color: var(--accent);
+}
+
+.kept-ghost-tip {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 1;
+  padding: 5px 9px;
+  border-radius: var(--radius);
+  background: var(--ink);
+  color: var(--ink-on);
+  font-size: var(--text-sm);
+  white-space: nowrap;
+  box-shadow: var(--shadow-lg);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.12s;
+}
+
+.kept-ghost:hover .kept-ghost-tip,
+.kept-ghost:focus-visible .kept-ghost-tip {
+  opacity: 1;
+}
+
+.kept-bar.floating-bar {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  gap: var(--space-1);
+  max-width: calc(100% - 32px);
+  padding: 4px 4px 4px var(--space-3);
+  transform: translateX(-50%);
+  color: var(--text);
+  font-size: var(--text-sm);
+  white-space: nowrap;
+  pointer-events: auto;
+}
+
+.kept-bar b,
+.hand-placements-head b {
+  color: var(--accent);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.kept-link,
+.hand-placements-release {
+  height: 22px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.12s;
+}
+
+.kept-link:hover,
+.hand-placements-release:hover {
+  background: var(--accent-soft);
+  color: var(--accent-hover);
+}
+
+.kept-link:active,
+.hand-placements-release:active {
+  background: var(--pressed);
+}
+
+/* --- Arrange panel ---------------------------------------------------------------------------- */
+
+.hand-placements {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding-bottom: var(--space-4);
+  border-bottom: 1px solid var(--line);
+}
+
+.hand-placements-head {
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: 600;
+}
+
+.hand-placements-why {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  line-height: 1.4;
+}
+
+.hand-placements-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hand-placements-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  height: 28px;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-md);
+}
+
+.hand-placements-list li:hover,
+.hand-placements-list li:focus-within {
+  background: var(--hover);
+}
+
+.hand-placements-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.hand-placements-name span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hand-placements-name .icon {
+  flex: none;
+  color: var(--accent);
+}
+
+.kept-bar-text {
+  margin-right: var(--space-2);
+}
+
+.hand-placements-release {
+  flex: none;
+  font-size: var(--text-sm);
+}
+
+.hand-placements-all {
+  align-self: flex-start;
+}

@@ -10,6 +10,7 @@ import {
   recipeProblem,
   recipesFor,
   recipeText,
+  releasePlacements,
   setLayoutRecipe,
   setLayoutShape,
   setRouting,
@@ -65,6 +66,23 @@ describe('layout recipes', () => {
     expect(group.removed).toBe(1);
     expect(group.text).toContain('stay db x=10 y=10');
     expect(group.text).toContain('layout services engine=grid direction=down\n');
+  });
+
+  it("keeps hand placements on Lay out again, and Release removes only that box's lines", () => {
+    const refined =
+      checkout +
+      'stay web x=-24 y=18\nstay orders x=12 y=-30\npin db x=10 y=10\n' +
+      'align y web mobile\n';
+    const again = readSource(refined);
+    expect(setLayoutShape(again, checkSource(refined), 'root', {}, true)).toBe(1);
+    expect(printSource(again)).toContain('stay web x=-24 y=18\nstay orders x=12 y=-30\npin db');
+    expect(printSource(again)).not.toContain('align y');
+
+    const released = readSource(refined);
+    expect(releasePlacements(released, new Set(['orders']))).toBe(1);
+    expect(printSource(released)).toBe(refined.replace('stay orders x=12 y=-30\n', ''));
+    expect(releasePlacements(released, new Set(['db']))).toBe(1);
+    expect(printSource(released)).not.toContain('pin db');
   });
 
   it('keeps the fit and direction the author wrote, unless a new direction is asked for', () => {
