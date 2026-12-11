@@ -12,6 +12,7 @@ import {
   drawnOf,
   drawnSvg,
   marksSvg,
+  REPORT_STATES,
   type Drawn,
   type Mark,
   type ReportBody,
@@ -50,7 +51,7 @@ export async function isAdmin(env: ReportEnv, account: string) {
   return !!row && admins.includes(row.email.toLowerCase());
 }
 
-export const STATES = ['new', 'grouped', 'fixed', 'wontfix'] as const;
+export const STATES = REPORT_STATES;
 export type State = (typeof STATES)[number];
 
 const DAILY = 100;

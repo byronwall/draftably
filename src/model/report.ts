@@ -14,6 +14,9 @@ export type Mark =
   | { kind: 'arrow'; x1: number; y1: number; x2: number; y2: number }
   | { kind: 'text'; x: number; y: number; text: string };
 
+/** Where a report stands in triage, as the service keeps it. */
+export const REPORT_STATES = ['new', 'grouped', 'fixed', 'wontfix'] as const;
+
 /** Whether the garbled source lays out like the original, or the sender sent the original. */
 export const LAYOUTS = ['same', 'changed', 'original'] as const;
 
