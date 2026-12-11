@@ -10,6 +10,10 @@ import type { Point } from '../src/model/types';
 const report = readFileSync(path.join(__dirname, 'fixtures/report-80676216.draft'), 'utf8');
 // Diagram report 113b357ad69e (2026-12-10): a dashed line circled the drawing at crossing-penalty=900.
 const detour = readFileSync(path.join(__dirname, 'fixtures/report-113b357a.draft'), 'utf8');
+// Diagram reports 57387163f2ba, 6a8a402e78a2 and b8068bf6c34e (2026-12-11): one line circled a
+// group to dodge a crossing, at the default crossing-penalty and at 900.
+const wide = (id: string) =>
+  readFileSync(path.join(__dirname, `fixtures/report-${id}.draft`), 'utf8');
 const lengthOf = (ps: Point[]) =>
   ps.slice(1).reduce((n, p, i) => n + Math.abs(p.x - ps[i].x) + Math.abs(p.y - ps[i].y), 0);
 
@@ -53,6 +57,16 @@ describe('routes from live diagram reports', () => {
     // e5 ran 2349px round every group to avoid 2 crossings; the direct route is about 1224px.
     const e5 = (await drawn(detour)).get('e5')!;
     expect(lengthOf(e5.points)).toBeLessThan(1400);
+  });
+
+  it.each([
+    // The sender drew each line through the middle; the detours ran 1071px, 1373px and 1556px.
+    ['57387163', 'e4', 850],
+    ['6a8a402e', 'e11', 1000],
+    ['b8068bf6', 'c12', 500],
+  ])('takes a crossing rather than circle a group (#879, report %s)', async (id, edge, most) => {
+    const line = (await drawn(wide(id))).get(edge)!;
+    expect(lengthOf(line.points)).toBeLessThan(most);
   });
 
   it('fans four lines from a column group into one side of their target (#849)', async () => {

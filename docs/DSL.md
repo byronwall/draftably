@@ -1635,11 +1635,12 @@ with the line number, such as `Expected crossing-penalty from 0 to 1200; got 200
 
 The router adds the costs to the route length in pixels and keeps the cheapest route. So
 `bend-penalty=32` means the router accepts a route up to 32 pixels longer to remove one bend, and
-`crossing-penalty=360` a route up to 360 pixels longer to remove one crossing. A raised
-`crossing-penalty` gives way when a line runs more than 1.75 times as long as the route the
-default finds past the other lines as drawn: the line then takes the crossings. Because the other
-lines differ from the default drawing's, a line can still run longer than 1.75 times its default
-route; `crossing-detour` names such a line.
+`crossing-penalty=360` a route up to 360 pixels longer to remove one crossing. That holds for a
+short line only: when a line runs more than 1.3 times as long as a route that crosses, and the
+crossing route is clear of cards and other lines, the line takes the crossings. A crossing then
+costs at most about a third of the gap between the line's two boxes. A line can still detour
+where the shorter route would run close to a card or along another line; `crossing-detour` names
+such a line.
 
 `clearance` is a hard limit. `standoff` is a preference: a line comes closer only when no clearer
 route exists. Only a group's title blocks its header band, so a line can enter a group straight

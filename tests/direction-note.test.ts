@@ -58,10 +58,12 @@ describe('check --metrics crossing-penalty note', () => {
   });
 
   it('names a line that still detours past the other lines as drawn (#879)', async () => {
-    // At the default price, e2 would still cross the lines between it and its end, so it keeps a
-    // 1420px detour. The docs promise this note for it, not a hard 1.75x cap.
+    // The crossing route for m7 runs along other lines, so m7 keeps its detour round them. The
+    // docs promise this note for such a line. Source: heldout chess-practice-modules e1.
     const source = fs.readFileSync('tests/fixtures/crossing-detour-1200.draft', 'utf8');
     const [note] = await penaltyNotes(source, await draw(source));
-    expect(note?.message).toMatch(/^crossing-penalty=1200 sends e2 \(n1 -> n6\) round other lines/);
+    expect(note?.message).toMatch(
+      /^crossing-penalty=1200 sends m7 \(runner -> board\) round other lines/,
+    );
   });
 });

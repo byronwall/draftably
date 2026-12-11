@@ -1,20 +1,26 @@
+import { pairSums } from './conflicts.ts';
 import type { Context } from './context.ts';
+import { standoffCost } from './cost.ts';
 import { find, gapOf } from './find.ts';
 import { pathLength } from './geometry.ts';
 import { defaults } from './settings.ts';
-import { DETOUR_RATIO } from './tuning.ts';
+import { CROSSING_SHARE, DETOUR_CAP } from './tuning.ts';
 
 /**
- * A raised crossing cost does not send a line round the drawing (#879). After the improvement and
- * repair passes, each line over `DETOUR_RATIO` times the gap between its boxes is routed again at
- * the default crossing cost, and that route stands when the first is over `DETOUR_RATIO` times its
- * length. It runs after those passes because they weigh the whole drawing at the raised cost and
+ * A flat crossing cost does not send a line round the drawing (#879). After the improvement and
+ * repair passes, each line over `DETOUR_CAP` times the gap between its boxes is routed again with
+ * a crossing priced at most `CROSSING_SHARE` of that gap, so one crossing cannot outweigh a long
+ * way round. That route stands when the first is over `DETOUR_CAP` times its length and half the
+ * default crossing cost longer, and when it runs no closer to cards and shares no more with other
+ * lines. It runs after those passes because they weigh the whole drawing at the full cost and
  * would take the detour back. Returns how many lines it shortened.
  */
+// A shortcut must save at least half the default crossing cost to replace a detour.
+const MIN_SAVING = defaults.crossingPenalty / 2;
+
 export function undetour(ctx: Context) {
   const { s, edges, state, rawOptions } = ctx;
-  if (rawOptions.quick || s.crossingPenalty <= defaults.crossingPenalty) return 0;
-  const plain: Context = { ...ctx, s: { ...s, crossingPenalty: defaults.crossingPenalty } };
+  if (rawOptions.quick || rawOptions.undetour === false) return 0;
   let shortened = 0;
   for (const e of edges) {
     if (ctx.work.out) break;
@@ -22,11 +28,26 @@ export function undetour(ctx: Context) {
     const i = state.routes.findIndex(r => r.id === e.id),
       route = state.routes[i];
     if (route.blocked) continue;
-    const length = pathLength(route.points);
-    if (length <= DETOUR_RATIO * gapOf(ctx, e)) continue;
+    const length = pathLength(route.points),
+      gap = gapOf(ctx, e);
+    // No route is shorter than the gap, so skip a line that cannot save enough to be replaced.
+    if (length - gap < Math.max(MIN_SAVING, length * (1 - 1 / DETOUR_CAP))) continue;
+    const price = Math.min(s.crossingPenalty, CROSSING_SHARE * gap),
+      cheap: Context = { ...ctx, s: { ...s, crossingPenalty: price } };
     const used = state.routes.filter((_, j) => j !== i),
-      direct = find(plain, e, used, route);
-    if (direct.blocked || length <= DETOUR_RATIO * pathLength(direct.points)) continue;
+      direct = find(cheap, e, used, route);
+    if (direct.blocked) continue;
+    const saved = length - pathLength(direct.points);
+    if (length <= DETOUR_CAP * (length - saved) || saved < MIN_SAVING) continue;
+    // A shorter route squeezed past cards or along other lines reads worse than the detour.
+    if (
+      standoffCost(direct.points, ctx.near) >
+      standoffCost(route.points, ctx.near) + s.standoff / 2
+    )
+      continue;
+    const was = pairSums(route.points, used, s.edgeGap),
+      now = pairSums(direct.points, used, s.edgeGap);
+    if (now.shared > was.shared || now.laneDeficit > was.laneDeficit) continue;
     state.routes[i] = direct;
     shortened++;
   }
