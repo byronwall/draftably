@@ -920,6 +920,7 @@ export function routeInput(doc: Diagram, vg: VisibleGraph, all: Map<string, Rect
           ...g,
           ...r,
           collapsed: isCollapsed(doc, g.id),
+          ...(doc.layout.containers[g.id]?.lane ? { lane: true } : {}),
           titleWidth: titleWidth(g.title, r.w, look, g.titleLines),
           // A wrapped title makes the band it blocks taller by a line per extra line.
           ...(g.titleLines

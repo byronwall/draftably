@@ -185,6 +185,8 @@ export interface ContainerLayout {
   cellsBand?: number;
   /** Set for a `layout g table` group: its cells are database rows. */
   table?: true;
+  /** Set for a lane of a root `lanes` layout: lines between lanes stay inside the lane frames. */
+  lane?: true;
   /** A byte or bit layout's extra marks, relative to the group's top-left corner. */
   cellsChrome?: CellsChrome;
 }

@@ -190,6 +190,7 @@ function parseSource(text) {
   const groupTitles = new Map();
   let direction,
     sequence = false,
+    lanes = false,
     edgeGap = 16;
   const actions = new Set();
   let bodyTag;
@@ -234,6 +235,7 @@ function parseSource(text) {
     const value = word => (word?.startsWith('"') ? JSON.parse(word) : word);
     if (value(words[0]) === 'layout' && value(words[1]) === 'root') {
       sequence = !words.some(word => word.startsWith('engine=')) && value(words[2]) === 'sequence';
+      lanes = !words.some(word => word.startsWith('engine=')) && value(words[2]) === 'lanes';
     }
     const e = line.match(/^[+~.-]?edge\s+(\S+)\s+(\S+)\s*->\s*(\S+)/);
     if (e) edges.set(e[1], { source: e[2], target: e[3], label: /"[^"]+"/.test(line) });
@@ -246,7 +248,7 @@ function parseSource(text) {
     const g = line.match(/^routing\b.*\b(?:edge|port)-gap=(\d+)/g);
     if (g) for (const m of g) edgeGap = Math.max(edgeGap, +m.match(/(\d+)$/)[1]);
   }
-  return { edges, diamonds, direction, edgeGap, groupTitles, sequence, actions };
+  return { edges, diamonds, direction, edgeGap, groupTitles, sequence, lanes, actions };
 }
 
 // ---------- SVG parsing (edge label boxes) ----------
@@ -537,7 +539,7 @@ function measure(file) {
   const svg = rendered.out;
   if (!/<svg\b/.test(svg) || !/<\/svg>\s*$/.test(svg))
     return { file: path.basename(file), error: 'SVG inspect returned incomplete output' };
-  const { edges, diamonds, direction, edgeGap, groupTitles, sequence, actions } =
+  const { edges, diamonds, direction, edgeGap, groupTitles, sequence, lanes, actions } =
     parseSource(source);
 
   const byId = new Map(geo.nodes.map(n => [n.id, n]));
@@ -552,6 +554,10 @@ function measure(file) {
 
   const issues = [];
   const note = (kind, detail) => issues.push({ kind, detail });
+  // A lane layout's lanes. A line between two lanes must cross the lanes between its ends.
+  const laneIds = new Set(lanes ? groups.filter(g => g.parent === 'root').map(g => g.id) : []),
+    inLane = id => ancestors(id).some(a => laneIds.has(a)),
+    betweenLanes = r => inLane(r.source) && inLane(r.target);
 
   // Node overlaps: leaves, and sibling groups.
   for (let i = 0; i < geo.nodes.length; i++) {
@@ -594,7 +600,7 @@ function measure(file) {
         const terminal = (k === 0 || k === r.segs.length - 1) && upright;
         const across =
           upright &&
-          (member(r.source) || member(r.target)) &&
+          (member(r.source) || member(r.target) || (laneIds.has(g.id) && betweenLanes(r))) &&
           Math.min(sg[0].y, sg[1].y) <= g.y + EPS &&
           Math.max(sg[0].y, sg[1].y) >= band.y + band.h - EPS &&
           !segHitsRect(sg, title);
@@ -619,10 +625,12 @@ function measure(file) {
       )
         note('arrives-below', `${r.id} into ${r.target}`);
     }
-    // Edge through a group that holds neither endpoint.
+    // Edge through a group that holds neither endpoint. A lane between two lanes' ends is not
+    // one: the line must cross it to reach the far lane.
     for (const g of groups) {
       const holds = id => id === g.id || ancestors(id).includes(g.id);
       if (holds(r.source) || holds(r.target)) continue;
+      if (laneIds.has(g.id) && betweenLanes(r)) continue;
       if (r.segs.some(sg => segHitsRect(sg, shrink(g, 4))))
         note('edge-through-group', `${r.id} through ${g.id}`);
     }
