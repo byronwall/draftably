@@ -202,6 +202,20 @@ describe('slide inspector', () => {
     expect(block.kind === 'text' && block.heading).toBe('What changed');
     expect(block.kind === 'text' && block.color).toBe('blue');
     expect(section(out, 'why')).toContain('  - [Payments](@payments) retries now read');
+    // Properties reads back what it wrote, for each choice of steps and arrangement.
+    const set = {
+      title: 'A decline keeps the cart',
+      subtitle: 'Since March',
+      notes: 'First note\nSecond note',
+    };
+    expect(slideFields(out, slide.line)).toEqual({ ...set, build: 'block', arrange: 'column' });
+    for (const [build, arrange] of [
+      ['bullet', 'row'],
+      ['auto', 'auto'],
+    ] as const) {
+      const next = setSlide(out, slide.line, { ...set, build, arrange });
+      expect(slideFields(next, slide.line)).toEqual({ ...set, build, arrange });
+    }
     // Every other slide stays as it was.
     expect(out.replace(section(out, 'why'), '')).toBe(
       formatSource(file).replace(section(formatSource(file), 'why'), ''),
