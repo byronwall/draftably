@@ -247,7 +247,12 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
       toast(error instanceof Error ? error.message : String(error));
       return Promise.resolve(false);
     }
-    return commitFile(next, label, label);
+    // The redraw clears the selection; the block being edited stays picked for the next field.
+    const picked = s.slideBlock();
+    return commitFile(next, label, label).then(ok => {
+      if (picked && s.slideBlock() === null) s.setSlideBlock(picked);
+      return ok;
+    });
   }
 
   async function showSlide(name: string, step = 0): Promise<boolean> {

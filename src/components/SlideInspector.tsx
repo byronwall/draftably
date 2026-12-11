@@ -133,12 +133,24 @@ function SlideSettings() {
           onCommit={subtitle => set({ subtitle })}
         />
         <div class="slide-fields">
-          <SelectField
-            label="Steps"
-            value={fields().build}
-            options={BUILD}
-            onChange={build => set({ build })}
-          />
+          {/* State lines name the steps, and a build line beside them is an error. */}
+          <Show
+            when={!slide().states.length}
+            fallback={
+              <Field label="Steps" hint="state lines">
+                <select disabled>
+                  <option>{slide().states.length} named in Source</option>
+                </select>
+              </Field>
+            }
+          >
+            <SelectField
+              label="Steps"
+              value={fields().build}
+              options={BUILD}
+              onChange={build => set({ build })}
+            />
+          </Show>
           <SelectField
             label="Arrangement"
             value={fields().arrange}
