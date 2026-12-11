@@ -103,8 +103,8 @@ async function createReport(req: Request, env: ReportEnv) {
   const id = newId();
   // The count and the insert are one statement, so parallel posts can't pass the cap.
   const added = await env.DB.prepare(
-    `INSERT INTO reports (id, created, source, marks, note, version, layout, ip_hash, drawn)
-     SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?11
+    `INSERT INTO reports (id, created, source, marks, note, version, layout, ip_hash, drawn, app)
+     SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?11, ?12
      WHERE (SELECT count(*) FROM reports WHERE ip_hash = ?8 AND created > ?9) < ?10`,
   )
     .bind(
@@ -119,6 +119,7 @@ async function createReport(req: Request, env: ReportEnv) {
       since,
       cap,
       report.drawn ? JSON.stringify(report.drawn) : null,
+      report.app ?? null,
     )
     .run();
   if (!added.meta.changes) throw over();
@@ -168,6 +169,8 @@ export interface ReportRow {
   cause: string | null;
   layout: ReportBody['layout'];
   version: string;
+  /** The app that made the report and its release, such as `cli 0.25.0`; null from older senders. */
+  app: string | null;
   note: string;
   marks: number;
 }
@@ -185,7 +188,8 @@ export async function listReports(
   const [rows, total, states, causes] = await db.batch([
     db
       .prepare(
-        `SELECT id, created, state, cause, layout, version, note, json_array_length(marks) AS marks
+        `SELECT id, created, state, cause, layout, version, app, note,
+                json_array_length(marks) AS marks
          FROM reports ${where} ORDER BY created DESC, id LIMIT ?3 OFFSET ?4`,
       )
       .bind(...match, filter.limit, filter.offset),
@@ -210,8 +214,8 @@ export async function listReports(
 export async function getReport(db: D1Database, id: string) {
   const row = await db
     .prepare(
-      `SELECT r.id, r.created, r.state, r.cause, r.layout, r.version, r.note, r.source, r.marks,
-              r.drawn, c.title AS cause_title, c.issue_url, c.state AS cause_state
+      `SELECT r.id, r.created, r.state, r.cause, r.layout, r.version, r.app, r.note, r.source,
+              r.marks, r.drawn, c.title AS cause_title, c.issue_url, c.state AS cause_state
        FROM reports r LEFT JOIN causes c ON c.id = r.cause WHERE r.id = ?1`,
     )
     .bind(id)

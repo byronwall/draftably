@@ -19,7 +19,7 @@ import type { Geometry } from '../runtime/geometry';
  * The source a report holds, what was done to its words, the sender's drawing and marks. A page
  * that hides the words again also carries whether ids were kept and the note typed so far.
  */
-export type Copy = Pick<ReportBody, 'source' | 'layout' | 'drawn'> & {
+export type Copy = Pick<ReportBody, 'source' | 'layout' | 'drawn' | 'app'> & {
   marks?: Mark[];
   keptIds?: boolean;
   note?: string;

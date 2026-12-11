@@ -224,7 +224,7 @@ function reportTools(mcp: McpServer, env: ReportEnv) {
   mcp.registerTool(
     'get_report',
     {
-      description: `One diagram report: a PNG of the diagram drawn by this version with the sender's marks in red, and, where the sender's side (CLI or editor) drew something elsewhere, a dashed blue outline of where they saw it. Then the source, marks, note, versions, layout flag and sender_drawing: which layout path drew it and the ids it puts elsewhere, with both boxes or lines. ${UNTRUSTED}`,
+      description: `One diagram report: a PNG of the diagram drawn by this version with the sender's marks in red, and, where the sender's side (CLI or editor) drew something elsewhere, a dashed blue outline of where they saw it. Then the source, marks, note, app (the CLI, editor or site release that made it), versions, layout flag and sender_drawing: which layout path drew it and the ids it puts elsewhere, with both boxes or lines. ${UNTRUSTED}`,
       inputSchema: { id },
     },
     async args =>

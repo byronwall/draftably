@@ -184,6 +184,7 @@ export async function report(source: string, opts: ReportOptions, io: ReportIO):
     const url = await reportLink(`${base}/report`, {
       source: text,
       layout,
+      app: `cli ${cliVersion()}`,
       ...(drawn ? { drawn } : {}),
       ...(marks ? { marks } : {}),
     });
@@ -200,6 +201,7 @@ export async function report(source: string, opts: ReportOptions, io: ReportIO):
     note: opts.note ?? '',
     // The CLI build defines no __DRAFTABLY_BUILD__; the package version is the same number.
     version: cliVersion(),
+    app: `cli ${cliVersion()}`,
     layout,
     ...(drawn ? { drawn } : {}),
   } satisfies ReportBody);

@@ -41,6 +41,11 @@ export type ReportBody = {
   note: string;
   /** The draftably version the report was sent from. */
   version: string;
+  /**
+   * The app that made the report, with its release: `cli 0.25.0`, `editor 0.25.0` or
+   * `site 0.25.0` (a build past a release adds `+<commit>`). Absent from older senders.
+   */
+  app?: string;
   layout: (typeof LAYOUTS)[number];
   /** The sender's drawing, when their side could draw it (a deck has none). */
   drawn?: Drawn;
@@ -129,13 +134,15 @@ function checkDrawn(drawn: unknown): Drawn | string {
  */
 export function checkReport(body: unknown): ReportBody | string {
   if (!record(body)) return 'The report must be a JSON object.';
-  const { source, marks, note, version, layout, drawn } = body;
+  const { source, marks, note, version, app, layout, drawn } = body;
   if (typeof source !== 'string' || !source.trim()) return 'source must be the diagram source.';
   if (typeof note !== 'string') return 'note must be text.';
   if (note.length > REPORT_LIMITS.note)
     return `The note holds at most ${REPORT_LIMITS.note} characters.`;
   if (typeof version !== 'string' || version.length > REPORT_LIMITS.version)
     return `version must be text of at most ${REPORT_LIMITS.version} characters.`;
+  if (app != null && (typeof app !== 'string' || app.length > REPORT_LIMITS.version))
+    return `app must be text of at most ${REPORT_LIMITS.version} characters.`;
   if (!LAYOUTS.includes(layout as ReportBody['layout']))
     return `layout must be ${LAYOUTS.join(', ')}.`;
   if (!Array.isArray(marks)) return 'marks must be a list.';
@@ -153,6 +160,7 @@ export function checkReport(body: unknown): ReportBody | string {
     version,
     layout: layout as ReportBody['layout'],
   };
+  if (app) report.app = app;
   if (drawn !== undefined && drawn !== null) {
     const d = checkDrawn(drawn);
     if (typeof d === 'string') return d;

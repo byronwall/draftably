@@ -15,7 +15,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { chromium } from 'playwright-core';
 import { encodeSource } from '../src/lib/source-hash.ts';
-import { reportLink } from '../src/lib/report-link.ts';
 import { startService } from './lib/local-service.ts';
 import { createProof, sleep } from './lib/proof.mjs';
 import { serveSite } from './lib/site-server.mjs';
@@ -349,6 +348,7 @@ try {
     JSON.stringify(body.drawn)?.slice(0, 80),
   );
   check('the layout is unchanged', body.layout === 'same', body.layout);
+  check('the page names itself and its release', /^site \d+\.\d+\.\d+/.test(body.app), body.app);
   const rect = body.marks.find(m => m.kind === 'rect');
   check(
     'marks are in the drawing’s own units',
@@ -356,13 +356,18 @@ try {
     JSON.stringify({ rect, pointer: a.at }),
   );
   if (service.sql) {
-    const stored = service.sql('SELECT id, source, marks, drawn FROM reports')[0];
+    const stored = service.sql('SELECT id, source, marks, drawn, app FROM reports')[0];
     check('the service stored the same report', stored.source === body.source);
     check(
       'and the same drawing',
       JSON.stringify(JSON.parse(stored.drawn)) === JSON.stringify(body.drawn),
     );
     const { picture, details } = await adminReport(stored.id);
+    check(
+      'the service stores the app, and get_report shows it',
+      stored.app === body.app && details.app === body.app,
+      `${stored.app} / ${details.app}`,
+    );
     check(
       'get_report finds the sender’s drawing the same as a fresh draw',
       details.sender_drawing?.differs_from_this_draw?.length === 0,
@@ -447,6 +452,11 @@ try {
     'the CLI’s handoff posts only garbled text',
     posts.length === 2 && !leaked(posts[1].source).length,
     posts[1]?.source,
+  );
+  check(
+    'and the CLI’s release, which the page sends on',
+    /^cli \d+\.\d+\.\d+/.test(posts[1]?.app),
+    posts[1]?.app,
   );
   await fromCli.context().close();
 
@@ -657,11 +667,15 @@ try {
   const dry = JSON.parse(cli(['report', draft, '--dry', '--json']));
   const [movedId, movedBox] = Object.entries(dry.drawn.boxes)[0];
   const seenAt = [movedBox[0] + 200, ...movedBox.slice(1)];
-  const editorLink = await reportLink(`${site}report`, {
-    source: dry.source,
-    layout: 'same',
-    drawn: { ...dry.drawn, by: 'editor', boxes: { ...dry.drawn.boxes, [movedId]: seenAt } },
-  });
+  const sentDrawn = {
+    ...dry.drawn,
+    by: 'editor',
+    boxes: { ...dry.drawn.boxes, [movedId]: seenAt },
+  };
+  // The link's form is the one `reportLink` writes: the source, then the drawing, then the layout.
+  const editorLink = `${site}report#${await encodeSource(dry.source)}&d=${(
+    await encodeSource(JSON.stringify({ drawn: sentDrawn }))
+  ).slice(2)}&layout=same`;
   const bugTab = await open(editorLink);
   await bugTab.locator('.report-stage > svg').waitFor();
   check('the page shows where the sender saw it', await seen(bugTab, 'The dashed blue lines show'));

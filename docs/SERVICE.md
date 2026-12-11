@@ -108,20 +108,23 @@ share.
 
 `POST /api/v1/reports` takes JSON, with no key:
 
-| Field     | Value                                                                                        |
-| --------- | -------------------------------------------------------------------------------------------- |
-| `source`  | Draftably source that compiles, at most 64 KB.                                               |
-| `marks`   | At most 100 of `{kind: "rect", x, y, w, h}`, `{kind: "arrow", x1, y1, x2, y2}` or            |
-|           | `{kind: "text", x, y, text}` (200 characters), in the SVG's `viewBox` units. Each number is  |
-|           | at most 1,000,000 from 0.                                                                    |
-| `note`    | At most 2,000 characters; may be empty.                                                      |
-| `version` | The sender's draftably version, at most 64 characters.                                       |
-| `layout`  | `same` or `changed` (garbled text that lays out like the original, or not), or `original`.   |
-| `drawn`   | Optional. What the sender's side drew, under the report's ids: `{by, boxes, lines, labels}`. |
-|           | `by` is `cli` or `editor`; `boxes` maps each node and group id to `[x, y, w, h]`; `lines`    |
-|           | maps each edge id to its points `[x1, y1, x2, y2, …]`; `labels` maps each edge id to its     |
-|           | label's box. At most 4,000 items, 24,000 numbers, ids of 200 characters. Numbers and ids     |
-|           | only: the client leaves out any item whose new id holds a word the hidden source does not.   |
+| Field     | Value                                                                                         |
+| --------- | --------------------------------------------------------------------------------------------- |
+| `source`  | Draftably source that compiles, at most 64 KB.                                                |
+| `marks`   | At most 100 of `{kind: "rect", x, y, w, h}`, `{kind: "arrow", x1, y1, x2, y2}` or             |
+|           | `{kind: "text", x, y, text}` (200 characters), in the SVG's `viewBox` units. Each number is   |
+|           | at most 1,000,000 from 0.                                                                     |
+| `note`    | At most 2,000 characters; may be empty.                                                       |
+| `version` | The sender's draftably version, at most 64 characters: the runtime's when sent from the page. |
+| `app`     | Optional. The app that made the report and its release, such as `cli 0.25.0`, `editor 0.25.0` |
+|           | or `site 0.25.0+1a2b3c4` (a build past the release), at most 64 characters. A link from the   |
+|           | CLI or the editor carries it to the page.                                                     |
+| `layout`  | `same` or `changed` (garbled text that lays out like the original, or not), or `original`.    |
+| `drawn`   | Optional. What the sender's side drew, under the report's ids: `{by, boxes, lines, labels}`.  |
+|           | `by` is `cli` or `editor`; `boxes` maps each node and group id to `[x, y, w, h]`; `lines`     |
+|           | maps each edge id to its points `[x1, y1, x2, y2, …]`; `labels` maps each edge id to its      |
+|           | label's box. At most 4,000 items, 24,000 numbers, ids of 200 characters. Numbers and ids      |
+|           | only: the client leaves out any item whose new id holds a word the hidden source does not.    |
 
 It answers `201 {"id"}`, and the page and `report --send` show that ID (`Sent: <id>`). A refusal is `{"error": "<message>"}`, text and not the REST error object:
 400 for a bad shape or a source that does not compile, 404 when off, 413 over 256 KB, 429 over a
@@ -135,7 +138,7 @@ report tools only for an admin, and answers 403 when anyone else calls one by na
 | Tool            | Does                                                                             |
 | --------------- | -------------------------------------------------------------------------------- |
 | `list_reports`  | The newest 50 by state or cause, with counts and causes. No offset: list again.  |
-| `get_report`    | A PNG with the marks drawn, the source, marks, note, both versions and layout.   |
+| `get_report`    | A PNG with the marks drawn, the source, marks, note, app, versions and layout.   |
 |                 | `sender_drawing` names the ids the sender's side drew elsewhere than this draw,  |
 |                 | with the sent box or line of each; the PNG outlines them in dashed blue.         |
 | `group_reports` | Puts up to 100 reports into a new cause (`title`) or an existing one.            |

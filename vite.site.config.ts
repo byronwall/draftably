@@ -2,7 +2,7 @@ import { copyFile } from 'node:fs/promises';
 import path from 'node:path';
 import { defineConfig, type Plugin } from 'vite';
 import solid from 'vite-plugin-solid';
-import { analytics } from './vite.config';
+import { analytics, buildVersion } from './vite.config';
 
 /**
  * The site Worker (`site/wrangler.jsonc`) serves 404.html for paths it has no file for. A copy of the site's page there lets
@@ -28,6 +28,7 @@ function spaFallback(): Plugin {
  * set it to `/` once the site has its own domain.
  */
 export default defineConfig({
+  define: { __DRAFTABLY_BUILD__: JSON.stringify(buildVersion()) },
   worker: { format: 'es' },
   root: 'site',
   base: process.env.SITE_BASE ?? '/draftably/',

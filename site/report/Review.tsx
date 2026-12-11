@@ -25,6 +25,7 @@ import { itemBox } from '../../src/runtime/geometry';
 import { runtimeVersion } from '../../src/runtime/version';
 import { draw, paperOf } from '../draw';
 import { highlightHtml } from '../highlight';
+import { releaseOf } from '../../src/lib/report-link';
 import type { Copy } from '../../src/lib/report-words';
 import { markAt, type Point } from './marks';
 import { sendReport } from './report';
@@ -325,6 +326,8 @@ export function Review(props: {
         marks: marks(),
         note: note(),
         version: runtimeVersion,
+        // A link names the CLI or editor that made it; a file opened here was made by the site.
+        app: props.copy.app ?? `site ${releaseOf(__DRAFTABLY_BUILD__)}`,
         layout: props.copy.layout,
         ...(props.copy.drawn ? { drawn: props.copy.drawn } : {}),
       },

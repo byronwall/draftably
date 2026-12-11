@@ -61,7 +61,7 @@ export function analytics(id = process.env.GA_ID): Plugin | null {
 }
 
 /** The published package's version, plus the commit for any build that is not a release. */
-function buildVersion() {
+export function buildVersion() {
   const pkg = JSON.parse(readFileSync('packages/cli/package.json', 'utf8')) as { version: string };
   let commit = '';
   if (!process.env.DRAFTABLY_RELEASE) {
