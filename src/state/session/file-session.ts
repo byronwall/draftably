@@ -620,6 +620,18 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
       if (!s.selectedText())
         s.setSelection(typeof selection === 'function' ? selection() : selection);
       state.setScene(scene);
+      // The shown page keeps its place on screen: its origin follows the diagram's own bounds, so
+      // the camera moves with it and only the diagram changes.
+      const was = deckPage(),
+        now = deck && was && deck.pages.find(p => p.name === was.name);
+      if (was && now) {
+        const c = s.doc.camera;
+        s.setCamera({
+          ...c,
+          x: c.x - (now.origin.x - was.origin.x) * c.k,
+          y: c.y - (now.origin.y - was.origin.y) * c.k,
+        });
+      }
       setDeckView(deck ?? null);
       state.setSourceError(null);
       state.setCompiling(false);
