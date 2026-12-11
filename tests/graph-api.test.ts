@@ -302,6 +302,39 @@ describe('fixed row ports during resize', () => {
     expect(route(at(0), out).edges['0'].points).toEqual(before.edges['0'].points);
   });
 
+  it('keeps a same-side link clear when a large compact resize narrows its gap (#753)', () => {
+    // 80 row pairs once sent this resize to a fresh route, whose stub does not fit the 22px gap.
+    const at = (x: number) => ({
+      nodes: [
+        { id: 'a', x: 0, y: 0, width: 200, height: 95 },
+        { id: 'b', x: 0, y: 135, width: 200, height: 95 },
+        { id: 'n', x, y: 0, width: 200, height: 230 },
+        ...Array.from({ length: 80 }, (_, i) => [
+          { id: 'p' + i, x: 0, y: 360 + i * 120, width: 200, height: 80 },
+          { id: 'q' + i, x, y: 360 + i * 120, width: 200, height: 80 },
+        ]).flat(),
+      ],
+      edges: [
+        { ...row('self', 'a', 'b'), targetSide: 'right' as const, sourceAt: 35, targetAt: 60 },
+        ...Array.from({ length: 80 }, (_, i) => ({
+          ...row('e' + i, 'p' + i, 'q' + i),
+          sourceAt: 35,
+          targetAt: 35,
+        })),
+      ],
+      routing,
+      resize: 'compact' as const,
+    });
+    const out = route(at(222), route(at(230)));
+    expect(out.edges.self.points).toEqual([
+      { x: 200, y: 35 },
+      { x: 210, y: 35 },
+      { x: 210, y: 195 },
+      { x: 200, y: 195 },
+    ]);
+    expect(Object.values(out.edges).some(e => e.blocked)).toBe(false);
+  });
+
   it.each([
     [undefined, 'full'],
     [undefined, 'quick'],
