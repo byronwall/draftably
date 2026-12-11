@@ -290,7 +290,18 @@ export function sidePairs(
   }
   for (const fs of from)
     for (const ts of to) {
-      if (e.from === e.to && fs === ts) continue;
+      // A self-link leaves and enters one side only between two distinct rows of it (#750).
+      if (
+        e.from === e.to &&
+        fs === ts &&
+        !(
+          level(fs) &&
+          typeof cfg.fromAt === 'number' &&
+          typeof cfg.toAt === 'number' &&
+          cfg.fromAt !== cfg.toAt
+        )
+      )
+        continue;
       if (vertexClosed(a, e.from, fs, from) || vertexClosed(b, e.to, ts, to)) continue;
       for (const plain of facingFans ? [false, true] : [false]) {
         const pair = sidePair(fs, ts, plain);
