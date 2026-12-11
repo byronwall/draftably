@@ -4858,10 +4858,27 @@ function layoutPass(
     // inner ones.
     const out = a.shape === 'diamond' ? 0 : inside(e, 'source'),
       into = inside(e, 'target');
-    if (into && b.shape === 'diamond') continue;
+    if (into > 1 && b.shape === 'diamond') continue;
     // Tracks count up from the lane's topmost card, so overlapping skips never share one.
     const top = Math.min(...skip.lane.map(id => swimBoxes.get(id)?.[v] ?? Infinity));
     const track = top - skip.offset;
+    if (into && b.shape === 'diamond') {
+      // The diamond's tips are all taken (#828). This skip ends on the side before its track
+      // tip, a quarter of the way along, with its own arrowhead and inside the outer one's turn.
+      const deep = right ? 'h' : 'w',
+        along = end - (dir * b[width]) / 4;
+      plans.set(e.id, {
+        fromOffset: 0,
+        toOffset: along - end,
+        points: [
+          point(begin, a[v]),
+          point(begin, track),
+          point(along, track),
+          point(along, b[v] + b[deep] / 4),
+        ],
+      });
+      continue;
+    }
     // Approach the target on the side facing the source when another edge shares it. Each skip
     // takes its own port slot; one that does not fit on the side goes to the router rather than
     // onto another skip's port.

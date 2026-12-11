@@ -147,6 +147,29 @@ describe('a swimlane skip past another card', () => {
     },
   );
 
+  // Three skips and the normal input are more lines than the diamond has tips (#828).
+  it.each(['right', 'down'])(
+    'gives three skips and the input into a diamond their own arrowheads (direction=%s)',
+    dir => {
+      const scene = checkSource(
+        [
+          'group ops "Operations"',
+          'group review "Review"',
+          ...['a', 'b', 'c', 'e', 'g'].map(id => `node ${id} "${id}" in=ops`),
+          'node d "Ready?" in=ops shape=diamond',
+          'node x "Notify" in=review',
+          ...['ab', 'bc', 'ce', 'ed', 'dg', 'dx', 'ad', 'bd', 'cd'].map(
+            id => `edge ${id} ${id[0]} -> ${id[1]}`,
+          ),
+          `layout root lanes direction=${dir}`,
+        ].join('\n'),
+      );
+      const { routes } = canonicalGeometry(projectScene(scene));
+      const tips = ['ed', 'ad', 'bd', 'cd'].map(id => routes.find(r => r.id === id)!.points.at(-1));
+      expect(new Set(tips.map(p => `${p!.x},${p!.y}`)).size).toBe(4);
+    },
+  );
+
   // A tall card in one skip's span once lifted that track back onto the other's line.
   it.each([
     ['down', ''],
