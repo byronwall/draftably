@@ -269,8 +269,10 @@ function shapeSvg(look: ResolvedAppearance, m: TimelineMark, backdrop?: string):
 }
 
 /**
- * The whole timeline as SVG, with a transparent hit area over each row last, so a click anywhere
- * on a row (its title, its bar) reaches that row. `hit` wraps each area, for example in a link.
+ * The whole timeline as SVG, with a transparent hit area over each row, so a click anywhere on a
+ * row (its title, its bar) reaches that row. `hit` wraps each area, for example in a link. A link
+ * between rows gets a wider transparent copy of its stroke above them, so a click on the link
+ * reaches the link and not the row it crosses.
  */
 export function timelineSvg(
   look: ResolvedAppearance,
@@ -289,6 +291,15 @@ export function timelineSvg(
         `<rect data-id="${escText(id)}" x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" fill="transparent"/>`,
       ),
     ),
+    ...plan.over.flatMap(m => {
+      if (!m.id) return [];
+      const at = `data-id="${escText(m.id)}" data-kind="edge"`,
+        stroke = 'fill="none" stroke="transparent" stroke-width="10"';
+      if (m.k === 'line')
+        return [`<line ${at} x1="${m.x1}" y1="${m.y1}" x2="${m.x2}" y2="${m.y2}" ${stroke}/>`];
+      if (m.k === 'path' && m.stroke) return [`<path ${at} d="${m.d}" ${stroke}/>`];
+      return [];
+    }),
     '</g>',
   ].join('\n');
 }
