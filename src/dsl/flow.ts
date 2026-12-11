@@ -127,6 +127,7 @@ function pageOf(
       say: [],
       states: [],
       links: [],
+      parts: { shared: [], shown: [], own: [] },
       line: deck.page.line,
     },
     page: { w: deck.page.w, h: deck.page.h, kind: kindOf(deck.page) },

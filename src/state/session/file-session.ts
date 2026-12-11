@@ -35,8 +35,10 @@ import {
   translateEdit,
   UnsupportedEdit,
 } from '../../dsl/translate';
-import { removeWhere, settleTimelines } from '../../dsl/source-edits';
+import { removeWhere, settleTimelines, statements } from '../../dsl/source-edits';
 import { staleLines } from '../../dsl/stale';
+import { slideSource, type SlideSource } from '../../dsl/slide-source';
+import { parseDeck } from '../../dsl/slides';
 import {
   releasePlacements,
   setLayoutRecipe,
@@ -231,6 +233,12 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
     const page = pageOf(view, name),
       same = page === deckPage();
     if (same && step === slideStep()) return false;
+    if (!same && (queued || commands.length)) {
+      // A waiting edit was made on the slide being left: it is not the next slide's.
+      toast('The slide changed before your edit was saved, so it was not saved.');
+      queued = null;
+      commands.length = 0;
+    }
     setSlide({ name: page.name, step: Math.max(0, Math.min(step, page.layout.steps.length)) });
     writeSlideParam(s.options.urlState, page.name, slideStep());
     if (same) return false;
@@ -384,7 +392,38 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
           return typeof v === 'string' ? (pendingIds.get(v) ?? v) : v;
         })
       : value;
+  /** The file's whole text: on a deck, every slide. */
   const currentSource = () => localSource;
+  let slideCache: { file: string; id: string; src: SlideSource | null } | undefined;
+  /** On a deck, the shown slide's diagram as a source of its own; null on a print page. */
+  function slideText(): SlideSource | null {
+    const page = deckPage();
+    if (!page || page.layout.panels) return null;
+    const id = page.name.split('~')[0];
+    if (slideCache?.file !== localSource || slideCache.id !== id) {
+      let src: SlideSource | null = null;
+      try {
+        src = slideSource(localSource, id, codeFiles);
+      } catch (error) {
+        if (!(error instanceof DslError)) throw error;
+      }
+      slideCache = { file: localSource, id, src };
+    }
+    return slideCache.src;
+  }
+  /**
+   * The source the editor's tools read and write: the file, or on a deck the shown slide's diagram.
+   * `toFile` turns an edited one back into the file.
+   */
+  const editSource = () => slideText()?.text ?? localSource;
+  const toFile = (source: string) => slideText()?.splice(source) ?? source;
+  /** A line of `editSource()` as the file writes it: on a slide, its root is `<slide>.diagram`. */
+  const asWritten = (line: string) => {
+    const id = slideText() && deckPage()!.name.split('~')[0];
+    return id ? line.replace(/^(layout|order) root\b/, `$1 ${id}.diagram`) : line;
+  };
+  /** A deck page the tools cannot edit yet: a print page. */
+  const pageLocked = () => !!deckPage() && !slideText();
   /** `currentSource` as a signal, for views that follow the text as edits rewrite it. */
   const [liveSource, setLiveSource] = createSignal('');
   function setLocal(source: string) {
@@ -455,6 +494,20 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
     return scene;
   }
 
+  /** The scene a compile draws on the canvas: on a deck, the shown slide's diagram. */
+  const pageScene = (c: Compiled) =>
+    c.deck ? sceneOf(c.deck, pageOf(c.deck, slide().name)) : c.scene;
+
+  /**
+   * Refuse a file that does not compile. On a deck, `source` is the slide diagram the edit wrote:
+   * its scene is returned, and the deck is read for its own rules.
+   */
+  function checkEdit(file: string, source = file): Scene | null {
+    if (!isDeckSource(file)) return checkSource(file, codeFiles);
+    parseDeck(file, codeFiles);
+    return source === file ? null : checkSource(source, codeFiles);
+  }
+
   /** A deck, laid out as the CLI lays it out. Its diagrams are small, so this runs here. */
   async function compileDeck(source: string): Promise<Compiled> {
     const deck = await layoutDeckView(source, codeFiles);
@@ -505,8 +558,9 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
     state.setCompiling(true);
     let scene: Scene, routes: Compiled['routes'], deck: DeckView | undefined;
     try {
-      ({ scene, routes, deck } = await compileCached(source));
-      if (deck) scene = sceneOf(deck, pageOf(deck, slide().name));
+      const compiled = await compileCached(source);
+      ({ routes, deck } = compiled);
+      scene = pageScene(compiled);
     } catch (error) {
       if (ticket !== showing) return null;
       state.setCompiling(false);
@@ -848,7 +902,7 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
 
   /** A drawing from a layout pass, timeline step or brush stroke, as positions in the source. */
   function arrangementEdit(scene: Scene, label: string) {
-    const source = readSource(localSource),
+    const source = readSource(editSource()),
       after = normalize(JSON.parse(JSON.stringify(unwrap(s.doc))));
     const placed = writeArrangement(source, scene, after),
       anchored = anchorSurroundings(source, scene, placed);
@@ -871,6 +925,7 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
   ): boolean {
     if (state.sourceError()) return snapBack('Fix the error in the file before editing here.');
     if (state.proposal()) return snapBack('Keep the file or save your edit before editing again.');
+    if (pageLocked()) return snapBack('A print page edits in the source for now.');
     if (state.compiling()) {
       // A label typed right after adding a shape lands here; keep it rather than refuse it.
       if (kind === 'edit') {
@@ -887,7 +942,7 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
         kind === 'arrangement'
           ? arrangementEdit(scene, label)
           : translateEdit({
-              source: readSource(localSource),
+              source: readSource(editSource()),
               scene,
               before: renamePending(normalize(JSON.parse(before))),
               after: renamePending(normalize(JSON.parse(after))),
@@ -900,13 +955,15 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
     }
     // Whatever wrote it, the source keeps the timeline rule before it is checked and saved.
     settleTimelines(result.source);
-    const next = printSource(result.source);
-    // Nothing the file stores changed (for example a move of an object that was not selected).
-    if (next === localSource) return snapBack('That change is not saved to diagram files.');
-    let checked;
+    const text = printSource(result.source);
+    let next, checked;
     try {
-      checked = checkSource(next, codeFiles);
+      next = toFile(text);
+      // Nothing the file stores changed (for example a move of an object that was not selected).
+      if (next === localSource) return snapBack('That change is not saved to diagram files.');
+      checked = checkEdit(next, text)!;
     } catch (error) {
+      if (error instanceof UnsupportedEdit) return snapBack(error.message);
       if (error instanceof DslError) return snapBack(`That edit cannot be saved. ${error.message}`);
       throw error;
     }
@@ -974,9 +1031,9 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
 
   /** The source with each dropped object at the exact point it was let go. */
   function exactSource(drops: Drop[]) {
-    const source = readSource(localSource);
+    const source = readSource(editSource());
     keepDropped(source, drops);
-    return printSource(source);
+    return toFile(printSource(source));
   }
 
   /** Save a `stay` where each dropped object was let go, in place of its `near`. */
@@ -1011,19 +1068,20 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
    * `message` describes it after "Saved ·" (or "Example only ·"). Resolves once the new revision
    * is on screen; false when the source was refused.
    */
-  async function commitSource(next: string, label: string, message: string) {
-    if (next === localSource) {
-      toast('Nothing to change.');
-      return false;
-    }
+  async function commitSource(source: string, label: string, message: string) {
+    let next;
     try {
-      checkSource(next, codeFiles);
-    } catch (error) {
-      if (error instanceof DslError) {
-        toast(`That change cannot be saved. ${error.message}`);
+      next = toFile(source);
+      if (next === localSource) {
+        toast('Nothing to change.');
         return false;
       }
-      throw error;
+      checkEdit(next, source);
+    } catch (error) {
+      if (error instanceof UnsupportedEdit) toast(error.message);
+      else if (error instanceof DslError) toast(`That change cannot be saved. ${error.message}`);
+      else throw error;
+      return false;
     }
     batch(() => {
       state.setUndoStack(stack =>
@@ -1048,6 +1106,7 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
     if (state.proposal()) return 'Keep the file or save your edit first.';
     if (state.compiling()) return 'Still laying out the file. Try again in a moment.';
     if (!state.scene()) return 'The file has no valid drawing yet.';
+    if (pageLocked()) return 'A print page edits in the source for now.';
     return null;
   }
 
@@ -1061,7 +1120,7 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
     direction?: 'right' | 'down',
     base?: { source: string; scene: Scene },
   ) {
-    const source = readSource(base?.source ?? localSource),
+    const source = readSource(base?.source ?? editSource()),
       removed = setLayoutRecipe(source, base?.scene ?? state.scene()!, scope, settings, direction);
     return { source: printSource(source), removed };
   }
@@ -1071,34 +1130,45 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
    * boxes placed by hand, as Lay out again does.
    */
   function sourceWithShape(scope: string, change: ShapeChange, keepPlaced = false) {
-    const source = readSource(localSource),
+    const source = readSource(editSource()),
       removed = setLayoutShape(source, state.scene()!, scope, change, keepPlaced);
     return { source: printSource(source), removed };
   }
 
   /** `base` (the current source by default) without the placement lines of these boxes. */
-  function sourceWithRelease(ids: Set<string>, base = localSource) {
+  function sourceWithRelease(ids: Set<string>, base = editSource()) {
     const source = readSource(base),
       removed = releasePlacements(source, ids);
     return { source: printSource(source), removed };
   }
 
-  /** Compile a variant of the file for its positions only: in the worker, and without routes. */
+  /**
+   * Compile a variant of the file for its positions only: in the worker, and without routes. A
+   * deck is laid out whole, and its scene is the shown slide's.
+   */
+  const placeFile = (file: string): Promise<Scene> =>
+    isDeckSource(file)
+      ? compileCached(file).then(pageScene)
+      : runShared({ kind: 'compile', source: file, files: codeFiles }).catch(() =>
+          compile(file, codeFiles),
+        );
+  /** `placeFile` for a variant of `editSource()`. */
   const placeScene = (source: string): Promise<Scene> =>
-    runShared({ kind: 'compile', source, files: codeFiles }).catch(() =>
-      compile(source, codeFiles),
-    );
+    Promise.resolve(source).then(source => placeFile(toFile(source)));
 
   /** The `layout` or `routing` line that `source` adds to the file, as saving it would write. */
-  function changedLines(source: string, base = localSource) {
+  function changedLines(source: string, base = editSource()) {
     const now = new Set(base.split('\n'));
-    return source.split('\n').filter(l => /^(layout|routing)\b/.test(l) && !now.has(l));
+    return source
+      .split('\n')
+      .filter(l => /^(layout|routing)\b/.test(l) && !now.has(l))
+      .map(asWritten);
   }
 
   const changedLine = (source: string, base?: string) => changedLines(source, base)[0] ?? null;
 
   /** The current source with these router settings. */
-  function sourceWithRouting(routing: RoutingSettings, base = localSource) {
+  function sourceWithRouting(routing: RoutingSettings, base = editSource()) {
     const source = readSource(base);
     setRouting(source, routing);
     return printSource(source);
@@ -1106,7 +1176,7 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
 
   /** Compile a source variant into an editor document, keeping the current view state. */
   async function projectSource(source: string): Promise<Diagram> {
-    return projectScene((await compileCached(source)).scene, viewState());
+    return projectScene(pageScene(await compileCached(toFile(source))), viewState());
   }
 
   /**
@@ -1117,7 +1187,7 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
     const scene = state.scene();
     if (!scene || state.sourceError() || state.proposal())
       return toast('The file cannot be changed right now.');
-    const source = readSource(localSource),
+    const source = readSource(editSource()),
       count = reflowGroup(source, scene, id);
     void commitSource(printSource(source), 'Reflow group', `reflowed ${count} objects in ${id}`);
   }
@@ -1127,13 +1197,17 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
     const scene = state.scene();
     if (!scene || state.sourceError() || state.proposal() || shownSource !== localSource)
       return toast('The file cannot be changed right now.');
+    // The scene's lines are the file's. On a deck, only the slide's own lines go: a model line
+    // stale on this slide's view can still place a box on another.
     const lines = staleLines(scene),
-      source = readSource(localSource);
-    removeWhere(source, st => lines.has(st.line));
+      source = readSource(editSource()),
+      at = slideText()?.lines,
+      stale = new Set(statements(source).filter((st, k) => lines.has(at ? at[k] : st.line)));
+    removeWhere(source, st => stale.has(st));
     void commitSource(
       printSource(source),
       'Remove stale lines',
-      `removed ${lines.size} stale line${lines.size === 1 ? '' : 's'}`,
+      `removed ${stale.size} stale line${stale.size === 1 ? '' : 's'}`,
     );
   }
 
@@ -1501,6 +1575,10 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
     fileCompiling,
     exampleRestored,
     currentSource,
+    editSource,
+    asWritten,
+    toFile,
+    placeFile,
     setRouteSink,
     showSource,
     keepDiskVersion,
