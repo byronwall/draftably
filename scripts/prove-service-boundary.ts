@@ -586,14 +586,24 @@ svc.sql(`INSERT INTO causes (id, title) VALUES ('oldcause', 'From the old Worker
 svc.sql(`UPDATE reports SET cause = 'oldcause', state = 'grouped' WHERE id = '${bare}'`);
 const grouped = await said('list_reports', { cause: 'oldcause' });
 assert.deepEqual(
-  grouped.reports.map((r: { id: string; state: string; causes: string[] }) => [r.id, r.state, r.causes]),
+  grouped.reports.map((r: { id: string; state: string; causes: string[] }) => [
+    r.id,
+    r.state,
+    r.causes,
+  ]),
   [[bare, 'grouped', ['oldcause']]],
   'a group by the old Worker shows',
 );
 svc.sql(`UPDATE reports SET state = 'new', cause = NULL WHERE id = '${bare}'`);
-assert.equal((await said('list_reports', { cause: 'oldcause' })).total, 0, 'a reset by the old Worker shows');
+assert.equal(
+  (await said('list_reports', { cause: 'oldcause' })).total,
+  0,
+  'a reset by the old Worker shows',
+);
 svc.sql(`DELETE FROM causes WHERE id = 'oldcause'`);
-console.log('Deploy window: the old Worker grouping a report, then resetting it, reads the same through the new Worker.');
+console.log(
+  'Deploy window: the old Worker grouping a report, then resetting it, reads the same through the new Worker.',
+);
 
 // Deleting a report must delete its text: the call history keeps a report tool's ids and sizes.
 // The rows are written after each answer.
