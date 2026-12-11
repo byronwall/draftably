@@ -3515,8 +3515,13 @@ function layoutPass(
 
   // Whether an authored end holds side `side` of `id`. A skip plan leaves and enters by one side
   // of its cards, so only an authored port on that side is in its way.
-  const held = (id: string, side: string) =>
-    m.edges.some(o => (o.source === id && o.from === side) || (o.target === id && o.to === side));
+  // A skip's own port is not in its way.
+  const held = (id: string, side: string, own?: string) =>
+    m.edges.some(
+      o =>
+        o.id !== own &&
+        ((o.source === id && o.from === side) || (o.target === id && o.to === side)),
+    );
   /** Each planned lane skip: its track's level, counted out from the cards, and how far out it runs. */
   const swimSkips = new Map<
     string,
@@ -3746,7 +3751,10 @@ function layoutPass(
       )
         continue;
       trackRoom.set(lane, LANE_STACK_GAP);
-      if (e.from === 'auto' && e.to === 'auto')
+      // A skip pinned to the track side runs on a track too, so its label gets that track's room
+      // and no other track runs under it (#827).
+      const near = right ? 'top' : 'left';
+      if ([e.from, e.to].every(p => p === 'auto' || p === near))
         skipSpans.set(lane, [
           ...(skipSpans.get(lane) ?? []),
           { id: e.id, lo: Math.min(a, b), hi: Math.max(a, b) },
@@ -3765,6 +3773,8 @@ function layoutPass(
       for (const s of spans) {
         const e = m.edges.find(x => x.id === s.id)!;
         if (
+          e.from !== 'auto' ||
+          e.to !== 'auto' ||
           byId.get(e.target)?.shape !== 'diamond' ||
           byId.get(e.source)?.shape === 'diamond' ||
           !spans.some(o => o !== s && m.edges.find(x => x.id === o.id)!.target === e.target) ||
@@ -3786,7 +3796,14 @@ function layoutPass(
       for (const s of spans) {
         const e = m.edges.find(x => x.id === s.id)!,
           d = [e.source, e.target].find(id => byId.get(id)?.shape === 'diamond');
-        if (!d || swimSkips.get(s.id)?.below || held(e.source, far) || held(e.target, far))
+        if (
+          !d ||
+          e.from !== 'auto' ||
+          e.to !== 'auto' ||
+          swimSkips.get(s.id)?.below ||
+          held(e.source, far) ||
+          held(e.target, far)
+        )
           continue;
         // Two skips there would leave the track tip taken all the same.
         const ends = spans.filter(t => {
@@ -4814,7 +4831,7 @@ function layoutPass(
           (mid(other) - begin) * (mid(other) - end) <= 0
         );
       });
-    if (held(e.source, side) || held(e.target, side) || passed.some(trapped)) continue;
+    if (held(e.source, side, e.id) || held(e.target, side, e.id) || passed.some(trapped)) continue;
     const point = (along: number, across: number) =>
       right ? { x: along, y: across } : { x: across, y: along };
     if (below) {
