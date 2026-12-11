@@ -427,6 +427,12 @@ describe('swimlane handoff spacing', () => {
         'edge e3 c -> d "Request supervisor approval before shipment"',
     ],
     [
+      'a chain of out and backs, both legs labelled (#825)',
+      'group x "Customer"\ngroup y "Support"\nnode a "Ask" in=x\nnode b "Triage" in=y\n' +
+        'node c "Reply" in=x\nnode d "Close" in=y\nedge ab a -> b "sends"\n' +
+        'edge bc b -> c "asks"\nedge cd c -> d "answers"',
+    ],
+    [
       'fixed',
       'group intake "Intake"\nnode i2 "Step two" in=intake\nnode i4 "Step four" in=intake\n' +
         'group review "Review"\nnode r1 "Step one" in=review\nnode r3 "Step three" in=review\n' +
