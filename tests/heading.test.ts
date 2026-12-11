@@ -7,6 +7,8 @@ import { translateEdit } from '../src/dsl/translate';
 import { clone } from '../src/model/geometry';
 import type { Diagram } from '../src/model/types';
 import { normalize } from '../src/model/document';
+import { resolveAppearance } from '../src/model/appearance';
+import { diagramFrame } from '../src/model/frame';
 
 const SOURCE = `diagram "Checkout" version=1
 subtitle "Orders now persist before payment"
@@ -64,6 +66,28 @@ describe('heading', () => {
     const long = svg(`${title} ${title}`, 1);
     expect(lines(long)).toBe(2);
     expect(width(long)).toBeLessThan(width(svg(`${title} ${title}`.replace(/ /g, '_'), 1)));
+  });
+
+  // A drag never narrows the frame past its own width, which `width=` must not change (#881).
+  it("keeps the frame's own width when width= is set", () => {
+    const look = resolveAppearance(projectScene(checkSource('node a "A"\n')).appearance),
+      title = 'Orders now persist before payment so a retry never charges the card twice',
+      drawing = { x: 0, y: 0, w: 400, h: 120 },
+      frame = (width?: number) => diagramFrame(look, { title, width }, [], [], drawing);
+    expect(frame(1000).natural).toBe(frame().w);
+    expect(frame().w).toBeLessThan(frame(1000).w);
+  });
+
+  // A middle dot keeps with the word after it; the title still takes 2 lines (#881).
+  it('keeps a title with a separator on 2 lines', () => {
+    const svg = renderSvg(
+      projectScene(
+        checkSource(
+          'diagram "Payment retries preserve the order · Send refresh events only on change" version=1\nnode a "Payment"\n',
+        ),
+      ),
+    );
+    expect(svg.split('font-size="20"').length - 1).toBe(2);
   });
 
   it('allows one subtitle', () => {

@@ -44,20 +44,24 @@ export const titleMeasure = (room: number) => Math.round(Math.max(room, MIN_MEAS
 
 /**
  * The title's lines: one line when it fits in `width`; otherwise wrapped to `width`, made wider
- * where needed so that it takes 2 lines at most, with the 2 lines balanced.
+ * where needed so that it takes 2 lines at most, with the 2 lines balanced. Balancing keeps a
+ * separator such as `·` with the word after it, so the search counts balanced lines; where that
+ * still gives 3, the plain break holds it in 2.
  */
 function titleLines(text: string, width: number, type: Type) {
   const full = measureText(text, type);
   if (full <= width) return [text];
+  const lines = (w: number) => wrapLines(text, w, type, true);
   let lo = width,
     hi = Math.ceil(full);
   while (hi - lo > 1) {
     const mid = Math.floor((lo + hi) / 2);
-    if (wrapLines(text, mid, type).length > 2) lo = mid;
+    if (lines(mid).length > 2) lo = mid;
     else hi = mid;
   }
-  const w = wrapLines(text, lo, type).length <= 2 ? lo : hi;
-  return wrapLines(text, w, type, true);
+  const w = lines(lo).length <= 2 ? lo : hi,
+    out = lines(w);
+  return out.length <= 2 ? out : wrapLines(text, w, type);
 }
 
 /** Size of the heading block, including the gap under it. Zero when there is nothing to draw. */

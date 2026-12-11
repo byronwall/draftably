@@ -41,9 +41,14 @@ export function diagramFrame(
     area = anchored.length ? rectUnion([drawing, rectUnion(anchored, FRAME_PAD)]) : drawing,
     inFrame = notes.filter(n => n.inFrame),
     // The title and subtitle wrap to the drawing, or to the frame a `width=` sets.
-    room = (heading?.width ?? area.w) - FRAME_PAD * 2,
-    wrap = { title: titleMeasure(room), subtitle: subtitleMeasure(look, room) },
+    wrapTo = (w: number) => ({
+      title: titleMeasure(w - FRAME_PAD * 2),
+      subtitle: subtitleMeasure(look, w - FRAME_PAD * 2),
+    }),
+    wrap = wrapTo(heading?.width ?? area.w),
     lines = headingSize(look, heading, wrap),
+    // The heading's width without `width=`, which sets the frame's own width.
+    own = heading?.width ? headingSize(look, heading, wrapTo(area.w)).w : lines.w,
     block = inFrame.reduce((h, n) => h + n.rect.h + NOTE_GAP, lines.h ? 0 : -NOTE_GAP),
     head = inFrame.length
       ? { w: Math.max(lines.w, ...inFrame.map(n => n.rect.w)), h: (lines.h || 20) + block }
@@ -54,7 +59,11 @@ export function diagramFrame(
     foot = footnoteSize(look, footnotes, inner),
     // With no key under them, footnotes need the frame's bottom margin themselves.
     footH = foot.h && !key.h ? foot.h + FRAME_PAD / 2 : foot.h,
-    natural = Math.max(area.w, head.w + FRAME_PAD * 2, key.w + FRAME_PAD * 2),
+    natural = Math.max(
+      area.w,
+      Math.max(own, ...inFrame.map(n => n.rect.w)) + FRAME_PAD * 2,
+      key.w + FRAME_PAD * 2,
+    ),
     y = area.y - head.h,
     left = area.x + FRAME_PAD;
   // Frame notes start under the title and subtitle, which take the heading's height less its gap.
