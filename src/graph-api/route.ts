@@ -100,9 +100,9 @@ function through(a: Point, b: Point, r: Rect) {
 
 type Obstacle = { id: string; r: Rect; shape: Shape };
 
-/** Whether `p` is inside a node's outline, more than half a pixel in. */
+/** Whether `p` is inside a node's outline: a point on it, to rounding, is not (#754). */
 function inside(p: Point, { r, shape }: Obstacle) {
-  const e = 0.5,
+  const e = 1e-3,
     a = r.w / 2 - e,
     b = r.h / 2 - e,
     dx = Math.abs(p.x - r.x - r.w / 2),

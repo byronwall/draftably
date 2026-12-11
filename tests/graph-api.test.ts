@@ -137,6 +137,43 @@ describe('graph api route', () => {
     expect(quality).toBe('full');
   });
 
+  it('holds back a line whose rounded corner grazes a card under half a pixel (#754)', () => {
+    // At corner radius 20, e0's corner cut 0.05px into n4, and strict mode let it pass.
+    const nodes = [
+      { id: 'n0', x: 120, y: 244, width: 62, height: 50 },
+      { id: 'n1', x: 203, y: 335, width: 114, height: 67 },
+      { id: 'n3', x: 368, y: 200, width: 75, height: 75 },
+      { id: 'n4', x: 252, y: 138, width: 103, height: 66 },
+      { id: 'n5', x: 51, y: 85, width: 113, height: 58 },
+    ];
+    const edges = nodes.map((n, i) => ({
+      id: 'e' + i,
+      source: n.id,
+      target: nodes[(i + 2) % nodes.length].id,
+    }));
+    // Full quality runs the detour pass (#879), which takes e0 straight across instead.
+    const draw = (quality: 'quick' | 'full') =>
+      route({
+        nodes,
+        edges,
+        routing: { quality, avoidNodes: 'strict', clearance: 4, standoff: 0, cornerRadius: 20 },
+      }).edges;
+    const quick = draw('quick'),
+      full = draw('full');
+    expect(quick.e0).toMatchObject({ blocked: true, points: [], crosses: ['n4'] });
+    expect(full.e0).toMatchObject({
+      blocked: false,
+      points: [
+        { x: 182, y: 257 },
+        { x: 368, y: 257 },
+      ],
+    });
+    for (const e of edges.slice(1)) {
+      expect(quick[e.id].blocked, e.id).toBe(false);
+      expect(full[e.id].blocked, e.id).toBe(false);
+    }
+  });
+
   it('names an unknown end', () => {
     expect(() =>
       route({
