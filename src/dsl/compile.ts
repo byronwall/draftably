@@ -3755,7 +3755,8 @@ function layoutPass(
     }
     // Overlapping skips get their own tracks, the shortest nearest the cards,
     // so no two of them share a line.
-    const far = right ? 'bottom' : 'right';
+    const far = right ? 'bottom' : 'right',
+      cleared = new Set<string>();
     for (const [lane, all] of skipSpans) {
       const members = [...laneOf].filter(([, l]) => l === lane).map(([id]) => id);
       // Two skips into one diamond would share its track tip and its arrowhead. The shorter one
@@ -3775,6 +3776,49 @@ function layoutPass(
         )
           continue;
         swimSkips.set(s.id, { right, level: -1, offset: 0, lane: members, below: true });
+      }
+      // A line between a diamond and an earlier lane needs the diamond's track tip when the
+      // lane's own input holds the tip it would slide round to. A skip there takes the far tip
+      // instead, while no line to a later lane needs that one (#826).
+      const along = right ? 'left' : 'top';
+      for (const s of spans) {
+        const e = m.edges.find(x => x.id === s.id)!,
+          d = [e.source, e.target].find(id => byId.get(id)?.shape === 'diamond');
+        if (!d || swimSkips.get(s.id)?.below || held(e.source, far) || held(e.target, far))
+          continue;
+        // Two skips there would leave the track tip taken all the same.
+        const ends = spans.filter(t => {
+          const o = m.edges.find(x => x.id === t.id)!;
+          return o.source === d || o.target === d;
+        });
+        const lanes = m.edges.flatMap(x => {
+          const other = x.source === d ? owner(x.target) : x.target === d ? owner(x.source) : '';
+          return other && laneOf.get(other) !== lane ? [order(other) > order(d)] : [];
+        });
+        const fed =
+          held(d, along) ||
+          m.edges.some(
+            x =>
+              x.target === d &&
+              x.to === 'auto' &&
+              !spans.some(t => t.id === x.id) &&
+              laneOf.get(owner(x.source) ?? '') === lane &&
+              rank.get(owner(x.source)!)! < rank.get(d)!,
+          );
+        if (
+          !fed ||
+          ends.length > 1 ||
+          !lanes.includes(false) ||
+          lanes.includes(true) ||
+          [...swimSkips].some(([id, k]) => {
+            const o = m.edges.find(x => x.id === id)!;
+            return k.below && (o.source === d || o.target === d);
+          })
+        )
+          continue;
+        swimSkips.set(s.id, { right, level: -1, offset: 0, lane: members, below: true });
+        cleared.add(lane);
+        topTaken.add(d);
       }
       // A label on a track straddles it, so each track sits out far enough for its label to
       // clear the cards, or the track inside it and that track's label. Both the lane's depth
@@ -3812,7 +3856,9 @@ function layoutPass(
       const under = spans.filter(x => swimSkips.get(x.id)?.below);
       if (under.length) belowRoom.set(lane, stack(under, true));
       const over = spans.filter(x => !under.includes(x));
-      trackRoom.set(lane, stack(over, false));
+      // A skip moved off the track side for a line from an earlier lane leaves that line its
+      // track's room to run in.
+      trackRoom.set(lane, Math.max(stack(over, false), cleared.has(lane) ? LANE_STACK_GAP : 0));
     }
     const shift = new Map<string, number>();
     // When a skip needs a diamond's top tip, the handoff from the lane above

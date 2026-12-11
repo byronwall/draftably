@@ -270,6 +270,42 @@ describe('a swimlane skip past another card', () => {
     }
   });
 
+  // The diamond's own input holds the tip the feeder would slide round to, so the skip there
+  // takes the far tip and the feeder the track tip (#826).
+  it.each([
+    ['a skip out', 'Ext', 'edge ce c -> e'],
+    [
+      'a skip in, below a long title',
+      'External service review and approval desk',
+      'edge sc s -> c',
+    ],
+  ])('keeps a feeder inside the lanes when the diamond has %s', (_, title, skip) => {
+    const scene = checkSource(
+      [
+        'group intake "Intake"',
+        'node a "Receive" in=intake',
+        'node b "Confirm" in=intake',
+        `group ext "${title}"`,
+        ...['s', 'm'].map(id => `node ${id} "${id}" in=ext`),
+        'node c "Valid?" in=ext shape=diamond',
+        ...['d', 'e'].map(id => `node ${id} "${id}" in=ext`),
+        ...['ab', 'ac', 'sm', 'mc', 'cd', 'de'].map(id => `edge ${id} ${id[0]} -> ${id[1]}`),
+        skip,
+        // With direction=auto the router gets no reading direction and leaves Receive by its top.
+        'layout root lanes direction=right',
+      ].join('\n'),
+    );
+    const { byId } = scene;
+    const [intake, ext, c] = ['intake', 'ext', 'c'].map(id => byId.get(id)!);
+    const feeder = canonicalGeometry(projectScene(scene)).routes.find(r => r.id === 'ac')!;
+    for (const p of feeder.points) {
+      expect(p.y).toBeGreaterThanOrEqual(intake.y);
+      expect(p.y).toBeLessThanOrEqual(ext.y + ext.h);
+      expect(p.x).toBeLessThanOrEqual(intake.x + intake.w);
+    }
+    expect(feeder.points.at(-1)).toEqual({ x: c.x + c.w / 2, y: c.y });
+  });
+
   it.each(['right', 'down'])('gives overlapping skips their own tracks (direction=%s)', dir => {
     const scene = checkSource(
       [
