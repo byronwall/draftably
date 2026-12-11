@@ -396,48 +396,54 @@ describe('a swimlane skip past another card', () => {
   });
 
   // The second case pins the inner skip's port on the track side of a card the outer one passes.
+  // The third labels the pinned skip, which once ran under the other one's track (#827).
   it.each([
-    ['down', ''],
-    ['right', ' from=top'],
-  ])('gives a long skip label room beside its track (direction=%s%s)', async (dir, port) => {
-    const out = await renderSvg(
-      [
-        'diagram "Skip label" version=1',
-        'group ops "Ops"',
-        ...['a', 'b', 'c', 'd'].map(id => `node ${id} "${id}" in=ops`),
-        'group cust "Customer"',
-        'node z "Zulu" in=cust',
-        'edge ab a -> b',
-        'edge bc b -> c',
-        'edge cd c -> d',
-        'edge s1 a -> c "Confirm before processing the order and sending it to collections"',
-        `edge s2 b -> d${port}`,
-        'edge h d -> z',
-        `layout root lanes direction=${dir}`,
-      ].join('\n'),
-    );
-    expect(out.ok).toBe(true);
-    const { edges = {}, nodes = {} } = (out.ok && out.value.geometry) || {};
-    const label = edges.s1.label!;
-    const inside = (x: number, y: number) =>
-      x > label.x && x < label.x + label.width && y > label.y && y < label.y + label.height;
-    // No other line runs through the label, and it covers no card.
-    for (const [id, e] of Object.entries(edges)) {
-      if (id === 's1') continue;
-      for (let i = 1; i < e.points.length; i++)
-        for (let t = 0; t <= 1; t += 0.05) {
-          const [p, q] = [e.points[i - 1], e.points[i]];
-          expect(inside(p.x + (q.x - p.x) * t, p.y + (q.y - p.y) * t)).toBe(false);
-        }
-    }
-    for (const n of Object.values(nodes))
-      expect(
-        n.x < label.x + label.width &&
-          label.x < n.x + n.width &&
-          n.y < label.y + label.height &&
-          label.y < n.y + n.height,
-      ).toBe(false);
-  });
+    ['down', '', 's1'],
+    ['right', ' from=top', 's1'],
+    ['right', ' from=top', 's2'],
+  ])(
+    'gives a long skip label room beside its track (direction=%s%s, %s)',
+    async (dir, port, id) => {
+      const label = ' "Confirm before processing the order and sending it to collections"';
+      const out = await renderSvg(
+        [
+          'diagram "Skip label" version=1',
+          'group ops "Ops"',
+          ...['a', 'b', 'c', 'd'].map(id => `node ${id} "${id}" in=ops`),
+          'group cust "Customer"',
+          'node z "Zulu" in=cust',
+          'edge ab a -> b',
+          'edge bc b -> c',
+          'edge cd c -> d',
+          `edge s1 a -> c${id === 's1' ? label : ''}`,
+          `edge s2 b -> d${id === 's2' ? label : ''}${port}`,
+          'edge h d -> z',
+          `layout root lanes direction=${dir}`,
+        ].join('\n'),
+      );
+      expect(out.ok).toBe(true);
+      const { edges = {}, nodes = {} } = (out.ok && out.value.geometry) || {};
+      const box = edges[id].label!;
+      const inside = (x: number, y: number) =>
+        x > box.x && x < box.x + box.width && y > box.y && y < box.y + box.height;
+      // No other line runs through the label, and it covers no card.
+      for (const [other, e] of Object.entries(edges)) {
+        if (other === id) continue;
+        for (let i = 1; i < e.points.length; i++)
+          for (let t = 0; t <= 1; t += 0.05) {
+            const [p, q] = [e.points[i - 1], e.points[i]];
+            expect(inside(p.x + (q.x - p.x) * t, p.y + (q.y - p.y) * t)).toBe(false);
+          }
+      }
+      for (const n of Object.values(nodes))
+        expect(
+          n.x < box.x + box.width &&
+            box.x < n.x + n.width &&
+            n.y < box.y + box.height &&
+            box.y < n.y + n.height,
+        ).toBe(false);
+    },
+  );
 });
 
 describe('swimlane handoff spacing', () => {
