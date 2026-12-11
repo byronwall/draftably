@@ -41,6 +41,23 @@ export function textValue(d: Diagram, id: string): string | undefined {
 }
 
 /**
+ * How many rows a note, footnote or legend id's list has, and the rows above it, as text. The
+ * id is an index, so when this changes the id may name another row.
+ */
+export function textRows(d: Diagram, id: string): string | undefined {
+  const t = parseTextId(id);
+  if (!t || !['note', 'footnote', 'legend'].includes(t.kind)) return;
+  const list =
+    t.kind === 'note'
+      ? d.appearance.notes
+      : t.kind === 'footnote'
+        ? d.appearance.footnotes
+        : d.appearance.legend;
+  // The count catches the row itself removed, when the next one takes its index.
+  return JSON.stringify([list?.length ?? 0, (list ?? []).slice(0, Number(t.key))]);
+}
+
+/**
  * Write `value` to the text `id` names. An empty note or legend row is removed; a phase keeps its
  * old label, since a phase needs one.
  */

@@ -257,3 +257,27 @@ it('draws one line when Connect writes over a table row line', async () => {
   expect(await settled()).toContain('edge orgs-id-users-org-id orgs.id -> users.org_id');
   expect(between()).toBe(1);
 });
+
+it('does not save a legend row edit onto the row that took its index', async () => {
+  const s = await session();
+  const settled = async () => {
+    for (let i = 0; i < 100 && s.fileCompiling(); i++)
+      await new Promise(resolve => setTimeout(resolve, 0));
+    return s.currentSource();
+  };
+  const head = 'diagram "Legend" version=1\nnode a "A" color=blue\nnode b "B" color=amber\n';
+  await s.openExampleSession(
+    'legend-race',
+    'Legend race',
+    head + 'legend blue "Same"\nlegend amber "Same"\n',
+  );
+  await settled();
+  s.startInlineEdit('@legend:0');
+  s.setInlineDraft('Renamed');
+  // The row being edited goes from the file before the edit ends; the amber row takes index 0.
+  await s.typeSource(head + 'legend amber "Same"\n', 1);
+  await settled();
+  s.finishInlineEdit(true);
+  expect(await settled()).toContain('legend amber "Same"');
+  expect(s.currentSource()).not.toContain('Renamed');
+});

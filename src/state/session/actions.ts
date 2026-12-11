@@ -49,6 +49,7 @@ import {
   TEXT_NAMES,
   textId,
   textValue,
+  textRows,
 } from './canvas-text';
 import { toast } from '../toast';
 import type { ConfirmRequest } from '.';
@@ -105,12 +106,12 @@ export function createActions(
 
   const [inlineDraft, setInlineDraft] = createSignal('');
   /** The open label edit: the object it edits (its id follows a source id map) and its value then. */
-  let inlineOpen: { id: string; value: string; file: unknown } | null = null;
+  let inlineOpen: { id: string; value: string; file: unknown; rows?: string } | null = null;
   function openInline(id: string, value: string) {
     // Another file is opening: the drawing on screen is not the file a save would go to.
     if (s.shownFile() !== s.fileSession()) return toast('Still opening the file. Try again.');
     if (inlineOpen) drafts.delete(inlineOpen);
-    inlineOpen = { id, value, file: s.fileSession() };
+    inlineOpen = { id, value, file: s.fileSession(), rows: textRows(s.doc, id) };
     drafts.add(inlineOpen);
     batch(() => {
       s.setConnectFrom(null);
@@ -323,7 +324,10 @@ export function createActions(
   }
 
   /** Save a finished label edit onto the object as the drawn source has it now. */
-  function saveInline(opened: { id: string; value: string; file: unknown }, value: string) {
+  function saveInline(
+    opened: { id: string; value: string; file: unknown; rows?: string },
+    value: string,
+  ) {
     if (opened.file !== s.fileSession() || s.shownFile() !== s.fileSession())
       return toast('Another file is open now, so your label edit was not saved.');
     const id = opened.id,
@@ -331,6 +335,8 @@ export function createActions(
     const changed = () =>
       toast('This label changed while you edited it, so your edit was not saved.');
     if (text) {
+      // A row added or removed above this one moved its index: the id names another row now.
+      if (opened.rows !== textRows(s.doc, id)) return changed();
       const now = textValue(s.doc, id);
       if (now !== undefined && now !== value) {
         if (now !== opened.value) return changed();
