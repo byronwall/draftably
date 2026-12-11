@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { draw } from '../src/cli/variants';
 import { checkSource, compile, contentOrigin, rankLayers } from '../src/dsl/compile';
 import { canonicalGeometry, projectScene } from '../src/dsl/project';
 import { DslError, formatSource, parseModel } from '../src/dsl/syntax';
@@ -223,6 +224,19 @@ describe('flow ranks', () => {
     const xs = ['n0', 'n1', 'n2', 'n3'].map(id => centre(scene, id).x);
     expect(xs).toEqual([...xs].sort((a, b) => a - b));
     expect(new Set(['n0', 'n1', 'n2', 'n3'].map(id => centre(scene, id).y)).size).toBe(1);
+  });
+});
+
+describe('spring layout order', () => {
+  it('orders the members of a group by the boxes they link to (#908)', async () => {
+    // Seven one-to-one lines from one group to two others: a matching order draws them with none.
+    const { metrics } = await draw(
+      readFileSync(
+        'docs/intent/diagram-quality/issues/i908-spring-bipartite-crossings/v0.draft',
+        'utf8',
+      ),
+    );
+    expect(metrics.crossings).toBe(0);
   });
 });
 

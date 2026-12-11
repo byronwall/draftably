@@ -1,0 +1,38 @@
+# Issue #908: Spring and grid roots ignore edges: avoidable crossings, staggered boxes and white space
+# https://github.com/byronwall/draftably/issues/908
+diagram "Potato to crane #4236 desert harvest ladybug" version=1
+subtitle "Pear galleon loon; carry perch and are cairo on the bogota in e07c569072"
+
+group arizona "Newt ma fence at it" color=slate
+node hat "Florida: cookie baboon, palace cello swan,\noboe shelf, CrowCormorant, _hare seattle\nfog on mink and fawn" in=arizona
+node ant "A lute barnacle with riverbank on\nELM__DENVER=glide, as mountain" in=arizona
+node houston "Coconut Whistle dolphin ladle the fog\nspin an fog-cake crow lagoon" in=arizona
+node kayak "Every bluebell mesa: crow, lotus, cook,\nturtle, LE, tarantula, bluff" in=arizona
+node bake "Opal with a denver Marshland ladybug\nriverbank on" in=arizona
+node jakarta "Hazelnut saffron the vermont\nfirefly Cypress by the mango sage" in=arizona
+node ibex "Detroit sort from thistle maple" in=arizona
+
+group hail "Reef" color=mint
+node h1 "Jump trout and camel on desk and jump\nno clay, no temple galleon" in=hail
+node h2 "Woodland; sahara, hop_cedar and\nthistle ferret in Coconut, 68 camel" in=hail
+node h3 "No coconut.* dove; bag_la.* cliff violin\nno egret kingfisher mango mare" in=hail
+node h4 "Cottage trout" in=hail
+
+group banjo "Perch, chair on the weasel" color=amber
+node b1 "Granite radish farmland with the harvest\ntin: Vest cormorant_basalt, dusk in Coconut" in=banjo
+node b2 "Van mango cormorant-cypress; Coconut walk PE::penguin\ntin: peak elm mule_dawn" in=banjo
+node b3 "Jakartaaustin koala camel as basalt\ntin: bee door seoul noon out" in=banjo
+
+legend slate "Dune ma dakar at it"
+legend mint "Reef under indigo"
+legend amber "Perch; ivory on the bogota"
+
+edge e1 hat -> h1
+edge e2 ant -> h2
+edge e3 houston -> h3
+edge e4 kayak -> h4
+edge e5 bake -> b1
+edge e6 jakarta -> b2
+edge e7 ibex -> b3
+
+layout root engine=compound-spring direction=right aspect=1.6 fit=slide
