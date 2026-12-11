@@ -59,17 +59,26 @@ export function createGrid(ctx: Context) {
     for (let i = x0; i < x1; i++)
       for (let j = Math.max(0, y0 - 1); j < y1; j++) V[j * nx + i] = Infinity;
   }
-  for (let j = 0; j < ny; j++)
+  // A standoff band charges only grid lines within its own width of the card, so each row
+  // and column scores its arcs against those bands alone (#753).
+  const bands = (h: boolean, at: number) =>
+    ctx.near.filter(
+      r => at > (h ? r.y : r.x) - r.band && at < (h ? r.y + r.h : r.x + r.w) + r.band,
+    );
+  const columns = X.map(x => bands(false, x));
+  for (let j = 0; j < ny; j++) {
+    const row = bands(true, Y[j]);
     for (let i = 0; i < nx; i++) {
       const id = j * nx + i,
         x = X[i],
         y = Y[j],
         xx = X[i + 1],
         yy = Y[j + 1];
-      H[id] = xx === undefined || H[id] ? Infinity : xx - x + standoffRun(true, y, x, xx, ctx.near);
+      H[id] = xx === undefined || H[id] ? Infinity : xx - x + standoffRun(true, y, x, xx, row);
       V[id] =
-        yy === undefined || V[id] ? Infinity : yy - y + standoffRun(false, x, y, yy, ctx.near);
+        yy === undefined || V[id] ? Infinity : yy - y + standoffRun(false, x, y, yy, columns[i]);
     }
+  }
   // Charge shared runs, parallel runs and crossings on each grid arc they reach.
   const occupied = new WeakMap<Point[], { indices: number[]; charges: number[] }>();
   const occupancy = (r: Route, f: number) => {
