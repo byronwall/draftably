@@ -10,6 +10,7 @@ import { MAX_SOURCE_BYTES, SourceError, webLinks } from '../../../src/lib/render
 import { formatSource } from '../../../src/dsl/syntax';
 import { withSourceStrip } from '../../../src/model/strip';
 import { drawPng, svgSize, type Step } from '../../../src/model/raster';
+import { growSvg, type Mark } from '../../../src/model/report';
 import { DiagramError } from './errors';
 import { toDraft } from './mermaid';
 import { byteSize, note, span } from './obs';
@@ -161,17 +162,19 @@ export async function draw(
 }
 
 /**
- * A report's source drawn with `overlay` (its marks) on top. The PNG takes scale 2, or less when
- * the drawing would pass MAX_PIXELS.
+ * A report's source drawn with `overlay` (its marks) on top, on a canvas grown to hold the
+ * `marks` that pass the drawing's edges. The PNG takes scale 2, or less when the image would pass
+ * MAX_PIXELS.
  */
 export async function drawMarked(
   source: string,
+  marks: Mark[],
   overlay: (geometry: Geometry | null) => string,
   format: Format,
 ) {
   const { svg: drawn, geometry } = await drawWithGeometry(source, { scheme: 'light', scale: 1 });
   // A function, so `$&` in a mark's text is not read as a replacement pattern.
-  const svg = drawn.replace(/<\/svg>\s*$/, () => `${overlay(geometry)}</svg>`);
+  const svg = growSvg(drawn, marks).replace(/<\/svg>\s*$/, () => `${overlay(geometry)}</svg>`);
   if (format === 'svg') return svg;
   const { w, h } = svgSize(svg);
   return png(svg, Math.min(2, Math.floor(Math.sqrt(MAX_PIXELS / (w * h)) * 100) / 100));

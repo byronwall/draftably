@@ -339,23 +339,51 @@ try {
   );
   check('and keeps the draft', await kept());
 
-  // A drag and a text past the edge stay inside, where the maintainer's picture ends.
+  // The canvas has a margin around the drawing for marks, and grows when a drag passes it.
+  const frame = () =>
+    page.locator('.report-stage > svg').evaluate(svg => {
+      const view = svg.viewBox.baseVal,
+        paper = svg.querySelector(':scope > rect'),
+        at = paper.getBoundingClientRect();
+      return {
+        view: { x: view.x, y: view.y, w: view.width, h: view.height },
+        paper: {
+          x: paper.x.baseVal.value,
+          y: paper.y.baseVal.value,
+          w: paper.width.baseVal.value,
+          h: paper.height.baseVal.value,
+        },
+        at: [at.x, at.y],
+      };
+    });
+  const was = await frame();
+  check(
+    'the canvas has room around the drawing',
+    was.paper.x - was.view.x >= 120 && was.view.w - was.paper.w >= 240,
+    JSON.stringify(was),
+  );
   await page.getByRole('button', { name: 'Rectangle' }).click();
   const edge = await spot(page, 1, 1);
   await dragMark(page, await spot(page, 0.9, 0.8), { x: edge.x + 60, y: edge.y + 40 });
-  check('a drag past the edge stops at it', (await past(page)) < 2, `${await past(page)}`);
-  await page.getByRole('button', { name: 'Undo' }).click();
+  const grown = await frame();
+  check(
+    'a drag past the margin grows the canvas around the mark',
+    grown.view.w > was.view.w && grown.view.h > was.view.h && (await past(page)) < 1,
+    JSON.stringify(grown.view),
+  );
+  check(
+    'and the drawing stays where it was',
+    Math.abs(grown.at[0] - was.at[0]) < 1 && Math.abs(grown.at[1] - was.at[1]) < 1,
+    `${was.at} → ${grown.at}`,
+  );
   await page.getByRole('button', { name: 'Text' }).click();
   const corner = await spot(page, 0.97, 0.99);
   await page.mouse.click(corner.x, corner.y);
   await page.getByRole('textbox', { name: 'Mark text' }).fill('Too close to the edge');
   await page.keyboard.press('Enter');
-  check('a text at the corner stays inside', (await past(page)) < 6, `${await past(page)}`);
-  check(
-    'the page cuts at the drawing’s edge',
-    (await page.locator('.report-stage > svg').evaluate(n => getComputedStyle(n).overflow)) ===
-      'hidden',
-  );
+  check('a text at the corner shows whole', (await past(page)) < 6, `${await past(page)}`);
+  await shot(page, 'report-marked-outside.png');
+  // The text goes; the rectangle outside the drawing is sent.
   await page.getByRole('button', { name: 'Undo' }).click();
 
   await send.click();
@@ -401,6 +429,13 @@ try {
       Buffer.from(picture.data, 'base64'),
     );
     check('the admin draws it with its marks', picture.type === 'image');
+    // A PNG's width and height are in its header; it is drawn at twice the drawing's units.
+    const png = Buffer.from(picture.data, 'base64');
+    check(
+      'and the picture grows to hold a mark outside the drawing',
+      png.readUInt32BE(16) > was.paper.w * 2 && png.readUInt32BE(20) > was.paper.h * 2,
+      `${png.readUInt32BE(16)}×${png.readUInt32BE(20)} for ${was.paper.w}×${was.paper.h}`,
+    );
   }
   await page.context().close();
 

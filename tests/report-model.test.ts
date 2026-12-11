@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
+  canvasBox,
   checkReport,
   drawnDiff,
+  growSvg,
   marksSvg,
   type Drawn,
   type Mark,
@@ -98,6 +100,33 @@ describe('marksSvg', () => {
   it('draws a rect dragged up and left', () => {
     expect(marksSvg([{ kind: 'rect', x: 10, y: 10, w: -4, h: -6 }])).toContain(
       '<rect x="6" y="4" width="4" height="6"',
+    );
+  });
+});
+
+describe('a canvas grown for marks', () => {
+  const drawing = { x: 0, y: 0, w: 200, h: 100 };
+  const outside: Mark = { kind: 'arrow', x1: -50, y1: 20, x2: 10, y2: 20 };
+
+  it('has the margin on every side, and room past a mark that passes it', () => {
+    expect(canvasBox(drawing, [], 120, 40)).toEqual({ x: -120, y: -120, w: 440, h: 340 });
+    const far: Mark = { kind: 'rect', x: 190, y: 40, w: 200, h: 10 };
+    expect(canvasBox(drawing, [outside, far], 120, 40)).toEqual({
+      x: -120,
+      y: -120,
+      w: 550,
+      h: 340,
+    });
+    // One stray number does not make a picture of nothing.
+    expect(canvasBox(drawing, [{ ...far, x: 900_000 }]).w).toBe(2200);
+  });
+
+  it('grows the picture and its paper only where a mark passes the drawing', () => {
+    const svg =
+      '<svg viewBox="0 0 200 100" width="200" height="100"><defs></defs><rect x="0" y="0" width="200" height="100" fill="#fff"/></svg>';
+    expect(growSvg(svg, [{ kind: 'rect', x: 20, y: 20, w: 10, h: 10 }])).toBe(svg);
+    expect(growSvg(svg, [outside])).toBe(
+      '<svg viewBox="-62 0 262 100" width="262" height="100"><defs></defs><rect x="-62" y="0" width="262" height="100" fill="#fff"/></svg>',
     );
   });
 });

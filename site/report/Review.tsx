@@ -7,22 +7,26 @@ import {
   on,
   onCleanup,
   Show,
+  untrack,
 } from 'solid-js';
 import {
+  canvasBox,
   drawnDiff,
   drawnOf,
   drawnSvg,
   markAround,
+  markBox,
   marksSvg,
   REPORT_LIMITS,
   type Mark,
+  type Rect,
 } from '../../src/model/report';
 import { itemBox } from '../../src/runtime/geometry';
 import { runtimeVersion } from '../../src/runtime/version';
 import { draw, paperOf } from '../draw';
 import { highlightHtml } from '../highlight';
 import type { Copy } from '../../src/lib/report-words';
-import { markAt, markBox, textAt, within, type Point } from './marks';
+import { markAt, type Point } from './marks';
 import { sendReport } from './report';
 
 type Tool = Mark['kind'];
@@ -33,6 +37,9 @@ const TOOLS: [Tool, string, string, string][] = [
 ];
 
 const ZOOM = { min: 0.1, max: 4 };
+/** Room around the drawing for marks, and how far past a mark near the edge the canvas goes. */
+const MARGIN = 120,
+  ROOM = 40;
 const clamp = (z: number) => Math.min(ZOOM.max, Math.max(ZOOM.min, z));
 const round = (v: number) => Math.round(v * 10) / 10;
 
@@ -83,8 +90,13 @@ export function Review(props: {
   const [reportId, setReportId] = createSignal('');
   const [copied, setCopied] = createSignal(false);
   const [zoom, setZoom] = createSignal(1);
-  const [box, setBox] = createSignal({ x: 0, y: 0, w: 0, h: 0 });
+  const NONE: Rect = { x: 0, y: 0, w: 0, h: 0 };
+  /** The drawing's own box. */
+  const [box, setBox] = createSignal(NONE);
+  /** What shows: the drawing with its margin. It only grows, so nothing shrinks under a mark. */
+  const [view, setView] = createSignal(NONE);
   let canvas!: HTMLDivElement;
+  let sheet!: HTMLDivElement;
   let stage!: HTMLDivElement;
   let layer: SVGGElement | undefined;
 
@@ -119,10 +131,24 @@ export function Review(props: {
   };
 
   const fit = () => {
-    const { w, h } = box();
+    const { w, h } = view();
     const room = canvas.getBoundingClientRect();
     if (!w || !h || !room.width) return;
+    sheet.style.margin = '';
     setZoom(clamp(Math.min(1.5, (room.width - 32) / w, (room.height - 32) / h)));
+  };
+
+  /** Move the sheet so the drawing, which grew `left` and `up` pixels, stays where it was. */
+  const hold = (was: DOMRect, left: number, up: number) => {
+    // From the canvas's corner, then by margin where there is room and by scrolling where not.
+    sheet.style.margin = '0';
+    const now = sheet.getBoundingClientRect();
+    const x = was.left - left - now.left,
+      y = was.top - up - now.top;
+    if (x > 0) sheet.style.marginLeft = `${x}px`;
+    else canvas.scrollLeft -= x;
+    if (y > 0) sheet.style.marginTop = `${y}px`;
+    else canvas.scrollTop -= y;
   };
 
   // The drawing goes in once; the marks layer is a group in the same SVG, so both share one set of
@@ -139,21 +165,42 @@ export function Review(props: {
         layer = document.createElementNS('http://www.w3.org/2000/svg', 'g');
         layer.setAttribute('class', 'report-layer');
         el.append(layer);
+        shown = undefined;
         setBox({ x, y, w, h });
+        setView(canvasBox({ x, y, w, h }, untrack(marks), MARGIN, ROOM));
         fit();
       },
     ),
   );
+  /** The view and zoom on screen. */
+  let shown: { view: Rect; zoom: number } | undefined;
   createEffect(() => {
+    const to = view(),
+      z = zoom();
     const el = stage.querySelector('svg');
-    const { w, h } = box();
-    el?.setAttribute('width', String(w * zoom()));
-    el?.setAttribute('height', String(h * zoom()));
+    if (!el) return;
+    // The canvas grew: any growth would move a centred sheet, so it is held still.
+    const was = shown && shown.zoom === z && shown.view !== to ? shown.view : undefined;
+    const at = was && sheet.getBoundingClientRect();
+    el.setAttribute('viewBox', `${to.x} ${to.y} ${to.w} ${to.h}`);
+    el.setAttribute('width', String(to.w * z));
+    el.setAttribute('height', String(to.h * z));
+    if (was && at) hold(at, (was.x - to.x) * z, (was.y - to.y) * z);
+    shown = { view: to, zoom: z };
   });
   createEffect(() => {
-    box();
+    const drawn = box();
     const draft = shape();
     const all = draft ? [...marks(), draft] : marks();
+    // A mark near the edge, or a drag past it, grows the canvas.
+    const need = canvasBox(drawn, all, MARGIN, ROOM);
+    setView(v => {
+      const x = Math.min(v.x, need.x),
+        y = Math.min(v.y, need.y),
+        w = Math.max(v.x + v.w, need.x + need.w) - x,
+        h = Math.max(v.y + v.h, need.y + need.h) - y;
+      return x === v.x && y === v.y && w === v.w && h === v.h ? v : { x, y, w, h };
+    });
     const on = marks()[picked()];
     const ring = on && markBox(on);
     if (!layer) return;
@@ -169,25 +216,14 @@ export function Review(props: {
   const pointOf = (e: PointerEvent): Point => {
     const svg = stage.querySelector('svg')!;
     const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(svg.getScreenCTM()!.inverse());
-    return within({ x: round(p.x), y: round(p.y) }, box());
+    return { x: round(p.x), y: round(p.y) };
   };
 
-  /** A box around the drawn node, edge or group `id`, held inside the drawing. */
+  /** A box around the drawn node, edge or group `id`. */
   const boxAround = (id: string): Mark | null => {
     const geo = drawing()?.geometry,
       found = geo && itemBox(geo, id);
-    if (!found) return null;
-    const m = markAround(found, 6) as Extract<Mark, { kind: 'rect' }>,
-      b = box(),
-      x = Math.max(b.x, m.x),
-      y = Math.max(b.y, m.y);
-    return {
-      kind: 'rect',
-      x,
-      y,
-      w: round(Math.min(b.x + b.w, m.x + m.w) - x),
-      h: round(Math.min(b.y + b.h, m.y + m.h) - y),
-    };
+    return found ? markAround(found, 6) : null;
   };
 
   let drag: { from: Point; x: number; y: number; item?: string } | undefined;
@@ -240,7 +276,8 @@ export function Review(props: {
     const at = typing();
     setTyping(null);
     const words = text.trim();
-    if (at && words) add({ kind: 'text', ...textAt(at, words, box()), text: words });
+    // Just under where the text was typed.
+    if (at && words) add({ kind: 'text', x: at.x, y: round(at.y + 5), text: words });
   };
 
   /** Zoom to `next`, keeping the point (`px`, `py`) of the canvas where it is. */
@@ -248,6 +285,7 @@ export function Review(props: {
     const was = zoom(),
       left = canvas.scrollLeft,
       top = canvas.scrollTop;
+    sheet.style.margin = '';
     setZoom(next);
     canvas.scrollLeft = ((left + px) * next) / was - px;
     canvas.scrollTop = ((top + py) * next) / was - py;
@@ -383,7 +421,7 @@ export function Review(props: {
               This page cannot draw this diagram. You can still send it with a note.
             </p>
           </Show>
-          <div class="report-sheet">
+          <div class="report-sheet" ref={sheet}>
             <div
               class="report-stage"
               classList={{ 'is-locked': locked() }}
@@ -400,8 +438,8 @@ export function Review(props: {
                   aria-label="Mark text"
                   maxlength={REPORT_LIMITS.markText}
                   style={{
-                    left: `${(at().x - box().x) * zoom()}px`,
-                    top: `${(at().y - box().y) * zoom()}px`,
+                    left: `${(at().x - view().x) * zoom()}px`,
+                    top: `${(at().y - view().y) * zoom()}px`,
                   }}
                   ref={input => queueMicrotask(() => input.focus())}
                   onKeyDown={e => {
