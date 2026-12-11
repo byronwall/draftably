@@ -4,9 +4,6 @@ import { standoffRun } from '../engines/routing/cost';
 import type { Context } from '../engines/routing/context';
 import type { Point, Route } from '../engines/routing/types';
 
-/** Arcs times cards a resize grid may test when it is set up. */
-const GRID_BUDGET = 2_000_000;
-
 export function createGrid(ctx: Context) {
   const { s, state } = ctx,
     gap = s.edgeGap,
@@ -46,13 +43,22 @@ export function createGrid(ctx: Context) {
     nx = X.length,
     ny = Y.length,
     count = nx * ny;
-  // Setting up the arcs tests each against every card. Past this budget a fresh route is
-  // cheaper (#753): the benchmark's 60-line schemas need at most 0.3 million, 220 independent
-  // row pairs 22.6 million (483 ms against 16 ms fresh).
-  if (count > 120000 || count * ctx.rects.size > GRID_BUDGET) return;
+  if (count > 120000) return;
   const H = new Float64Array(count),
     V = new Float64Array(count);
-  const boxes = ctx.obsFor(ctx.edges[0]);
+  // Block the arcs inside each card. Each card marks only the grid lines it spans, so the
+  // setup does not test every arc against every card (#753).
+  for (const r of ctx.obsFor(ctx.edges[0])) {
+    const x0 = atMost(X, r.x),
+      x1 = below(X, r.x + r.w),
+      y0 = atMost(Y, r.y),
+      y1 = below(Y, r.y + r.h);
+    // A horizontal arc from X[i] on a grid line strictly inside the card's rows.
+    for (let j = y0; j < y1; j++)
+      for (let i = Math.max(0, x0 - 1); i < x1; i++) H[j * nx + i] = Infinity;
+    for (let i = x0; i < x1; i++)
+      for (let j = Math.max(0, y0 - 1); j < y1; j++) V[j * nx + i] = Infinity;
+  }
   for (let j = 0; j < ny; j++)
     for (let i = 0; i < nx; i++) {
       const id = j * nx + i,
@@ -60,14 +66,9 @@ export function createGrid(ctx: Context) {
         y = Y[j],
         xx = X[i + 1],
         yy = Y[j + 1];
-      H[id] =
-        xx === undefined || boxes.some(r => y > r.y && y < r.y + r.h && xx > r.x && x < r.x + r.w)
-          ? Infinity
-          : xx - x + standoffRun(true, y, x, xx, ctx.near);
+      H[id] = xx === undefined || H[id] ? Infinity : xx - x + standoffRun(true, y, x, xx, ctx.near);
       V[id] =
-        yy === undefined || boxes.some(r => x > r.x && x < r.x + r.w && yy > r.y && y < r.y + r.h)
-          ? Infinity
-          : yy - y + standoffRun(false, x, y, yy, ctx.near);
+        yy === undefined || V[id] ? Infinity : yy - y + standoffRun(false, x, y, yy, ctx.near);
     }
   // Charge shared runs, parallel runs and crossings on each grid arc they reach.
   const occupied = new WeakMap<Point[], { indices: number[]; charges: number[] }>();
