@@ -186,6 +186,18 @@ describe('flow ranks', () => {
     expect(rankLayers(ids, pairs)).toEqual([['a'], ['b'], ['c'], ['d'], ['e']]);
   });
 
+  it('puts a box with no inputs in the rank before its earliest target', () => {
+    const pairs: Array<[string, string]> = [
+      ['a', 'b'],
+      ['b', 'c'],
+      ['c', 'd'],
+      ['s', 'd'],
+      ['t', 'c'],
+      ['t', 'd'],
+    ];
+    expect(rankLayers(['a', 'b', 'c', 'd', 's', 't'], pairs)).toEqual([['a'], ['b', 't'], ['c', 's'], ['d']]);
+  });
+
   it('starts from the first declared node when every node is on a cycle', () => {
     expect(
       rankLayers(
@@ -283,6 +295,41 @@ layout root flow direction=right`;
     for (const e of scene.edges)
       if (['changeset', 'skill'].includes(e.source))
         expect(band.get(e.target), e.id).toBe(band.get(e.source));
+  });
+
+  it('pushes a late input forward to the band of the box it feeds (#906)', async () => {
+    // From report 29abca4ac972: hazelnut and eel feed only houston, which starts the second band.
+    // They sit in the rank before it, so they would end the first band. As sent (fit=slide, the
+    // reading direction left to the engine) and read right.
+    for (const root of ['flow gap=48 fit=slide', 'flow direction=right gap=48']) {
+      const scene = await compile(`
+node abbey "Orchardviolet\\nStingray rope, cap wolf or bluebell" color=slate
+node hazelnut "Peninsula Newt biscuit\\nor acorn detroit" color=slate
+node eel "ATHENS_SCARLET__* bee\\nportland, paint FEN, violet IBo, farmland leaf" color=slate
+node grassland "ChicagoLlamaSunTigerWaterfall\\nbee jug_willow per attic, no willowparis" color=blue
+node houston "dakar_whistle\\ndakar 02 dolphin, peacock" color=blue
+node kayak "Ash Birch (Danube Ferry village)" color=slate
+node ka "Stingray door star\\n'shark not be camel orlando'" color=slate
+node iguana "Peninsula basalt\\n[dakar-whistle] bluff" color=slate
+node alaska "Sort Palace cello detroit" color=slate
+edge e1 abbey -> grassland "snow: pan frame, door stool"
+edge e2 grassland -> kayak "snow: iris montana dublin"
+edge e3 grassland -> ka "prairie rice"
+edge e4 hazelnut -> houston "snow: biscuit oak-sock"
+edge e5 eel -> houston "snow: portland lemur, cup snipe"
+edge e6 kayak -> houston "02 PAFo"
+edge e7 houston -> iguana "bee salt, or a sunflower"
+edge e8 houston -> alaska "peacock bay"
+layout root ${root}
+`),
+        band = bandOf(scene),
+        at = (id: string) => scene.byId.get(id)!;
+      expect(new Set(band.values()).size).toBe(2);
+      for (const id of ['hazelnut', 'eel']) {
+        expect(band.get(id), id).toBe(band.get('houston'));
+        expect(at(id).x + at(id).w, id).toBeLessThan(at('houston').x);
+      }
+    }
   });
 
   it('pulls a side branch back to the end of its source band', () => {

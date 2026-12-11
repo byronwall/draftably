@@ -1350,7 +1350,8 @@ function diamondSize(
 const BIG_DIAMOND = 1.4;
 
 /**
- * Longest-path ranks, in declaration order. Cycles are broken first: a depth-first walk from the
+ * Longest-path ranks, in declaration order, with each box that has no inputs moved to the rank
+ * before its earliest target. Cycles are broken first: a depth-first walk from the
  * sources (then any node not yet reached), in declaration order, sets aside each edge that returns
  * to a node still on the walk. A loop therefore keeps its path along the reading direction and
  * only its return edge runs backwards.
@@ -1382,6 +1383,13 @@ export function rankLayers(ids: string[], pairs: Array<[string, string]>): strin
       indegree.set(b, indegree.get(b)! - 1);
       if (!indegree.get(b)) queue.push(b);
     }
+  }
+  // A box with no inputs sits one rank before its earliest target, not in the first rank, so a
+  // source that joins late does not draw its line across every rank before its target.
+  const fed = new Set(ids.flatMap(forward));
+  for (const id of ids) {
+    const out = forward(id);
+    if (!fed.has(id) && out.length) rank.set(id, Math.min(...out.map(w => rank.get(w)!)) - 1);
   }
   const layers: string[][] = [];
   for (const id of ids) (layers[rank.get(id)!] ||= []).push(id);
@@ -1635,6 +1643,36 @@ export function foldRanks(
     return out;
   };
   /**
+   * Inputs to push forward across a cut, the mirror of `pullsFor`: a box with no inputs that ends
+   * a band, whose every target is in the next band, goes to that band's start, before its nearest
+   * target. A late input then stays beside the step it feeds instead of ending the band before and
+   * sending its edges back across the whole drawing. Keyed by the box, the value is its target.
+   */
+  const pushesFor = (cuts: number[], bs: typeof blocks) => {
+    const bands = bandsOf(cuts, bs),
+      bandOf = new Map(bands.flatMap((band, k) => band.flatMap(b => b.ids.map(id => [id, k])))),
+      startOf = new Map(bs.flatMap(b => b.ids.map(id => [id, b.start] as const))),
+      out = new Map<string, string>();
+    for (const [k, band] of bands.entries()) {
+      if (k === bands.length - 1) continue;
+      const last = band.at(-1)!.ids,
+        found: string[] = [];
+      for (const id of last) {
+        if (pairs.some(([a, z]) => z === id && a !== id)) continue;
+        const outs = pairs.filter(([a, z]) => a === id && z !== id).map(([, z]) => z);
+        if (!outs.length || outs.some(z => bandOf.get(z) !== k + 1)) continue;
+        found.push(id);
+        out.set(
+          id,
+          outs.reduce((best, z) => (startOf.get(z)! < startOf.get(best)! ? z : best)),
+        );
+      }
+      // The band keeps at least one of its last boxes: pushing them all would move the cut.
+      if (found.length === last.length) out.delete(found.at(-1)!);
+    }
+    return out;
+  };
+  /**
    * Sibling branches that end a band, all from one source, are ordered so the ones whose edges
    * wrap into the next band come last across, nearest the gap the wrap lines run along. The one
    * that wraps to the earliest box in the next band goes last, so its return lane passes outside
@@ -1690,14 +1728,16 @@ export function foldRanks(
     at: Map<string, Pos>,
     labelled: boolean,
     pulls = new Map<string, string>(),
+    pushes = new Map<string, string>(),
   ) => {
     const bands = bandsOf(cuts, bs);
     if (!ordered) at = wrapLast(bands, at);
-    // A pulled branch lines up across with its source, past any branch already pulled beside it.
-    if (pulls.size) {
+    // A pulled branch lines up across with its source, and a pushed input with its target, past
+    // any box already moved beside the same one.
+    if (pulls.size || pushes.size) {
       at = new Map(at);
       const placed: Array<{ lo: number; hi: number }> = [];
-      for (const [id, source] of pulls) {
+      for (const [id, source] of [...pulls, ...pushes]) {
         const n = byId.get(id)!,
           s = at.get(source)!;
         let lo = s[across] + (size(byId.get(source)!, across) - size(n, across)) / 2;
@@ -1713,8 +1753,10 @@ export function foldRanks(
       typical = 0;
     for (const [k, band] of bands.entries()) {
       const next = bands[k + 1]?.[0].ids ?? [],
+        before = bands[k - 1]?.at(-1)!.ids ?? [],
         ids = [
-          ...band.flatMap(b => b.ids).filter(id => !pulls.has(id)),
+          ...before.filter(id => pushes.has(id)),
+          ...band.flatMap(b => b.ids).filter(id => !pulls.has(id) && !pushes.has(id)),
           ...next.filter(id => pulls.has(id)),
         ],
         start = Math.min(...ids.map(id => at.get(id)![along])),
@@ -1765,8 +1807,10 @@ export function foldRanks(
     if (c.count !== count || !fits(c.length, c.depth, slack)) continue;
     // Branches are pulled back on the plan too, so a relabel never moves one; only while the
     // band they join still has room.
-    const pulls = pullsFor(cuts, planned),
-      pulled = pulls.size ? place(cuts, blocks, positions, true, pulls) : undefined,
+    const pushes = pushesFor(cuts, planned),
+      pulls = new Map([...pullsFor(cuts, planned)].filter(([, source]) => !pushes.has(source))),
+      pulled =
+        pulls.size || pushes.size ? place(cuts, blocks, positions, true, pulls, pushes) : undefined,
       done = pulled && fits(pulled.length, pulled.depth, slack) ? pulled : c;
     return { positions: done.out, fold: { bands: done.bands, axis } };
   }
