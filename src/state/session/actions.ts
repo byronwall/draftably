@@ -50,6 +50,7 @@ import {
   textId,
   textValue,
   textRows,
+  rowMoved,
 } from './canvas-text';
 import { toast } from '../toast';
 import type { ConfirmRequest } from '.';
@@ -335,8 +336,8 @@ export function createActions(
     const changed = () =>
       toast('This label changed while you edited it, so your edit was not saved.');
     if (text) {
-      // A row added or removed above this one moved its index: the id names another row now.
-      if (opened.rows !== textRows(s.doc, id)) return changed();
+      // A row removed or added above this one, or this row removed, moves the index.
+      if (rowMoved(opened.rows, textRows(s.doc, id))) return changed();
       const now = textValue(s.doc, id);
       if (now !== undefined && now !== value) {
         if (now !== opened.value) return changed();

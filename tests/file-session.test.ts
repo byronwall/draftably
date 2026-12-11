@@ -280,4 +280,14 @@ it('does not save a legend row edit onto the row that took its index', async () 
   s.finishInlineEdit(true);
   expect(await settled()).toContain('legend amber "Same"');
   expect(s.currentSource()).not.toContain('Renamed');
+  // A row below the edited one going away leaves its index alone, so the edit saves.
+  const notes = 'diagram "Notes" version=1\nnode a "A"\n';
+  await s.openExampleSession('note-below', 'Note below', notes + 'note "First"\nnote "Second"\n');
+  await settled();
+  s.startInlineEdit('@note:0');
+  s.setInlineDraft('First edited');
+  await s.typeSource(notes + 'note "First"\n', 1);
+  await settled();
+  s.finishInlineEdit(true);
+  expect(await settled()).toContain('note "First edited"');
 });
