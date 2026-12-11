@@ -113,6 +113,19 @@ describe('slide source', () => {
     expect(ids(out, 'why')).toEqual(['api', 'orders', 'payments', 'q', 'audit']);
   });
 
+  it("writes a deck setting above the first slide and keeps the deck's own fit", () => {
+    const deck =
+        'deck "D"\nconfig fit=strict link-base="a/"\nslide one "One"\nnode x "X"\nslide two "Two"\nnode y "Y"\n',
+      one = slideSource(deck, 'one')!;
+    expect(one.text).not.toContain('fit=');
+    const out = one.splice(
+      one.text.replace('link-base="a/"', 'link-base="b/"') + 'theme ink\norder root x\n',
+    );
+    expect(out.split('slide one')[0]).toContain('config link-base="b/" fit=strict\ntheme ink\n');
+    expect(section(out, 'one')).toContain('order one.diagram x');
+    expect(section(out, 'two')).toBe(section(formatSource(deck), 'two'));
+  });
+
   it('refuses an edit to a line the slide shows from the model', () => {
     const tour = readFileSync('examples/slides/tour.draft', 'utf8'),
       all = slideSource(tour, 'all')!,
@@ -120,5 +133,7 @@ describe('slide source', () => {
     expect(() => all.splice(all.text.replace(line, line.replace(/"[^"]*"/, '"Renamed"')))).toThrow(
       UnsupportedEdit,
     );
+    // Removing it is refused too: the line belongs to every slide that shows the model.
+    expect(() => all.splice(all.text.replace(line + '\n', ''))).toThrow(UnsupportedEdit);
   });
 });

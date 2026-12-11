@@ -59,7 +59,7 @@ export function slideSource(file: string, id: string, files?: CodeFiles): SlideS
     const insert = (at: number, s: Statement) => after.set(at, [...(after.get(at) ?? []), s]);
     const refuse = (s: Statement): never => {
       throw new UnsupportedEdit(
-        `${s.args[0]?.value ?? s.command} comes from the model this slide shows. Change it above the first slide.`,
+        `${s.args[0]?.value === 'root' ? `The ${s.command} line` : (s.args[0]?.value ?? s.command)} comes from the model this slide shows. Change it above the first slide.`,
       );
     };
     let anchor = -1,

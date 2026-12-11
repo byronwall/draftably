@@ -226,6 +226,7 @@ TypeScript shared by the browser and the command line.
 | `slides.ts`         | Decks: reads `page`/`slide`/`text`, lays out the deck and draws each slide as SVG (see below).  |
 | `slide-blocks.ts`   | Slide stats, quotes, tables and images: read, measure and draw (see below).                     |
 | `views.ts`          | Views of a deck's model: turns a slide's `show` lines into the statements of its diagram.       |
+| `slide-source.ts`   | One slide's diagram as a source of its own, and the splice that writes its edits back.          |
 
 ### The slide layer
 
@@ -307,6 +308,14 @@ unchanged.
   draws the badges and the lines from text on top. The page sits at `DeckPage.origin`, so the
   scene keeps its own coordinates and every canvas tool works on it unchanged. The shown page and
   build step are in the URL (`?slide=why@2`).
+- **Write back.** The canvas tools edit the slide's diagram as a source of its own:
+  `slideSource` (`dsl/slide-source.ts`) gives the deck's shared lines, the lines its `show`
+  draws and its own lines. The file session's `editSource()` is that text on a deck, and the whole
+  file otherwise; `toFile()` splices an edit back. A changed line is rewritten where it is, a new
+  one goes after its neighbour in the slide's section, and a deck setting goes above the first
+  slide. `layout root` is written as `layout <id>.diagram`. An edit to a line the slide shows from
+  the model is refused: it belongs to every slide that shows it. A print page is not edited on
+  the canvas yet.
 
 Groups and the opinionated root layouts follow a few rules:
 
