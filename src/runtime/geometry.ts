@@ -134,7 +134,7 @@ export function placedItems(
 
 /** The box of any item in a geometry, or undefined. */
 export function itemBox(g: Geometry, id: string): Box | undefined {
-  const o = g.nodes[id] ?? g.groups[id];
+  const o = Object.hasOwn(g.nodes, id) ? g.nodes[id] : g.groups[id];
   if (o) return { x: o.x, y: o.y, width: o.width, height: o.height };
   const e = g.edges[id];
   return e ? edgeBox(e) : undefined;

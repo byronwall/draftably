@@ -170,7 +170,7 @@ export function toFlow<N extends FlowNode, E extends FlowEdge>(
   out: LayoutResult,
   svelte = false,
 ): FlowGraph<FlowNodeOut<N>, FlowEdgeOut<E>> {
-  const box = (id: string) => out.nodes[id] ?? out.groups[id];
+  const box = (id: string) => (Object.hasOwn(out.nodes, id) ? out.nodes[id] : out.groups[id]);
   return {
     nodes: nodes.map(n => {
       const b = box(n.id),

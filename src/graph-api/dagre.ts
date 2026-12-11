@@ -74,7 +74,7 @@ export function dagreLayout(
   if (rankdir === 'RL') out = mirrored(out, 'x');
   out = shifted(out);
   for (const v of ids) {
-    const b = out.nodes[v] ?? out.groups[v],
+    const b = Object.hasOwn(out.nodes, v) ? out.nodes[v] : out.groups[v],
       n = g.node(v);
     if (!b || !n) continue;
     Object.assign(n, {

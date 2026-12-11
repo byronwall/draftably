@@ -60,14 +60,26 @@ export const DEFAULT_SETTINGS: DiagramSettings = {
   routing: { ...RouteLab.defaults },
 };
 
+/**
+ * A record keyed by object IDs. It has no prototype, so an ID such as `constructor` or `__proto__`
+ * is an ordinary key: reading a missing one gives undefined, and writing one adds a key.
+ */
+export const idRecord = <T>(): Record<string, T> => Object.create(null);
+
 export function emptyDiagram(title = 'Untitled diagram'): Diagram {
   return {
     schemaVersion: 2,
     id: uid('doc'),
     title,
     graph: { nodes: [], edges: [], groups: [] },
-    layout: { nodes: {}, edges: {}, labels: {}, containers: {}, intent: {} },
-    styles: {},
+    layout: {
+      nodes: idRecord(),
+      edges: idRecord(),
+      labels: idRecord(),
+      containers: idRecord(),
+      intent: {},
+    },
+    styles: idRecord(),
     collapsed: [],
     settings: clone(DEFAULT_SETTINGS),
     camera: { x: 0, y: 0, k: 1 },
@@ -130,10 +142,15 @@ function migrateLegacy(input: Raw): Raw {
   };
 }
 
+/** A JSON copy whose objects have no prototype: an ID like `constructor` is only ever an own key. */
+const ownClone = (value: unknown): Raw =>
+  JSON.parse(JSON.stringify(value), (_key, v) =>
+    v && typeof v === 'object' && !Array.isArray(v) ? Object.assign(Object.create(null), v) : v,
+  );
+
 export const isLegacyDiagram = (input: Raw) => Array.isArray(input?.views);
 
-const validId = (id: unknown): id is string =>
-  typeof id === 'string' && !!id.trim() && !['__proto__', 'constructor', 'prototype'].includes(id);
+const validId = (id: unknown): id is string => typeof id === 'string' && !!id.trim();
 
 /**
  * Validate a diagram from any source and return a complete, canonical copy.
@@ -145,7 +162,7 @@ export function normalize(input: unknown): Diagram {
   const raw = input as Raw;
   if (raw.schemaVersion !== undefined && ![1, 2].includes(raw.schemaVersion))
     throw Error('Unsupported diagram version.');
-  const data = migrateLegacy(clone(raw));
+  const data = migrateLegacy(ownClone(raw));
   const out = emptyDiagram(typeof data.title === 'string' ? data.title : 'Untitled diagram');
   if (!data.graph || !Array.isArray(data.graph.nodes) || !Array.isArray(data.graph.edges))
     throw Error('Expected graph.nodes and graph.edges arrays.');

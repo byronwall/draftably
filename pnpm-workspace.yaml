@@ -4,3 +4,6 @@ packages:
 allowBuilds:
   esbuild: true
   workerd: true
+
+patchedDependencies:
+  solid-js@1.9.15: patches/solid-js@1.9.15.patch

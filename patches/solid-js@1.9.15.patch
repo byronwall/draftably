@@ -1,0 +1,452 @@
+diff --git a/store/dist/dev.cjs b/store/dist/dev.cjs
+index 004937f365efa2e2d19c4f9bdf5084a4bbd5a6a5..f462e424e5066f0e622326ace4bc7f7e7490e7a5 100644
+--- a/store/dist/dev.cjs
++++ b/store/dist/dev.cjs
+@@ -67,6 +67,7 @@ function unwrap(item, set = new Set()) {
+   }
+   return item;
+ }
++const ownKey = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+ function getNodes(target, symbol) {
+   let nodes = target[symbol];
+   if (!nodes) Object.defineProperty(target, symbol, {
+@@ -109,7 +110,7 @@ const proxyTraps$1 = {
+     const nodes = getNodes(target, $NODE);
+     const tracked = nodes[property];
+     let value = tracked ? tracked() : target[property];
+-    if (property === $NODE || property === $HAS || property === "__proto__") return value;
++    if (property === $NODE || property === $HAS || property === "__proto__" && !ownKey(target, property)) return value;
+     if (!tracked) {
+       const desc = Object.getOwnPropertyDescriptor(target, property);
+       if (solidJs.getListener() && (typeof value !== "function" || Object.prototype.hasOwnProperty.call(target, property)) && !(desc && desc.get)) value = getNode(nodes, property, value)();
+@@ -133,19 +134,17 @@ const proxyTraps$1 = {
+   getOwnPropertyDescriptor: proxyDescriptor$1
+ };
+ function setProperty(state, property, value, deleting = false) {
+-  if (property === "__proto__") {
+-    console.warn(`Refusing to set "__proto__" on a store.`);
+-    return;
+-  }
+-  if (!deleting && state[property] === value) return;
+-  const prev = state[property],
++  const inherited = isUnsafeKey(property) && !ownKey(state, property);
++  if (!deleting && !inherited && state[property] === value) return;
++  const prev = inherited ? undefined : state[property],
+     len = state.length;
+   DevHooks.onStoreNodeUpdate && DevHooks.onStoreNodeUpdate(state, property, value, prev);
+   if (value === undefined) {
+     delete state[property];
+     if (state[$HAS] && state[$HAS][property] && prev !== undefined) state[$HAS][property].$();
+   } else {
+-    state[property] = value;
++    if (property === "__proto__") Object.defineProperty(state, property, { value, writable: true, enumerable: true, configurable: true });
++    else state[property] = value;
+     if (state[$HAS] && state[$HAS][property] && prev === undefined) state[$HAS][property].$();
+   }
+   let nodes = getNodes(state, $NODE),
+@@ -161,7 +160,6 @@ function mergeStoreNode(state, value) {
+   const keys = Object.keys(value);
+   for (let i = 0; i < keys.length; i += 1) {
+     const key = keys[i];
+-    if (isUnsafeKey$1(key)) continue;
+     setProperty(state, key, value[key]);
+   }
+ }
+@@ -189,7 +187,7 @@ function updatePath(current, path, traversed = []) {
+     part = path.shift();
+     const partType = typeof part,
+       isArray = Array.isArray(current);
+-    if (partType === "string" && (part === "__proto__" || path.length > 1 && isUnsafeKey$1(part))) {
++    if (partType === "string" && path.length > 1 && isUnsafeKey$1(part) && !ownKey(current, part)) {
+       console.warn(`Refusing to traverse unsafe key "${part}" on a store.`);
+       return;
+     }
+@@ -217,7 +215,7 @@ function updatePath(current, path, traversed = []) {
+       updatePath(current[part], path, [part].concat(traversed));
+       return;
+     }
+-    prev = current[part];
++    prev = isUnsafeKey$1(part) && !ownKey(current, part) ? undefined : current[part];
+     traversed = [part].concat(traversed);
+   }
+   let value = path[0];
+@@ -268,7 +266,7 @@ const proxyTraps = {
+     const nodes = getNodes(target, $NODE);
+     const tracked = nodes[property];
+     let value = tracked ? tracked() : target[property];
+-    if (property === $NODE || property === $HAS || property === "__proto__") return value;
++    if (property === $NODE || property === $HAS || property === "__proto__" && !ownKey(target, property)) return value;
+     if (!tracked) {
+       const desc = Object.getOwnPropertyDescriptor(target, property);
+       const isFunction = typeof value === "function";
+@@ -354,8 +352,7 @@ function isUnsafeKey(property) {
+   return property === "__proto__" || property === "constructor" || property === "prototype";
+ }
+ function applyState(target, parent, property, merge, key) {
+-  if (isUnsafeKey(property)) return;
+-  const previous = parent[property];
++  const previous = isUnsafeKey(property) && !ownKey(parent, property) ? undefined : parent[property];
+   if (target === previous) return;
+   const isArray = Array.isArray(target);
+   if (property !== $ROOT && (!isWrappable(target) || !isWrappable(previous) || isArray !== Array.isArray(previous) || key && target[key] !== previous[key])) {
+@@ -416,12 +413,11 @@ function applyState(target, parent, property, merge, key) {
+   }
+   const targetKeys = Object.keys(target);
+   for (let i = 0, len = targetKeys.length; i < len; i++) {
+-    if (isUnsafeKey(targetKeys[i])) continue;
+     applyState(target[targetKeys[i]], previous, targetKeys[i], merge, key);
+   }
+   const previousKeys = Object.keys(previous);
+   for (let i = 0, len = previousKeys.length; i < len; i++) {
+-    if (target[previousKeys[i]] === undefined) setProperty(previous, previousKeys[i], undefined);
++    if (!ownKey(target, previousKeys[i]) || target[previousKeys[i]] === undefined) setProperty(previous, previousKeys[i], undefined);
+   }
+ }
+ function reconcile(value, options = {}) {
+@@ -443,7 +439,7 @@ const setterTraps = {
+   get(target, property) {
+     if (property === $RAW) return target;
+     const value = target[property];
+-    if (property === solidJs.$PROXY || property === solidJs.$TRACK || property === $NODE || property === $HAS || property === "__proto__") return value;
++    if (property === solidJs.$PROXY || property === solidJs.$TRACK || property === $NODE || property === $HAS || property === "__proto__" && !ownKey(target, property)) return value;
+     let proxy;
+     return isWrappable(value) ? producers.get(value) || (producers.set(value, proxy = new Proxy(value, setterTraps)), proxy) : value;
+   },
+diff --git a/store/dist/dev.js b/store/dist/dev.js
+index 4a6b7210f407ff70582d8bc81a125c2f00b77a55..4dae363f8cbea13747599684d27d5c8fe14c373e 100644
+--- a/store/dist/dev.js
++++ b/store/dist/dev.js
+@@ -65,6 +65,7 @@ function unwrap(item, set = new Set()) {
+   }
+   return item;
+ }
++const ownKey = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+ function getNodes(target, symbol) {
+   let nodes = target[symbol];
+   if (!nodes) Object.defineProperty(target, symbol, {
+@@ -107,7 +108,7 @@ const proxyTraps$1 = {
+     const nodes = getNodes(target, $NODE);
+     const tracked = nodes[property];
+     let value = tracked ? tracked() : target[property];
+-    if (property === $NODE || property === $HAS || property === "__proto__") return value;
++    if (property === $NODE || property === $HAS || property === "__proto__" && !ownKey(target, property)) return value;
+     if (!tracked) {
+       const desc = Object.getOwnPropertyDescriptor(target, property);
+       if (getListener() && (typeof value !== "function" || Object.prototype.hasOwnProperty.call(target, property)) && !(desc && desc.get)) value = getNode(nodes, property, value)();
+@@ -131,19 +132,17 @@ const proxyTraps$1 = {
+   getOwnPropertyDescriptor: proxyDescriptor$1
+ };
+ function setProperty(state, property, value, deleting = false) {
+-  if (property === "__proto__") {
+-    console.warn(`Refusing to set "__proto__" on a store.`);
+-    return;
+-  }
+-  if (!deleting && state[property] === value) return;
+-  const prev = state[property],
++  const inherited = isUnsafeKey(property) && !ownKey(state, property);
++  if (!deleting && !inherited && state[property] === value) return;
++  const prev = inherited ? undefined : state[property],
+     len = state.length;
+   DevHooks.onStoreNodeUpdate && DevHooks.onStoreNodeUpdate(state, property, value, prev);
+   if (value === undefined) {
+     delete state[property];
+     if (state[$HAS] && state[$HAS][property] && prev !== undefined) state[$HAS][property].$();
+   } else {
+-    state[property] = value;
++    if (property === "__proto__") Object.defineProperty(state, property, { value, writable: true, enumerable: true, configurable: true });
++    else state[property] = value;
+     if (state[$HAS] && state[$HAS][property] && prev === undefined) state[$HAS][property].$();
+   }
+   let nodes = getNodes(state, $NODE),
+@@ -159,7 +158,6 @@ function mergeStoreNode(state, value) {
+   const keys = Object.keys(value);
+   for (let i = 0; i < keys.length; i += 1) {
+     const key = keys[i];
+-    if (isUnsafeKey$1(key)) continue;
+     setProperty(state, key, value[key]);
+   }
+ }
+@@ -187,7 +185,7 @@ function updatePath(current, path, traversed = []) {
+     part = path.shift();
+     const partType = typeof part,
+       isArray = Array.isArray(current);
+-    if (partType === "string" && (part === "__proto__" || path.length > 1 && isUnsafeKey$1(part))) {
++    if (partType === "string" && path.length > 1 && isUnsafeKey$1(part) && !ownKey(current, part)) {
+       console.warn(`Refusing to traverse unsafe key "${part}" on a store.`);
+       return;
+     }
+@@ -215,7 +213,7 @@ function updatePath(current, path, traversed = []) {
+       updatePath(current[part], path, [part].concat(traversed));
+       return;
+     }
+-    prev = current[part];
++    prev = isUnsafeKey$1(part) && !ownKey(current, part) ? undefined : current[part];
+     traversed = [part].concat(traversed);
+   }
+   let value = path[0];
+@@ -266,7 +264,7 @@ const proxyTraps = {
+     const nodes = getNodes(target, $NODE);
+     const tracked = nodes[property];
+     let value = tracked ? tracked() : target[property];
+-    if (property === $NODE || property === $HAS || property === "__proto__") return value;
++    if (property === $NODE || property === $HAS || property === "__proto__" && !ownKey(target, property)) return value;
+     if (!tracked) {
+       const desc = Object.getOwnPropertyDescriptor(target, property);
+       const isFunction = typeof value === "function";
+@@ -352,8 +350,7 @@ function isUnsafeKey(property) {
+   return property === "__proto__" || property === "constructor" || property === "prototype";
+ }
+ function applyState(target, parent, property, merge, key) {
+-  if (isUnsafeKey(property)) return;
+-  const previous = parent[property];
++  const previous = isUnsafeKey(property) && !ownKey(parent, property) ? undefined : parent[property];
+   if (target === previous) return;
+   const isArray = Array.isArray(target);
+   if (property !== $ROOT && (!isWrappable(target) || !isWrappable(previous) || isArray !== Array.isArray(previous) || key && target[key] !== previous[key])) {
+@@ -414,12 +411,11 @@ function applyState(target, parent, property, merge, key) {
+   }
+   const targetKeys = Object.keys(target);
+   for (let i = 0, len = targetKeys.length; i < len; i++) {
+-    if (isUnsafeKey(targetKeys[i])) continue;
+     applyState(target[targetKeys[i]], previous, targetKeys[i], merge, key);
+   }
+   const previousKeys = Object.keys(previous);
+   for (let i = 0, len = previousKeys.length; i < len; i++) {
+-    if (target[previousKeys[i]] === undefined) setProperty(previous, previousKeys[i], undefined);
++    if (!ownKey(target, previousKeys[i]) || target[previousKeys[i]] === undefined) setProperty(previous, previousKeys[i], undefined);
+   }
+ }
+ function reconcile(value, options = {}) {
+@@ -441,7 +437,7 @@ const setterTraps = {
+   get(target, property) {
+     if (property === $RAW) return target;
+     const value = target[property];
+-    if (property === $PROXY || property === $TRACK || property === $NODE || property === $HAS || property === "__proto__") return value;
++    if (property === $PROXY || property === $TRACK || property === $NODE || property === $HAS || property === "__proto__" && !ownKey(target, property)) return value;
+     let proxy;
+     return isWrappable(value) ? producers.get(value) || (producers.set(value, proxy = new Proxy(value, setterTraps)), proxy) : value;
+   },
+diff --git a/store/dist/store.cjs b/store/dist/store.cjs
+index 5585b03a5d0405aed94203e8d994fb48313308da..0762e680e2f7f2df44e40fd9294952bd8bb62c97 100644
+--- a/store/dist/store.cjs
++++ b/store/dist/store.cjs
+@@ -64,6 +64,7 @@ function unwrap(item, set = new Set()) {
+   }
+   return item;
+ }
++const ownKey = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+ function getNodes(target, symbol) {
+   let nodes = target[symbol];
+   if (!nodes) Object.defineProperty(target, symbol, {
+@@ -106,7 +107,7 @@ const proxyTraps$1 = {
+     const nodes = getNodes(target, $NODE);
+     const tracked = nodes[property];
+     let value = tracked ? tracked() : target[property];
+-    if (property === $NODE || property === $HAS || property === "__proto__") return value;
++    if (property === $NODE || property === $HAS || property === "__proto__" && !ownKey(target, property)) return value;
+     if (!tracked) {
+       const desc = Object.getOwnPropertyDescriptor(target, property);
+       if (solidJs.getListener() && (typeof value !== "function" || Object.prototype.hasOwnProperty.call(target, property)) && !(desc && desc.get)) value = getNode(nodes, property, value)();
+@@ -128,17 +129,16 @@ const proxyTraps$1 = {
+   getOwnPropertyDescriptor: proxyDescriptor$1
+ };
+ function setProperty(state, property, value, deleting = false) {
+-  if (property === "__proto__") {
+-    return;
+-  }
+-  if (!deleting && state[property] === value) return;
+-  const prev = state[property],
++  const inherited = isUnsafeKey(property) && !ownKey(state, property);
++  if (!deleting && !inherited && state[property] === value) return;
++  const prev = inherited ? undefined : state[property],
+     len = state.length;
+   if (value === undefined) {
+     delete state[property];
+     if (state[$HAS] && state[$HAS][property] && prev !== undefined) state[$HAS][property].$();
+   } else {
+-    state[property] = value;
++    if (property === "__proto__") Object.defineProperty(state, property, { value, writable: true, enumerable: true, configurable: true });
++    else state[property] = value;
+     if (state[$HAS] && state[$HAS][property] && prev === undefined) state[$HAS][property].$();
+   }
+   let nodes = getNodes(state, $NODE),
+@@ -154,7 +154,6 @@ function mergeStoreNode(state, value) {
+   const keys = Object.keys(value);
+   for (let i = 0; i < keys.length; i += 1) {
+     const key = keys[i];
+-    if (isUnsafeKey$1(key)) continue;
+     setProperty(state, key, value[key]);
+   }
+ }
+@@ -182,7 +181,7 @@ function updatePath(current, path, traversed = []) {
+     part = path.shift();
+     const partType = typeof part,
+       isArray = Array.isArray(current);
+-    if (partType === "string" && (part === "__proto__" || path.length > 1 && isUnsafeKey$1(part))) {
++    if (partType === "string" && path.length > 1 && isUnsafeKey$1(part) && !ownKey(current, part)) {
+       return;
+     }
+     if (Array.isArray(part)) {
+@@ -209,7 +208,7 @@ function updatePath(current, path, traversed = []) {
+       updatePath(current[part], path, [part].concat(traversed));
+       return;
+     }
+-    prev = current[part];
++    prev = isUnsafeKey$1(part) && !ownKey(current, part) ? undefined : current[part];
+     traversed = [part].concat(traversed);
+   }
+   let value = path[0];
+@@ -255,7 +254,7 @@ const proxyTraps = {
+     const nodes = getNodes(target, $NODE);
+     const tracked = nodes[property];
+     let value = tracked ? tracked() : target[property];
+-    if (property === $NODE || property === $HAS || property === "__proto__") return value;
++    if (property === $NODE || property === $HAS || property === "__proto__" && !ownKey(target, property)) return value;
+     if (!tracked) {
+       const desc = Object.getOwnPropertyDescriptor(target, property);
+       const isFunction = typeof value === "function";
+@@ -336,8 +335,7 @@ function isUnsafeKey(property) {
+   return property === "__proto__" || property === "constructor" || property === "prototype";
+ }
+ function applyState(target, parent, property, merge, key) {
+-  if (isUnsafeKey(property)) return;
+-  const previous = parent[property];
++  const previous = isUnsafeKey(property) && !ownKey(parent, property) ? undefined : parent[property];
+   if (target === previous) return;
+   const isArray = Array.isArray(target);
+   if (property !== $ROOT && (!isWrappable(target) || !isWrappable(previous) || isArray !== Array.isArray(previous) || key && target[key] !== previous[key])) {
+@@ -398,12 +396,11 @@ function applyState(target, parent, property, merge, key) {
+   }
+   const targetKeys = Object.keys(target);
+   for (let i = 0, len = targetKeys.length; i < len; i++) {
+-    if (isUnsafeKey(targetKeys[i])) continue;
+     applyState(target[targetKeys[i]], previous, targetKeys[i], merge, key);
+   }
+   const previousKeys = Object.keys(previous);
+   for (let i = 0, len = previousKeys.length; i < len; i++) {
+-    if (target[previousKeys[i]] === undefined) setProperty(previous, previousKeys[i], undefined);
++    if (!ownKey(target, previousKeys[i]) || target[previousKeys[i]] === undefined) setProperty(previous, previousKeys[i], undefined);
+   }
+ }
+ function reconcile(value, options = {}) {
+@@ -425,7 +422,7 @@ const setterTraps = {
+   get(target, property) {
+     if (property === $RAW) return target;
+     const value = target[property];
+-    if (property === solidJs.$PROXY || property === solidJs.$TRACK || property === $NODE || property === $HAS || property === "__proto__") return value;
++    if (property === solidJs.$PROXY || property === solidJs.$TRACK || property === $NODE || property === $HAS || property === "__proto__" && !ownKey(target, property)) return value;
+     let proxy;
+     return isWrappable(value) ? producers.get(value) || (producers.set(value, proxy = new Proxy(value, setterTraps)), proxy) : value;
+   },
+diff --git a/store/dist/store.js b/store/dist/store.js
+index 411a0ea286b54fc3ce1de5f6a06d0cbad186f897..3f5c2c85513fd0953eee8474dfeec9251cd4603d 100644
+--- a/store/dist/store.js
++++ b/store/dist/store.js
+@@ -62,6 +62,7 @@ function unwrap(item, set = new Set()) {
+   }
+   return item;
+ }
++const ownKey = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+ function getNodes(target, symbol) {
+   let nodes = target[symbol];
+   if (!nodes) Object.defineProperty(target, symbol, {
+@@ -104,7 +105,7 @@ const proxyTraps$1 = {
+     const nodes = getNodes(target, $NODE);
+     const tracked = nodes[property];
+     let value = tracked ? tracked() : target[property];
+-    if (property === $NODE || property === $HAS || property === "__proto__") return value;
++    if (property === $NODE || property === $HAS || property === "__proto__" && !ownKey(target, property)) return value;
+     if (!tracked) {
+       const desc = Object.getOwnPropertyDescriptor(target, property);
+       if (getListener() && (typeof value !== "function" || Object.prototype.hasOwnProperty.call(target, property)) && !(desc && desc.get)) value = getNode(nodes, property, value)();
+@@ -126,17 +127,16 @@ const proxyTraps$1 = {
+   getOwnPropertyDescriptor: proxyDescriptor$1
+ };
+ function setProperty(state, property, value, deleting = false) {
+-  if (property === "__proto__") {
+-    return;
+-  }
+-  if (!deleting && state[property] === value) return;
+-  const prev = state[property],
++  const inherited = isUnsafeKey(property) && !ownKey(state, property);
++  if (!deleting && !inherited && state[property] === value) return;
++  const prev = inherited ? undefined : state[property],
+     len = state.length;
+   if (value === undefined) {
+     delete state[property];
+     if (state[$HAS] && state[$HAS][property] && prev !== undefined) state[$HAS][property].$();
+   } else {
+-    state[property] = value;
++    if (property === "__proto__") Object.defineProperty(state, property, { value, writable: true, enumerable: true, configurable: true });
++    else state[property] = value;
+     if (state[$HAS] && state[$HAS][property] && prev === undefined) state[$HAS][property].$();
+   }
+   let nodes = getNodes(state, $NODE),
+@@ -152,7 +152,6 @@ function mergeStoreNode(state, value) {
+   const keys = Object.keys(value);
+   for (let i = 0; i < keys.length; i += 1) {
+     const key = keys[i];
+-    if (isUnsafeKey$1(key)) continue;
+     setProperty(state, key, value[key]);
+   }
+ }
+@@ -180,7 +179,7 @@ function updatePath(current, path, traversed = []) {
+     part = path.shift();
+     const partType = typeof part,
+       isArray = Array.isArray(current);
+-    if (partType === "string" && (part === "__proto__" || path.length > 1 && isUnsafeKey$1(part))) {
++    if (partType === "string" && path.length > 1 && isUnsafeKey$1(part) && !ownKey(current, part)) {
+       return;
+     }
+     if (Array.isArray(part)) {
+@@ -207,7 +206,7 @@ function updatePath(current, path, traversed = []) {
+       updatePath(current[part], path, [part].concat(traversed));
+       return;
+     }
+-    prev = current[part];
++    prev = isUnsafeKey$1(part) && !ownKey(current, part) ? undefined : current[part];
+     traversed = [part].concat(traversed);
+   }
+   let value = path[0];
+@@ -253,7 +252,7 @@ const proxyTraps = {
+     const nodes = getNodes(target, $NODE);
+     const tracked = nodes[property];
+     let value = tracked ? tracked() : target[property];
+-    if (property === $NODE || property === $HAS || property === "__proto__") return value;
++    if (property === $NODE || property === $HAS || property === "__proto__" && !ownKey(target, property)) return value;
+     if (!tracked) {
+       const desc = Object.getOwnPropertyDescriptor(target, property);
+       const isFunction = typeof value === "function";
+@@ -334,8 +333,7 @@ function isUnsafeKey(property) {
+   return property === "__proto__" || property === "constructor" || property === "prototype";
+ }
+ function applyState(target, parent, property, merge, key) {
+-  if (isUnsafeKey(property)) return;
+-  const previous = parent[property];
++  const previous = isUnsafeKey(property) && !ownKey(parent, property) ? undefined : parent[property];
+   if (target === previous) return;
+   const isArray = Array.isArray(target);
+   if (property !== $ROOT && (!isWrappable(target) || !isWrappable(previous) || isArray !== Array.isArray(previous) || key && target[key] !== previous[key])) {
+@@ -396,12 +394,11 @@ function applyState(target, parent, property, merge, key) {
+   }
+   const targetKeys = Object.keys(target);
+   for (let i = 0, len = targetKeys.length; i < len; i++) {
+-    if (isUnsafeKey(targetKeys[i])) continue;
+     applyState(target[targetKeys[i]], previous, targetKeys[i], merge, key);
+   }
+   const previousKeys = Object.keys(previous);
+   for (let i = 0, len = previousKeys.length; i < len; i++) {
+-    if (target[previousKeys[i]] === undefined) setProperty(previous, previousKeys[i], undefined);
++    if (!ownKey(target, previousKeys[i]) || target[previousKeys[i]] === undefined) setProperty(previous, previousKeys[i], undefined);
+   }
+ }
+ function reconcile(value, options = {}) {
+@@ -423,7 +420,7 @@ const setterTraps = {
+   get(target, property) {
+     if (property === $RAW) return target;
+     const value = target[property];
+-    if (property === $PROXY || property === $TRACK || property === $NODE || property === $HAS || property === "__proto__") return value;
++    if (property === $PROXY || property === $TRACK || property === $NODE || property === $HAS || property === "__proto__" && !ownKey(target, property)) return value;
+     let proxy;
+     return isWrappable(value) ? producers.get(value) || (producers.set(value, proxy = new Proxy(value, setterTraps)), proxy) : value;
+   },
