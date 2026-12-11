@@ -306,6 +306,73 @@ describe('a swimlane skip past another card', () => {
     expect(feeder.points.at(-1)).toEqual({ x: c.x + c.w / 2, y: c.y });
   });
 
+  // With direction=auto the router has no reading direction, so the skip keeps its track and
+  // the feeder its route inside the lanes (#826).
+  it('keeps a labelled feeder inside the lanes with direction=auto', async () => {
+    const out = await renderSvg(
+      [
+        'diagram "Submission" version=1',
+        'group u "Intake"',
+        'group v "External service review and approval desk"',
+        'group w "Archive"',
+        'node a "Customer" in=u',
+        'node b "Triage" in=u',
+        ...['c Clarify', 'd Escalate', 'f Resolve', 'g Record'].map(s => {
+          const [id, name] = s.split(' ');
+          return `node ${id} "${name}" in=v`;
+        }),
+        'node e "Approve?" in=v shape=diamond',
+        'node h "Archive record" in=w',
+        ...['ab', 'cd', 'de', 'ef', 'fg', 'eg', 'gh'].map(id => `edge ${id} ${id[0]} -> ${id[1]}`),
+        'edge ae a -> e "Confirm approval before sending the record"',
+        'layout root lanes',
+      ].join('\n'),
+    );
+    expect(out.ok).toBe(true);
+    const g = out.ok ? out.value.geometry! : undefined;
+    const lanes = Object.values(g?.groups ?? {});
+    for (const p of g!.edges.ae.points) {
+      expect(p.x).toBeGreaterThanOrEqual(Math.min(...lanes.map(l => l.x)));
+      expect(p.x).toBeLessThanOrEqual(Math.max(...lanes.map(l => l.x + l.width)));
+      expect(p.y).toBeGreaterThanOrEqual(Math.min(...lanes.map(l => l.y)));
+      expect(p.y).toBeLessThanOrEqual(Math.max(...lanes.map(l => l.y + l.height)));
+    }
+  });
+
+  // A chain that starts at a decision handing up keeps every line inside the lanes when the card it
+  // hands up to is wider (#825). At width 330 the leg leaves the lanes on main too.
+  it.each([undefined, 220])(
+    'keeps a decision-first chain inside the lanes (card width %s)',
+    async width => {
+      const out = await renderSvg(
+        [
+          'diagram "C" version=1',
+          'group y "Service"',
+          'group x "Customer"',
+          'node a "Open ticket" in=x shape=diamond',
+          'node b "Check address" in=y',
+          'node c "Need approval?" in=x',
+          'node d "Receive reply" in=y',
+          'edge e0 a -> b "yes"',
+          'edge e1 b -> c',
+          'edge e2 c -> d "yes"',
+          'layout root lanes',
+          ...(width ? [`size b width=${width}`] : []),
+        ].join('\n'),
+      );
+      expect(out.ok).toBe(true);
+      const g = out.ok ? out.value.geometry! : undefined;
+      const lanes = Object.values(g?.groups ?? {});
+      for (const e of Object.values(g!.edges))
+        for (const p of e.points) {
+          expect(p.x).toBeGreaterThanOrEqual(Math.min(...lanes.map(l => l.x)));
+          expect(p.x).toBeLessThanOrEqual(Math.max(...lanes.map(l => l.x + l.width)));
+          expect(p.y).toBeGreaterThanOrEqual(Math.min(...lanes.map(l => l.y)));
+          expect(p.y).toBeLessThanOrEqual(Math.max(...lanes.map(l => l.y + l.height)));
+        }
+    },
+  );
+
   it.each(['right', 'down'])('gives overlapping skips their own tracks (direction=%s)', dir => {
     const scene = checkSource(
       [
