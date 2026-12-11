@@ -85,7 +85,9 @@ async function listPage(env: ReportEnv, url: URL) {
         .map(
           r =>
             `<tr><td><a class="label" href="${ROOT}/${r.id}">${esc(clip(r.note.trim(), 90)) || 'No note'}</a>${
-              r.cause ? `<span class="sub">${esc(titles.get(r.cause) ?? r.cause)}</span>` : ''
+              r.causes.length
+                ? `<span class="sub">${r.causes.map(c => esc(titles.get(c) ?? c)).join(' · ')}</span>`
+                : ''
             }</td><td class="made">${r.marks}</td><td class="made">${esc(r.version)}</td><td>${STATE[r.state]}</td><td class="nowrap">${when(r.created)}</td></tr>`,
         )
         .join('')}</table>`
@@ -131,10 +133,12 @@ async function reportPage(env: ReportEnv, id: string) {
     'image' in drawn
       ? `<div class="drawing"><img src="data:image/svg+xml;charset=utf-8,${encodeURIComponent(drawn.image as string)}" alt="The reported diagram with the sender's marks, and dashed blue where the sender saw things elsewhere"></div>`
       : `<p class="note error">Version ${esc(r.drawn_with)} does not draw this source: ${esc(drawn.error)}</p>`;
-  const cause = r.cause
-    ? `<dt>Cause</dt><dd><a href="${listUrl({ cause: r.cause })}">${esc(r.cause_title ?? r.cause)}</a> · ${STATE[r.cause_state!]}</dd>
-${r.issue_url ? `<dt>Issue</dt><dd>${issueLink(r.issue_url)}</dd>` : ''}`
-    : '';
+  const cause = r.causes
+    .map(
+      c => `<dt>Cause</dt><dd><a href="${listUrl({ cause: c.id })}">${esc(c.title)}</a> · ${STATE[c.state]}</dd>
+${c.issue_url ? `<dt>Issue</dt><dd>${issueLink(c.issue_url)}</dd>` : ''}`,
+    )
+    .join('');
   return frame(
     `Report ${r.id}`,
     `<div class="page-head"><div><h1>Report ${esc(r.id)}</h1>

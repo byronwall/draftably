@@ -68,7 +68,6 @@ group reports "reports" color=violet <<T
   layout   text  nn
   ip_hash  text  nn
   state    text  nn
-  cause    text  fk -> causes.id
 T
 layout reports table
 
@@ -79,6 +78,12 @@ group causes "causes" color=violet <<T
   state      text  nn
 T
 layout causes table
+
+group report_causes "report_causes" color=violet <<T
+  report  text  pk fk -> reports.id
+  cause   text  pk fk -> causes.id
+T
+layout report_causes table
 
 legend violet "Diagram reports: garbled source, grouped by cause"
 legend blue "Balance: monthly grant plus bought credits"
