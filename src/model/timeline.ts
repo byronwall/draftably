@@ -248,8 +248,13 @@ export function markSvg(look: ResolvedAppearance, m: TimelineMark, backdrop?: st
   return m.id ? `<g data-id="${escText(m.id)}" data-kind="edge">${out}</g>` : out;
 }
 
-function shapeSvg(look: ResolvedAppearance, m: TimelineMark, backdrop?: string): string {
-  const c = timelineColor(look, m.ink, backdrop);
+function shapeSvg(
+  look: ResolvedAppearance,
+  m: TimelineMark,
+  backdrop?: string,
+  paint?: string,
+): string {
+  const c = paint ?? timelineColor(look, m.ink, backdrop);
   switch (m.k) {
     case 'line':
       return `<line x1="${m.x1}" y1="${m.y1}" x2="${m.x2}" y2="${m.y2}" stroke="${c}" stroke-width="${m.w}"${m.dash ? ` stroke-dasharray="${m.dash}"` : ''}${m.round ? ' stroke-linecap="round"' : ''}/>`;
@@ -270,9 +275,9 @@ function shapeSvg(look: ResolvedAppearance, m: TimelineMark, backdrop?: string):
 
 /**
  * The whole timeline as SVG, with a transparent hit area over each row, so a click anywhere on a
- * row (its title, its bar) reaches that row. `hit` wraps each area, for example in a link. A link
- * between rows gets a wider transparent copy of its stroke above them, so a click on the link
- * reaches the link and not the row it crosses.
+ * row (its title, its bar) reaches that row. `hit` wraps each area, for example in a link. Each
+ * mark of a link between rows (its line, arrowhead and label) gets a transparent copy above them,
+ * its line a wider one, so a click on the link reaches the link and not the row it crosses.
  */
 export function timelineSvg(
   look: ResolvedAppearance,
@@ -298,7 +303,7 @@ export function timelineSvg(
       if (m.k === 'line')
         return [`<line ${at} x1="${m.x1}" y1="${m.y1}" x2="${m.x2}" y2="${m.y2}" ${stroke}/>`];
       if (m.k === 'path' && m.stroke) return [`<path ${at} d="${m.d}" ${stroke}/>`];
-      return [];
+      return [`<g ${at}>${shapeSvg(look, m, backdrop, 'transparent')}</g>`];
     }),
     '</g>',
   ].join('\n');
