@@ -322,6 +322,26 @@ node d "D" in=g
 node e "E" in=g
 `;
 
+  it('orders a group wider than its siblings dragged past one in a column', () => {
+    const column = `layout g column
+group g "G"
+group w "Wide" in=g
+node w1 "One" in=w
+node w2 "Two" in=w
+node w3 "Three" in=w
+layout w row
+node a "A" in=g
+node b "B" in=g
+`;
+    // The wide group's middle lands just past a's middle: the column reads a w b.
+    const { text } = edit(column, 'Move objects', ['w'], d => {
+      const { a, w } = d.layout.nodes;
+      edits.moveObject(d, 'w', 0, a.y + a.h / 2 - (w.y + w.h / 2) + 4);
+    });
+    expect(text).toMatch(/^order g a w b$/m);
+    expect(hints(text)).toEqual([]);
+  });
+
   it('orders two boxes dragged together past a sibling in one pass', () => {
     // The pair's middle lands just past c's middle: the row reads c a b d e.
     const { text, scene } = edit(row, 'Move objects', ['a', 'b'], d => {
