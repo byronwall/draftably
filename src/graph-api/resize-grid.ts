@@ -12,10 +12,20 @@ export function createGrid(ctx: Context) {
   const axis = (horizontal: boolean) => {
     const pos = horizontal ? 'x' : 'y',
       size = horizontal ? 'w' : 'h';
-    const coordinates = new Set<number>();
-    const add = (v: number) => coordinates.add(round(v));
+    // Kept sorted, so a spare line checks only its two neighbours, not every line (#753).
+    const coordinates: number[] = [];
+    const add = (v: number) => {
+      const r = round(v),
+        i = below(coordinates, r);
+      if (coordinates[i] !== r) coordinates.splice(i, 0, r);
+    };
     const spare = (v: number) => {
-      if (![...coordinates].some(c => Math.abs(c - v) < gap * 0.4)) add(v);
+      const i = below(coordinates, v);
+      if (
+        !(i > 0 && v - coordinates[i - 1] < gap * 0.4) &&
+        !(i < coordinates.length && coordinates[i] - v < gap * 0.4)
+      )
+        add(v);
     };
     for (const r of state.routes)
       for (const p of [r.points[0], r.points.at(-1)!]) if (!horizontal) add(p[pos]);
@@ -26,7 +36,7 @@ export function createGrid(ctx: Context) {
     for (const [face, sign] of faces) add(face + sign * clearance);
     for (const [face, sign] of faces) spare(face + sign * s.standoff);
     for (let k = 1; k <= 7; k++) for (const [face, sign] of faces) spare(face + sign * k * gap);
-    return [...coordinates].sort((a, b) => a - b);
+    return coordinates;
   };
   const X = axis(true),
     Y = axis(false),
@@ -36,23 +46,39 @@ export function createGrid(ctx: Context) {
   if (count > 120000) return;
   const H = new Float64Array(count),
     V = new Float64Array(count);
-  const boxes = ctx.obsFor(ctx.edges[0]);
-  for (let j = 0; j < ny; j++)
+  // Block the arcs inside each card. Each card marks only the grid lines it spans, so the
+  // setup does not test every arc against every card (#753).
+  for (const r of ctx.obsFor(ctx.edges[0])) {
+    const x0 = atMost(X, r.x),
+      x1 = below(X, r.x + r.w),
+      y0 = atMost(Y, r.y),
+      y1 = below(Y, r.y + r.h);
+    // A horizontal arc from X[i] on a grid line strictly inside the card's rows.
+    for (let j = y0; j < y1; j++)
+      for (let i = Math.max(0, x0 - 1); i < x1; i++) H[j * nx + i] = Infinity;
+    for (let i = x0; i < x1; i++)
+      for (let j = Math.max(0, y0 - 1); j < y1; j++) V[j * nx + i] = Infinity;
+  }
+  // A standoff band charges only grid lines within its own width of the card, so each row
+  // and column scores its arcs against those bands alone (#753).
+  const bands = (h: boolean, at: number) =>
+    ctx.near.filter(
+      r => at > (h ? r.y : r.x) - r.band && at < (h ? r.y + r.h : r.x + r.w) + r.band,
+    );
+  const columns = X.map(x => bands(false, x));
+  for (let j = 0; j < ny; j++) {
+    const row = bands(true, Y[j]);
     for (let i = 0; i < nx; i++) {
       const id = j * nx + i,
         x = X[i],
         y = Y[j],
         xx = X[i + 1],
         yy = Y[j + 1];
-      H[id] =
-        xx === undefined || boxes.some(r => y > r.y && y < r.y + r.h && xx > r.x && x < r.x + r.w)
-          ? Infinity
-          : xx - x + standoffRun(true, y, x, xx, ctx.near);
+      H[id] = xx === undefined || H[id] ? Infinity : xx - x + standoffRun(true, y, x, xx, row);
       V[id] =
-        yy === undefined || boxes.some(r => x > r.x && x < r.x + r.w && yy > r.y && y < r.y + r.h)
-          ? Infinity
-          : yy - y + standoffRun(false, x, y, yy, ctx.near);
+        yy === undefined || V[id] ? Infinity : yy - y + standoffRun(false, x, y, yy, columns[i]);
     }
+  }
   // Charge shared runs, parallel runs and crossings on each grid arc they reach.
   const occupied = new WeakMap<Point[], { indices: number[]; charges: number[] }>();
   const occupancy = (r: Route, f: number) => {

@@ -26,10 +26,19 @@ export function validPath(points: Point[], e: RouteEdge, fs: Side, ts: Side, obs
     const a = points[i - 1],
       b = points[i];
     if (Math.abs(a.x - b.x) > EPS && Math.abs(a.y - b.y) > EPS) return false;
-    const obstacles = obs.filter(
-      r => !(i === 1 && r.id === e.from) && !(i === points.length - 1 && r.id === e.to),
-    );
-    if (blocked(a, b, obstacles)) return false;
+    // The first run may leave its own box and the last enter its own: those boxes do not block
+    // them. Most runs are clear of every box, so the list is cut only for one that is not.
+    if (
+      blocked(a, b, obs) &&
+      blocked(
+        a,
+        b,
+        obs.filter(
+          r => !(i === 1 && r.id === e.from) && !(i === points.length - 1 && r.id === e.to),
+        ),
+      )
+    )
+      return false;
     if (i >= 2) {
       const c = points[i - 2];
       if ((b.x - a.x) * (a.x - c.x) + (b.y - a.y) * (a.y - c.y) < -EPS) return false;

@@ -1,7 +1,7 @@
 import { compactResize } from './compact-resize';
 import { finish } from '../engines/routing/compute';
 import { conflicts, crossesItself, parallelNear } from '../engines/routing/conflicts';
-import { BLOCKED_PENALTY, createContext } from '../engines/routing/context';
+import { createContext } from '../engines/routing/context';
 import { standoffCost } from '../engines/routing/cost';
 import { find } from '../engines/routing/find';
 import { cmp, compress, distance, EPS, lengthOf, round, same } from '../engines/routing/geometry';
@@ -161,17 +161,27 @@ export function resize(
   compact: boolean,
 ) {
   const ctx = createContext(input, options);
+  // A line clears the cards or not by its points alone: the move step and `accept` ask once.
+  const cleared = new WeakMap<Point[], boolean>(),
+    isClear = (r: Route) => {
+      let v = cleared.get(r.points);
+      if (v === undefined) cleared.set(r.points, (v = clear(r)));
+      return v;
+    };
   const byId = (rs: Route[]) => rs.sort((a, b) => cmp(a.id, b.id));
   // No route can cost less: no conflicts, no standoff, and each line at its Manhattan length
   // with the fewest bends. A line with level ends needs two bends to reach another row.
-  // If any line is blocked, the objective starts at 1e8.
+  // If any line is blocked, the objective starts at 1e8. Points sit on a 0.01 grid, so a run
+  // within 0.01 of a standoff band is as far out as any route can put it (#753): a jog midway
+  // across a 39.99px gap is 19.99px from each card.
+  const near = ctx.near.map(r => ({ ...r, band: r.band - 0.01 }));
   const atBound = (routes: Route[]) => {
     const m = ctx.metrics(routes);
     return (
       !m.crossings &&
       !m.lanePairs &&
       !m.shared &&
-      ctx.total(routes) < BLOCKED_PENALTY &&
+      !m.blocked &&
       routes.every(r => {
         const a = r.points[0],
           b = r.points.at(-1)!;
@@ -180,14 +190,14 @@ export function resize(
           Math.abs(lengthOf(r.points) - distance(a, b)) < EPS
         );
       }) &&
-      routes.every(r => standoffCost(r.points, ctx.near) === 0)
+      routes.every(r => standoffCost(r.points, near) === 0)
     );
   };
   // The one acceptance step. `checked`: the drawing must tie or beat a fresh route unless it
   // reaches the lower bound.
   const accept = (routes: Route[], checked: boolean) => {
-    if (routes.some(r => r.blocked || !clear(r))) return;
-    if (atBound(routes) || !checked) return byId(routes);
+    if (routes.some(r => r.blocked || !isClear(r))) return;
+    if (!checked || atBound(routes)) return byId(routes);
     const baseline = fresh();
     // Strict mode can withhold even an engine-clear line when a rounded corner enters a card.
     if (baseline.some(r => r.blocked || !clear(r))) return;
@@ -215,6 +225,8 @@ export function resize(
   const move = columnMap(old.nodes, nodes, compact ? ctx.s.clearance : undefined);
   if (!move) return;
   const prior = new Map(old.routes.map(r => [r.id, r]));
+  // `resizeKey` admits no groups, children or frames, so every line sees the same cards.
+  const cards = ctx.obsFor(ctx.edges[0]);
   const missing = [];
   for (const e of ctx.edges) {
     const r = prior.get(e.id)!;
@@ -254,9 +266,9 @@ export function resize(
       !r.blocked &&
       same(a, ps[0]) &&
       same(b, ps.at(-1)!) &&
-      validPath(ps, e, r.fromSide, r.toSide, ctx.obsFor(e)) &&
+      validPath(ps, e, r.fromSide, r.toSide, cards) &&
       !crossesItself(ps) &&
-      clear(moved) &&
+      isClear(moved) &&
       (compact ||
         !corresponds ||
         (ps.every(
