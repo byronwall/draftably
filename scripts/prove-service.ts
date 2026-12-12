@@ -1208,6 +1208,27 @@ if (!remote) {
       `fence warning line with ${JSON.stringify(eol)}: ${JSON.stringify(got.diagnostics)}`,
     );
   }
+  // A Mermaid syntax error past frontmatter, inside a fence, names its line in the submission.
+  const lexical = [
+    'Notes',
+    '',
+    '```mermaid',
+    '---',
+    'title: T',
+    '---',
+    'flowchart LR',
+    'A --> B',
+    'A --> ]',
+    '```',
+    '',
+  ].join('\n');
+  const lexicalPost = await post(lexical, {}, '');
+  assert.equal(lexicalPost.status, 400);
+  assert.match(
+    await lexicalPost.text(),
+    /^error: Lexical error on line 9\./,
+    'a fenced Mermaid error names the submitted line',
+  );
   // A link the hosted renderer drops is named, from the renderer's own warnings.
   const hrefSrc = 'node a "A" href="src/parser.ts"\n';
   const linked = await (await post(hrefSrc)).json();
@@ -1276,6 +1297,7 @@ if (!remote) {
   console.log(
     `POST /link: the same id as GET; transport parity ${parity.join('; ')}; JSON by media type; ` +
       'a bad line comes back with its text; fence warnings name their line (LF and CRLF); ' +
+      'a Mermaid error past frontmatter in a fence names its submitted line; ' +
       'a dropped link is named; a repeat reads the stored notes, a dated source finds them again each UTC day.',
   );
 
