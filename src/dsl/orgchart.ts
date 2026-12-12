@@ -249,8 +249,8 @@ export function arrangeOrgchart(
     }
   for (const hs of runs.values())
     if (hs.length > 1) legs.stack = Math.max(legs.stack, 2 * Math.max(...hs) - shortest);
-  if (legs.indent !== gaps.indent || legs.rank !== gaps.rank || legs.stack !== gaps.stack)
-    at = whole(modes, legs);
+  // Every label widens the indent, so this places the chart again whenever a label needs room.
+  if (legs.indent !== gaps.indent) at = whole(modes, legs);
   // Move each member's slot onto its drawn box's center, and everything inside a group with it.
   const owner = (id: string | undefined): string | undefined =>
     id === undefined || by.has(id) ? id : owner(parent.get(id));

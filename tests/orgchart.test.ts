@@ -145,7 +145,22 @@ describe('layout … orgchart', () => {
           ),
         )
         .concat('layout root orgchart root=m leaves=row');
-    for (const lines of [source, stacked.join('\n'), single.join('\n'), row.join('\n')])
+    // One labeled leaf of five keeps the plain gap, as main kept it on its leg.
+    const lone = ['node m "CEO"']
+      .concat([1, 2, 3, 4, 5].map(i => `node d${i} "Director"`))
+      .concat(
+        [1, 2, 3, 4, 5].map(
+          i =>
+            `edge r${i} m -> d${i}` +
+            (i === 4
+              ? ' "Temporary appointment\\nOperations transition\\nUntil end of June\\nShared with Legal\\nRemote assignment"'
+              : ''),
+        ),
+      )
+      .concat('layout root orgchart root=m leaves=stack');
+    for (const lines of [source, stacked, single, row, lone].map(l =>
+      Array.isArray(l) ? l.join('\n') : l,
+    ))
       for (const r of (await routed(lines)).routes.filter(r => r.label)) {
         const box = r.label!,
           meets = r.points.some((p, k) => {
