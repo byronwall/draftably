@@ -1212,6 +1212,29 @@ if (!remote) {
   const hrefSrc = 'node a "A" href="src/parser.ts"\n';
   const linked = await (await post(hrefSrc)).json();
   assert.ok(linked.diagnostics.length, `no warning for a dropped link: ${JSON.stringify(linked)}`);
+  // Two dropped links read differently: each names its item, and Draftably source adds its line.
+  const blocked = async (src: string) =>
+    (
+      (await (await post(src)).json()).diagnostics as {
+        message: string;
+        line?: number;
+        text?: string;
+      }[]
+    ).filter(d => /blocked|omitted/.test(d.message));
+  const own = await blocked('node a "A" href="src/a.ts"\nnode b "B" href="src/b.ts"\n');
+  assert.deepEqual(
+    own.map(d => [d.line, d.text, d.message.replace(/^.*Item: /, '')]),
+    [
+      [1, 'node a "A" href="src/a.ts"', 'a.'],
+      [2, 'node b "B" href="src/b.ts"', 'b.'],
+    ],
+  );
+  const mer = await blocked('flowchart LR\nA --> B\nclick A "src/a.ts"\nclick B "src/b.ts"\n');
+  assert.equal(new Set(mer.map(d => d.message)).size, 2, JSON.stringify(mer));
+  assert.ok(
+    mer.every(d => !d.line && /Item: \w+\.$/.test(d.message)),
+    JSON.stringify(mer),
+  );
   // A repeat call reads the notes stored with the row; it draws nothing. A row stored before notes
   // were kept gets them once.
   sql(

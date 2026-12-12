@@ -67,6 +67,8 @@ class Option {
 export interface Note {
   message: string;
   line?: number;
+  /** The Mermaid ids of the items the warning is about, when it names them. */
+  ids?: string[];
 }
 
 /**
@@ -98,7 +100,11 @@ export async function fromMermaid(source: string, offset = 0) {
   }
   const notes: Note[] = result.diagnostics
     .filter(d => d.severity === 'warning')
-    .map(d => ({ message: d.message, ...(d.line ? { line: at(d.line) } : {}) }));
+    .map(d => ({
+      message: d.message,
+      ...(d.line ? { line: at(d.line) } : {}),
+      ...(d.foreignIds?.length ? { ids: d.foreignIds } : {}),
+    }));
   return { draft: result.nativeSource, warnings: notes.map(n => n.message), notes };
 }
 

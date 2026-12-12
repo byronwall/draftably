@@ -56,6 +56,9 @@ export interface Checked {
   diagnostics: Diagnostic[];
 }
 
+/** The items a warning is about, for the end of its message: the source may have several alike. */
+const item = (ids?: readonly string[]) => (ids?.length ? ` Item: ${ids.join(', ')}.` : '');
+
 /**
  * Check a diagram without drawing it: `/v1/validate`, the MCP tool and the notes on a new short
  * link. A line names the submitted text, so a Mermaid fence in Markdown counts the lines before
@@ -97,12 +100,14 @@ export async function checkDiagram(
   const own = r.opts.type === 'draftably';
   const said = (m: string) => (own ? m : `In the Draftably source converted from Mermaid: ${m}`);
   const seen = new Set(result.diagnostics.map(d => `${d.message}@${d.location?.line ?? ''}`));
-  const extra = rendered.filter(d => !seen.has(`${d.message}@${d.location?.line ?? ''}`));
+  const extra = rendered
+    .filter(d => !seen.has(`${d.message}@${d.location?.line ?? ''}`))
+    .map(d => ({ ...d, message: d.message + item(d.itemIds) }));
   return {
     valid: result.ok,
     type: r.opts.type,
     diagnostics: [
-      ...notes.map(n => ({ severity: 'warning', message: n.message, ...at(n.line) })),
+      ...notes.map(n => ({ severity: 'warning', message: n.message + item(n.ids), ...at(n.line) })),
       ...[...result.diagnostics, ...extra].map(d => ({
         severity: d.severity,
         message: said(d.message),
