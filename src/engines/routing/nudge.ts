@@ -1,7 +1,7 @@
-import { conflicts, crossesItself, parallelConflicts, parallelNear } from './conflicts.ts';
+import { conflicts, crossesItself, flatten, parallelConflicts, parallelNear } from './conflicts.ts';
 import type { Point } from './types.ts';
 import type { Context } from './context.ts';
-import { cost, costOf, standoffCost } from './cost.ts';
+import { costOf, standoffCost } from './cost.ts';
 import { clone, compress, distance, EPS, round, segments } from './geometry.ts';
 import { simplify, validPath } from './paths.ts';
 
@@ -22,10 +22,20 @@ export function nudge(ctx: Context) {
         if (route.blocked || e.cfg.waypoints?.length || state.fixedPlans.has(e.id)) continue;
         const used = state.routes.filter((_, j) => j !== ri),
           obs = obsFor(e);
-        if (!parallelConflicts(route.points, used, s.edgeGap).lanePairs) continue;
+        // `used` is this route's own list, never changed: it stays flattened for the checks below.
+        flatten(used);
+        const lanes = parallelConflicts(route.points, used, s.edgeGap);
+        if (!lanes.lanePairs) continue;
+        // `cost`, from the conflicts the checks below also need.
+        const before = conflicts(route.points, used);
         let best = route.points,
-          bestValue = cost(best, used, s, near);
-        const before = conflicts(best, used);
+          bestValue = costOf(
+            best,
+            s,
+            near.length ? standoffCost(best, near) : 0,
+            before,
+            lanes.laneDeficit,
+          );
         for (let i = 1; i < route.points.length - 2; i++) {
           const a = route.points[i],
             b = route.points[i + 1],

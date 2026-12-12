@@ -1,5 +1,5 @@
 import { conflicts, parallelConflicts, type Line } from './conflicts.ts';
-import { distance, EPS, lengthOf } from './geometry.ts';
+import { atMost, distance, EPS, lengthOf } from './geometry.ts';
 import type { NearBox, Point, RoutingSettings } from './types.ts';
 
 // Soft clearance: a run parallel to a box side inside `band` costs more the closer
@@ -74,6 +74,41 @@ export function standoffRun(h: boolean, at: number, lo: number, hi: number, near
     if (d < r.band) n += run * (1 - d / r.band) * (r.weight ?? 1);
   }
   return n * STANDOFF_WEIGHT;
+}
+/**
+ * `standoffRun` for every run between neighbouring values of sorted `along` on the line at `at`:
+ * adds to `out[i]` the cost of the run from `along[i]` to `along[i + 1]`, before
+ * `STANDOFF_WEIGHT`. Each run gets the terms `standoffRun` adds, box by box in the same order.
+ */
+export function standoffRuns(
+  h: boolean,
+  at: number,
+  along: number[],
+  near: NearBox[],
+  out: Float64Array,
+) {
+  const m = along.length - 1;
+  for (const r of near) {
+    const s0 = h ? r.y : r.x,
+      s1 = h ? r.y + r.h : r.x + r.w;
+    let d;
+    if (r.border) d = Math.min(Math.abs(at - s0), Math.abs(at - s1));
+    else if (at <= s0) d = s0 - at;
+    else if (at >= s1) d = at - s1;
+    else d = 0;
+    if (!(d < r.band)) continue;
+    const from = h ? r.x : r.y,
+      to = h ? r.x + r.w : r.y + r.h,
+      share = 1 - d / r.band,
+      weight = r.weight ?? 1;
+    // A run that ends at or before the box starts, or starts at or after it ends, has no length
+    // beside it.
+    for (let i = Math.max(0, atMost(along, from) - 1); i < m && along[i] < to; i++) {
+      const run = Math.min(along[i + 1], to) - Math.max(along[i], from);
+      if (run <= 1) continue;
+      out[i] += run * share * weight;
+    }
+  }
 }
 /** Adds the grid lines a standoff band out from each box to `xs` and `ys`. */
 export function standoffLines(near: NearBox[], xs: number[], ys: number[]) {

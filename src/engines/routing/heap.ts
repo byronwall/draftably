@@ -49,15 +49,18 @@ export class Heap {
       const key = keys[n],
         g = gs[n],
         f = fs[n];
-      let i = 0;
-      while (i * 2 + 1 < n) {
-        let j = i * 2 + 1;
-        if (j + 1 < n && fs[j + 1] < fs[j]) j++;
+      let i = 0,
+        j = 1;
+      while (j < n) {
+        // The smaller child, with no branch. Past the last child lies the entry being placed
+        // (`fs[n]` is `f`): when it is the smaller, the loop stops here, as it does without it.
+        j += +(fs[j + 1] < fs[j]);
         if (fs[j] >= f) break;
         keys[i] = keys[j];
         gs[i] = gs[j];
         fs[i] = fs[j];
         i = j;
+        j = i * 2 + 1;
       }
       keys[i] = key;
       gs[i] = g;

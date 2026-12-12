@@ -58,6 +58,32 @@ export function blockedRun(h: boolean, at: number, lo: number, hi: number, obs: 
       return true;
   return false;
 }
+/**
+ * `blockedRun` for every run between neighbouring values of sorted `along` on the line at `at`:
+ * sets `out[i]` to 1 when the run from `along[i]` to `along[i + 1]` is blocked. The same tests,
+ * made once per obstacle for the runs it can reach.
+ */
+export function blockedRuns(
+  h: boolean,
+  at: number,
+  along: number[],
+  obs: Obstacle[],
+  out: Uint8Array,
+) {
+  const m = along.length - 1;
+  for (const r of obs) {
+    if (
+      h
+        ? !(at > r.y + EPS && at < r.y + r.h - EPS)
+        : passes(r, at) || !(at > r.x + EPS && at < r.x + r.w - EPS)
+    )
+      continue;
+    // Blocked runs end above `from` and start below `to`: in a sorted list, one stretch of them.
+    const from = (h ? r.x : r.y) + EPS,
+      to = (h ? r.x + r.w : r.y + r.h) - EPS;
+    for (let i = Math.max(0, atMost(along, from) - 1); i < m && along[i] < to; i++) out[i] = 1;
+  }
+}
 /** A path with rounded points, without repeats or points inside a straight run. */
 export function compress(ps: Point[]) {
   const out: Point[] = [];

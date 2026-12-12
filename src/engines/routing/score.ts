@@ -1,4 +1,4 @@
-import { conflicts, parallelConflicts, siblingDeficit } from './conflicts.ts';
+import { conflicts, flatten, parallelConflicts, siblingDeficit } from './conflicts.ts';
 import type { Context } from './context.ts';
 import { costOf, ownCost, standoffCost } from './cost.ts';
 import { center, EPS, insideLength, pathLength, SIDES, vector } from './geometry.ts';
@@ -63,6 +63,17 @@ export function createScorer(
   // A line that leaves a box and turns to run alongside it, just past the stub, reads as
   // hugging its own box. Runs beside the edge's own ends pay the standoff again.
   const own = facingFans ? near.filter(r => !r.border && (r.id === e.from || r.id === e.to)) : [];
+  // The lines that share side `side` of this edge's `end`, node `id`: one flattened list per end
+  // and side, as `used` stays the same while the scorer is used.
+  const fans = new Map<string, Route[]>();
+  const siblingsOf = (end: End, id: string, side: Side) => {
+    let list = fans.get(end + side);
+    if (!list) {
+      fans.set(end + side, (list = used.filter(q => q[end] === id && q[sideKey(end)] === side)));
+      flatten(list);
+    }
+    return list;
+  };
   // Ports already on side `side` of node `id`, from this edge's end of the fan.
   const taken = (id: string, side: Side, end: End) =>
     used.filter(r => r[end] === id && r[sideKey(end)] === side).length;
@@ -173,7 +184,7 @@ export function createScorer(
       ? [['from', e.from, e.to, c.fs] as const, ['to', e.to, e.from, c.ts] as const]
       : []) {
       if (id === other) continue;
-      const siblings = used.filter(q => q[end] === id && q[sideKey(end)] === side);
+      const siblings = siblingsOf(end, id, side);
       const want =
         end === 'from' && !e.label
           ? SIDES.filter(x => crowdedSide(id, x) && beyond(id, other, x))

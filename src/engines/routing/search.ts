@@ -1,14 +1,13 @@
 import { spanOf } from './conflicts.ts';
-import { standoffLines, standoffRun } from './cost.ts';
+import { STANDOFF_WEIGHT, standoffLines, standoffRuns } from './cost.ts';
 import {
   atMost,
   below,
-  blockedRun,
+  blockedRuns,
   compress,
   distance,
   EPS,
   round,
-  same,
   segments,
 } from './geometry.ts';
 import { Heap } from './heap.ts';
@@ -29,24 +28,14 @@ interface Track {
   a: Point;
   b: Point;
   h: boolean;
-  id: string;
+  /** Its route's number: routes with one id share it. */
+  route: number;
   first: Point;
   last: Point;
   x0: number;
   x1: number;
   y0: number;
   y1: number;
-}
-/**
- * What can block or cost a grid edge on one grid line. Edge `i` runs from grid line `i` to
- * `i + 1` across it: `shared` and `lanes` hold its shared length and lane deficit.
- */
-interface GridLine {
-  obs: Obstacle[];
-  near: NearBox[];
-  hits: Int32Array;
-  shared: Float64Array;
-  lanes: Float64Array;
 }
 /**
  * A* over the grid of lines through the ends, the obstacles' sides, the standoff bands and a lane
@@ -137,7 +126,8 @@ export function search(
     );
   // Compile route geometry once per search; avoid allocating paths and segment
   // arrays for every grid edge visited by A*. Touching terminals are excluded.
-  const existing: Track[] = [];
+  const existing: Track[] = [],
+    routeOf = new Map<string, number>();
   for (const r of used) {
     const box = spanOf(r.points);
     if (
@@ -147,12 +137,14 @@ export function search(
       box.y0 > gy1 + reach
     )
       continue;
+    let route = routeOf.get(r.id);
+    if (route === undefined) routeOf.set(r.id, (route = routeOf.size));
     for (const [a, b] of segments(r.points))
       existing.push({
         a,
         b,
         h: Math.abs(a.y - b.y) < EPS,
-        id: r.id,
+        route,
         first: r.points[0],
         last: r.points.at(-1)!,
         x0: Math.min(a.x, b.x),
@@ -163,12 +155,8 @@ export function search(
   }
   // Shared and parallel runs use the same tests and sums, in the same order.
   const gap = s.edgeGap,
-    laneLimit = gap - 0.05;
-  // A grid line has fixed crossing points. Count each route once per point, then query the
-  // sorted coordinates for every grid edge. Parallel costs keep their original summation order.
-  // Kept per grid line: rows (level lines, by index into Y) and columns (upright, into X).
-  const rows: Array<GridLine | undefined> = new Array(ny),
-    cols: Array<GridLine | undefined> = new Array(nx);
+    laneLimit = gap - 0.05,
+    { crossingPenalty, sharedPenalty, parallelPenalty } = s;
   // Per grid line, the tracks within `reach` of it, in their order: rows first, then columns.
   let near0: number[][] | null = null,
     near1: number[][] | null = null;
@@ -189,7 +177,26 @@ export function search(
     });
     return out;
   };
-  function onLine(horizontal: boolean, j: number): GridLine {
+  // What a grid line's edges cost is worked out for the whole line at once, when the search first
+  // reaches it, in these arrays: edge `i` of the line runs from grid line `i` to `i + 1` across
+  // it. `shared` and `lanes` hold its shared length and lane deficit, `standoff` its standoff
+  // before the weight, `walled` whether an obstacle blocks it.
+  const most = Math.max(nx, ny),
+    shared = new Float64Array(most),
+    lanes = new Float64Array(most),
+    standoff = new Float64Array(most),
+    walled = new Uint8Array(most),
+    // Where routes cross the line, as coordinates along it. A route meets the line at a point
+    // once: `chain` links each crossing to the one before it of the same route on this line,
+    // from `last` (per route, valid when `seenOn` names this line).
+    crossings = new Float64Array(existing.length),
+    chain = new Int32Array(existing.length),
+    last = new Int32Array(routeOf.size),
+    seenOn = new Int32Array(routeOf.size);
+  // A grid line has fixed crossing points. Count each route once per point, then query the
+  // sorted coordinates for every grid edge. Parallel costs keep their original summation order.
+  // Fills `cache` for every edge of row `j` (`horizontal`, an index into Y) or column `j` (into X).
+  function onLine(horizontal: boolean, j: number) {
     const at = horizontal ? Y[j] : X[j],
       bucket = horizontal ? (near0 ??= reaching(true))[j] : (near1 ??= reaching(false))[j];
     const lo = horizontal ? 'y' : 'x',
@@ -198,17 +205,28 @@ export function search(
       t1 = horizontal ? 'y1' : 'x1';
     const along = horizontal ? X : Y,
       m = along.length - 1,
-      hit: GridLine = {
-        obs: obsIn.filter(r => r[lo] - 1 < at && r[lo] + r[size] + 1 > at),
-        near: nearIn.filter(r => r[lo] - r.band - 1 <= at && r[lo] + r[size] + r.band + 1 >= at),
-        hits: new Int32Array(m),
-        shared: new Float64Array(m),
-        lanes: new Float64Array(m),
-      };
-    // A route meets the line at a point once: per route id, its points so far, as coordinates
-    // along the line.
-    const byId = new Map<string, number[]>();
-    const crossings: number[] = [];
+      // Rows are numbered from 1 and columns after them, so no line is 0, the arrays' first value.
+      line = horizontal ? j + 1 : ny + j + 1;
+    shared.fill(0, 0, m);
+    lanes.fill(0, 0, m);
+    standoff.fill(0, 0, m);
+    walled.fill(0, 0, m);
+    blockedRuns(
+      horizontal,
+      at,
+      along,
+      obsIn.filter(r => r[lo] - 1 < at && r[lo] + r[size] + 1 > at),
+      walled,
+    );
+    if (near.length)
+      standoffRuns(
+        horizontal,
+        at,
+        along,
+        nearIn.filter(r => r[lo] - r.band - 1 <= at && r[lo] + r[size] + r.band + 1 >= at),
+        standoff,
+      );
+    let n = 0;
     for (const k of bucket) {
       const t = existing[k];
       if (horizontal === t.h) {
@@ -224,46 +242,50 @@ export function search(
         // it by nothing.
         for (let i = Math.max(0, atMost(along, t0) - 1); i < m && along[i] < t1; i++) {
           const overlap = Math.min(along[i + 1], t1) - Math.max(along[i], t0);
-          if (shares && overlap > EPS) hit.shared[i] += overlap;
-          if (overlap > 1 && lane) hit.lanes[i] += (overlap * (gap - separation)) / gap;
+          if (shares && overlap > EPS) shared[i] += overlap;
+          if (overlap > 1 && lane) lanes[i] += (overlap * (gap - separation)) / gap;
         }
         continue;
       }
       if (at < t[t0] - EPS || at > t[t1] + EPS) continue;
-      const p = horizontal ? { x: t.a.x, y: at } : { x: at, y: t.a.y };
-      if ((same(p, start) || same(p, end)) && (same(p, t.first) || same(p, t.last))) continue;
-      const v = horizontal ? p.x : p.y;
-      const mine = byId.get(t.id);
-      if (!mine) byId.set(t.id, [v]);
-      else if (mine.includes(v)) continue;
-      else mine.push(v);
-      crossings.push(v);
+      const px = horizontal ? t.a.x : at,
+        py = horizontal ? at : t.a.y;
+      if (
+        ((Math.abs(px - start.x) < EPS && Math.abs(py - start.y) < EPS) ||
+          (Math.abs(px - end.x) < EPS && Math.abs(py - end.y) < EPS)) &&
+        ((Math.abs(px - t.first.x) < EPS && Math.abs(py - t.first.y) < EPS) ||
+          (Math.abs(px - t.last.x) < EPS && Math.abs(py - t.last.y) < EPS))
+      )
+        continue;
+      const v = horizontal ? px : py;
+      let q = seenOn[t.route] === line ? last[t.route] : -1;
+      while (q >= 0 && crossings[q] !== v) q = chain[q];
+      if (q >= 0) continue;
+      chain[n] = seenOn[t.route] === line ? last[t.route] : -1;
+      seenOn[t.route] = line;
+      last[t.route] = n;
+      crossings[n++] = v;
     }
-    crossings.sort((a, b) => a - b);
-    // Per edge, the crossings from `lo - EPS` to `hi + EPS`: both ends only move forward.
-    for (let i = 0, a = 0, b = 0; i < m; i++) {
-      const lo = along[i] - EPS,
-        hi = along[i + 1] + EPS;
-      while (a < crossings.length && crossings[a] < lo) a++;
-      while (b < crossings.length && crossings[b] <= hi) b++;
-      hit.hits[i] = b - a;
+    const sorted = crossings.subarray(0, n).sort();
+    // Per edge, the crossings from `lo - EPS` to `hi + EPS`: both ends only move forward. The
+    // cost is `Infinity` through an obstacle, else the edge's length, standoff, crossings, shared
+    // length and lane deficit, added in that order.
+    const step = horizontal ? 2 : 2 * nx,
+      weigh = near.length > 0;
+    for (let i = 0, a = 0, b = 0, c = horizontal ? j * nx * 2 : j * 2 + 1; i < m; i++, c += step) {
+      const lo = along[i],
+        hi = along[i + 1];
+      while (a < n && sorted[a] < lo - EPS) a++;
+      while (b < n && sorted[b] <= hi + EPS) b++;
+      cache[c] = walled[i]
+        ? Infinity
+        : hi -
+          lo +
+          (weigh ? standoff[i] * STANDOFF_WEIGHT : 0) +
+          (b - a) * crossingPenalty +
+          shared[i] * sharedPenalty +
+          lanes[i] * parallelPenalty;
     }
-    return hit;
-  }
-  // A grid edge is edge `i` of a grid line: the level (`h`) or upright run at `at` from `lo` to
-  // `hi`.
-  function segmentCost(h: boolean, at: number, i: number, lo: number, hi: number, line: GridLine) {
-    const shared = line.shared[i],
-      lanes = line.lanes[i];
-    const hits = line.hits[i];
-    return (
-      hi -
-      lo +
-      (near.length ? standoffRun(h, at, lo, hi, line.near) : 0) +
-      hits * s.crossingPenalty +
-      shared * s.sharedPenalty +
-      lanes * s.parallelPenalty
-    );
   }
 
   for (const dir of [0, 1]) {
@@ -301,16 +323,9 @@ export function search(
         ck = (cell < nc ? cell : nc) * 2 + nd;
       let k = cache[ck];
       if (k !== k) {
-        const h = nd === 0,
-          line = h ? (rows[y] ??= onLine(true, y)) : (cols[x] ??= onLine(false, x)),
-          at = h ? Y[y] : X[x],
-          u = h ? X[x] : Y[y],
-          v = h ? X[xx] : Y[yy],
-          lo = u < v ? u : v,
-          hi = u < v ? v : u,
-          i = h ? Math.min(x, xx) : Math.min(y, yy);
-        k = blockedRun(h, at, lo, hi, line.obs) ? Infinity : segmentCost(h, at, i, lo, hi, line);
-        cache[ck] = k;
+        if (nd === 0) onLine(true, y);
+        else onLine(false, x);
+        k = cache[ck];
       }
       if (k === Infinity) continue;
       const g = cg + k + (dir !== nd ? s.bendPenalty : 0);
