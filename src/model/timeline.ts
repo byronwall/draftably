@@ -275,9 +275,9 @@ function shapeSvg(
 
 /**
  * The whole timeline as SVG, with a transparent hit area over each row, so a click anywhere on a
- * row (its title, its bar) reaches that row. `hit` wraps each area, for example in a link. Each
- * mark of a link between rows (its line, arrowhead and label) gets a transparent copy above them,
- * its line a wider one, so a click on the link reaches the link and not the row it crosses.
+ * row (its title, its bar) reaches that row. `hit` wraps each area, for example in a link. The
+ * line and arrowhead of a link between rows get a transparent copy above them, the line a wider
+ * one, so a click on the link reaches the link and not the row it crosses.
  */
 export function timelineSvg(
   look: ResolvedAppearance,
@@ -303,6 +303,8 @@ export function timelineSvg(
       if (m.k === 'line')
         return [`<line ${at} x1="${m.x1}" y1="${m.y1}" x2="${m.x2}" y2="${m.y2}" ${stroke}/>`];
       if (m.k === 'path' && m.stroke) return [`<path ${at} d="${m.d}" ${stroke}/>`];
+      // A label is left out: a second copy of its text would read twice in the SVG.
+      if (m.k === 'text') return [];
       return [`<g ${at}>${shapeSvg(look, m, backdrop, 'transparent')}</g>`];
     }),
     '</g>',
