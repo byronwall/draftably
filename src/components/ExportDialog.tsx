@@ -189,7 +189,7 @@ export function ExportDialog() {
             <span class="export-label">Background</span>
             <Choice
               label="Background"
-              value={exportLook().transparent ? 'none' : 'canvas'}
+              value={exportLook().transparent && !slide() ? 'none' : 'canvas'}
               options={[
                 ['canvas', 'Canvas', 'The theme’s canvas color'],
                 ['none', 'Transparent'],
