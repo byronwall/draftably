@@ -109,6 +109,19 @@ describe('route row ports', () => {
     expect(Math.min(...edges.sr.points.map(p => p.x))).toBeLessThan(0);
   });
 
+  it('joins two rows on the same side of one card with a U outside it (#750)', () => {
+    const nodes = [card('job', 0, 0, 2)];
+    for (const quality of ['quick', 'full'] as const) {
+      const { edges } = routed(nodes, [side('self', 'job', 'job', 'right', 59, 23)], {
+        quality,
+        avoidNodes: 'strict',
+      });
+      expect(edges.self.points[0]).toEqual({ x: 200, y: 59 });
+      expect(edges.self.points.at(-1)).toEqual({ x: 200, y: 23 });
+      expect(Math.min(...edges.self.points.map(p => p.x)), quality).toBe(200);
+    }
+  });
+
   it('joins two rows on the same side of cards in adjacent columns', () => {
     const nodes = [card('jobs', 0, 0, 4), card('runs', 300, 60, 3), card('x', 300, 260, 2)];
     const { edges } = routed(nodes, [
