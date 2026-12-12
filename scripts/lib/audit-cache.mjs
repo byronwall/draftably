@@ -81,11 +81,45 @@ export function runDir(outDir) {
   return fs.mkdtempSync(`${outDir}.run-`);
 }
 
+const sleep = ms => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+
+/**
+ * Run `body` while holding `<outDir>.lock`, so one publish into `outDir` finishes before the next
+ * starts (#831). Synchronous, because a run publishes as it exits. A run killed while publishing
+ * leaves the lock, so a wait of `patience` ends in an error that names it.
+ */
+function locked(outDir, body, patience = 60_000) {
+  const lock = `${outDir}.lock`;
+  const until = Date.now() + patience;
+  for (;;) {
+    try {
+      fs.mkdirSync(lock);
+      break;
+    } catch (error) {
+      if (error.code !== 'EEXIST') throw error;
+      if (Date.now() > until)
+        throw new Error(`Another run holds ${lock}. If none is running, delete that folder.`, {
+          cause: error,
+        });
+      sleep(20);
+    }
+  }
+  try {
+    body();
+  } finally {
+    fs.rmdirSync(lock);
+  }
+}
+
 /**
  * Move a finished run's files into the output folder, each replacing the one of the same name,
  * and drop reports the run did not write. Other files in the output folder stay.
  */
 export function publishRun(run, outDir) {
+  locked(outDir, () => publish(run, outDir));
+}
+
+function publish(run, outDir) {
   fs.mkdirSync(outDir, { recursive: true });
   const written = fs.readdirSync(run);
   for (const name of [...written, ...REPORTS.filter(r => !written.includes(r))]) {
