@@ -55,6 +55,7 @@ vi.mock('../src/state/active-session', () => ({
     // A diagram: no deck page on screen.
     deckPage: () => null,
     slideStep: () => 0,
+    imageFiles: () => undefined,
   }),
 }));
 // The editor's session draws `editor.drawn`; the CLI layout, which the check uses, draws as it does.
