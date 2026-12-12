@@ -7,7 +7,17 @@ import { initWasm, Resvg } from '@resvg/resvg-wasm';
 import wasm from '@resvg/resvg-wasm/index_bg.wasm';
 import { renderSvg, type Geometry } from '@draftably/runtime';
 import { MAX_SOURCE_BYTES, SourceError, webLinks } from '../../../src/lib/render-url';
-import { formatSource } from '../../../src/dsl/syntax';
+import { DslError, formatSource, readSource } from '../../../src/dsl/syntax';
+import {
+  deckFaces,
+  deckPageSvg,
+  hasSlides,
+  layoutDeck,
+  parseDeck,
+  type DeckLayout,
+} from '../../../src/dsl/slides';
+import { faceRule, type FaceId } from '../../../src/model/fonts';
+import { base64 } from '../../../src/model/image-file';
 import { withSourceStrip } from '../../../src/model/strip';
 import { drawPng, svgSize, type Step } from '../../../src/model/raster';
 import { growSvg, type Mark } from '../../../src/model/report';
@@ -120,6 +130,25 @@ export function drawWithGeometry(source: string, opts: DrawOptions, notes?: Runt
   });
 }
 
+const TTF: Record<FaceId, ArrayBuffer> = {
+  'sans-500': sans500,
+  'sans-600': sans600,
+  'serif-600': serif600,
+  'mono-500': mono500,
+  'sans-400': sans400,
+  'sans-700': sans700,
+  'sans-400-italic': sans400i,
+};
+
+/**
+ * A deck's `@font-face` rules from the CLI's TrueType files, so its SVG draws in its own faces
+ * wherever it shows, and a mark's emoji still falls back to the viewer's fonts.
+ */
+const deckFontCss = (deck: DeckLayout) =>
+  deckFaces(deck.slides)
+    .map(id => faceRule(id, `data:font/ttf;base64,${base64(new Uint8Array(TTF[id]))}`, 'truetype'))
+    .join('');
+
 let ready: Promise<unknown> | undefined;
 const engine = {
   Resvg,
@@ -177,13 +206,38 @@ export async function draw(
  * `marks` that pass the drawing's edges. The PNG takes scale 2, or less when the image would pass
  * MAX_PIXELS.
  */
+/** Whether `source` is a deck. A source that does not read is not: the diagram check reports it. */
+export function isDeck(source: string) {
+  try {
+    return hasSlides(readSource(source));
+  } catch (error) {
+    if (error instanceof DslError) return false;
+    throw error;
+  }
+}
+
+/** A deck's page, or a DiagramError the routes report as a source that does not draw. */
+export async function drawSlide(source: string, slide?: string, fonts = false) {
+  try {
+    const deck = await layoutDeck(parseDeck(source));
+    return deckPageSvg(deck, slide, fonts ? deckFontCss(deck) : '');
+  } catch (error) {
+    if (error instanceof DslError) throw new DiagramError(error.message, 'deck');
+    throw error;
+  }
+}
+
 export async function drawMarked(
   source: string,
   marks: Mark[],
   overlay: (geometry: Geometry | null) => string,
   format: Format,
+  slide?: string,
 ) {
-  const { svg: drawn, geometry } = await drawWithGeometry(source, { scheme: 'light', scale: 1 });
+  // A deck draws the page the report names, as `inspect file#slide` does; it has no geometry.
+  const { svg: drawn, geometry } = isDeck(source)
+    ? { svg: await drawSlide(source, slide, format === 'svg'), geometry: null }
+    : await drawWithGeometry(source, { scheme: 'light', scale: 1 });
   // A function, so `$&` in a mark's text is not read as a replacement pattern.
   const svg = growSvg(drawn, marks).replace(/<\/svg>\s*$/, () => `${overlay(geometry)}</svg>`);
   if (format === 'svg') return svg;

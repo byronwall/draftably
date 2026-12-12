@@ -1674,6 +1674,8 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
     deckView,
     deckPage,
     slideStep,
+    /** A deck's pictures as the server last sent them, for a report's layout check. */
+    imageFiles: () => imageFiles,
     editFile,
     pageLocked,
     showSlide,

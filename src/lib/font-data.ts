@@ -3,7 +3,7 @@
  * The browser loads this module only when exporting; the CLI bundles it.
  */
 import type { ResolvedAppearance } from '../model/appearance';
-import { FACES, type FaceId } from '../model/fonts';
+import { drawnFaces, FACES, faceRule, type FaceId } from '../model/fonts';
 import sans500 from '../assets/fonts/inter-latin-500-normal.woff2?inline';
 import sans600 from '../assets/fonts/inter-latin-600-normal.woff2?inline';
 import serif600 from '../assets/fonts/source-serif-4-latin-600-normal.woff2?inline';
@@ -32,25 +32,17 @@ export function fontFaceCss(
   timeline = false,
   extra: FaceId[] = [],
 ): string {
-  const faces = [
-    ...new Set<FaceId>([
-      ...extra,
-      look.title.face,
-      // A timeline's row names use the title font's regular face; other drawings never need it.
-      ...(timeline ? [look.detail.face] : []),
-      look.groupTitle.face,
-      look.annotation.face,
-      ...(code ? (['mono-500'] as const) : []),
-    ]),
-  ];
-  return faces
-    .map(id => {
-      const face = FACES[id];
+  return facesCss(drawnFaces(look, code, timeline, extra));
+}
+
+/** `@font-face` rules for these faces, each file as a data URL. */
+export function facesCss(ids: FaceId[]): string {
+  return (
+    ids
       // Vite may label the data URL with a generic type; browsers only need the bytes.
-      const url = DATA[id].replace(/^data:[^;]*;/, 'data:font/woff2;');
-      return `@font-face{font-family:'${face.family}';font-weight:${face.weight};font-style:${face.style ?? 'normal'};src:url(${url}) format('woff2');}`;
-    })
-    .join('');
+      .map(id => faceRule(id, DATA[id].replace(/^data:[^;]*;/, 'data:font/woff2;'), 'woff2'))
+      .join('')
+  );
 }
 
 let registered = false;

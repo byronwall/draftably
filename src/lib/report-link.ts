@@ -26,8 +26,8 @@ export const releaseOf = (build: { version: string; commit: string }) =>
 export async function reportLink(page: string, copy: Copy) {
   const app = copy.app ?? editorApp(),
     extra =
-      copy.drawn || copy.marks?.length || app
-        ? `&d=${(await encodeSource(JSON.stringify({ drawn: copy.drawn, marks: copy.marks, app }))).slice(2)}`
+      copy.drawn || copy.marks?.length || app || copy.slide
+        ? `&d=${(await encodeSource(JSON.stringify({ drawn: copy.drawn, marks: copy.marks, app, slide: copy.slide }))).slice(2)}`
         : '';
   return `${page}#${await encodeSource(copy.source)}${extra}&layout=${copy.layout}`;
 }
@@ -51,10 +51,11 @@ export async function readReportLink(
   } catch {
     return { source, layout };
   }
-  const { drawn, marks, app } = (extra ?? {}) as {
+  const { drawn, marks, app, slide } = (extra ?? {}) as {
     drawn?: unknown;
     marks?: unknown;
     app?: unknown;
+    slide?: unknown;
   };
   const checked = checkReport({
     source,
@@ -64,6 +65,7 @@ export async function readReportLink(
     layout,
     marks: marks ?? [],
     drawn,
+    slide,
   });
   if (typeof checked === 'string') return { source, layout };
   return {
@@ -72,6 +74,7 @@ export async function readReportLink(
     ...(checked.drawn ? { drawn: checked.drawn } : {}),
     ...(checked.marks.length ? { marks: checked.marks } : {}),
     ...(checked.app ? { app: checked.app } : {}),
+    ...(checked.slide ? { slide: checked.slide } : {}),
   };
 }
 

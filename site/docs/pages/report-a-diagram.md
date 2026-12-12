@@ -47,6 +47,14 @@ To send at once, with a note and a box around the problem:
 draftably report diagram.draft --send --mark e1c -m "This line jogs right and back"
 ```
 
+For a slide deck, name the page after `#`, as `inspect` does. `why@2` is build step 2 of slide
+`why`. Without a name the report shows the first page, and the page has a **Page** list to pick
+another. In the editor, **Report a problem…** reports the page and step on screen.
+
+```sh
+draftably report deck.draft#why@2
+```
+
 To only see what a report would hold, and send nothing:
 
 ```sh

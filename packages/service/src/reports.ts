@@ -19,8 +19,8 @@ import {
 } from '../../../src/model/report';
 import { runtimeVersion } from '@draftably/runtime';
 import { checkDiagram } from './api';
-import { drawMarked, type Format } from './draw';
-import { ApiError } from './errors';
+import { drawMarked, drawSlide, isDeck, type Format } from './draw';
+import { ApiError, DiagramError } from './errors';
 import { GROUP_SQL } from './group-sql';
 import { byteSize, note, noteError } from './obs';
 import { readJson, readRequest, refusal } from './request';
@@ -95,18 +95,34 @@ async function createReport(req: Request, env: ReportEnv) {
   const report = checkReport(await readJson(req));
   if (typeof report === 'string') throw new ApiError(400, 'ERR_SOURCE', report);
   const drawing = readRequest({ code: report.source, type: 'draftably' });
-  const { valid, diagnostics } = await checkDiagram(drawing, [], false);
-  if (!valid) {
-    const error = diagnostics.find(d => d.severity === 'error');
-    const at = error?.line ? `line ${error.line}: ` : '';
-    throw new ApiError(400, 'ERR_SOURCE', `The source does not compile: ${at}${error?.message}`);
+  if (isDeck(drawing.source)) {
+    // A deck is checked by drawing the page the report names.
+    try {
+      await drawSlide(drawing.source, report.slide);
+    } catch (error) {
+      if (!(error instanceof DiagramError)) throw error;
+      throw new ApiError(400, 'ERR_SOURCE', `The source does not compile: ${error.message}`);
+    }
+  } else if (report.slide) {
+    throw new ApiError(
+      400,
+      'ERR_SOURCE',
+      'slide names a page of a deck; this source has no slides.',
+    );
+  } else {
+    const { valid, diagnostics } = await checkDiagram(drawing, [], false);
+    if (!valid) {
+      const error = diagnostics.find(d => d.severity === 'error');
+      const at = error?.line ? `line ${error.line}: ` : '';
+      throw new ApiError(400, 'ERR_SOURCE', `The source does not compile: ${at}${error?.message}`);
+    }
   }
 
   const id = newId();
   // The count and the insert are one statement, so parallel posts can't pass the cap.
   const added = await env.DB.prepare(
-    `INSERT INTO reports (id, created, source, marks, note, version, layout, ip_hash, drawn, app)
-     SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?11, ?12
+    `INSERT INTO reports (id, created, source, marks, note, version, layout, ip_hash, drawn, app, slide)
+     SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?11, ?12, ?13
      WHERE (SELECT count(*) FROM reports WHERE ip_hash = ?8 AND created > ?9) < ?10`,
   )
     .bind(
@@ -122,6 +138,7 @@ async function createReport(req: Request, env: ReportEnv) {
       cap,
       report.drawn ? JSON.stringify(report.drawn) : null,
       report.app ?? null,
+      report.slide ?? null,
     )
     .run();
   if (!added.meta.changes) throw over();
@@ -223,7 +240,7 @@ export async function getReport(db: D1Database, id: string) {
   const [report, causes] = await db.batch([
     db
       .prepare(
-        `SELECT id, created, state, layout, version, app, note, source, marks, drawn
+        `SELECT id, created, state, layout, version, app, note, source, marks, drawn, slide
          FROM reports WHERE id = ?1`,
       )
       .bind(id),
@@ -239,6 +256,7 @@ export async function getReport(db: D1Database, id: string) {
         source: string;
         marks: string;
         drawn: string | null;
+        slide: string | null;
       })
     | undefined;
   if (!row) throw new ApiError(404, 'ERR_NOT_FOUND', `No report ${id}.`);
@@ -257,7 +275,7 @@ export async function getReport(db: D1Database, id: string) {
  * shows where; `differs` names those ids (null when the sender sent no drawing).
  */
 export async function drawReport(
-  report: { source: string; marks: Mark[]; drawn: Drawn | null },
+  report: { source: string; marks: Mark[]; drawn: Drawn | null; slide?: string | null },
   format: Format,
 ) {
   let differs: string[] | null = null;
@@ -274,6 +292,7 @@ export async function drawReport(
         );
       },
       format,
+      report.slide ?? undefined,
     );
     return { image, differs: differs as string[] | null };
   } catch (error) {

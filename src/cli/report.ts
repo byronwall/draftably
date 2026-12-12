@@ -10,7 +10,9 @@ import { createInterface } from 'node:readline/promises';
 import { garble } from '../dsl/garble';
 import type { ImageFiles } from '../model/image-file';
 import { reportLink } from '../lib/report-link';
-import { CHECKED_WITH, geometryOf, sentDrawing, type Copy } from '../lib/report-words';
+import { CHECKED_WITH, geometryOf, sentDrawing, slideIn, type Copy } from '../lib/report-words';
+import { hasSlides, layoutDeck, parseDeck, pickLayout } from '../dsl/slides';
+import { DslError, readSource } from '../dsl/syntax';
 import { checkReport, drawnOf, markAround, type Mark, type ReportBody } from '../model/report';
 import { itemBox, type Geometry } from '../runtime/geometry';
 import { cliVersion } from './skill';
@@ -33,6 +35,8 @@ export interface ReportOptions {
   keepIds?: boolean;
   /** The sender's ids of the nodes, edges and groups to box in the report. */
   mark?: string[];
+  /** The deck page the report is about (`file.draft#why`). A deck sent without one is about its first page. */
+  slide?: string;
 }
 
 /** What `report` reaches outside itself; tests replace each one. */
@@ -89,8 +93,24 @@ const ANSWERS = new Map([
  * `source` must already have its `src=` files inlined. Returns the exit code.
  */
 export async function report(source: string, opts: ReportOptions, io: ReportIO): Promise<number> {
+  if (opts.slide) {
+    if (!hasSlides(readSource(source))) {
+      io.warn(`This file has no slides; report it without #${opts.slide}.`);
+      return 2;
+    }
+    try {
+      pickLayout(await layoutDeck(parseDeck(source, undefined, opts.images)), opts.slide);
+    } catch (error) {
+      if (!(error instanceof DslError)) throw error;
+      io.warn(error.message);
+      return 2;
+    }
+  }
   const g = await garble(source, { images: opts.images, keepIds: opts.keepIds }),
-    changed = g.layout.state === 'changed' ? g.layout.moved : undefined;
+    changed = g.layout.state === 'changed' ? g.layout.moved : undefined,
+    /** The page in the copy that is sent: renamed with the words, or as written in the original. */
+    slideOf = (own: boolean) =>
+      opts.slide ? { slide: own ? opts.slide : slideIn(opts.slide, g) } : {};
   // What the sender sees: the CLI layout of their own file.
   const seen = await geometryOf(source);
   const unknown = (opts.mark ?? []).filter(id => !seen || !itemBox(seen, id));
@@ -135,6 +155,7 @@ export async function report(source: string, opts: ReportOptions, io: ReportIO):
           ids: g.ids,
           marks: marks ?? [],
           drawn: drawn ?? null,
+          slide: slideOf(false).slide ?? null,
         }),
       );
     else if (!opts.write) io.print(text);
@@ -143,6 +164,7 @@ export async function report(source: string, opts: ReportOptions, io: ReportIO):
         ? `layout: changed (${changed.join(', ')}) (${checked})`
         : `layout: same (${checked})`,
     );
+    if (opts.slide) io.warn(`slide: ${slideOf(false).slide}`);
     if (missed.length) io.warn(`Not marked: ${missed.join(', ')} is not drawn in the hidden copy.`);
     return 0;
   }
@@ -187,6 +209,7 @@ export async function report(source: string, opts: ReportOptions, io: ReportIO):
       app: `cli ${cliVersion()}`,
       ...(drawn ? { drawn } : {}),
       ...(marks ? { marks } : {}),
+      ...slideOf(pick === 'original'),
     });
     // With --no-open the link is alone on stdout; the sentence goes to stderr.
     if (opts.noOpen) io.warn('Mark the problem and send it here:');
@@ -204,6 +227,7 @@ export async function report(source: string, opts: ReportOptions, io: ReportIO):
     app: `cli ${cliVersion()}`,
     layout,
     ...(drawn ? { drawn } : {}),
+    ...slideOf(pick === 'original'),
   } satisfies ReportBody);
   // Refuse here what the server would refuse, before anything leaves the machine.
   if (typeof body === 'string') {
