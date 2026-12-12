@@ -1,5 +1,64 @@
 # @draftably/svelte
 
+## 0.18.0
+
+### Patch Changes
+
+- Updated dependencies [063fb8f]
+- Updated dependencies [1a485d4]
+- Updated dependencies [dcdff4b]
+- Updated dependencies [fb9a5f1]
+- Updated dependencies [ea11d54]
+- Updated dependencies [018a45e]
+- Updated dependencies [400a38c]
+- Updated dependencies [21ab542]
+- Updated dependencies [bbe2ec5]
+- Updated dependencies [1cc50b1]
+- Updated dependencies [665727d]
+- Updated dependencies [c1d7a02]
+- Updated dependencies [2cd0574]
+- Updated dependencies [8d75cea]
+- Updated dependencies [163dfe6]
+- Updated dependencies [8d8d36d]
+- Updated dependencies [788838a]
+- Updated dependencies [4c3d349]
+- Updated dependencies [0eeee53]
+- Updated dependencies [363c9db]
+- Updated dependencies [9f70e4f]
+- Updated dependencies [c4c30f0]
+- Updated dependencies [511a497]
+- Updated dependencies [9ea29c9]
+- Updated dependencies [d6b0744]
+- Updated dependencies [7c08598]
+- Updated dependencies [6ec99ac]
+- Updated dependencies [c744b02]
+- Updated dependencies [a588cf5]
+- Updated dependencies [5c517f8]
+- Updated dependencies [7835232]
+- Updated dependencies [09c5816]
+- Updated dependencies [106d4a1]
+- Updated dependencies [dc61e90]
+- Updated dependencies [03f38f7]
+- Updated dependencies [4a211bd]
+- Updated dependencies [4478704]
+- Updated dependencies [65c281d]
+- Updated dependencies [9a85fb2]
+- Updated dependencies [1da411e]
+- Updated dependencies [54228e3]
+- Updated dependencies [0f56e37]
+- Updated dependencies [c92d398]
+- Updated dependencies [36b05bd]
+- Updated dependencies [18d8653]
+- Updated dependencies [ca59b92]
+- Updated dependencies [5025a9b]
+- Updated dependencies [43493e8]
+- Updated dependencies [9e8cd63]
+- Updated dependencies [1d06cf9]
+- Updated dependencies [f0ab950]
+- Updated dependencies [9328731]
+  - @draftably/runtime@0.18.0
+  - @draftably/editor@0.18.0
+
 ## 0.17.0
 
 ### Patch Changes
