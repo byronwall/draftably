@@ -9,6 +9,7 @@ import { visibleRects } from '../src/dsl/project';
 import { placedItems } from '../src/runtime/geometry';
 import { isMermaidCandidate } from '../packages/markdown/src/mermaid';
 import { renderSvg } from '../src/runtime/svg-renderer';
+import { paintedMarks } from '../src/model/timeline';
 import { writeArrangement } from '../src/dsl/layout-edits';
 import { printSource, readSource } from '../src/dsl/syntax';
 import { translateEdit } from '../src/dsl/translate';
@@ -26,6 +27,12 @@ const errorOf = (source: string) => {
 };
 
 describe('timeline', () => {
+  it('draws nothing for a link whose line was just deleted (X1)', () => {
+    // The editor drops the edge before it lays the timeline out again.
+    const gone = { k: 'line', id: 'e1', ink: 'link', x1: 0, y1: 0, x2: 9, y2: 0, w: 1 } as const;
+    expect(paintedMarks([gone], new Map())).toEqual([]);
+  });
+
   it('maps equal elapsed time to equal distance', () => {
     const scene = checkSource(`diagram "T"
 layout root timeline

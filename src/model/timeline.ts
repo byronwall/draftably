@@ -256,7 +256,9 @@ export function timelineOrigin(t: PlacedTimeline, scopeRect: Rect | undefined) {
 export const paintedMarks = (marks: TimelineMark[], paints: Map<string, LinePaint>) =>
   marks.flatMap((m): TimelineMark[] => {
     const paint = m.id ? paints.get(m.id) : undefined;
-    if (!paint) return [m];
+    // A link whose line was just deleted keeps its marks until the timeline is laid out again;
+    // it draws nothing meanwhile.
+    if (!paint) return m.ink === 'link' ? [] : [m];
     const backing = paint.backing ? { paint: paint.backing } : undefined;
     if (m.ink === 'canvas') return [backing ? { ...m, ink: backing } : m];
     if (m.ink !== 'link') return [m];
