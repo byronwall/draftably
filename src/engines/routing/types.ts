@@ -28,6 +28,11 @@ export interface RouteGroupInput extends Rect {
    * lane that holds neither end square through it.
    */
   lane?: boolean;
+  /**
+   * A `cells` group: its members fill it to its outline, so a line between two of them leaves the
+   * group by one's free side and comes back by the other's. No wall keeps it inside (#905).
+   */
+  cells?: boolean;
 }
 
 export interface RouteEdgeInput {

@@ -96,6 +96,44 @@ describe('routes from live diagram reports', () => {
     }
   });
 
+  it('routes a line between two cells of one group round the outline (#905)', async () => {
+    // Report b8068bf6c34e, cut down: the router kept such a line inside the group, where the
+    // cells leave no room, so it ran back through them.
+    const cells = ['atlanta', 'frame', 'forest', 'chipmunk'];
+    const text = [
+      'node src "Source"',
+      'group glide "Kayak creek"',
+      ...cells.map(c => `node ${c} "${c}" in=glide`),
+      'node out "Out"',
+      'edge c0 src -> atlanta',
+      'edge c6 frame -> atlanta "Trout"',
+      'edge c7 atlanta -> forest "Hamlet"',
+      'edge c8 atlanta -> chipmunk "Butte"',
+      'edge c9 forest -> out',
+      'layout glide cells columns=2',
+      'layout root flow direction=right',
+    ].join('\n');
+    const doc = projectScene(await compile(text)),
+      { vg, rects } = visibleRects(doc),
+      { routes } = computeRoutes(doc, vg, rects, { previous: [] });
+    for (const r of routes) {
+      // Inside a cell, past a line's own ports.
+      const through = r.points.slice(1).some((b, i) => {
+        const a = r.points[i];
+        return cells.some(id => {
+          const c = rects.get(id)!;
+          return (
+            Math.max(a.x, b.x) > c.x + 1 &&
+            Math.min(a.x, b.x) < c.x + c.w - 1 &&
+            Math.max(a.y, b.y) > c.y + 1 &&
+            Math.min(a.y, b.y) < c.y + c.h - 1
+          );
+        });
+      });
+      expect([r.id, r.blocked, through]).toEqual([r.id, false, false]);
+    }
+  });
+
   it('keeps a hub its size when another item stands between it and the group it feeds', async () => {
     // client feeds out's three members, but server sits between them in the row: a tall client
     // would only spread its lines across server's.

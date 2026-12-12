@@ -242,7 +242,7 @@ export function createContext(input: RouteInput, rawOptions: RoutingOptions) {
       obstacles.push(e.ranges?.includes(t.id) ? { id: t.id, ...t.text } : t);
     const common = ancestors(e.from).find(id => ancestors(e.to).includes(id))!;
     const g = groups.get(common) ?? (laned ? laneBox! : undefined);
-    if (g) {
+    if (g && !('cells' in g && g.cells)) {
       const wall = 2000000;
       obstacles.push(
         { id: 'wall-l', x: g.x - wall, y: g.y - wall, w: wall, h: 2 * wall },
