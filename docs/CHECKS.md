@@ -407,7 +407,9 @@ per set, the issue kinds whose counts changed, and the renders that moved most.
   (`--out` to change it). Each run works in its own `<out>.run-*` folder and replaces `<out>`
   with it at the end, so two runs that share `--out` don't mix results; the last to finish wins.
 - `--only` fails when a slug names no drawing in the selected sets.
-- A working-tree render that fails marks the report incomplete and exits 1.
+- A working-tree render that fails makes the run exit 1. The report then lists the failures and
+  gives no means, gate or review. A run that fails leaves no `base/` or `head/` in `--out`, so a
+  later check never reads part of a result.
 - The base ref is checked out once into `tmp/audit-base/<sha>`, and its results are cached
   there, so later runs only audit the working tree.
 - A full run of all four sets takes about two minutes. Run it in the background.
