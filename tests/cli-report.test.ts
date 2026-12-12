@@ -8,8 +8,10 @@ import { STOPWORDS } from '../src/dsl/garble-words';
 import { readReportLink } from '../src/lib/report-link';
 import { REPORT_LIMITS } from '../src/model/report';
 import { garble } from '../src/dsl/garble';
-import { deckPages, layoutDeck, parseDeck } from '../src/dsl/slides';
-import { slideIn } from '../src/lib/report-words';
+import { deckPageName, deckPages, layoutDeck, parseDeck } from '../src/dsl/slides';
+import { hideWords, slideIn } from '../src/lib/report-words';
+import { readImageFiles } from '../src/server/code-files';
+import { fromWire, toWire } from '../src/model/image-file';
 
 // One switch lets a test see a garbled copy whose layout changed, which no small file gives on
 // purpose.
@@ -297,6 +299,32 @@ describe('draftably report', () => {
     expect(await report(deck, { ...opts, slide: 'nope' }, io)).toBe(2);
     expect(await report(SOURCE, { ...opts, slide: 'why' }, io)).toBe(2);
     expect(sent).toHaveLength(2);
+
+    // The report page's Page list names every page a link can name: a print panel names its sheet.
+    const handout = await layoutDeck(
+      parseDeck(fs.readFileSync('examples/slides/handout.draft', 'utf8')),
+    );
+    const names = handout.slides.flatMap(l => [
+      l.name,
+      ...(l.panels ?? []).map(p => p.layout.name),
+    ]);
+    expect(names.length).toBeGreaterThan(handout.slides.length);
+    for (const name of names) expect(deckPages(handout)).toContain(deckPageName(handout, name));
+  });
+
+  it("gives the editor's layout check the CLI's answer on a deck with a picture", async () => {
+    const file = path.resolve('examples/slides/card.draft'),
+      source = fs.readFileSync(file, 'utf8');
+    let out = '';
+    vi.spyOn(console, 'log').mockImplementation((...parts) => void (out += parts.join(' ') + '\n'));
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    expect(await main(['report', `${file}#card`, '--dry', '--json'])).toBe(0);
+    const cli = JSON.parse(out).layout;
+    // The editor gets the pictures as the file server sends them.
+    const images = fromWire(toWire(readImageFiles(source, file, process.cwd())));
+    const { garbled } = await hideWords(source, { slide: 'card', images });
+    expect(cli.state).toBe('changed');
+    expect(garbled.layout).toMatchObject({ state: cli.state, moved: cli.moved });
   });
 
   it('exits 2 on an option it does not know, and names the closest', async () => {
