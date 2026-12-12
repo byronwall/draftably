@@ -13,7 +13,7 @@ import path from 'node:path';
 import { checkFile } from '../dsl/slides';
 import { DslError } from '../dsl/syntax';
 import type { CodeFiles } from '../model/code-src';
-import { codeFolders, readCodeFiles, readImageFiles } from './code-files';
+import { readCodeFiles, readImageFiles, srcFolders } from './code-files';
 import { toWire, type WireImages } from '../model/image-file';
 
 export interface SessionInfo {
@@ -74,14 +74,15 @@ export function createFileSession(file: string, served?: string): FileSession {
     send('source', { source, revision, files, images });
   };
 
-  // The folders of the files `src=` names are watched too, so editing one redraws the viewer.
+  // The folders of the code and image files `src=` names are watched too, so editing one redraws
+  // the viewer.
   const codeWatchers = new Map<string, fs.FSWatcher>();
   let codeTimer: NodeJS.Timeout | undefined;
   /** Read the `src=` files again and follow their folders. True when any text changed. */
   function readFiles() {
     files = readCodeFiles(source, file, served!);
     images = toWire(readImageFiles(source, file, served!));
-    const folders = new Set(codeFolders(source, file, served!).filter(d => d !== dir));
+    const folders = new Set(srcFolders(source, file, served!).filter(d => d !== dir));
     for (const [d, w] of codeWatchers)
       if (!folders.has(d)) {
         w.close();

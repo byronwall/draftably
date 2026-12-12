@@ -132,12 +132,12 @@ export function readImageFiles(
   return files;
 }
 
-/** The folders holding the files `source` names, to watch for changes. */
-export function codeFolders(source: string, draft: string, root: string): string[] {
+/** The folders holding the code and image files `source` names, to watch for changes. */
+export function srcFolders(source: string, draft: string, root: string): string[] {
   try {
     return [
       ...new Set(
-        srcPaths(source).flatMap(src => {
+        [...srcPaths(source), ...imagePaths(source)].flatMap(src => {
           const at = srcFile(draft, root, src);
           return 'full' in at && at.full ? [path.dirname(at.full)] : [];
         }),
