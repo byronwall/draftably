@@ -14,7 +14,7 @@ import { checkFile } from '../dsl/slides';
 import { DslError } from '../dsl/syntax';
 import type { CodeFiles } from '../model/code-src';
 import { codeFolders, readCodeFiles, readImageFiles } from './code-files';
-import type { WireImages } from '../model/image-file';
+import { toWire, type WireImages } from '../model/image-file';
 
 export interface SessionInfo {
   name: string;
@@ -80,12 +80,7 @@ export function createFileSession(file: string, served?: string): FileSession {
   /** Read the `src=` files again and follow their folders. True when any text changed. */
   function readFiles() {
     files = readCodeFiles(source, file, served!);
-    images = Object.fromEntries(
-      Object.entries(readImageFiles(source, file, served!)).map(([src, f]) => [
-        src,
-        'bytes' in f ? Buffer.from(f.bytes).toString('base64') : f,
-      ]),
-    );
+    images = toWire(readImageFiles(source, file, served!));
     const folders = new Set(codeFolders(source, file, served!).filter(d => d !== dir));
     for (const [d, w] of codeWatchers)
       if (!folders.has(d)) {

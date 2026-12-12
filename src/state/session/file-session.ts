@@ -52,7 +52,7 @@ import type { RoutingResult } from '../../engines/routing-engine';
 import { runShared } from '../../lib/engine-tasks';
 import { cacheScene, cachedScene } from '../../lib/scene-cache';
 import type { CodeFiles } from '../../model/code-src';
-import type { ImageFiles, WireImages } from '../../model/image-file';
+import { fromWire, type ImageFiles, type WireImages } from '../../model/image-file';
 import { normalize, routingFingerprint } from '../../model/document';
 import type { Diagram, LayoutSettings, RoutingSettings } from '../../model/types';
 import { clone } from '../../model/geometry';
@@ -507,14 +507,7 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
       key = some(files) || some(images) ? JSON.stringify([files ?? {}, images ?? {}]) : '';
     if (key === codeFilesKey) return false;
     codeFiles = some(files) ? files : undefined;
-    imageFiles = some(images)
-      ? Object.fromEntries(
-          Object.entries(images!).map(([src, f]) => [
-            src,
-            typeof f === 'string' ? { bytes: Uint8Array.from(atob(f), c => c.charCodeAt(0)) } : f,
-          ]),
-        )
-      : undefined;
+    imageFiles = some(images) ? fromWire(images!) : undefined;
     codeFilesKey = key;
     return true;
   }

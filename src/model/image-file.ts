@@ -17,6 +17,29 @@ export type ImageFiles = Record<string, ImageFile>;
 /** Image files as JSON carries them from the file server: base64 bytes, or why it was not read. */
 export type WireImages = Record<string, string | { error: string }>;
 
+function base64(bytes: Uint8Array) {
+  let text = '';
+  // In pieces: one call per byte, or one call with them all, fails on a large picture.
+  for (let i = 0; i < bytes.length; i += 0x8000)
+    text += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(text);
+}
+
+/** Image files for JSON: each file's bytes as base64. */
+export const toWire = (files: ImageFiles): WireImages =>
+  Object.fromEntries(
+    Object.entries(files).map(([src, f]) => [src, 'bytes' in f ? base64(f.bytes) : f]),
+  );
+
+/** Image files read back from JSON. */
+export const fromWire = (files: WireImages): ImageFiles =>
+  Object.fromEntries(
+    Object.entries(files).map(([src, f]) => [
+      src,
+      typeof f === 'string' ? { bytes: Uint8Array.from(atob(f), c => c.charCodeAt(0)) } : f,
+    ]),
+  );
+
 /** A file read for drawing: what it is, its size in pixels and its bytes. */
 export interface ImageInfo {
   type: ImageType;

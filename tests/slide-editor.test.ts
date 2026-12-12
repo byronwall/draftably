@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { parseDeck, slideSvg, type DiagramBlock } from '../src/dsl/slides';
+import { layoutDeck, parseDeck, slideSvg, type DiagramBlock } from '../src/dsl/slides';
 import { slideSource } from '../src/dsl/slide-source';
 import {
   blockFields,
@@ -12,6 +12,10 @@ import {
 import { formatSource, parseModel, type Statement } from '../src/dsl/syntax';
 import { UnsupportedEdit } from '../src/dsl/translate';
 import { layoutDeckView } from '../src/state/session/deck';
+import { renderSlideSvg } from '../src/cli/svg';
+import { exportHref, imagesOf } from '../src/cli/slide-images';
+import { readCodeFiles, readImageFiles } from '../src/server/code-files';
+import { fromWire, toWire } from '../src/model/image-file';
 
 const decks = readdirSync('examples/slides')
   .filter(f => f.endsWith('.draft'))
@@ -235,5 +239,31 @@ describe('slide inspector', () => {
       undefined,
       undefined,
     ]);
+  });
+});
+
+describe('slide export in the editor', () => {
+  it('draws every page of every example as draftably inspect --svg does, images included', async () => {
+    let pages = 0;
+    for (const file of decks) {
+      const source = readFileSync(file, 'utf8'),
+        root = process.cwd(),
+        code = readCodeFiles(source, file, root),
+        images = readImageFiles(source, file, root);
+      // The CLI's path: the deck with the files it reads, each page with its export href.
+      const cli = await layoutDeck(parseDeck(source, code, images));
+      // The editor's: the same files after the file server's JSON.
+      const wire = JSON.parse(JSON.stringify({ code, images: toWire(images) })),
+        view = await layoutDeckView(source, wire.code, fromWire(wire.images));
+      expect(view.pages.length).toBe(cli.slides.length);
+      for (const [i, l] of cli.slides.entries()) {
+        const href = await exportHref('svg', imagesOf([l.slide]));
+        expect(renderSlideSvg(view.pages[i].layout), `${file} page ${i + 1}`).toBe(
+          renderSlideSvg(l, undefined, href),
+        );
+        pages++;
+      }
+    }
+    expect(pages).toBe(37);
   });
 });
