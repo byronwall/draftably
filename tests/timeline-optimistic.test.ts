@@ -187,4 +187,5 @@ it('matches the compiled drawing after a rename and a delete of each row of each
   }
   expect(off).toEqual([]);
   expect(checked).toBe(72);
-});
+  // 72 compiles in one test: about 1.5 s alone, past vitest's 5 s default on a loaded runner.
+}, 30_000);
