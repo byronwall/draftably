@@ -169,7 +169,8 @@ report as JSON with a warning that its text came from an anonymous sender; `list
 characters from the notes it prints.
 
 A report set to `new` leaves all its causes. Grouping more reports into a `fixed` cause leaves the
-cause as it is, and the reports `grouped`, so a repeat after a fix is visible. A cause that is set
+cause as it is, and the reports `grouped`, so a repeat after a fix is visible. Giving a report a
+cause it already has changes nothing. A cause that is set
 gives each of its reports a state by one rule: `grouped` while any of the report's causes is open,
 `fixed` only when every one is fixed, otherwise `wontfix`. Setting a report `fixed` by hand is
 refused while one of its causes is open. A report is private: it has no share link, and only

@@ -21,6 +21,7 @@ import { runtimeVersion } from '@draftably/runtime';
 import { checkDiagram } from './api';
 import { drawMarked, type Format } from './draw';
 import { ApiError } from './errors';
+import { GROUP_SQL } from './group-sql';
 import { byteSize, note, noteError } from './obs';
 import { readJson, readRequest, refusal } from './request';
 import { ipHash } from './share';
@@ -315,22 +316,15 @@ export async function groupReports(
   const cause = into.cause
     ? await causeRow(db, into.cause)
     : { id: newId(), title: title!, issue_url: null, state: 'grouped' as const };
-  // A report keeps the causes it has: this adds one. A repeat is a no-op. Grouped even into a
-  // fixed cause, so a repeat after a fix shows.
+  // A report keeps the causes it has: this adds one. A repeat is a no-op. A report new to a fixed
+  // cause is grouped, so a repeat of the problem after a fix shows.
   const done = await db.batch([
     ...(into.cause
       ? []
       : [db.prepare(`INSERT INTO causes (id, title) VALUES (?1, ?2)`).bind(cause.id, cause.title)]),
-    db
-      .prepare(
-        `INSERT OR IGNORE INTO report_causes (report, cause) SELECT value, ?2 FROM json_each(?1)`,
-      )
-      .bind(wanted, cause.id),
-    db
-      .prepare(`UPDATE reports SET state = 'grouped' WHERE id IN (SELECT value FROM json_each(?1))`)
-      .bind(wanted),
+    ...GROUP_SQL.map(sql => db.prepare(sql).bind(wanted, cause.id)),
   ]);
-  return { ...cause, added: done.at(-2)!.meta.changes };
+  return { ...cause, added: done.at(-1)!.meta.changes };
 }
 
 /** Record the GitHub issue for a cause. */
