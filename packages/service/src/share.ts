@@ -77,7 +77,10 @@ export interface Share {
 /**
  * Store `r` as a share, or find it. A new source must draw (the first diagnostic comes back as
  * a 400 with its line) and is counted against the caller's limit; one that exists is free. Its
- * notes are found once, when it is stored, so a repeat call only reads the row.
+ * notes are found once, when it is stored, so a repeat call only reads the row. A source that
+ * draws differently each day (`freshness`) has them found again on the first call of a new UTC
+ * day, under the same limit, so the notes and PNG scale never describe another day's drawing. The
+ * id stays the same.
  */
 export async function createShare(
   req: Request,
@@ -88,12 +91,20 @@ export async function createShare(
   const id = await shareId(r);
   const { source, opts } = r;
   const kind = opts.type;
+  /** Today, for a source whose drawing changes by the day; null for any other. */
+  const today = freshness(source, kind)?.day ?? null;
   const find = async () => {
     const row = await env.DB.prepare(
-      `SELECT source, type, png_scale, notes FROM shares WHERE id = ?1`,
+      `SELECT source, type, png_scale, notes, notes_day FROM shares WHERE id = ?1`,
     )
       .bind(id)
-      .first<{ source: string; type: string; png_scale: number; notes: string | null }>();
+      .first<{
+        source: string;
+        type: string;
+        png_scale: number;
+        notes: string | null;
+        notes_day: string | null;
+      }>();
     if (row && (row.source !== source || row.type !== kind))
       throw new ApiError(
         409,
@@ -122,21 +133,24 @@ export async function createShare(
     return { pngScale: await maxPngScale(svg, draft), notes };
   };
   const found = await find();
-  if (found?.notes != null)
+  if (found?.notes != null && found.notes_day === today)
     return { id, pngScale: found.png_scale, notes: JSON.parse(found.notes) };
   await limit();
   if (found) {
-    // A row stored before notes were kept: find them once, under the same limit.
-    const { notes } = await draw();
-    await env.DB.prepare(`UPDATE shares SET notes = ?2 WHERE id = ?1`)
-      .bind(id, JSON.stringify(notes))
+    // A row stored before notes were kept, or on an earlier day than a dated source draws today:
+    // find them again, under the same limit.
+    const { pngScale, notes } = await draw();
+    await env.DB.prepare(
+      `UPDATE shares SET notes = ?2, png_scale = ?3, notes_day = ?4 WHERE id = ?1`,
+    )
+      .bind(id, JSON.stringify(notes), pngScale, today)
       .run();
-    return { id, pngScale: found.png_scale, notes };
+    return { id, pngScale, notes };
   }
   const { pngScale, notes } = await draw();
   const added = await env.DB.prepare(
-    `INSERT INTO shares (id, source, type, png_scale, created_at, account_id, ip_hash, notes)
-     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8) ON CONFLICT(id) DO NOTHING`,
+    `INSERT INTO shares (id, source, type, png_scale, created_at, account_id, ip_hash, notes, notes_day)
+     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9) ON CONFLICT(id) DO NOTHING`,
   )
     .bind(
       id,
@@ -147,6 +161,7 @@ export async function createShare(
       account,
       await ipHash(req),
       JSON.stringify(notes),
+      today,
     )
     .run();
   // A parallel call stored it first: the same source, or a collision that find() refuses.

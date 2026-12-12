@@ -1225,10 +1225,35 @@ if (!remote) {
     sql(`SELECT count(*) AS n FROM shares WHERE id = '${linked.id}' AND notes IS NOT NULL`)[0].n,
     1,
   );
+  // A source that draws differently each day (a Mermaid gantt) has its notes and PNG scale found
+  // again on the first call of a new UTC day, with the same id; on the same day it reads the row.
+  const dated = 'gantt\n  dateFormat YYYY-MM-DD\n  Build :b1, 2026-01-01, 3d\n';
+  const today = new Date().toISOString().slice(0, 10);
+  const day = await (await post(dated)).json();
+  const datedRow = () =>
+    sql(`SELECT notes_day, png_scale, notes FROM shares WHERE id = '${day.id}'`)[0];
+  assert.equal(datedRow().notes_day, today, 'a dated source stores its day');
+  const scale = datedRow().png_scale;
+  assert.ok(scale > 0);
+  sql(
+    `UPDATE shares SET notes = '[{"severity":"info","message":"same day"}]' WHERE id = '${day.id}'`,
+  );
+  assert.deepEqual((await (await post(dated)).json()).diagnostics, [
+    { severity: 'info', message: 'same day' },
+  ]);
+  sql(
+    `UPDATE shares SET notes_day = '2000-01-01', png_scale = 0, notes = '[{"severity":"info","message":"stale"}]' WHERE id = '${day.id}'`,
+  );
+  const next = await (await post(dated)).json();
+  assert.equal(next.id, day.id, 'the id stays');
+  assert.deepEqual(next.diagnostics, day.diagnostics, 'a new day finds the notes again');
+  assert.ok(next.png, 'and the PNG link, from the scale found again');
+  assert.deepEqual([datedRow().notes_day, datedRow().png_scale], [today, scale]);
+  assert.equal(sql(`SELECT notes_day FROM shares WHERE id = '${linked.id}'`)[0].notes_day, null);
   console.log(
     `POST /link: the same id as GET; transport parity ${parity.join('; ')}; JSON by media type; ` +
       'a bad line comes back with its text; fence warnings name their line (LF and CRLF); ' +
-      'a dropped link is named; a repeat reads the stored notes.',
+      'a dropped link is named; a repeat reads the stored notes, a dated source finds them again each UTC day.',
   );
 
   // New links from one address stop at 30 a minute; existing ones still answer.
