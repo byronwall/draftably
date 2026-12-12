@@ -50,7 +50,11 @@ export async function reportProblem() {
     const { hideWords, CHECKED_WITH } = await import('../lib/report-words');
     // Hiding the words holds the main thread: let the toast show first.
     await new Promise(resolve => setTimeout(resolve, 30));
-    const { hidden, original, elsewhere } = await hideWords(source, { seen, slide });
+    const { hidden, original, elsewhere } = await hideWords(source, {
+      seen,
+      slide,
+      images: session.imageFiles(),
+    });
     dismissToast();
     const n = elsewhere.length,
       shown = elsewhere.slice(0, 5).join(', ') + (n > 5 ? ` and ${n - 5} more` : '');

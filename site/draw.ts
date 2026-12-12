@@ -26,12 +26,16 @@ export interface Drawing {
   geometry?: Geometry;
   /** A deck, laid out: its pages draw one at a time (`deckPageSvg`), and `svg` is null. */
   deck?: DeckLayout;
+  /** The deck's `@font-face` rules, as `inspect` embeds them, so a page draws in its own faces. */
+  fontCss?: string;
 }
 
 /** A deck laid out for the report page, or its error as a diagram's would show. */
 export async function drawDeck(source: string): Promise<Drawing> {
   try {
-    return { svg: null, diagnostics: [], items: [], deck: await layoutDeck(parseDeck(source)) };
+    const deck = await layoutDeck(parseDeck(source)),
+      { slideFontCss } = await import('../src/cli/svg');
+    return { svg: null, diagnostics: [], items: [], deck, fontCss: slideFontCss(deck.slides) };
   } catch (error) {
     if (!(error instanceof DslError)) throw error;
     return {

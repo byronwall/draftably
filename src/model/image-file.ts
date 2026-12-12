@@ -17,9 +17,9 @@ export type ImageFiles = Record<string, ImageFile>;
 /** Image files as JSON carries them from the file server: base64 bytes, or why it was not read. */
 export type WireImages = Record<string, string | { error: string }>;
 
-function base64(bytes: Uint8Array) {
+/** Bytes as base64, in pieces: one call per byte, or one call with them all, fails when large. */
+export function base64(bytes: Uint8Array) {
   let text = '';
-  // In pieces: one call per byte, or one call with them all, fails on a large picture.
   for (let i = 0; i < bytes.length; i += 0x8000)
     text += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
   return btoa(text);

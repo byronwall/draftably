@@ -19,11 +19,9 @@ import {
 } from '../../../src/model/report';
 import { runtimeVersion } from '@draftably/runtime';
 import { checkDiagram } from './api';
-import { drawMarked, drawSlide, type Format } from './draw';
+import { drawMarked, drawSlide, isDeck, type Format } from './draw';
 import { ApiError, DiagramError } from './errors';
 import { GROUP_SQL } from './group-sql';
-import { hasSlides } from '../../../src/dsl/slides';
-import { readSource } from '../../../src/dsl/syntax';
 import { byteSize, note, noteError } from './obs';
 import { readJson, readRequest, refusal } from './request';
 import { ipHash } from './share';
@@ -97,7 +95,7 @@ async function createReport(req: Request, env: ReportEnv) {
   const report = checkReport(await readJson(req));
   if (typeof report === 'string') throw new ApiError(400, 'ERR_SOURCE', report);
   const drawing = readRequest({ code: report.source, type: 'draftably' });
-  if (hasSlides(readSource(drawing.source))) {
+  if (isDeck(drawing.source)) {
     // A deck is checked by drawing the page the report names.
     try {
       await drawSlide(drawing.source, report.slide);

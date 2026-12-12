@@ -25,6 +25,7 @@ const ROUTE_NOTE = {
 };
 import { toDraft } from './mermaid';
 import { bump, currentEvent, note, noteError, span } from './obs';
+import { base64 } from '../../../src/model/image-file';
 import {
   drawReport,
   getReport,
@@ -178,13 +179,6 @@ function watch(transport: WebStandardStreamableHTTPServerTransport, log: (c: Cal
     }
     return send(msg, opts);
   };
-}
-
-function base64(bytes: Uint8Array) {
-  let bin = '';
-  for (let i = 0; i < bytes.length; i += 0x8000)
-    bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  return btoa(bin);
 }
 
 /** On every report tool that gives a sender's words to the agent. */

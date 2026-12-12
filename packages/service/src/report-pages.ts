@@ -5,6 +5,8 @@
  */
 import { keyAccount, sessionAccount, type AuthEnv } from './auth';
 import type { Drawn } from '../../../src/model/report';
+import { base64 } from '../../../src/model/image-file';
+import { isDeck } from './draw';
 import { ApiError } from './errors';
 import { esc, page } from './html';
 import { note } from './obs';
@@ -128,10 +130,12 @@ function sentDrawing(sent: Drawn | null, differs: string[] | null) {
 
 async function reportPage(env: ReportEnv, id: string) {
   const r = await getReport(env.DB, id);
-  const drawn = await drawReport(r, 'svg');
+  // A deck's page draws as the PNG, which has the CLI's fonts; its SVG embeds none.
+  const png = isDeck(r.source),
+    drawn = await drawReport(r, png ? 'png' : 'svg');
   const drawing =
     'image' in drawn
-      ? `<div class="drawing"><img src="data:image/svg+xml;charset=utf-8,${encodeURIComponent(drawn.image as string)}" alt="The reported diagram with the sender's marks, and dashed blue where the sender saw things elsewhere"></div>`
+      ? `<div class="drawing"><img src="${png ? `data:image/png;base64,${base64(drawn.image as Uint8Array)}` : `data:image/svg+xml;charset=utf-8,${encodeURIComponent(drawn.image as string)}`}" alt="The reported diagram with the sender's marks, and dashed blue where the sender saw things elsewhere"></div>`
       : `<p class="note error">Version ${esc(r.drawn_with)} does not draw this source: ${esc(drawn.error)}</p>`;
   const cause = r.causes
     .map(

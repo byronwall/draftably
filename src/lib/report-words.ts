@@ -4,6 +4,7 @@
  * goes only when the sender picks it.
  */
 import { garble, type Garbled } from '../dsl/garble';
+import type { ImageFiles } from '../model/image-file';
 import {
   drawnDiff,
   drawnOf,
@@ -72,9 +73,10 @@ export const slideIn = (target: string, g: Pick<Garbled, 'mapId'>) => {
  */
 export async function hideWords(
   source: string,
-  opts: { keepIds?: boolean; seen?: DrawnGeometry; slide?: string } = {},
+  opts: { keepIds?: boolean; seen?: DrawnGeometry; slide?: string; images?: ImageFiles } = {},
 ): Promise<{ hidden: Copy; original?: Copy; elsewhere: string[]; garbled: Garbled }> {
-  const g = await garble(source, { keepIds: opts.keepIds });
+  // A deck's own pictures draw on the sender's side of the layout check; the copy has none.
+  const g = await garble(source, { keepIds: opts.keepIds, images: opts.images });
   const cli = await geometryOf(source),
     seen = opts.seen ?? cli,
     by = opts.seen ? 'editor' : 'cli',

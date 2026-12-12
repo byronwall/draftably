@@ -24,7 +24,7 @@ import {
 import { itemBox } from '../../src/runtime/geometry';
 import { runtimeVersion } from '../../src/runtime/version';
 import { draw, drawDeck, paperOf } from '../draw';
-import { deckPages, deckPageSvg, hasSlides } from '../../src/dsl/slides';
+import { deckPageName, deckPages, deckPageSvg, hasSlides } from '../../src/dsl/slides';
 import { readSource } from '../../src/dsl/syntax';
 import { highlightHtml } from '../highlight';
 import { releaseOf } from '../../src/lib/report-link';
@@ -78,13 +78,24 @@ export function Review(props: {
     const deck = drawing()?.deck;
     return deck ? deckPages(deck) : [];
   });
-  /** The page on screen: the one picked, else the one the copy names or holds the place of. */
-  const shownPage = () => page() ?? pages()[props.copy.pageAt ?? 0];
+  /**
+   * The page on screen, as the Page list names it: the one picked, else the one the copy names
+   * (a panel names its print page) or holds the place of.
+   */
+  const shownPage = () => {
+    const deck = drawing()?.deck,
+      name = page() ?? pages()[props.copy.pageAt ?? 0];
+    try {
+      return deck ? deckPageName(deck, name) : name;
+    } catch {
+      return name;
+    }
+  };
   const svg = createMemo(() => {
     const d = drawing();
     if (!d?.deck) return d?.svg ?? null;
     try {
-      return deckPageSvg(d.deck, shownPage());
+      return deckPageSvg(d.deck, shownPage(), d.fontCss);
     } catch {
       return null;
     }

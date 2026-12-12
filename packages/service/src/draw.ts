@@ -178,6 +178,16 @@ export async function draw(
  * `marks` that pass the drawing's edges. The PNG takes scale 2, or less when the image would pass
  * MAX_PIXELS.
  */
+/** Whether `source` is a deck. A source that does not read is not: the diagram check reports it. */
+export function isDeck(source: string) {
+  try {
+    return hasSlides(readSource(source));
+  } catch (error) {
+    if (error instanceof DslError) return false;
+    throw error;
+  }
+}
+
 /** A deck's page, or a DiagramError the routes report as a source that does not draw. */
 export async function drawSlide(source: string, slide?: string) {
   try {
@@ -196,7 +206,7 @@ export async function drawMarked(
   slide?: string,
 ) {
   // A deck draws the page the report names, as `inspect file#slide` does; it has no geometry.
-  const { svg: drawn, geometry } = hasSlides(readSource(source))
+  const { svg: drawn, geometry } = isDeck(source)
     ? { svg: await drawSlide(source, slide), geometry: null }
     : await drawWithGeometry(source, { scheme: 'light', scale: 1 });
   // A function, so `$&` in a mark's text is not read as a replacement pattern.
