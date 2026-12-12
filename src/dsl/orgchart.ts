@@ -14,15 +14,7 @@
  *   rows until the drawing is wider than `fit=` asks for (2:1 without it), then stacks the widest
  *   rows first.
  */
-import {
-  FITS,
-  layoutParent,
-  treeCandidates,
-  treeLine,
-  type Fit,
-  type Model,
-  type OrgLeaves,
-} from './syntax';
+import { FITS, layoutParent, treeCandidates, type Fit, type Model, type OrgLeaves } from './syntax';
 import type { Planned } from './corridors';
 import { resolveAppearance } from '../model/appearance';
 import { edgeLabelSize } from '../model/labels';
@@ -81,22 +73,25 @@ export function withOrgcharts(m: Model): Model {
   const by = new Map(out.objects.map(o => [o.id, o]));
   for (const l of charts) {
     const inside = (id: string) => layoutParent(by, id) === l.scope;
-    const { tree } = reportingTree(out, inside, l.orgchart!.root);
+    const root = l.orgchart!.root,
+      { tree } = reportingTree(out, inside, root);
+    // In a comparison, a line reports as the newer version's own tree says, or the older one's
+    // for a removed line: the older version has no added lines, the newer one no removed ones.
+    // Without marks both are the tree.
+    const version = (hidden: string) =>
+        reportingTree({ ...out, edges: out.edges.filter(e => e.status !== hidden) }, inside, root)
+          .tree,
+      before = version('added'),
+      after = version('removed'),
+      reports = (e: Model['edges'][number]) => (e.status === 'removed' ? before : after).has(e);
     const pairs = new Set([...tree].map(e => `${e.source}\0${e.target}`));
     for (const e of out.edges) {
-      // In a comparison, an edge that repeats a reporting line's two ends is one too: compare
-      // holds the edge under its old and new ID.
-      if (
-        tree.has(e) ||
-        (treeLine(e) &&
-          (e.status === 'added' || e.status === 'removed') &&
-          pairs.has(`${e.source}\0${e.target}`))
-      )
-        e.branch = true;
+      // Compare holds a reporting line under its old and new ID: the copy draws as one too.
+      if (tree.has(e) || (reports(e) && pairs.has(`${e.source}\0${e.target}`))) e.branch = true;
       else if (inside(e.source) && inside(e.target)) {
-        // In a comparison, a reporting line that moved to another manager is still one: it
-        // draws with no head, though only the tree places people.
-        if (treeLine(e) && e.status && e.status !== 'same') e.head = 'none';
+        // A reporting line that moved to another manager is still one: it draws with no head,
+        // though only the tree places people.
+        if (reports(e)) e.head = 'none';
         e.constraint = false;
       }
     }

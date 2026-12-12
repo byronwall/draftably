@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { compile } from '../src/dsl/compile';
+import { compareSources } from '../src/dsl/compare';
 import { projectScene, visibleRects } from '../src/dsl/project';
 import { parseModel, printSource, readSource } from '../src/dsl/syntax';
 import { removeReferences } from '../src/dsl/source-edits';
@@ -140,6 +141,42 @@ describe('layout … orgchart', () => {
         });
       expect(meets, r.id).toBe(true);
     }
+  });
+
+  it('draws each line in a comparison as the version that holds it does', async () => {
+    const chart = (...lines: string[]) =>
+      ['node r "R"', 'node a "A"', 'node b "B"', 'node c "C"', ...lines].join('\n') +
+      '\nlayout root orgchart root=r';
+    const drawn = async (before: string, after: string) => {
+      const doc = projectScene(await compile(compareSources(before, after)));
+      return (id: string) => {
+        const e = doc.graph.edges.find(x => x.id === id)!;
+        return `${e.branch ? 'reports' : 'link'} ${e.head ?? 'arrow'}`;
+      };
+    };
+    const base = ['edge e1 r -> a', 'edge e2 a -> b', 'edge e3 r -> c'];
+    // A changed or added link stays a link with its arrowhead, as in both files.
+    let edge = await drawn(
+      chart(...base, 'edge back b -> r "escalates"'),
+      chart(...base, 'edge back b -> r "escalates to"', 'edge dup r -> a "mentors"'),
+    );
+    expect(['e1', 'back', 'dup'].map(edge)).toEqual(['reports none', 'link arrow', 'link arrow']);
+    // A reporting line under a new id, or moved to another manager, still reports in each version.
+    edge = await drawn(
+      chart('edge e1 r -> a', 'edge e2 a -> b', 'edge e4 a -> c'),
+      chart('edge e9 r -> a', 'edge e2 a -> b', 'edge e4 b -> c'),
+    );
+    expect(['e1', 'e9'].map(edge)).toEqual(['reports none', 'reports none']);
+    expect(['e4', 'e4-was'].map(edge).map(d => d.split(' ')[1])).toEqual(['none', 'none']);
+    // A kept line that a new, nearer manager line replaced draws as the newer file draws it.
+    edge = await drawn(chart(...base), chart(...base, 'edge e5 r -> b'));
+    expect(['e2', 'e5'].map(edge)).toEqual(['link arrow', 'reports none']);
+    // A removed line draws as the older file does, though a new, nearer line now places the report.
+    edge = await drawn(
+      chart(...base, 'edge x a -> b2', 'node b2 "B2"'),
+      chart(...base, 'edge y r -> b2', 'node b2 "B2"'),
+    );
+    expect(['x', 'y'].map(edge).map(d => d.split(' ')[1])).toEqual(['none', 'none']);
   });
 
   it('keeps the bus through a JSON round trip', async () => {
