@@ -128,8 +128,9 @@ export function parallelConflicts(points: Point[], used: Line[], gap: number, te
       }
       if (one < 0) continue;
       if (many) many.sort((a, b) => a - b);
-      for (const j of many ?? [one]) {
-        const overlap = Math.min(own.hi[i], other.hi[j]) - Math.max(own.lo[i], other.lo[j]),
+      for (let m = 0, count = many ? many.length : 1; m < count; m++) {
+        const j = many ? many[m] : one,
+          overlap = Math.min(own.hi[i], other.hi[j]) - Math.max(own.lo[i], other.lo[j]),
           separation = Math.abs(at - other.at[j]);
         // Duplicate terminals need a short common fan-out; do not count the single
         // endpoint itself, but a shared run with positive length still counts.
@@ -212,7 +213,6 @@ function from(a: Float64Array, v: number) {
 // Crossing points already counted by `conflicts`, as route index, x, y: a crossing at a corner
 // meets two segments of a line but counts once. Reused between calls.
 let seen = new Float64Array(96);
-const NONE: number[] = [];
 // A finite bound needs only enough conflicts to rule out a candidate. Reports use Infinity.
 // Each segment meets only the other line's segments near it, found by `sortedOf`: shared runs in
 // the other line's order, so their sum is the same; crossings by position, which changes only
@@ -236,7 +236,11 @@ export function conflicts(
       other = f ? f.spansOf[q] : spanOf(r.points);
     if (!within(own, other, 0)) continue;
     const first = hits, // A crossing can repeat only within this route.
-      o = sortedOf(other);
+      o = sortedOf(other),
+      left = other.x0 - 2 * EPS,
+      right = other.x1 + 2 * EPS,
+      top = other.y0 - 2 * EPS,
+      bottom = other.y1 + 2 * EPS;
     for (let i = 0; i < own.n; i++) {
       // A segment that misses the other line's box can neither cross nor share a run with it.
       const level = own.h[i] === 1,
@@ -247,13 +251,7 @@ export function conflicts(
         x1 = level ? hi : at,
         y0 = level ? at : lo,
         y1 = level ? at : hi;
-      if (
-        x1 < other.x0 - 2 * EPS ||
-        x0 > other.x1 + 2 * EPS ||
-        y1 < other.y0 - 2 * EPS ||
-        y0 > other.y1 + 2 * EPS
-      )
-        continue;
+      if (x1 < left || x0 > right || y1 < top || y0 > bottom) continue;
       // Shared runs: the other line's segments this way within `EPS` across, in its order.
       const same0 = level ? o.lv : o.up,
         sameAt = level ? o.lvAt : o.upAt;
@@ -266,8 +264,9 @@ export function conflicts(
           else (many ??= [one]).push(same0[k]);
         }
       if (many) many.sort((a, b) => a - b);
-      for (const j of many ?? (one < 0 ? NONE : [one])) {
-        const amount = Math.min(hi, other.hi[j]) - Math.max(lo, other.lo[j]);
+      for (let m = 0, count = many ? many.length : one < 0 ? 0 : 1; m < count; m++) {
+        const j = many ? many[m] : one,
+          amount = Math.min(hi, other.hi[j]) - Math.max(lo, other.lo[j]);
         if (amount > EPS) {
           shared += amount;
           if (terms) terms.push(amount);
