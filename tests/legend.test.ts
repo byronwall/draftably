@@ -153,6 +153,10 @@ legend line solid "Failure path" color=rose
         'plat',
       ),
     ).toContain('Write path');
+    // …and drops it on a slide that hides that line.
+    expect(
+      await slide(before(colored(example('slides/tour'), 'e3'), 'legend rose "Write path"'), 'all'),
+    ).not.toContain('Write path');
     // A collapse that merges a colored and a plain edge draws it plain, whichever comes first.
     const cluster = colored(example('slides/cluster'), 'e4'),
       swapped = cluster.replace(/^(edge e3 .*)\n(edge e4 .*)$/m, '$2\n$1');
@@ -166,6 +170,19 @@ legend line solid "Failure path" color=rose
         'node a "A"\nnode b "B"\n',
       );
     expect(merged).toMatch(/^-edge e a -> b$/m);
+    // A color the newer file still defines, or a built-in one, stays.
+    expect(
+      compareSources(
+        `${basil}node a "A"\nnode b "B"\nedge e a -> b color=basil shade=600\n`,
+        `${basil}node a "A"\nnode b "B"\n`,
+      ),
+    ).toMatch(/^-edge e a -> b color=basil shade=600$/m);
+    expect(
+      compareSources(
+        'node a "A"\nnode b "B"\nedge e a -> b color=rose\n',
+        'node a "A"\nnode b "B"\n',
+      ),
+    ).toMatch(/^-edge e a -> b color=rose$/m);
     expect(() => checkSource(merged)).not.toThrow();
   });
 
@@ -199,7 +216,18 @@ legend line solid "Failure path" color=rose
     expect(codes('compare "main" "PR"\n' + three + 'edge e1 a -> b color=rose\n')).toContain(
       'line-color-in-diff',
     );
+    expect(codes('+node d "D"\n' + three + 'edge e1 a -> b color=rose\n')).toContain(
+      'line-color-in-diff',
+    );
     expect(() => parseModel(three + 'edge e1 a -> b color=auto\n')).toThrow(/no color=auto/);
+    // A theme-color an edge or a key line names must be defined, and a key line appears once.
+    expect(() => parseModel(three + 'edge e1 a -> b color=brand\n')).toThrow(/Unknown color brand/);
+    expect(() =>
+      parseModel(three + 'legend line solid "a" color=rose\nlegend line solid "b" color=rose\n'),
+    ).toThrow();
+    expect(() =>
+      parseModel(three + 'legend line solid "a" color=rose\nlegend line solid "b" color=blue\n'),
+    ).not.toThrow();
     expect(() => parseModel(three + 'edge e1 a -> b shade=700\n')).toThrow(
       /shade= sets the shade of color=/,
     );
