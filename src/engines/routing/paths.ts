@@ -1,6 +1,6 @@
 import { conflicts, parallelConflicts } from './conflicts.ts';
 import { gate, type Context } from './context.ts';
-import { cost, costOf, ownCost, standoffCost } from './cost.ts';
+import { costOf, ownCost, standoffCost } from './cost.ts';
 import { blocked, compress, EPS, vector } from './geometry.ts';
 import type { Obstacle, Point, Route, RouteEdge, Side } from './types.ts';
 
@@ -57,15 +57,23 @@ export function simplify(
 ) {
   const { s, near } = ctx;
   if (e.cfg.waypoints?.length) return points;
+  // The path's conflicts with the other lines, kept from the last time they were worked out for
+  // it: `cost` here, then each replacement's own.
   let result = compress(points),
-    bestCost = cost(result, used, s, near);
+    before = conflicts(result, used),
+    beforeLane = parallelConflicts(result, used, s.edgeGap),
+    bestCost = costOf(
+      result,
+      s,
+      near.length ? standoffCost(result, near) : 0,
+      before,
+      beforeLane.laneDeficit,
+    );
   // Replacing a subpath removes staircase artefacts only if the complete path
   // remains obstacle-safe, respects terminal normals, and does not add a lane
   // conflict or crossing. This is geometric simplification, not SVG cosmetics.
   for (let sweep = 0; sweep < 4; sweep++) {
     let improved = false;
-    const before = conflicts(result, used),
-      beforeLane = parallelConflicts(result, used, s.edgeGap);
     outer: for (let span = result.length - 1; span >= 2; span--)
       for (let i = 0; i + span < result.length; i++) {
         const j = i + span,
@@ -84,6 +92,8 @@ export function simplify(
           if (score >= bestCost - 0.01) continue;
           result = p;
           bestCost = score;
+          before = c;
+          beforeLane = lane;
           improved = true;
           break outer;
         }

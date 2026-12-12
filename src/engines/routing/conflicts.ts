@@ -308,7 +308,9 @@ export function conflicts(
           grown.set(seen);
           seen = grown;
         }
-        seen.set([q, rx, ry], hits++ * 3);
+        seen[hits * 3] = q;
+        seen[hits * 3 + 1] = rx;
+        seen[hits++ * 3 + 2] = ry;
         if (bound < Infinity && hits * s.crossingPenalty + shared * s.sharedPenalty >= bound)
           return { crossings: hits, shared };
       }
