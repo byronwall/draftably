@@ -186,13 +186,16 @@ export async function arrange(
     target = layeredTarget(items, t, local, availableAspect);
   if (s.algorithm === 'tree') target = treeTarget(items, t, local);
   if (s.algorithm === 'radial') target = radialTarget(items, t, local);
-  // A grid with directed lines takes its cells from the ranks in a rebuild: ID-order cells put a
-  // chain's steps in one row and the next, and the direction then pushes them into a staircase.
-  if (s.algorithm === 'grid')
+  // A grid whose every item is on a directed line takes its cells from the ranks in a rebuild:
+  // ID-order cells put a chain's steps in one row and the next, and the direction then pushes
+  // them into a staircase. A grid with unlinked items keeps its cells, which pack them.
+  if (s.algorithm === 'grid') {
+    const linked = new Set(t.forward.flatMap(e => [e.from, e.to]));
     target =
-      s.mode === 'rebuild' && s.respectDirection && t.forward.length
+      s.mode === 'rebuild' && s.respectDirection && items.every(i => linked.has(i.id))
         ? layeredTarget(items, t, { ...local, fold: 'never' }, availableAspect)
         : gridTarget(items, local, availableAspect);
+  }
   const bilateral =
     localIntent.start?.placement === 'center' && s.algorithm !== 'separate'
       ? bilateralTarget(items, t, local)

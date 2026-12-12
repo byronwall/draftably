@@ -250,6 +250,15 @@ describe('spring layout order', () => {
     expect(at('acre').x + at('acre').w).toBeLessThan(at('acca').x);
     for (const id of ['acre', 'acca']) expect(Math.abs(mid(id) - mid('abey')), id).toBeLessThan(4);
   });
+
+  it('keeps grid cells when some boxes are on no line', async () => {
+    // Ten boxes and one arrow: the rank order would stack the eight loose boxes in one column.
+    const boxes = Array.from('abcdefghij', (k, i) => `node ${k} "Box ${i}"\n`).join('');
+    const scene = await compile(boxes + 'edge e1 a -> b\nlayout root engine=grid\n');
+    expect(new Set(scene.objects.map(o => o.x)).size).toBeGreaterThan(1);
+    expect(new Set(scene.objects.map(o => o.y)).size).toBeGreaterThan(1);
+    expect(aspect(scene)).toBeGreaterThan(0.8);
+  });
 });
 
 describe('flow folding', () => {
