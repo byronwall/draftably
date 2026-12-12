@@ -274,7 +274,7 @@ function reportTools(mcp: McpServer, env: ReportEnv) {
     'group_reports',
     {
       description:
-        'Add a cause to reports that share it. Give a title to make a new cause, or the id of an existing cause. A report keeps the causes it has, and may have several; each becomes grouped. A report is fixed only when all its causes are.',
+        'Add a cause to reports that share it. Give a title to make a new cause, or the id of an existing cause. A report keeps the causes it has, and may have several; each one that gains the cause becomes grouped, and one that already has it does not change. A report is fixed only when all its causes are.',
       inputSchema: {
         report_ids: z.array(id).min(1).max(REPORT_LIMITS.marks),
         title: z.string().max(200).optional().describe('A new cause: what draws wrong.'),

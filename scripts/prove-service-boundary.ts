@@ -640,6 +640,13 @@ assert.equal((await picture(first.body.id!)).details.state, 'grouped', 'one open
 const closing = await call('set_state', { cause: second.id, state: 'fixed' });
 assert.match(closing.content[0].text!, /1 fixed/);
 assert.equal((await picture(first.body.id!)).details.state, 'fixed');
+const again = await said('group_reports', { report_ids: [first.body.id], cause: second.id });
+assert.equal(again.added, 0);
+assert.equal(
+  (await picture(first.body.id!)).details.state,
+  'fixed',
+  'giving a fixed report a cause it has leaves it fixed (#901)',
+);
 await call('set_state', { report: first.body.id, state: 'new' });
 assert.equal(
   svc.sql(`SELECT count(*) AS n FROM report_causes WHERE report = '${first.body.id}'`)[0].n,
