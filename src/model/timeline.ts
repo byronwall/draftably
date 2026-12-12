@@ -119,14 +119,15 @@ export function timelineFont(look: ResolvedAppearance, font: TimelineFont) {
  * - a progress track is the row's color faded 70% into the backdrop, and a period's wash 89%,
  *   so both stay visible on any fill without competing with the bars;
  * - `canvas` is the backdrop itself, so label backings and ring centers vanish into it.
+ * A link's `line` tone is the exception: it is the line ink every colored line and its key row
+ * draw in, measured on the canvas, so the link matches the key wherever the timeline sits.
  */
 export function timelineColor(
   look: ResolvedAppearance,
   ink: TimelineInk,
   backdrop: string = look.canvas,
 ): string {
-  if (typeof ink === 'object' && ink.tone === 'line')
-    return lineInk(look, ink.family, ink.shade, backdrop);
+  if (typeof ink === 'object' && ink.tone === 'line') return lineInk(look, ink.family, ink.shade);
   if (typeof ink === 'object') {
     const tone = ink.tone ?? 'strong';
     const family = (shade: number) => {

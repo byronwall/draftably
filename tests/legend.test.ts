@@ -10,6 +10,7 @@ import { projectScene } from '../src/dsl/project';
 import { DslError, formatSource, parseModel } from '../src/dsl/syntax';
 import { lineInk, resolveAppearance } from '../src/model/appearance';
 import { normalize } from '../src/model/document';
+import { withState } from '../src/model/status';
 
 const SOURCE = `diagram "Keyed" version=1
 theme-color brand shade=500 fill="#405D48" stroke="#2F4535" ink="#FFFFFF"
@@ -146,6 +147,12 @@ legend line solid "Failure path" color=rose
     expect(checkSource(roadmap + 'legend blue "Build"\n').diagnostics.map(d => d.code)).toContain(
       'legend-missing',
     );
+    // …the same ink inside a colored group, and the quiet ink when a state fades it.
+    const inGroup = roadmap.replace(/^(group plan .*)$/m, '$1 color=blue shade=500');
+    expect(inGroup).not.toBe(roadmap);
+    expect(inks(renderSvg(projectScene(checkSource(inGroup))), 'e1')).toContain(rose);
+    const faded = projectScene(checkSource(roadmap + 'state focus "Focus" rest=dim flags\n'));
+    expect(inks(renderSvg(withState(faded, 'focus')), 'e1')).not.toContain(rose);
     // A slide keeps a swatch that only a drawn line wears.
     expect(
       await slide(
@@ -163,6 +170,21 @@ legend line solid "Failure path" color=rose
     expect(swapped).not.toBe(cluster);
     expect((await slide(cluster, 'overview')).match(/#70364B/g)).toBeNull();
     expect((await slide(swapped, 'overview')).match(/#70364B/g)).toBeNull();
+    // …and drops a key only that color filled; `shade=500` spelled out is the default.
+    expect(
+      await slide(
+        before(colored(example('slides/cluster'), 'e3'), 'legend rose "Failure path"'),
+        'overview',
+      ),
+    ).not.toContain('Failure path');
+    const both = colored(colored(example('slides/cluster'), 'e3'), 'e4').replace(
+      /^(edge e4 .*) shade=700$/m,
+      '$1 shade=500',
+    );
+    expect(both).toMatch(/^edge e3 .* shade=700$/m);
+    expect(
+      (await slide(both.replace(/^(edge e3 .*) shade=700$/m, '$1'), 'overview')).match(/#994F6A/g),
+    ).not.toBeNull();
     // compare drops a removed line's color when the newer file no longer defines it.
     const basil = 'theme-color basil shade=600 fill="#4F7A34" stroke="#3B5E25" ink="#FFFFFF"\n',
       merged = compareSources(

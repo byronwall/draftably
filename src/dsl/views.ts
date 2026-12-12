@@ -11,6 +11,7 @@
  *
  * It is a filter on statements, so each kept line keeps its source line number for errors.
  */
+import { NODE_SHADE } from '../model/appearance';
 import { DslError, type Model, type ModelObject, type Statement, type Word } from './syntax';
 
 /**
@@ -297,7 +298,8 @@ export function viewOf(
   const pairs = new Map<string, Statement>(),
     drawnEdges = new Set<string>(),
     edges = new Set<string>(),
-    lineKeys = new Map<Statement, string>();
+    lineKeys = new Map<Statement, string>(),
+    toStub = new Set<Statement>();
   for (const s of src.lines) {
     const id = s.args[0]?.value ?? '';
     switch (s.command) {
@@ -338,7 +340,8 @@ export function viewOf(
           // color only when they all wear the same.
           const label = had.args[4];
           if (label && label.value !== (s.args[4]?.value ?? '')) had.args = had.args.slice(0, 4);
-          const paint = (x: Statement) => `${attr(x, 'color')?.value}:${attr(x, 'shade')?.value}`;
+          const paint = (x: Statement) =>
+            `${attr(x, 'color')?.value}:${attr(x, 'shade')?.value ?? NODE_SHADE}`;
           if (paint(had) !== paint(s)) had.attrs = withAttr(withAttr(had, 'color'), 'shade').attrs;
           break;
         }
@@ -350,6 +353,7 @@ export function viewOf(
         const kept = { ...s, args };
         if (!pairs.has(key)) pairs.set(key, kept);
         drawnEdges.add(id);
+        if (layer.has(a) || layer.has(b)) toStub.add(kept);
         out.push(kept);
         break;
       }
@@ -446,9 +450,17 @@ export function viewOf(
         out.push(s);
     }
   }
-  // A color's entry that no drawn object wears stays only when a drawn line wears it.
+  // A color's entry that no drawn object wears stays only when a line the slide draws wears it:
+  // after a collapse merges lines, and not a line to a stub, which fades.
   for (const [s, family] of lineKeys)
-    if (!model.edges.some(e => drawnEdges.has(e.id) && e.color === family))
+    if (
+      !out.some(
+        x =>
+          (x.command === 'edge' || x.command === 'action') &&
+          !toStub.has(x) &&
+          attr(x, 'color')?.value === family,
+      )
+    )
       out.splice(out.indexOf(s), 1);
   // A reply keeps `answers=` only while the message it answers is drawn.
   for (const [i, s] of out.entries()) {
