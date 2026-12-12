@@ -195,7 +195,12 @@ describe('flow ranks', () => {
       ['t', 'c'],
       ['t', 'd'],
     ];
-    expect(rankLayers(['a', 'b', 'c', 'd', 's', 't'], pairs)).toEqual([['a'], ['b', 't'], ['c', 's'], ['d']]);
+    expect(rankLayers(['a', 'b', 'c', 'd', 's', 't'], pairs)).toEqual([
+      ['a'],
+      ['b', 't'],
+      ['c', 's'],
+      ['d'],
+    ]);
   });
 
   it('starts from the first declared node when every node is on a cycle', () => {
