@@ -10,7 +10,7 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import path from 'node:path';
-import { checkSource } from '../dsl/compile';
+import { checkFile } from '../dsl/slides';
 import { DslError } from '../dsl/syntax';
 import type { CodeFiles } from '../model/code-src';
 import { codeFolders, readCodeFiles } from './code-files';
@@ -157,7 +157,7 @@ export function createFileSession(file: string, served?: string): FileSession {
     if (request.base !== revision)
       return json(res, 409, { error: 'The file changed on disk.', source, revision });
     try {
-      checkSource(request.source);
+      checkFile(request.source);
     } catch (error) {
       if (error instanceof DslError)
         return json(res, 422, { error: error.message, line: error.line });

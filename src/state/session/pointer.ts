@@ -662,7 +662,7 @@ export function createPointer(
   /** A scope's layout line, read once per drag: the source does not change under the pointer. */
   function shapeOf(g: Gesture, scope: string) {
     g.shapes ??= new Map();
-    if (!g.shapes.has(scope)) g.shapes.set(scope, layoutShape(s.currentSource(), scope));
+    if (!g.shapes.has(scope)) g.shapes.set(scope, layoutShape(s.editSource(), scope));
     return g.shapes.get(scope)!;
   }
 

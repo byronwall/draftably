@@ -1,6 +1,9 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { slideSvg } from '../src/dsl/slides';
+import { parseDeck, slideSvg, type DiagramBlock } from '../src/dsl/slides';
+import { slideSource } from '../src/dsl/slide-source';
+import { formatSource, parseModel } from '../src/dsl/syntax';
+import { UnsupportedEdit } from '../src/dsl/translate';
 import { layoutDeckView } from '../src/state/session/deck';
 
 const decks = readdirSync('examples/slides')
@@ -49,5 +52,88 @@ describe('slide geometry in the editor', () => {
     const badges = (svg: string) => svg.match(/data-badge=/g)?.length ?? 0;
     expect(badges(over)).toBe(3);
     expect(badges(under) + badges(over)).toBe(badges(slideSvg(why.layout)));
+  });
+});
+
+/** A slide's section of a deck: its `slide` line up to the next one. */
+const section = (src: string, id: string) =>
+  new RegExp(`^slide ${id} [^]*?(?=^slide |(?![^]))`, 'm').exec(src)![0];
+const ids = (src: string, id: string) =>
+  parseDeck(src)
+    .slides.find(s => s.id === id)!
+    .blocks.find((b): b is DiagramBlock => b.kind === 'diagram')!
+    .model.objects.map(o => o.id);
+
+/**
+ * The editor edits a slide's diagram as a source of its own and writes the result back into the
+ * slide's section, as a person would edit the deck by hand.
+ */
+describe('slide source', () => {
+  const file = readFileSync('examples/slides/deck.draft', 'utf8'),
+    why = slideSource(file, 'why')!;
+
+  it('reads the model each slide draws, and an unchanged one writes back the same file', () => {
+    let checked = 0;
+    for (const path of decks) {
+      const src = readFileSync(path, 'utf8'),
+        deck = parseDeck(src);
+      for (const slide of deck.slides) {
+        const block = slide.blocks.find((b): b is DiagramBlock => b.kind === 'diagram'),
+          sub = slideSource(src, slide.id)!;
+        expect(sub.splice(sub.text), `${path}#${slide.id}`).toBe(formatSource(src));
+        if (!block) continue;
+        expect(parseModel(sub.text).objects.map(o => o.id)).toEqual(
+          block.model.objects.map(o => o.id),
+        );
+        expect(parseModel(sub.text).edges.map(e => e.id)).toEqual(block.model.edges.map(e => e.id));
+        checked++;
+      }
+    }
+    expect(checked).toBeGreaterThan(15);
+  });
+
+  it('writes each edit into the slide section it came from', () => {
+    const edited =
+      why.text
+        .replace(
+          'node q "Retry queue" icon=inbox\n',
+          'node q "Retry queue" icon=inbox\nnode audit "Audit log"\n',
+        )
+        .replace('"Orders" color=green', '"Order store" color=green')
+        .replace(/edge e3 .*\n/, '') + 'layout root flow direction=down\n';
+    const out = why.splice(edited),
+      before = formatSource(file),
+      sec = section(out, 'why');
+    expect(sec).toContain('node q "Retry queue" icon=inbox\nnode audit "Audit log"\n');
+    expect(sec).toContain('node orders "Order store" color=green');
+    expect(sec).not.toContain('edge e3');
+    expect(sec).toContain('layout why.diagram flow direction=down');
+    // Every other line of the deck stays as it was.
+    expect(out.replace(sec, '')).toBe(before.replace(section(before, 'why'), ''));
+    expect(ids(out, 'why')).toEqual(['api', 'orders', 'payments', 'q', 'audit']);
+  });
+
+  it("writes a deck setting above the first slide and keeps the deck's own fit", () => {
+    const deck =
+        'deck "D"\nconfig fit=strict link-base="a/"\nslide one "One"\nnode x "X"\nslide two "Two"\nnode y "Y"\n',
+      one = slideSource(deck, 'one')!;
+    expect(one.text).not.toContain('fit=');
+    const out = one.splice(
+      one.text.replace('link-base="a/"', 'link-base="b/"') + 'theme ink\norder root x\n',
+    );
+    expect(out.split('slide one')[0]).toContain('config link-base="b/" fit=strict\ntheme ink\n');
+    expect(section(out, 'one')).toContain('order one.diagram x');
+    expect(section(out, 'two')).toBe(section(formatSource(deck), 'two'));
+  });
+
+  it('refuses an edit to a line the slide shows from the model', () => {
+    const tour = readFileSync('examples/slides/tour.draft', 'utf8'),
+      all = slideSource(tour, 'all')!,
+      line = all.text.split('\n').find(l => /^node \w+ "/.test(l))!;
+    expect(() => all.splice(all.text.replace(line, line.replace(/"[^"]*"/, '"Renamed"')))).toThrow(
+      UnsupportedEdit,
+    );
+    // Removing it is refused too: the line belongs to every slide that shows the model.
+    expect(() => all.splice(all.text.replace(line + '\n', ''))).toThrow(UnsupportedEdit);
   });
 });

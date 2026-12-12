@@ -1,5 +1,5 @@
 /** Automatic layout: bounded passes, previewed rebuilds, and the layout lab's options. */
-import { batch, createEffect, createSignal } from 'solid-js';
+import { batch, createEffect, createMemo, createSignal, on } from 'solid-js';
 import { LANES_HOLD } from '../../dsl/layout-edits';
 import {
   LayoutLab,
@@ -17,6 +17,7 @@ import {
   type ShapeChange,
 } from '../../dsl/layout-edits';
 import { compileWithout } from '../../dsl/conflicts';
+import { UnsupportedEdit } from '../../dsl/translate';
 import type { Scene } from '../../dsl/compile';
 import type {
   Diagram,
@@ -303,7 +304,15 @@ export function createLayout(s: DocumentPart & FileSessionPart & EditorPart & Sc
       whole = !s.diagramClipped();
     state.setBusy(true);
     try {
-      const projected = await s.projectSource(file.source);
+      let projected;
+      try {
+        projected = await s.projectSource(file.source);
+      } catch (error) {
+        // On a slide, a change to a line its `show` draws belongs to the model.
+        if (!(error instanceof UnsupportedEdit)) throw error;
+        toast(error.message);
+        return { status: 'error', message: error.message };
+      }
       if (job !== thisJob || s.revision() !== startRevision) return { status: 'cancelled' };
       const old = clone(s.doc.layout.nodes);
       if (preview) {
@@ -370,7 +379,7 @@ export function createLayout(s: DocumentPart & FileSessionPart & EditorPart & Sc
   /** The recipes that hold here: the scope's own, and the root's, which holds a loose selection. */
   function arrangeRecipes() {
     if (!s.fileMode()) return [];
-    const source = state.preview()?.file?.source ?? s.currentSource(),
+    const source = state.preview()?.file?.source ?? s.editSource(),
       scope = arrangeScope();
     return [...new Set([scope, 'root'])].flatMap(id =>
       id ? [layoutShape(source, id).recipe] : [],
@@ -406,7 +415,7 @@ export function createLayout(s: DocumentPart & FileSessionPart & EditorPart & Sc
       toast(message);
       return { status: 'error', message };
     }
-    const file = layoutShape(s.currentSource(), scope),
+    const file = layoutShape(s.editSource(), scope),
       held = state.preview()?.file,
       routing = held?.routing,
       released = held?.released,
@@ -424,7 +433,7 @@ export function createLayout(s: DocumentPart & FileSessionPart & EditorPart & Sc
       if (!keepPlaced) toast('Nothing to reset: the recipe already draws this.');
       return { status: 'cancelled' };
     }
-    let source = next?.source ?? s.currentSource();
+    let source = next?.source ?? s.editSource();
     if (routing) source = s.sourceWithRouting(routing, source);
     const release = released ? s.sourceWithRelease(new Set(released), source) : null;
     if (release) source = release.source;
@@ -449,7 +458,7 @@ export function createLayout(s: DocumentPart & FileSessionPart & EditorPart & Sc
   async function previewRouting(routing: RoutingSettings): Promise<LayoutOutcome> {
     const held = state.preview()?.file,
       source = s.sourceWithRouting(routing, held?.source);
-    if (source === s.currentSource()) return endPreview();
+    if (source === s.editSource()) return endPreview();
     const line = s.changedLines(source).join(' · ') || null;
     return showRecipe(
       {
@@ -576,11 +585,33 @@ export function createLayout(s: DocumentPart & FileSessionPart & EditorPart & Sc
   // Any other edit ends the kept boxes, and so does leaving a preview they were shown on: their
   // ghosts describe the drawing before it.
   createEffect(() => {
+    // On a deck the bar holds the slide's own source, so it is compared with that.
     const k = kept(),
-      drawn = state.preview()?.file?.source ?? s.liveSource(),
+      drawn = state.preview()?.file?.source ?? (s.liveSource(), s.editSource()),
       revision = s.revision();
     if (k && !releasing && (revision !== k.revision || drawn !== k.source)) setKept(null);
   });
+
+  // A preview, a running layout and the kept boxes belong to the slide they were made on.
+  // Only a change of page counts: a build step or a new revision of the same page keeps them. The
+  // new page's drawing replaces the preview, so nothing is restored.
+  const pageName = createMemo(() => s.deckPage()?.name);
+  createEffect(
+    on(
+      pageName,
+      () => {
+        cancelLayout();
+        if (state.preview())
+          batch(() => {
+            state.setPreview(null);
+            s.setAnimationGeometry(null);
+            s.setPersistenceBlocked(false);
+          });
+        setKept(null);
+      },
+      { defer: true },
+    ),
+  );
 
   /** A box's name as the canvas shows it. */
   const placementTitle = (id: string) =>
@@ -600,7 +631,7 @@ export function createLayout(s: DocumentPart & FileSessionPart & EditorPart & Sc
 
   /** The scene `source` draws: the open file's, or a fresh compile of a preview. */
   const sceneOf = async (source: string): Promise<Scene> =>
-    source === s.currentSource() && s.fileScene() ? s.fileScene()! : s.placeScene(source);
+    source === s.editSource() && s.fileScene() ? s.fileScene()! : s.placeScene(source);
 
   /**
    * Show the boxes in `scope` that `source` holds by hand, and compute where the layout alone would
@@ -621,7 +652,8 @@ export function createLayout(s: DocumentPart & FileSessionPart & EditorPart & Sc
     };
     setKept(shown);
     for (const [id, lines] of [...held].slice(0, GHOST_LIMIT))
-      void compileWithout(source, new Set(lines), s.placeScene).then(
+      // The scene's lines are the file's, so the box's lines come out of the whole file.
+      void compileWithout(s.toFile(source), new Set(lines), s.placeFile).then(
         raw => {
           const o = raw.byId.get(id),
             now = kept();
@@ -644,10 +676,8 @@ export function createLayout(s: DocumentPart & FileSessionPart & EditorPart & Sc
     const outcome = await previewShape({}, true);
     if (outcome.status !== 'cancelled' && outcome.status !== 'recipe-preview') return outcome;
     if (outcome.status === 'cancelled' && s.fileBlocked()) return outcome;
-    await showKept(state.preview()?.file?.source ?? s.currentSource(), scope);
-    return outcome.status === 'cancelled'
-      ? { status: 'recipe', source: s.currentSource() }
-      : outcome;
+    await showKept(state.preview()?.file?.source ?? s.editSource(), scope);
+    return outcome.status === 'cancelled' ? { status: 'recipe', source: s.editSource() } : outcome;
   }
 
   /**
@@ -698,7 +728,7 @@ export function createLayout(s: DocumentPart & FileSessionPart & EditorPart & Sc
     s.undo();
     s.whenDrawn(() => {
       releasing = false;
-      void showKept(s.currentSource(), shown.scope, shown.released - 1);
+      void showKept(s.editSource(), shown.scope, shown.released - 1);
     });
   }
 

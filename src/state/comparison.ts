@@ -257,6 +257,10 @@ export function openComparison(mode: ComparisonMode = 'layout') {
     toast(blocked);
     return;
   }
+  if (activeSession().deckPage()) {
+    toast('Compare works on a diagram file for now. On a slide, use the Arrange choices.');
+    return;
+  }
   if (activeSession().layoutPreview()) {
     toast('Keep or discard the current layout preview before comparing.');
     return;
@@ -272,7 +276,7 @@ export function openComparison(mode: ComparisonMode = 'layout') {
   const scene = session.fileScene();
   fileSnapshot =
     session.fileMode() && scene
-      ? { source: session.currentSource(), scene, files: session.codeFiles() }
+      ? { source: session.editSource(), scene, files: session.codeFiles() }
       : undefined;
   const baseline = JSON.parse(session.snapshot()) as Diagram;
   setCmp(
@@ -461,7 +465,7 @@ export function applyCandidate(i: number) {
   if (
     documentIdentity(activeSession().doc) !== cmp.signature ||
     (fileSnapshot &&
-      (fileSnapshot.source !== activeSession().currentSource() ||
+      (fileSnapshot.source !== activeSession().editSource() ||
         fileSnapshot.files !== activeSession().codeFiles()))
   ) {
     setProgress(

@@ -11,10 +11,10 @@ import { installedIconFile, installedIconPrefixes } from './icon-sets';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import path from 'node:path';
 import { renderSvg } from '../cli/svg';
-import { checkSource, compile } from '../dsl/compile';
+import { compile } from '../dsl/compile';
 import { projectScene } from '../dsl/project';
 import { flows } from '../dsl/pages';
-import { hasSlides, layoutDeck, layoutSlide, parseDeck, slideSvg } from '../dsl/slides';
+import { checkFile, hasSlides, layoutDeck, layoutSlide, parseDeck, slideSvg } from '../dsl/slides';
 import { DslError, readSource } from '../dsl/syntax';
 import type { PdfOptions } from '../cli/pdf';
 import { readCodeFiles, readImageFiles } from './code-files';
@@ -169,7 +169,7 @@ export function createWorkspace(root: string): Workspace {
     if (fs.existsSync(full))
       return json(res, 409, { error: `${request.path} already exists. Choose another name.` });
     try {
-      checkSource(request.source);
+      checkFile(request.source);
     } catch (error) {
       if (error instanceof DslError) return json(res, 422, { error: error.message });
       throw error;

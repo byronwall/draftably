@@ -9,7 +9,7 @@
  * finished drawing. `layoutSlide` makes one result that `check`, `inspect --svg` and `--png` all
  * read; `slideSvg` draws it.
  */
-import { compileParsed, layoutFor, type Diagnostic, type Scene } from './compile';
+import { checkSource, compileParsed, layoutFor, type Diagnostic, type Scene } from './compile';
 import { projectScene } from './project';
 import {
   DslError,
@@ -192,6 +192,11 @@ export interface Slide {
   crowded?: boolean;
   /** `span=2` or `span=all` on a poster's panel: the columns it crosses. */
   span?: number;
+  /**
+   * The statements the diagram block's model is read from, in order: the file's shared lines, the
+   * lines its `show` lines draw, and its own lines (`layout <id>.diagram` as `layout root`).
+   */
+  parts: { shared: Statement[]; shown: Statement[]; own: Statement[] };
   line: number;
 }
 
@@ -214,6 +219,16 @@ export const isSection = (command: string) => command === 'slide' || command ===
 /** Whether a source is a deck: it has a `slide` or `panel` line. */
 export const hasSlides = (doc: SourceDoc) =>
   doc.lines.some(l => l.kind === 'statement' && isSection(l.command));
+
+/**
+ * Refuse a file the CLI cannot read: a diagram that does not compile, or a deck that does not parse.
+ * Throws `DslError`.
+ */
+export function checkFile(source: string, files?: CodeFiles) {
+  const doc = readSource(source);
+  if (hasSlides(doc)) parseDeck(doc, files);
+  else checkSource(source, files);
+}
 
 /** Lines the file shares with every slide: the theme and its colors and the file's settings. */
 const SHARED = ['theme', 'theme-color', 'config'];
@@ -384,6 +399,7 @@ function readSlide(
     states: [],
     links: [],
     ...(span && span > 1 ? { span } : {}),
+    parts: { shared, shown: [], own: [] },
     line: head.line,
   };
   // Text blocks first, so an edge, note or state above a text line can name it.
@@ -551,6 +567,7 @@ function readSlide(
     if (made.view.boxes > MAX_VIEW) slide.crowded = true;
     else viewLines = made.lines;
   }
+  slide.parts = { shared, shown: viewLines, own: diagramLines };
   if (viewLines.length || diagramLines.length) {
     const model = parseModel({ lines: [...shared, ...viewLines, ...diagramLines] }, files);
     if (!model.objects.length)

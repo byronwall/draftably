@@ -119,7 +119,7 @@ export function ArrangePanel() {
     s.fileScene();
     const id = scope();
     return id && s.fileMode()
-      ? layoutShape(s.layoutPreview()?.file?.source ?? s.currentSource(), id)
+      ? layoutShape(s.layoutPreview()?.file?.source ?? s.editSource(), id)
       : null;
   });
   const direction = (): Direction =>
@@ -260,10 +260,10 @@ export function ArrangePanel() {
 /** The scope's line as the file says it now, or as a preview would save it. */
 function recipeLine(s: DiagramSession, scope: string | null, shape: LayoutShape | null) {
   if (!scope || !shape) return null;
-  const line = (s.layoutPreview()?.file?.source ?? s.currentSource())
+  const line = (s.layoutPreview()?.file?.source ?? s.editSource())
     .split('\n')
     .find(l => new RegExp(`^layout ${scope}\\b`).test(l));
-  return line?.split(' #')[0].trim() ?? `Built-in ${shape.recipe} recipe`;
+  return line ? s.asWritten(line.split(' #')[0].trim()) : `Built-in ${shape.recipe} recipe`;
 }
 
 /** What the panel acts on: it follows the selection, so there is no scope to set. */
@@ -480,7 +480,7 @@ function LayoutType(props: { scope: string; shape: LayoutShape }) {
   // Why each type cannot hold this content, from the language's own rules.
   const problems = createMemo(() => {
     const scene = s.fileScene(),
-      text = s.currentSource();
+      text = s.editSource();
     return new Map(
       recipesFor(props.scope).map(r => [
         r,
@@ -716,7 +716,7 @@ function ExactLayout() {
     const id = s.arrangeScope();
     if (!id) return null;
     s.fileScene();
-    const shape = layoutShape(s.layoutPreview()?.file?.source ?? s.currentSource(), id);
+    const shape = layoutShape(s.layoutPreview()?.file?.source ?? s.editSource(), id);
     return shape.engine ? shape.recipe : null;
   };
   const algorithm = () => Engine.algorithms.find(a => a.id === rebuildEngine());
@@ -828,7 +828,7 @@ function RecipeControls() {
   const shape = () => {
     s.fileScene();
     const id = s.arrangeScope();
-    return id ? layoutShape(s.layoutPreview()?.file?.source ?? s.currentSource(), id) : null;
+    return id ? layoutShape(s.layoutPreview()?.file?.source ?? s.editSource(), id) : null;
   };
   return (
     <Show when={!s.rebuildBlocked() && shape()}>
