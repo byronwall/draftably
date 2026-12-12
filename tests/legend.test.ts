@@ -142,6 +142,9 @@ legend line solid "Failure path" color=rose
     expect(codes(three + '+edge e1 a -> b\nedge e2 b -> c color=rose\n')).toContain(
       'line-color-in-diff',
     );
+    expect(codes('compare "main" "PR"\n' + three + 'edge e1 a -> b color=rose\n')).toContain(
+      'line-color-in-diff',
+    );
     expect(() => parseModel(three + 'edge e1 a -> b color=auto\n')).toThrow(/no color=auto/);
     expect(() => parseModel(three + 'edge e1 a -> b shade=700\n')).toThrow(
       /shade= sets the shade of color=/,

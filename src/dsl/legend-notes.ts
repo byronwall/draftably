@@ -45,10 +45,11 @@ const NEUTRALS = new Set(['slate', 'stone']);
  * A key explains the whole drawing or misleads: warn when it names some colors and not others, and
  * note when dashed and solid lines both appear with no `legend line` row to say how they differ. A
  * diff draws change colors only and keys them itself, so it gets neither; a line's own color is
- * ignored there, which it says. A diff is a file with any change mark, as `isDiff` draws it.
+ * ignored there, which it says. A diff is a file with any change mark or a `compare` line, as `isDiff` draws it.
  */
 function gapNotes(m: Model): Diagnostic[] {
   if (
+    m.appearance.compare ||
     m.objects.some(o => o.status || o.code?.ranges?.some(r => r.status)) ||
     m.edges.some(e => e.status)
   ) {
@@ -58,7 +59,7 @@ function gapNotes(m: Model): Diagnostic[] {
           {
             level: 'warning',
             code: 'line-color-in-diff',
-            message: `${colored.map(e => e.id).join(', ')} ${colored.length > 1 ? 'have' : 'has'} color=, but a file with change marks draws its lines in change colors only. Remove color=, or the change marks.`,
+            message: `${colored.map(e => e.id).join(', ')} ${colored.length > 1 ? 'have' : 'has'} color=, but a file with change marks or a compare line draws its lines in change colors only. Remove color=, or the change marks.`,
             line: colored[0].line,
             ids: colored.map(e => e.id),
           },
