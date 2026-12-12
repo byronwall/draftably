@@ -94,6 +94,8 @@ export interface LabelAvoid {
   marks?: Rect[];
   /** The open group that holds both ends. A spot not inside it costs a little less than a line. */
   home?: Rect;
+  /** The edge's own line is dashed: a spot must leave enough of it showing (`OWN_RUN`). */
+  dashed?: boolean;
 }
 
 /** Whether an orthogonal segment passes through a rectangle. */
@@ -254,6 +256,15 @@ const BOX_CLEARANCE = 10;
  * when another line would run through it there.
  */
 const OFF_LINE = 2;
+/**
+ * Dashed line a label leaves showing on each side, past the arrowhead (#880). A label on a short
+ * straight dashed line that leaves less than twice this in all hides the dashes, so the line reads
+ * as solid: that costs as much as a line through its padding, and the label steps beside the line.
+ * Where more shows, on either side, the line still reads as dashed and the label stays (a spot that
+ * hid less of it could put another line through the text). A solid line keeps its label on it, as
+ * `labelRoom` sizes the gap for.
+ */
+const OWN_RUN = 12;
 
 function labelSpots(
   label: string,
@@ -334,6 +345,21 @@ function labelSpots(
       }
     return out;
   };
+  // What a spot on segment `i` costs for hiding its own line next to an end (`OWN_RUN`).
+  const ownRun = (r: Rect, i: number) => {
+    if (!avoid.dashed) return 0;
+    const a = points[i - 1],
+      b = points[i],
+      flat = a.y === b.y,
+      [at, lo, hi] = flat ? (['x', r.x, r.x + r.w] as const) : (['y', r.y, r.y + r.h] as const),
+      across = flat ? a.y - r.y : a.x - r.x;
+    if (across <= 0 || across >= (flat ? r.h : r.w)) return 0;
+    // The run left between the label and each end of the segment, signed along the segment.
+    const run = (p: Point, q: Point) => (q[at] > p[at] ? lo - p[at] : p[at] - hi);
+    // Only a straight line can be hidden whole: a bent one shows its dashes on its other runs.
+    if (points.length !== 2) return 0;
+    return Math.max(0, run(a, b)) + Math.max(0, run(b, a) - ARROW_REACH) < 2 * OWN_RUN ? 3 : 0;
+  };
   // A spot costs two steps, and one more per 16 boxes and lines it is tested against.
   const step = 2 + ((lines.length + obstacles.length) >> 4);
   segs: for (let i = 1; i < points.length; i++) {
@@ -353,7 +379,7 @@ function labelSpots(
       shift = h / 2 - 6,
       offsets = flat
         ? [0, -(h / 2 + 4), h / 2 + 4, ...clear, ...(shift > 8 ? [-shift, shift] : [])]
-        : [0, -(h - 4), h - 4, ...beside(a, b)],
+        : [0, -(h - 4), h - 4, ...beside(a, b), ...(avoid.dashed ? [-(w / 2 + 6), w / 2 + 6] : [])],
       steps = Math.max(2, Math.ceil(len / 6));
     // An odd number of steps skips the exact center. In a narrow gap that can
     // be the only spot with enough clearance from both endpoint boxes.
@@ -364,14 +390,14 @@ function labelSpots(
         const p = flat ? { x: along.x, y: along.y + offset } : { x: along.x + offset, y: along.y };
         if (spend(work, step)) break segs;
         if (obstacles.some(o => overlaps(box(p), o, 4))) continue;
-        const crowding = cost(p, k > steps);
+        const crowding = cost(p, k > steps) + ownRun(box(p), i);
         if (!Number.isFinite(crowding)) continue;
         spots.push({
           ...p,
           w,
           h,
           ...(wrap ? { wrap } : {}),
-          cost: crowding + (flat && Math.abs(offset) > shift ? OFF_LINE : 0),
+          cost: crowding + (Math.abs(offset) > (flat ? shift : w / 2) ? OFF_LINE : 0),
           // Prefer long level segments, the middle of a segment, on the line, then above it.
           score: base - Math.abs(t - 0.5) * len * 0.5 - Math.abs(offset) * 3 + (offset < 0 ? 1 : 0),
         });
@@ -1192,6 +1218,13 @@ export function drawRoutes(
     const up = new Set(ancestors(doc, e.b));
     return open.get(ancestors(doc, e.a).find(g => up.has(g) && open.has(g)) ?? '');
   };
+  // The dash pattern a line is drawn with, if any.
+  const dashOf = (id: string) => {
+    const edge = findEdge(doc, id);
+    return (
+      edge && (statusPaint(look, edge.status, edge.spot).dash ?? (edge.dashed ? '5 5' : undefined))
+    );
+  };
   // Labels are placed together once every route exists, so none sits on a line drawn after it.
   const labelWork: LabelWork | undefined = allowance ? { left: allowance.labels } : undefined;
   const labelled = result.routes.filter(route => byEdge.get(route.id)!.label && !message(route)),
@@ -1210,6 +1243,7 @@ export function drawRoutes(
             borders,
             marks,
             home: home(byEdge.get(route.id)!),
+            dashed: !!dashOf(route.id),
           },
           dx: cfg.labelDx || 0,
           dy: cfg.labelDy || 0,
@@ -1258,10 +1292,8 @@ export function drawRoutes(
   });
   const leaders: Point[][] = [];
   for (const [route, label] of labels) {
-    const edge = findEdge(doc, route.id)!;
     if (route.blocked) continue;
-    const dash =
-      statusPaint(look, edge.status, edge.spot).dash ?? (edge.dashed ? '5 5' : undefined);
+    const dash = dashOf(route.id);
     const otherLabels = [...labels]
       .filter(([r]) => r !== route)
       .map(([, l]) => ({
