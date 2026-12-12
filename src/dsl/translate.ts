@@ -363,7 +363,8 @@ export function translateEdit(input: EditInput): EditResult {
         : statement('legend', [bare(e.family!), quoted(e.label)]);
       if (e.line && e.head) setAttr(st, 'head', bare(e.head));
       if (e.line && e.tail) setAttr(st, 'tail', bare(e.tail));
-      if (!e.line && e.shade !== undefined) setAttr(st, 'shade', bare(e.shade));
+      if (e.line && e.color) setAttr(st, 'color', bare(e.color));
+      if (e.shade !== undefined && (!e.line || e.color)) setAttr(st, 'shade', bare(e.shade));
       addRow(st);
     },
   );
