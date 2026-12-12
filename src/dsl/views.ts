@@ -49,6 +49,11 @@ export interface View extends Show {
   emphasis: string[];
   /** Model edges the view draws: alone, merged into one line by a collapse, or to a stub. */
   edges: Set<string>;
+  /**
+   * Color families of key rows that no drawn object wears: a swatch, or a `legend line … color=`
+   * row. A slide keeps each only when a line it draws wears that color (`stepDoc`).
+   */
+  lineKeys: string[];
 }
 
 /** The lines above the first slide that describe objects, and their parsed model. */
@@ -298,8 +303,7 @@ export function viewOf(
   const pairs = new Map<string, Statement>(),
     drawnEdges = new Set<string>(),
     edges = new Set<string>(),
-    lineKeys = new Map<Statement, string>(),
-    toStub = new Set<Statement>();
+    lineKeys: string[] = [];
   for (const s of src.lines) {
     const id = s.args[0]?.value ?? '';
     switch (s.command) {
@@ -353,7 +357,6 @@ export function viewOf(
         const kept = { ...s, args };
         if (!pairs.has(key)) pairs.set(key, kept);
         drawnEdges.add(id);
-        if (layer.has(a) || layer.has(b)) toStub.add(kept);
         out.push(kept);
         break;
       }
@@ -418,12 +421,16 @@ export function viewOf(
         if (whole) out.push(s);
         break;
       case 'legend': {
-        // A color's entry comes when something drawn wears the color; a line's entry always. A
-        // color that no drawn object wears waits until every line is placed (below).
+        // A color's entry stays when a drawn object wears the color. Otherwise only a line can
+        // wear it, and the slide decides once every line has its paint (`stepDoc`).
         const family =
-          s.args[0]?.quoted || s.args[0]?.value === 'line' ? undefined : s.args[0]?.value;
+          s.args[0]?.value === 'line'
+            ? attr(s, 'color')?.value
+            : s.args[0]?.quoted
+              ? undefined
+              : s.args[0]?.value;
         if (family && !model.objects.some(o => on(o.id) && !layer.has(o.id) && o.color === family))
-          lineKeys.set(s, family);
+          lineKeys.push(family);
         out.push(s);
         break;
       }
@@ -450,18 +457,6 @@ export function viewOf(
         out.push(s);
     }
   }
-  // A color's entry that no drawn object wears stays only when a line the slide draws wears it:
-  // after a collapse merges lines, and not a line to a stub, which fades.
-  for (const [s, family] of lineKeys)
-    if (
-      !out.some(
-        x =>
-          (x.command === 'edge' || x.command === 'action') &&
-          !toStub.has(x) &&
-          attr(x, 'color')?.value === family,
-      )
-    )
-      out.splice(out.indexOf(s), 1);
   // A reply keeps `answers=` only while the message it answers is drawn.
   for (const [i, s] of out.entries()) {
     const to = attr(s, 'answers')?.value;
@@ -482,6 +477,7 @@ export function viewOf(
       groups,
       emphasis: [...new Set(show.focus.map(proxy))],
       edges,
+      lineKeys: [...new Set(lineKeys)],
     },
     lines: out,
   };

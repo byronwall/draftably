@@ -11,10 +11,11 @@ import { expect, it } from 'vitest';
 import { renderSvg } from '../src/cli/svg';
 import { StaticScene } from '../src/components/scene/StaticScene';
 import { compile } from '../src/dsl/compile';
+import { layoutDeck, parseDeck, slideSvg, stepDoc, type PlacedDiagram } from '../src/dsl/slides';
 import { projectScene, visibleRects } from '../src/dsl/project';
 import { contrast, resolveAppearance } from '../src/model/appearance';
 import { drawnSwatch } from '../src/model/colors';
-import { linePaints } from '../src/model/paint';
+import { linePaints, wornColors } from '../src/model/paint';
 import { computeRoutes } from '../src/model/routes';
 import { buildStaticScene } from '../src/model/static-scene';
 import { withState } from '../src/model/status';
@@ -123,4 +124,59 @@ it('draws every line in the paint linePaints decides, in the export and the view
   expect(lines).toBeGreaterThan(300);
   expect(links).toBeGreaterThan(0);
   expect(differ).toEqual([]);
+});
+
+const decks = readdirSync(path.join(dir, 'slides'))
+  .filter(f => f.endsWith('.draft'))
+  .sort();
+
+it('draws every slide page and build step with one key and one frame', async () => {
+  const differ: string[] = [];
+  let pages = 0,
+    keyed = 0;
+  for (const file of decks) {
+    const deck = parseDeck(readFileSync(path.join(dir, 'slides', file), 'utf8'));
+    for (const l of (await layoutDeck(deck)).slides) {
+      const b = l.blocks.find((x): x is PlacedDiagram => x.kind === 'diagram');
+      if (!b?.drawn.doc) continue;
+      const { doc, view, steps = [] } = b.drawn,
+        look = resolveAppearance(doc.appearance),
+        name = `${file}#${l.name}`,
+        lineKeys = new Set(view?.lineKeys ?? []),
+        worn = new Set<string>(),
+        boxes = new Set<string>();
+      let kept: string[] = [];
+      for (const k of [0, ...steps.map((_, i) => i + 1)]) {
+        pages++;
+        const page = stepDoc(doc, view, steps, k ? steps[k - 1] : undefined),
+          paints = linePaints(page, look),
+          svg = slideSvg(l, '', k || undefined);
+        for (const f of wornColors(paints)) worn.add(f);
+        // Every page draws one key; every colored line's ink is on the page.
+        const rows = (page.appearance.legend ?? [])
+          .map(e => (e.line ? e.color : e.family))
+          .filter((f): f is string => !!f && lineKeys.has(f));
+        if (k && rows.join() !== kept.join())
+          differ.push(`${name} step ${k}: key ${rows} != ${kept}`);
+        kept = rows;
+        for (const [id, p] of paints)
+          if (p.by === 'color' && !svg.includes(p.ink))
+            differ.push(`${name}/${k} ${id}: no ${p.ink}`);
+        // Nothing moves between steps: the drawing keeps its box.
+        boxes.add([...svg.matchAll(/<svg[^>]*viewBox="([^"]+)"/g)].map(m => m[1]).join('|'));
+      }
+      keyed += kept.length;
+      // A row only a line can wear stays exactly when a line on some page wears its color.
+      for (const f of lineKeys)
+        if (
+          kept.includes(f) !== worn.has(f) &&
+          (doc.appearance.legend ?? []).some(e => (e.line ? e.color : e.family) === f)
+        )
+          differ.push(`${name}: key ${f} kept=${kept.includes(f)} worn=${worn.has(f)}`);
+      if (boxes.size > 1) differ.push(`${name}: the drawing moves between steps`);
+    }
+  }
+  expect(pages).toBeGreaterThan(20);
+  expect(differ).toEqual([]);
+  return keyed;
 });

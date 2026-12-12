@@ -249,7 +249,7 @@ legend line solid "Failure path" color=rose
     expect(inks.some(c => contrast(c, fill) >= 3)).toBe(true);
   });
 
-  it.fails('drops the key of a line that slide focus= fades (X13)', async () => {
+  it('drops the key of a line that slide focus= fades (X13)', async () => {
     const src = show(
       keyed(paintLine(paintLine(example('slides/cluster'), 'e3'), 'e4')),
       'show users lb cluster bucket collapse=ns_shop,ns_data,ns_ops',
@@ -258,7 +258,7 @@ legend line solid "Failure path" color=rose
     expect(await slideOf(src, 'overview')).not.toContain('Failure path');
   });
 
-  it.fails('keeps the key of a line that slide focus= draws in color (X13)', async () => {
+  it('keeps the key of a line that slide focus= draws in color (X13)', async () => {
     const src = show(
       keyed(paintLine(example('slides/tour'), 'e1')),
       'show platform context=1 map=on',

@@ -93,6 +93,7 @@ import {
 } from './slide-blocks';
 import { IMAGE_LIMITS, type ImageFiles } from '../model/image-file';
 import { contrast } from '../model/appearance';
+import { linePaints, wornColors } from '../model/paint';
 import { flows, KINDS, kindOf, pageUnit, PX_PER_MM, readPage, type Page } from './pages';
 import { layoutFlow } from './flow';
 
@@ -133,6 +134,8 @@ export interface DiagramBlock {
   whole?: Model;
   /** `like=`: the label, gap scale and reading the slide it matches drew at. */
   fix?: Fix;
+  /** The slide's build or state steps: its key lists a line's color any of them draws. */
+  steps?: Step[];
 }
 
 /** A drawing held to one label size, and to one gap scale and root variant when they are set. */
@@ -342,6 +345,8 @@ export function parseDeck(
   const slides = sections.map(({ head, lines }) => {
     const slide = readSlide(head, lines, shared, files, model, [...ids], images, page);
     if (ids.has(slide.id)) throw new DslError(`Duplicate slide ${slide.id}.`, head.line);
+    const diagram = slide.blocks.find((x): x is DiagramBlock => x.kind === 'diagram');
+    if (diagram) diagram.steps = stepsOf(slide);
     ids.add(slide.id);
     return slide;
   });
@@ -1054,8 +1059,11 @@ export interface Step {
 export interface Drawn {
   /** The drawing's markup, once it is routed; until then its box is an estimate. */
   svg?: string;
+  /** The compiled drawing as projected; `stepDoc` gives what each page draws of it. */
   doc?: Diagram;
   prefix?: string;
+  view?: View;
+  steps?: Step[];
   w: number;
   h: number;
   /** The frame's corner in the drawing's own coordinates. */
@@ -1317,15 +1325,19 @@ const dropCanvas = (svg: string) =>
 
 /** The drawing of a compiled diagram as markup, cropped to its content (no frame padding). */
 function frameOf(scene: Scene, block: DiagramBlock) {
-  const doc = paintView(projectScene(scene), block.view),
+  const doc = projectScene(scene),
+    steps = block.steps ?? [],
+    page = stepDoc(doc, block.view, steps),
     prefix = `slide-${block.id.replace(/[^A-Za-z0-9_-]/g, '-')}`,
-    svg = dropCanvas(renderSvg(emphasized(doc, block.view), { idPrefix: prefix })),
+    svg = dropCanvas(renderSvg(page, { idPrefix: prefix })),
     box = /viewBox="([-\d.]+) ([-\d.]+) ([\d.]+) ([\d.]+)"/.exec(svg)!.slice(1).map(Number),
-    keyed = !!doc.appearance.legend?.length || !!doc.appearance.footnotes?.length,
+    keyed = !!page.appearance.legend?.length || !!page.appearance.footnotes?.length,
     bottom = keyed ? 0 : FRAME_PAD;
   return {
     svg,
     doc,
+    view: block.view,
+    steps,
     prefix,
     scene,
     x: box[0] + FRAME_PAD,
@@ -1355,6 +1367,51 @@ function paintView(doc: Diagram, view?: View): Diagram {
       ),
     },
   };
+}
+
+/** A build step's emphasis: its focus, drawn as a `state` draws it. */
+const stepState = (doc: Diagram, step: Step) =>
+  withState(
+    {
+      ...doc,
+      appearance: {
+        ...doc.appearance,
+        states: [{ id: '__step', label: step.label, ids: step.focus, rest: step.rest }],
+      },
+    },
+    '__step',
+  );
+
+/** Whether a step draws its own emphasis, in place of the view's. */
+const ownFocus = (step?: Step): step is Step => !!step && (!!step.focus.length || !!step.textFocus);
+
+/**
+ * A slide diagram's document as one page draws it: lines to stubs faded, the key cut to the
+ * colors its lines wear, then the view's emphasis, or a build step's in its place. The export,
+ * each build step and the viewer all draw this.
+ */
+export function stepDoc(doc: Diagram, view: View | undefined, steps: Step[], step?: Step) {
+  const painted = keyed(paintView(doc, view), view, steps);
+  return ownFocus(step) ? stepState(painted, step) : emphasized(painted, view);
+}
+
+/**
+ * The key a slide draws: a row only a line can wear stays when a line wears its color on the
+ * page or on any build step, as `linePaints` paints it. One key for every step, so nothing moves.
+ */
+function keyed(doc: Diagram, view: View | undefined, steps: Step[]): Diagram {
+  const legend = doc.appearance.legend;
+  if (!view?.lineKeys.length || !legend?.length) return doc;
+  const look = resolveAppearance(doc.appearance),
+    pages = [emphasized(doc, view), ...steps.filter(ownFocus).map(s => stepState(doc, s))],
+    worn = new Set(pages.flatMap(p => [...wornColors(linePaints(p, look))])),
+    keep = legend.filter(e => {
+      const family = e.line ? e.color : e.family;
+      return !family || !view.lineKeys.includes(family) || worn.has(family);
+    });
+  return keep.length === legend.length
+    ? doc
+    : { ...doc, appearance: { ...doc.appearance, legend: keep } };
 }
 
 /** `focus=` and `state=`: the view's own emphasis, drawn as a `state` draws it. Moves nothing. */
@@ -3672,10 +3729,8 @@ function locatorSvg(p: PlacedDiagram, r: Rect, look: ResolvedAppearance, view?: 
 
 /** The diagram drawn in a step's emphasis state, by `withState`, at the same place and size. */
 function stepDrawing(b: PlacedDiagram, step: Step) {
-  if (!step.focus.length && !step.textFocus) return b.svg;
-  const doc = b.drawn.doc!,
-    state = { id: '__step', label: step.label, ids: step.focus, rest: step.rest },
-    focused = withState({ ...doc, appearance: { ...doc.appearance, states: [state] } }, '__step');
+  if (!ownFocus(step)) return b.svg;
+  const focused = stepDoc(b.drawn.doc!, b.drawn.view, b.drawn.steps ?? [], step);
   return nested(dropCanvas(renderSvg(focused, { idPrefix: b.drawn.prefix })), b.drawn, b.x, b.y);
 }
 
