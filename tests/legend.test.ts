@@ -284,7 +284,7 @@ legend line solid "Failure path" color=rose
       'group g "Payments" color=rose shade=700',
       'node a "Charge" in=g',
       'node b "Retry" in=g',
-      'edge e1 a -> b "fails" color=rose shade=700',
+      'edge e1 a -> b "fails" color=rose shade=700 tail=diamond',
       '',
     ].join('\n');
     const doc = projectScene(checkSource(src)),
@@ -294,6 +294,13 @@ legend line solid "Failure path" color=rose
     expect(contrast(lineInk(look, 'rose', 700), fill)).toBeLessThan(3);
     expect(inksOf(svg, 'e1')).toContain(lineInk(look, 'rose', 700));
     expect(contrast(casingOf(svg, 'e1'), fill)).toBeGreaterThanOrEqual(3);
+    // Both ends of the casing are defined, and each faces the way the mark on top of it does.
+    const orient = (cls: string, end: string) => {
+      const ref = new RegExp(`class="${cls}"[^>]*${end}="url\\(#([^)]+)\\)"`).exec(svg)?.[1];
+      return new RegExp(`<marker id="${ref}"[^>]*orient="([^"]+)"`).exec(svg)?.[1];
+    };
+    for (const end of ['marker-start', 'marker-end'])
+      expect(orient('edge-casing', end)).toBe(orient('edge-stroke', end) ?? 'missing');
   });
 
   it('keeps a colored line visible where it crosses a dark group between its ends (C5)', () => {

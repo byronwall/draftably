@@ -162,9 +162,21 @@ it.each(Object.keys(passes) as Pass[])(
           !!solid.root.querySelector(`[data-id="${e.id}"] .edge-casing`)
         )
           differ.push(`${name} ${e.id}: the export and the viewer disagree on its casing`);
+        // Each end mark the export draws is defined.
+        for (const el of exportRoot.querySelectorAll(`[data-id="${e.id}"] path`))
+          for (const end of ['marker-end', 'marker-start']) {
+            const ref = /url\(#([^)]+)\)/.exec(el.getAttribute(end) ?? '')?.[1];
+            if (ref && !exportRoot.querySelector(`marker[id="${ref}"]`))
+              differ.push(`${name} ${e.id}: ${end} ${ref} is not defined`);
+          }
+        // A line with no color keeps the theme's own line, with no casing.
+        if (paints.get(e.id)!.by !== 'color') {
+          if (exportRoot.querySelector(`[data-id="${e.id}"] .edge-casing`))
+            differ.push(`${name} ${e.id}: a ${paints.get(e.id)!.by} line has a casing`);
+          continue;
+        }
         // A colored line reads on the drawn fill of each group its ends sit in, or on a casing
         // both renderers draw.
-        if (paints.get(e.id)!.by !== 'color') continue;
         // A routed line's casing is the canvas (`routeBacking`).
         const backing = look.canvas,
           hidden = [e.from, e.to].some(end => {

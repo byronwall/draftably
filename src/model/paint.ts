@@ -5,7 +5,7 @@
  * emphasis state have set each edge's `spot`. It needs no routes; a routed line's casing, which
  * depends on where its route runs, comes from `routeBacking`.
  */
-import { contrast, lineInk, type ResolvedAppearance, type Shade } from './appearance';
+import { contrast, lineInk, type ResolvedAppearance } from './appearance';
 import { drawnSwatch } from './colors';
 import { haloInk, isDiff, statusPaint } from './status';
 import { timelineColor } from './timeline';
@@ -17,9 +17,8 @@ export interface LinePaint {
   ink: string;
   /** The rule that won, highest first: a change mark, a ring, a fade or diff, `color=`, the theme. */
   by: 'status' | 'ring' | 'muted' | 'color' | 'theme';
-  /** What the key lists: set only when `by` is `color`. */
+  /** The `color=` family: set only when `by` is `color`. */
   family?: string;
-  shade?: Shade;
   /**
    * A casing color, when the fill the line draws on would hide its ink (under 4.5:1, the contrast
    * `lineInk` holds on the canvas). The ink never changes, so it stays the key's ink.
@@ -54,7 +53,6 @@ export function linePaints(doc: Diagram, look: ResolvedAppearance): Map<string, 
                 ink: lineInk(look, e.color, e.shade),
                 by: 'color',
                 family: e.color,
-                ...(e.shade ? { shade: e.shade } : {}),
               }
             : { ink: quiet(look.connection), by: 'theme' };
     if (fill !== undefined && contrast(paint.ink, fill) < 4.5) paint.backing = look.canvas;
