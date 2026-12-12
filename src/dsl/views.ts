@@ -296,7 +296,8 @@ export function viewOf(
     whole = all && !collapsed.size;
   const pairs = new Map<string, Statement>(),
     drawnEdges = new Set<string>(),
-    edges = new Set<string>();
+    edges = new Set<string>(),
+    lineKeys = new Map<Statement, string>();
   for (const s of src.lines) {
     const id = s.args[0]?.value ?? '';
     switch (s.command) {
@@ -333,9 +334,12 @@ export function viewOf(
           had = moved ? pairs.get(key) : undefined;
         edges.add(id);
         if (had) {
-          // Edges a collapse makes into one keep a label only when they all say the same.
+          // Edges a collapse makes into one keep a label only when they all say the same, and a
+          // color only when they all wear the same.
           const label = had.args[4];
           if (label && label.value !== (s.args[4]?.value ?? '')) had.args = had.args.slice(0, 4);
+          const paint = (x: Statement) => `${attr(x, 'color')?.value}:${attr(x, 'shade')?.value}`;
+          if (paint(had) !== paint(s)) had.attrs = withAttr(withAttr(had, 'color'), 'shade').attrs;
           break;
         }
         const args = [...s.args];
@@ -410,11 +414,13 @@ export function viewOf(
         if (whole) out.push(s);
         break;
       case 'legend': {
-        // A color's entry comes when something drawn wears the color; a line's entry always.
+        // A color's entry comes when something drawn wears the color; a line's entry always. A
+        // color that no drawn object wears waits until every line is placed (below).
         const family =
           s.args[0]?.quoted || s.args[0]?.value === 'line' ? undefined : s.args[0]?.value;
-        if (!family || model.objects.some(o => on(o.id) && !layer.has(o.id) && o.color === family))
-          out.push(s);
+        if (family && !model.objects.some(o => on(o.id) && !layer.has(o.id) && o.color === family))
+          lineKeys.set(s, family);
+        out.push(s);
         break;
       }
       case 'state': {
@@ -440,6 +446,10 @@ export function viewOf(
         out.push(s);
     }
   }
+  // A color's entry that no drawn object wears stays only when a drawn line wears it.
+  for (const [s, family] of lineKeys)
+    if (!model.edges.some(e => drawnEdges.has(e.id) && e.color === family))
+      out.splice(out.indexOf(s), 1);
   // A reply keeps `answers=` only while the message it answers is drawn.
   for (const [i, s] of out.entries()) {
     const to = attr(s, 'answers')?.value;
