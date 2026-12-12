@@ -24,8 +24,38 @@ export interface FontFace {
 
 export { FACES } from './font-faces';
 import { FACES } from './font-faces';
+import type { ResolvedAppearance } from './appearance';
 
 export type FaceId = keyof typeof FACES;
+
+/**
+ * The faces a drawing uses: `extra`, then its look's title, group and note faces, and JetBrains
+ * Mono when it has a code node.
+ */
+export function drawnFaces(
+  look: ResolvedAppearance,
+  code = false,
+  timeline = false,
+  extra: FaceId[] = [],
+): FaceId[] {
+  return [
+    ...new Set<FaceId>([
+      ...extra,
+      look.title.face,
+      // A timeline's row names use the title font's regular face; other drawings never need it.
+      ...(timeline ? [look.detail.face] : []),
+      look.groupTitle.face,
+      look.annotation.face,
+      ...(code ? (['mono-500'] as const) : []),
+    ]),
+  ];
+}
+
+/** One `@font-face` rule for a face, with its file at `url`. */
+export function faceRule(id: FaceId, url: string, format: 'woff2' | 'truetype') {
+  const face = FACES[id];
+  return `@font-face{font-family:'${face.family}';font-weight:${face.weight};font-style:${face.style ?? 'normal'};src:url(${url}) format('${format}');}`;
+}
 
 export const FALLBACK: Record<FontRole, string> = {
   sans: 'Inter, Arial, sans-serif',

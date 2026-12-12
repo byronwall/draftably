@@ -1,9 +1,9 @@
 /** CLI exports retain embedded fonts and their existing authored-link behavior. */
-import { fontFaceCss } from '../lib/font-data';
+import { facesCss, fontFaceCss } from '../lib/font-data';
 import { FACES } from '../model/fonts';
 import { resolveAppearance } from '../model/appearance';
 import type { Diagram } from '../model/types';
-import { slideFaces, slideSvg, type SlideLayout } from '../dsl/slides';
+import { deckFaces, slideSvg, type SlideLayout } from '../dsl/slides';
 import type { ImageHref } from '../dsl/slide-blocks';
 import { renderSvg as writeSvg, type SvgOptions } from '../runtime/svg-renderer';
 
@@ -24,12 +24,7 @@ export function renderSlideSvg(layout: SlideLayout, step?: number, href?: ImageH
 
 /** The `@font-face` rules the slides draw with: their own faces and their diagrams'. */
 export function slideFontCss(layouts: SlideLayout[]): string {
-  const diagrams = layouts
-      .flatMap(l => [l, ...(l.panels ?? []).map(p => p.layout)])
-      .flatMap(l => l.blocks.filter(b => b.kind === 'diagram')),
-    look = diagrams[0]?.scene.look ?? layouts[0].look,
-    code = diagrams.some(d => d.scene.objects.some(o => o.code));
-  return fontFaceCss(look, code, false, [...new Set(layouts.flatMap(slideFaces))]);
+  return facesCss(deckFaces(layouts));
 }
 
 /**

@@ -35,6 +35,7 @@ import {
   measureText as measureWidth,
   truncateText,
   type FaceId,
+  drawnFaces,
   type TypeProfile,
 } from '../model/fonts';
 import { edgeLabelType, LABEL_WRAP, MESSAGE_WRAP, PHASE_WRAP } from '../model/labels';
@@ -3334,10 +3335,6 @@ export function deckPageSvg(deck: DeckLayout, target?: string, fontCss = '') {
   return slideSvg(layout, fontCss, step);
 }
 
-export async function drawDeckPage(source: string, target?: string) {
-  return deckPageSvg(await layoutDeck(parseDeck(source)), target);
-}
-
 /** The page `target` names, as `deckPages` lists it: a panel's name gives its print page. */
 export function deckPageName(deck: DeckLayout, target?: string) {
   const { layout, step } = pickLayout(deck, target);
@@ -3349,6 +3346,16 @@ export const deckPages = (deck: DeckLayout) =>
   deck.slides.flatMap(l => [l.name, ...l.steps.map((_, i) => `${l.name}@${i + 1}`)]);
 
 // --- Drawing -----------------------------------------------------------------------------------
+
+/** Every face a deck's pages draw in: their own and their diagrams'. */
+export function deckFaces(layouts: SlideLayout[]): FaceId[] {
+  const diagrams = layouts
+      .flatMap(l => [l, ...(l.panels ?? []).map(p => p.layout)])
+      .flatMap(l => l.blocks.filter(b => b.kind === 'diagram')),
+    look = diagrams[0]?.scene.look ?? layouts[0].look,
+    code = diagrams.some(d => d.scene.objects.some(o => o.code));
+  return drawnFaces(look, code, false, [...new Set(layouts.flatMap(slideFaces))]);
+}
 
 /** The faces a slide draws its own text in, for `@font-face` rules. */
 export function slideFaces(layout: SlideLayout): FaceId[] {
