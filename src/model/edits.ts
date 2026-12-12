@@ -106,7 +106,9 @@ export function lineInsertion<T extends Rect>(kids: T[], me: Rect, along: 'x' | 
     lo = Math.min(...kids.map(k => k[across])),
     hi = Math.max(...kids.map(k => k[across] + size(k, across))),
     inBand = Math.min(hi, me[across] + size(me, across)) - Math.max(lo, me[across]);
-  if (inBand < size(me, across) / 2) return null;
+  // In the line means across half of the narrower of the two: a block wider than the siblings'
+  // band (a wide group in a column) still drops among them.
+  if (inBand < Math.min(size(me, across), hi - lo) / 2) return null;
   const line = [...kids].sort((a, b) => a[along] - b[along]);
   if (line.some((k, i) => i > 0 && k[along] < line[i - 1][along] + size(line[i - 1], along) - 0.5))
     return null;
