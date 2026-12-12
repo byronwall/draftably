@@ -412,7 +412,25 @@ function labelSpots(
         b = ps[i + 2];
       return !(a.x === p.x && p.x === b.x) && !(a.y === p.y && p.y === b.y);
     });
-  const own = cornersOf(points),
+  // A turn that lies on a line sharing the trunk is a branch off it, as an org chart's leg leaves
+  // its bar: that line goes on through the turn, so the reader still follows the path there.
+  const onLine = (route: Point[], p: Point) =>
+    route.some((b, i) => {
+      const a = route[i - 1];
+      if (!a) return false;
+      if (a.x === b.x && a.x === p.x) return p.y >= Math.min(a.y, b.y) && p.y <= Math.max(a.y, b.y);
+      if (a.y === b.y && a.y === p.y) return p.x >= Math.min(a.x, b.x) && p.x <= Math.max(a.x, b.x);
+      return false;
+    });
+  const own = cornersOf(points).filter(
+      p =>
+        !lines.some(
+          l =>
+            l.shared &&
+            cornersOf(l.route).every(q => q.x !== p.x || q.y !== p.y) &&
+            onLine(l.route, p),
+        ),
+    ),
     others = lines.flatMap(l => (l.shared ? [] : cornersOf(l.route)));
   const corners = (at: Point) => {
     const hides = (ps: Point[], g: Rect) =>
