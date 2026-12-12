@@ -50,7 +50,11 @@ export function ReportPage() {
    * marks and note, stays until the new one is ready. `carry` brings the marks and note of the
    * copy on screen to the new one, when the same diagram is hidden again.
    */
-  const take = async (source: string, mine = begin(), carry?: { marks: Mark[]; note: string }) => {
+  const take = async (
+    source: string,
+    mine = begin(),
+    carry?: { marks: Mark[]; note: string; pageAt?: number },
+  ) => {
     setBusy(true);
     // Hiding the words holds the main thread: let the page say so first.
     await new Promise(resolve => setTimeout(resolve, 30));
@@ -64,6 +68,7 @@ export function ReportPage() {
         keptIds: initialKeepIds,
         ...(carry?.marks.length ? { marks: carry.marks } : {}),
         ...(carry?.note ? { note: carry.note } : {}),
+        ...(carry?.pageAt ? { pageAt: carry.pageAt } : {}),
       });
       if (original) setChoice({ hidden: keep(hidden), original: keep(original), raw: source });
       else show(keep(hidden), source);

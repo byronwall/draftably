@@ -23,6 +23,11 @@ export type Copy = Pick<ReportBody, 'source' | 'layout' | 'drawn' | 'app' | 'sli
   marks?: Mark[];
   keptIds?: boolean;
   note?: string;
+  /**
+   * A deck's page to show, by its place in the deck (`deckPages`): hiding the words again renames
+   * the pages, and keeps their order.
+   */
+  pageAt?: number;
 };
 
 /** The layout path `garble` checks a hidden copy with: the CLI's, which the page and service use. */

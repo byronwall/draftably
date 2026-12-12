@@ -65,7 +65,7 @@ export function Review(props: {
    * Hide the words again with ids kept or not, carrying the marks and note over. Only when this
    * page hid the words itself.
    */
-  rehide?: (keepIds: boolean, carry: { marks: Mark[]; note: string }) => void;
+  rehide?: (keepIds: boolean, carry: { marks: Mark[]; note: string; pageAt: number }) => void;
 }) {
   const [drawing] = createResource(
     () => props.copy.source,
@@ -78,11 +78,13 @@ export function Review(props: {
     const deck = drawing()?.deck;
     return deck ? deckPages(deck) : [];
   });
+  /** The page on screen: the one picked, else the one the copy names or holds the place of. */
+  const shownPage = () => page() ?? pages()[props.copy.pageAt ?? 0];
   const svg = createMemo(() => {
     const d = drawing();
     if (!d?.deck) return d?.svg ?? null;
     try {
-      return deckPageSvg(d.deck, page());
+      return deckPageSvg(d.deck, shownPage());
     } catch {
       return null;
     }
@@ -345,7 +347,7 @@ export function Review(props: {
         app: props.copy.app ?? `site ${releaseOf(__DRAFTABLY_BUILD__)}`,
         layout: props.copy.layout,
         ...(props.copy.drawn ? { drawn: props.copy.drawn } : {}),
-        ...(pages().length ? { slide: page() ?? pages()[0] } : {}),
+        ...(pages().length ? { slide: shownPage() } : {}),
       },
       location.origin,
     );
@@ -403,7 +405,7 @@ export function Review(props: {
               <span class="select-label">Page</span>
               <select
                 aria-label="Page"
-                value={page() ?? pages()[0]}
+                value={shownPage()}
                 disabled={locked()}
                 onChange={e => {
                   // Marks sit on one page: a new page starts with none.
@@ -513,7 +515,13 @@ export function Review(props: {
                   });
                 }}
                 disabled={locked()}
-                onChange={e => rehide()(e.currentTarget.checked, { marks: marks(), note: note() })}
+                onChange={e =>
+                  rehide()(e.currentTarget.checked, {
+                    marks: marks(),
+                    note: note(),
+                    pageAt: Math.max(0, pages().indexOf(shownPage())),
+                  })
+                }
               />
               Keep IDs (they may hold private words)
             </label>
