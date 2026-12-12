@@ -8,7 +8,7 @@ import { resolveAppearance } from '../model/appearance';
 import { headingMarkup } from '../model/heading';
 import { footnoteMarkup } from '../model/footnote';
 import { legendMarkup } from '../model/legend';
-import { renderSvg } from '../cli/svg';
+import { renderSlideSvg, renderSvg } from '../cli/svg';
 import { findNode } from '../model/graph';
 import { fontFaceCss } from '../lib/font-data';
 import {
@@ -122,7 +122,15 @@ const sceneElement = () =>
   activeSession().canvasElement()?.querySelector<SVGGElement>('g.scene') ?? undefined;
 export const sceneReady = () => !!sceneElement();
 
-export const filename = (extension: string) => fileName(activeSession().doc.title, extension);
+/** A download's name: the diagram's title, or on a deck its title and the page shown. */
+export const filename = (extension: string) => {
+  const s = activeSession(),
+    page = s.deckPage();
+  return fileName(
+    page ? `${s.deckView()?.layout.deck.title ?? 'deck'} ${page.name}` : s.doc.title,
+    extension,
+  );
+};
 
 /** Open diagram JSON, an editable SVG export, or a saved layout timeline. */
 export async function importText(text: string, name = '') {
@@ -287,6 +295,16 @@ export function exportSvg(look = exportLook(), onlySelection = false): string {
   // A comparison draws each version as its own panel, which the canvas does not show.
   const source = exportSource(look),
     carry = (svg: string) => (source === undefined ? svg : embedSvgSource(svg, source));
+  // A deck exports the page on screen, at its step, as `draftably inspect file#slide` draws it;
+  // a selection on a slide exports as on any diagram.
+  const page = activeSession().deckPage();
+  if (page && !onlySelection) {
+    const step = activeSession().slideStep();
+    return (
+      '<?xml version="1.0" encoding="UTF-8"?>\n' +
+      carry(renderSlideSvg(page.layout, step ? step - 1 : undefined))
+    );
+  }
   if (activeSession().doc.appearance.compare) {
     const svg = renderSvg(activeSession().doc);
     return (

@@ -1,4 +1,4 @@
-import { createMemo, For, Index, Show } from 'solid-js';
+import { createMemo, For, Index, Match, Show, Switch } from 'solid-js';
 import {
   BLOCK_SPECS,
   blockFields,
@@ -9,9 +9,10 @@ import {
   type BlockFields,
   type SlideFields,
 } from '../dsl/slide-edits';
-import type { Block } from '../dsl/slides';
+import type { Block, Slide } from '../dsl/slides';
 import { readSource, type Statement } from '../dsl/syntax';
 import { Field, fieldKeys, SelectField } from './controls';
+import { blockPick } from './canvas/SlidePage';
 import { useDiagramSession } from './session-context';
 
 const KINDS: Record<Block['kind'], string> = {
@@ -87,32 +88,68 @@ function Lines(props: {
 }
 
 /**
- * On a deck, with no box selected: the slide's settings and its blocks, or the block picked on the
- * canvas. Each field writes one statement of the slide.
+ * On a deck, with no box selected: the block picked on the canvas, or a slide's settings and its
+ * blocks. On a print page the panels are the sections: a panel's title picks it. Each field
+ * writes one statement of the deck.
  */
 export function SlideInspector() {
   const s = useDiagramSession();
-  const layout = () => s.deckPage()?.layout;
-  const slide = () => layout()?.slide;
-  const block = () => {
-    const id = s.slideBlock();
-    return id && id !== 'slide' ? slide()?.blocks.find(b => b.id === id) : undefined;
+  // The slides this page draws: the slide itself, or a print page's panels.
+  const slides = (): Slide[] => {
+    const l = s.deckPage()?.layout;
+    return !l ? [] : l.panels ? l.panels.map(p => p.layout.slide) : [l.slide];
+  };
+  const picked = () => {
+    const id = s.slideBlock() ?? '';
+    if (id.startsWith('slide:')) return { slide: slides().find(x => `slide:${x.id}` === id) };
+    for (const slide of slides()) {
+      const block = slide.blocks.find(b => blockPick(slide, b) === id);
+      if (block) return { slide, block };
+    }
+    return {};
   };
   return (
-    <Show
-      when={!layout()?.panels}
-      fallback={<p class="inspector-note">A print page edits in the source for now.</p>}
-    >
-      <Show when={block()} fallback={<SlideSettings />}>
-        {b => <BlockSettings block={b()} />}
-      </Show>
-    </Show>
+    <Switch fallback={<PageSummary slides={slides()} />}>
+      <Match when={picked().block}>
+        {b => <BlockSettings block={b()} owner={picked().slide!} />}
+      </Match>
+      <Match when={picked().slide ?? (!s.deckPage()?.layout.panels && slides()[0])}>
+        {slide => <SlideSettings slide={slide()} panel={!!s.deckPage()?.layout.panels} />}
+      </Match>
+    </Switch>
   );
 }
 
-function SlideSettings() {
+/** A print page with nothing picked: its panels, each a click away. */
+function PageSummary(props: { slides: Slide[] }) {
   const s = useDiagramSession();
-  const slide = () => s.deckPage()!.layout.slide;
+  return (
+    <section class="inspector-section">
+      <h3>Panels on this page</h3>
+      <ul class="slide-blocks">
+        <For each={props.slides}>
+          {p => (
+            <li>
+              <button
+                type="button"
+                class="slide-block-row"
+                onClick={() => s.setSlideBlock(`slide:${p.id}`)}
+              >
+                <span>{p.title}</span>
+                <small>{p.id}</small>
+              </button>
+            </li>
+          )}
+        </For>
+      </ul>
+    </section>
+  );
+}
+
+/** A slide's settings; a panel has only its title, since steps and notes are for slides. */
+function SlideSettings(props: { slide: Slide; panel: boolean }) {
+  const s = useDiagramSession();
+  const slide = () => props.slide;
   const fields = createMemo(() => {
     s.liveSource();
     return slideFields(s.currentSource(), slide().line);
@@ -124,50 +161,54 @@ function SlideSettings() {
   return (
     <>
       <section class="inspector-section">
-        <h3>Slide · {slide().id}</h3>
+        <h3>
+          {props.panel ? 'Panel' : 'Slide'} · {slide().id}
+        </h3>
         <Line label="Title" value={fields().title} onCommit={title => set({ title })} />
-        <Line
-          label="Subtitle"
-          value={fields().subtitle}
-          placeholder="No subtitle"
-          onCommit={subtitle => set({ subtitle })}
-        />
-        <div class="slide-fields">
-          {/* State lines name the steps, and a build line beside them is an error. */}
-          <Show
-            when={!slide().states.length}
-            fallback={
-              <Field label="Steps" hint="state lines">
-                <select disabled>
-                  <option>{slide().states.length} named in Source</option>
-                </select>
-              </Field>
-            }
-          >
-            <SelectField
-              label="Steps"
-              value={fields().build}
-              options={BUILD}
-              onChange={build => set({ build })}
-            />
-          </Show>
-          <SelectField
-            label="Arrangement"
-            value={fields().arrange}
-            options={ARRANGE}
-            onChange={arrange => set({ arrange })}
+        <Show when={!props.panel}>
+          <Line
+            label="Subtitle"
+            value={fields().subtitle}
+            placeholder="No subtitle"
+            onCommit={subtitle => set({ subtitle })}
           />
-        </div>
-        <Lines
-          label="Speaker notes"
-          hint="One per line"
-          rows={3}
-          value={fields().notes}
-          onCommit={notes => set({ notes })}
-        />
+          <div class="slide-fields">
+            {/* State lines name the steps, and a build line beside them is an error. */}
+            <Show
+              when={!slide().states.length}
+              fallback={
+                <Field label="Steps" hint="state lines">
+                  <select disabled>
+                    <option>{slide().states.length} named in Source</option>
+                  </select>
+                </Field>
+              }
+            >
+              <SelectField
+                label="Steps"
+                value={fields().build}
+                options={BUILD}
+                onChange={build => set({ build })}
+              />
+            </Show>
+            <SelectField
+              label="Arrangement"
+              value={fields().arrange}
+              options={ARRANGE}
+              onChange={arrange => set({ arrange })}
+            />
+          </div>
+          <Lines
+            label="Speaker notes"
+            hint="One per line"
+            rows={3}
+            value={fields().notes}
+            onCommit={notes => set({ notes })}
+          />
+        </Show>
       </section>
       <section class="inspector-section">
-        <h3>Blocks on this slide</h3>
+        <h3>Blocks on this {props.panel ? 'panel' : 'slide'}</h3>
         <ul class="slide-blocks">
           <For each={slide().blocks}>
             {b => (
@@ -176,7 +217,7 @@ function SlideSettings() {
                   type="button"
                   class="slide-block-row"
                   disabled={b.kind === 'diagram'}
-                  onClick={() => s.setSlideBlock(b.id)}
+                  onClick={() => s.setSlideBlock(blockPick(slide(), b))}
                 >
                   <span>{KINDS[b.kind]}</span>
                   <small>{b.id}</small>
@@ -190,7 +231,7 @@ function SlideSettings() {
   );
 }
 
-function BlockSettings(props: { block: Block }) {
+function BlockSettings(props: { block: Block; owner: Slide }) {
   const s = useDiagramSession();
   const spec = () => BLOCK_SPECS[props.block.kind];
   const statement = createMemo(() => {
@@ -259,8 +300,12 @@ function BlockSettings(props: { block: Block }) {
           </>
         )}
       </Show>
-      <button type="button" class="button" onClick={() => s.setSlideBlock('slide')}>
-        Slide settings
+      <button
+        type="button"
+        class="button"
+        onClick={() => s.setSlideBlock(`slide:${props.owner.id}`)}
+      >
+        {s.deckPage()?.layout.panels ? 'Panel settings' : 'Slide settings'}
       </button>
     </section>
   );

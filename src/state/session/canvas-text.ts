@@ -135,7 +135,7 @@ export function addLegendRow(d: Diagram, row: { family: string } | { line: Legen
 
 export function createCanvasText() {
   const [selectedText, setText] = createSignal<string | null>(null);
-  /** A slide's block picked on the canvas, or `slide` for its own settings. */
+  /** A block picked on the canvas (`blockPick`), or `slide:<id>` for a slide's or panel's settings. */
   const [slideBlock, setSlideBlock] = createSignal<string | null>(null);
   /** Saves in flight that keep the picked block: their redraw is not the author's selection. */
   let holds = 0;

@@ -48,6 +48,12 @@ export function installDebugApi() {
     addEdge: activeSession().addEdge,
     extend: activeSession().quickExtend,
     fastBuild: activeSession().buildFromList,
+    /** A deck's page names, and showing one at a build step (0 is the whole page). */
+    slides: () =>
+      activeSession()
+        .deckView()
+        ?.pages.map(p => p.name) ?? [],
+    showSlide: (name: string, step = 0) => activeSession().showSlide(name, step),
     undo: activeSession().undo,
     redo: activeSession().redo,
     layout: activeSession().runLayout,

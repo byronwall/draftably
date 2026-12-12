@@ -13,7 +13,8 @@ import path from 'node:path';
 import { checkFile } from '../dsl/slides';
 import { DslError } from '../dsl/syntax';
 import type { CodeFiles } from '../model/code-src';
-import { codeFolders, readCodeFiles } from './code-files';
+import { readCodeFiles, readImageFiles, srcFolders } from './code-files';
+import { toWire, type WireImages } from '../model/image-file';
 
 export interface SessionInfo {
   name: string;
@@ -24,6 +25,8 @@ export interface SessionInfo {
   root: string;
   /** The files its `src=` code nodes name, read from beside it. */
   files: CodeFiles;
+  /** A deck's `image src=` files, base64, read as the CLI reads them. */
+  images: WireImages;
 }
 
 /** The nearest folder at or above `dir` that holds `.git`, or `dir` when there is none. */
@@ -58,6 +61,7 @@ export function createFileSession(file: string, served?: string): FileSession {
   let source = fs.readFileSync(file, 'utf8'),
     revision = revisionOf(source),
     files: CodeFiles = {},
+    images: WireImages = {},
     filesKey = '';
   const clients = new Set<ServerResponse>();
   const send = (event: string, body: unknown) => {
@@ -67,16 +71,18 @@ export function createFileSession(file: string, served?: string): FileSession {
 
   const broadcast = () => {
     readFiles();
-    send('source', { source, revision, files });
+    send('source', { source, revision, files, images });
   };
 
-  // The folders of the files `src=` names are watched too, so editing one redraws the viewer.
+  // The folders of the code and image files `src=` names are watched too, so editing one redraws
+  // the viewer.
   const codeWatchers = new Map<string, fs.FSWatcher>();
   let codeTimer: NodeJS.Timeout | undefined;
   /** Read the `src=` files again and follow their folders. True when any text changed. */
   function readFiles() {
     files = readCodeFiles(source, file, served!);
-    const folders = new Set(codeFolders(source, file, served!).filter(d => d !== dir));
+    images = toWire(readImageFiles(source, file, served!));
+    const folders = new Set(srcFolders(source, file, served!).filter(d => d !== dir));
     for (const [d, w] of codeWatchers)
       if (!folders.has(d)) {
         w.close();
@@ -99,13 +105,13 @@ export function createFileSession(file: string, served?: string): FileSession {
         // Not watched; the file is still read on each change to the .draft.
       }
     }
-    const key = JSON.stringify(files),
+    const key = JSON.stringify([files, images]),
       changed = key !== filesKey;
     filesKey = key;
     return changed;
   }
   const checkFiles = () => {
-    if (readFiles()) send('files', { files, revision });
+    if (readFiles()) send('files', { files, images, revision });
   };
   readFiles();
 
@@ -127,7 +133,7 @@ export function createFileSession(file: string, served?: string): FileSession {
   const watcher = fs.watch(dir, (_event, changed) => {
     // A `src=` file beside the .draft changed.
     if (changed && changed !== name) {
-      if (!Object.keys(files).length) return;
+      if (!Object.keys(files).length && !Object.keys(images).length) return;
       clearTimeout(codeTimer);
       codeTimer = setTimeout(checkFiles, 40);
       return;
@@ -176,7 +182,7 @@ export function createFileSession(file: string, served?: string): FileSession {
       return json(res, 500, { error: `Could not write ${name}: ${(error as Error).message}` });
     }
     readFiles();
-    json(res, 200, { revision, files });
+    json(res, 200, { revision, files, images });
   };
 
   return {
@@ -193,6 +199,7 @@ export function createFileSession(file: string, served?: string): FileSession {
           revision,
           root,
           files,
+          images,
         } satisfies SessionInfo);
       } else if (url === '/api/source' && req.method === 'PUT') {
         let body = '';
