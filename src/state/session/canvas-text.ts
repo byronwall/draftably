@@ -41,6 +41,44 @@ export function textValue(d: Diagram, id: string): string | undefined {
 }
 
 /**
+ * Where a note, footnote or legend row stands in its list: the rows above it, the row, the count,
+ * and whether the next row is the same in every field. The id is an index, so a save checks with
+ * `rowMoved` that it still names this row.
+ */
+export function textRows(d: Diagram, id: string): string | undefined {
+  const t = parseTextId(id);
+  if (!t || !['note', 'footnote', 'legend'].includes(t.kind)) return;
+  const list =
+      (t.kind === 'note'
+        ? d.appearance.notes
+        : t.kind === 'footnote'
+          ? d.appearance.footnotes
+          : d.appearance.legend) ?? [],
+    i = Number(t.key),
+    // The label is left out: the save compares it with the value the edit started from.
+    { label: _label, text: _text, ...rest } = (list[i] ?? {}) as { label?: string; text?: string };
+  return JSON.stringify({
+    above: JSON.stringify(list.slice(0, i)),
+    row: JSON.stringify(rest),
+    count: list.length,
+    twin: i + 1 < list.length && JSON.stringify(list[i + 1]) === JSON.stringify(list[i]),
+  });
+}
+
+/**
+ * Whether the row a text id named at `opened` may be another row now: a row above it or the row
+ * itself changed, or the count changed while the next row was its exact twin, then or now (a row
+ * removed or copied next to its twin reads the same as its twin).
+ */
+export function rowMoved(opened: string | undefined, now: string | undefined) {
+  if (opened === now) return false;
+  if (!opened || !now) return true;
+  const a = JSON.parse(opened),
+    b = JSON.parse(now);
+  return a.above !== b.above || a.row !== b.row || (a.count !== b.count && (a.twin || b.twin));
+}
+
+/**
  * Write `value` to the text `id` names. An empty note or legend row is removed; a phase keeps its
  * old label, since a phase needs one.
  */
