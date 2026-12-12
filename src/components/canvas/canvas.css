@@ -1287,3 +1287,18 @@
   vector-effect: non-scaling-stroke;
   filter: drop-shadow(0 2px 10px #24241f1f);
 }
+
+/* A slide block takes a click; hover shows its edge, and the picked one keeps the accent outline. */
+.slide-hit {
+  fill: transparent;
+  stroke: transparent;
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+  cursor: pointer;
+}
+.slide-hit:hover {
+  stroke: var(--line-strong);
+}
+.slide-hit.picked {
+  stroke: var(--accent);
+}

@@ -66,6 +66,7 @@ import { describeLink } from '../state/links';
 import { openLink } from '../state/open-link';
 import { openFrom } from './Menus';
 import { useDiagramSession } from './session-context';
+import { SlideInspector } from './SlideInspector';
 
 /** Properties of the selection, or diagram-wide preferences when nothing is selected. */
 export function Inspector() {
@@ -73,7 +74,7 @@ export function Inspector() {
   const ids = () => s.selectedIds();
   return (
     <fieldset class="panel-scroll inspector" disabled={s.timelineOpen()}>
-      <Switch fallback={<NothingSelected />}>
+      <Switch fallback={s.deckPage() ? <SlideInspector /> : <NothingSelected />}>
         <Match when={s.selectedText()}>{id => <TextInspector id={id()} />}</Match>
         <Match when={ids().length > 1}>
           <MultipleSelected count={ids().length} />

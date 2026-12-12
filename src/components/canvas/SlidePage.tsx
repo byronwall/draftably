@@ -36,9 +36,59 @@ export function SlidePage(props: { part: Exclude<SlidePart, 'whole'> }) {
           </Show>
           {/* eslint-disable-next-line solid/no-innerhtml -- our own `slideSvg` markup */}
           <g innerHTML={markup()} />
+          <Show when={props.part === 'under' && !page().layout.panels}>
+            <BlockHits />
+          </Show>
         </g>
       )}
     </Show>
+  );
+}
+
+/**
+ * The page's blocks as click targets: a click picks the block for the inspector, and the title
+ * picks the slide's own settings. The diagram's boxes take their own clicks.
+ */
+function BlockHits() {
+  const s = useDiagramSession();
+  const hits = createMemo(() => {
+    const l = s.deckPage()!.layout,
+      title = l.title && {
+        id: 'slide',
+        x: l.title.x,
+        y: l.title.y,
+        w: l.title.layout.w,
+        h: l.title.layout.h,
+      };
+    return [
+      ...(title ? [title] : []),
+      ...l.blocks
+        .filter(b => b.kind !== 'diagram')
+        .map(b => ({ id: b.id, x: b.x, y: b.y, w: b.w, h: b.h })),
+    ];
+  });
+  return (
+    <g class="slide-hits" pointer-events="all">
+      <For each={hits()}>
+        {hit => (
+          <rect
+            class="slide-hit"
+            classList={{ picked: s.slideBlock() === hit.id }}
+            data-block={hit.id}
+            x={hit.x - 8}
+            y={hit.y - 8}
+            width={hit.w + 16}
+            height={hit.h + 16}
+            rx={6}
+            onPointerDown={e => {
+              e.stopPropagation();
+              s.setSelection([]);
+              s.setSlideBlock(hit.id);
+            }}
+          />
+        )}
+      </For>
+    </g>
   );
 }
 

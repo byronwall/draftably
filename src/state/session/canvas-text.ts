@@ -4,7 +4,7 @@
  * `@phase:review`) that the canvas, the Inspector and the inline editor share. The id is never a
  * valid object id, so it never enters the object selection.
  */
-import { createSignal } from 'solid-js';
+import { createSignal, batch } from 'solid-js';
 import type { LegendLine } from '../../model/appearance';
 import type { Diagram } from '../../model/types';
 
@@ -134,10 +134,30 @@ export function addLegendRow(d: Diagram, row: { family: string } | { line: Legen
 }
 
 export function createCanvasText() {
-  const [selectedText, setSelectedText] = createSignal<string | null>(null);
+  const [selectedText, setText] = createSignal<string | null>(null);
+  /** A slide's block picked on the canvas, or `slide` for its own settings. */
+  const [slideBlock, setSlideBlock] = createSignal<string | null>(null);
+  /** Saves in flight that keep the picked block: their redraw is not the author's selection. */
+  let holds = 0;
   return {
     selectedText,
-    setSelectedText,
+    /** Every change of the canvas selection passes here, so it also drops a picked slide block. */
+    setSelectedText: (id: string | null) =>
+      batch(() => {
+        setText(id);
+        if (!holds) setSlideBlock(null);
+      }),
+    slideBlock,
+    setSlideBlock,
+    /** Keep the picked block while `run` saves and redraws, so its fields stay open and focused. */
+    async holdSlideBlock<T>(run: () => Promise<T>): Promise<T> {
+      holds++;
+      try {
+        return await run();
+      } finally {
+        holds--;
+      }
+    },
   };
 }
 
