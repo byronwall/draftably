@@ -202,6 +202,26 @@ pin d x=195 y=110`;
     expect(distance(route.label!, route.points)).toBe(0);
     expect(route.label!.leader).toBeUndefined();
   });
+  it('keeps a label in a legal tight gap off its group frame (#755)', async () => {
+    // The boxes sit 12px apart, which the arrow fills: no spot near the line or leader fits.
+    const scene = await compile(`group svc "Service" color=blue
+layout svc row gap=48
+node api "API" in=svc
+node worker "Worker" in=svc
+edge submit api -> worker "Request authorization"
+pin api x=0 y=0
+stay worker x=176 y=0 weight=8`);
+    const doc = projectScene(scene),
+      { vg, rects } = visibleRects(doc),
+      label = rectOf(computeRoutes(doc, vg, rects, { previous: [] }).routes[0].label!),
+      svc = rects.get('svc')!,
+      inside =
+        label.x >= svc.x &&
+        label.y >= svc.y &&
+        label.x + label.w <= svc.x + svc.w &&
+        label.y + label.h <= svc.y + svc.h;
+    expect(inside || !overlaps(label, svc)).toBe(true);
+  });
   it('leaves a stayed endpoint in place while making room for its label', async () => {
     const source = fs.readFileSync(
       'docs/intent/diagram-quality/corpus/draftably-code-layers/e2.draft',
