@@ -145,6 +145,9 @@ export function EdgeView(props: EdgeViewProps) {
   const halos = () => (props.route.halo ? haloPieces(under(), props.route.halo) : []);
   const markerId = () => `${props.idPrefix ?? ''}arrow-${props.route.id}`;
   const tailId = () => `${props.idPrefix ?? ''}tail-${props.route.id}`;
+  // A casing's ends: `case-` keeps them apart from any edge's own (`arrow-retry-case`).
+  const caseId = () => `${props.idPrefix ?? ''}case-arrow-${props.route.id}`;
+  const caseTailId = () => `${props.idPrefix ?? ''}case-tail-${props.route.id}`;
   const markerInk = () => (props.selected || props.paired ? 'var(--accent)' : stroke());
   const waypoints = () =>
     props.interactive && props.selected
@@ -183,15 +186,9 @@ export function EdgeView(props: EdgeViewProps) {
         <Show when={backing()}>
           {b => (
             <>
+              <EndMarkerDef id={caseId()} kind={headOf(edge())} ink={b()} surface={b()} cased />
               <EndMarkerDef
-                id={`${markerId()}-case`}
-                kind={headOf(edge())}
-                ink={b()}
-                surface={b()}
-                cased
-              />
-              <EndMarkerDef
-                id={`${tailId()}-case`}
+                id={caseTailId()}
                 kind={tailOf(edge())}
                 tail
                 ink={b()}
@@ -243,8 +240,8 @@ export function EdgeView(props: EdgeViewProps) {
             stroke-linejoin="round"
             stroke={b()}
             stroke-width={width() + 3}
-            marker-end={headOf(edge()) === 'none' ? undefined : `url(#${`${markerId()}-case`})`}
-            marker-start={tailOf(edge()) === 'none' ? undefined : `url(#${`${tailId()}-case`})`}
+            marker-end={headOf(edge()) === 'none' ? undefined : `url(#${caseId()})`}
+            marker-start={tailOf(edge()) === 'none' ? undefined : `url(#${caseTailId()})`}
           />
         )}
       </Show>
