@@ -63,6 +63,8 @@ import {
   markerFill,
   MARKER_SHAPES,
   MARKER_STROKE,
+  CASE_PAD,
+  caseBox,
   tailOf,
   type EndMarker,
 } from '../model/markers';
@@ -547,7 +549,7 @@ function sceneMarkup(
       ),
       // A casing where the fill under the line would hide its ink (`linePaints`).
       backing
-        ? `<path d="${route.path}" class="edge-casing" fill="none" stroke="${backing}" stroke-width="${width + 3}" stroke-linecap="round" stroke-linejoin="round"/>`
+        ? `<path d="${route.path}" class="edge-casing" fill="none" stroke="${backing}" stroke-width="${width + 3}" stroke-linecap="round" stroke-linejoin="round"${head === 'none' ? '' : ` marker-end="url(#${marker(head, backing, false, true)})"`}${tail === 'none' ? '' : ` marker-start="url(#${marker(tail, backing, true, true)})"`}/>`
         : '',
       `<path d="${route.path}" class="edge-stroke" fill="none" stroke="${ink}" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round"${dash ? ` stroke-dasharray="${dash}"` : ''}${head === 'none' ? '' : ` marker-end="url(#${marker(head, ink)})"`}${tail === 'none' ? '' : ` marker-start="url(#${marker(tail, ink, true)})"`}/>`,
     );
@@ -672,7 +674,7 @@ const PANEL_LABEL = 24,
   PANEL_GAP = 0;
 
 /** A `<marker>` id, for one end's kind on a line of one color. */
-type MarkerRef = (kind: EndMarker, ink: string, tail?: boolean) => string;
+type MarkerRef = (kind: EndMarker, ink: string, tail?: boolean, cased?: boolean) => string;
 
 /**
  * One marker per kind and line color: an arrowhead for the theme's connection color and each other
@@ -687,20 +689,27 @@ function markersFor(
   // Each drawn line with its ink, as linePaints decides it.
   const lines = docs.flatMap(d => {
     const paints = linePaints(d, look);
-    return d.graph.edges.map(
-      e => [e, blocked.has(e.id) ? blockedInk(look) : paints.get(e.id)!.ink] as const,
+    return d.graph.edges.map(e =>
+      blocked.has(e.id)
+        ? ([e, blockedInk(look), undefined] as const)
+        : ([e, paints.get(e.id)!.ink, paints.get(e.id)!.backing] as const),
     );
   });
   const inks = [...new Set([look.connection, ...lines.map(([, ink]) => ink)])];
-  const marker: MarkerRef = (kind, ink, tail = false) => {
+  // A casing's ends are all in the canvas, so they need no ink in their id.
+  const marker: MarkerRef = (kind, ink, tail = false, cased = false) => {
     const i = inks.indexOf(ink);
-    return `${prefix}${kind}${i ? `-${i}` : ''}${tail ? '-tail' : ''}`;
+    return `${prefix}${kind}${cased ? '-case' : i ? `-${i}` : ''}${tail ? '-tail' : ''}`;
   };
   const defs = new Map<string, string>();
-  const add = (kind: EndMarker, ink: string, tail = false) => {
+  const add = (kind: EndMarker, ink: string, tail = false, cased = false) => {
     if (kind === 'none') return;
-    const box = markerBox(kind, tail),
-      id = marker(kind, ink, tail),
+    const box = (cased ? caseBox : markerBox)(kind, tail),
+      id = marker(kind, ink, tail, cased),
+      shape = MARKER_SHAPES[kind],
+      path = cased
+        ? `<path transform="translate(${CASE_PAD} ${CASE_PAD})" d="${shape.d}" fill="${shape.fill === 'none' ? 'none' : ink}" stroke="${ink}" stroke-width="${MARKER_STROKE + 2 * CASE_PAD}" stroke-linecap="round" stroke-linejoin="round"/>`
+        : `<path d="${shape.d}" fill="${markerFill(kind, ink, look.canvas)}" stroke="${ink}" stroke-width="${MARKER_STROKE}" stroke-linecap="round" stroke-linejoin="round"/>`,
       // A slide's diagram (`scale` > 1) draws its ends a little larger, at the root of the scale.
       k = Math.sqrt(look.scale),
       size =
@@ -709,13 +718,17 @@ function markersFor(
           : `markerWidth="${box.markerWidth * k}" markerHeight="${box.markerHeight * k}" viewBox="0 0 ${box.markerWidth} ${box.markerHeight}"`;
     defs.set(
       id,
-      `<marker id="${id}" ${size} refX="${box.refX}" refY="${box.refY}" orient="${box.orient}" markerUnits="userSpaceOnUse"><path d="${MARKER_SHAPES[kind].d}" fill="${markerFill(kind, ink, look.canvas)}" stroke="${ink}" stroke-width="${MARKER_STROKE}" stroke-linecap="round" stroke-linejoin="round"/></marker>`,
+      `<marker id="${id}" ${size} refX="${box.refX}" refY="${box.refY}" orient="${box.orient}" markerUnits="userSpaceOnUse">${path}</marker>`,
     );
   };
   for (const ink of inks) add('arrow', ink);
-  for (const [e, ink] of lines) {
+  for (const [e, ink, backing] of lines) {
     add(headOf(e), ink);
     add(tailOf(e), ink, true);
+    if (backing) {
+      add(headOf(e), backing, false, true);
+      add(tailOf(e), backing, true, true);
+    }
   }
   return { defs: [...defs.values()].join(''), marker };
 }

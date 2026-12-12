@@ -6,6 +6,8 @@ import { edgeLabelLines, edgeLabelType } from '../../model/labels';
 import {
   headOf,
   markerBox,
+  caseBox,
+  CASE_PAD,
   markerFill,
   MARKER_SHAPES,
   MARKER_STROKE,
@@ -69,11 +71,13 @@ function EndMarkerDef(props: {
   tail?: boolean;
   ink: string;
   surface: string;
+  /** The end's casing: the mark wider all round, in the line's backing (`ink`). */
+  cased?: boolean;
 }) {
   return (
     <Show when={props.kind !== 'none' && (props.kind as Exclude<EndMarker, 'none'>)} keyed>
       {kind => {
-        const box = markerBox(kind, !!props.tail);
+        const box = (props.cased ? caseBox : markerBox)(kind, !!props.tail);
         return (
           <marker
             id={props.id}
@@ -85,10 +89,17 @@ function EndMarkerDef(props: {
             markerUnits="userSpaceOnUse"
           >
             <path
+              transform={props.cased ? `translate(${CASE_PAD} ${CASE_PAD})` : undefined}
               d={MARKER_SHAPES[kind].d}
-              fill={markerFill(kind, props.ink, props.surface)}
+              fill={
+                props.cased
+                  ? MARKER_SHAPES[kind].fill === 'none'
+                    ? 'none'
+                    : props.ink
+                  : markerFill(kind, props.ink, props.surface)
+              }
               stroke={props.ink}
-              stroke-width={MARKER_STROKE}
+              stroke-width={props.cased ? MARKER_STROKE + 2 * CASE_PAD : MARKER_STROKE}
               stroke-linecap="round"
               stroke-linejoin="round"
             />
@@ -162,6 +173,27 @@ export function EdgeView(props: EdgeViewProps) {
           ink={markerInk()}
           surface={look().canvas}
         />
+        <Show when={backing()}>
+          {b => (
+            <>
+              <EndMarkerDef
+                id={`${markerId()}-case`}
+                kind={headOf(edge())}
+                ink={b()}
+                surface={b()}
+                cased
+              />
+              <EndMarkerDef
+                id={`${tailId()}-case`}
+                kind={tailOf(edge())}
+                tail
+                ink={b()}
+                surface={b()}
+                cased
+              />
+            </>
+          )}
+        </Show>
       </defs>
       <Show when={props.interactive}>
         <path class="edge-hit" d={props.route.path} />
@@ -204,6 +236,8 @@ export function EdgeView(props: EdgeViewProps) {
             stroke-linejoin="round"
             stroke={b()}
             stroke-width={width() + 3}
+            marker-end={headOf(edge()) === 'none' ? undefined : `url(#${markerId()}-case)`}
+            marker-start={tailOf(edge()) === 'none' ? undefined : `url(#${tailId()}-case)`}
           />
         )}
       </Show>

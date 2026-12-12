@@ -166,14 +166,18 @@ it.each(Object.keys(passes) as Pass[])(
         for (const [who, root] of [
           ['export', exportRoot],
           ['viewer', solid.root],
-        ] as const)
-          if (
-            !backing ||
-            contrast(ink, backing) < 3 ||
-            root.querySelector(`[data-id="${e.id}"] .edge-casing`)?.getAttribute('stroke') !==
-              backing
-          )
+        ] as const) {
+          const casing = root.querySelector(`[data-id="${e.id}"] .edge-casing`),
+            line = root.querySelector(
+              `[data-id="${e.id}"] .edge-stroke, [data-id="${e.id}"] .edge-line`,
+            );
+          if (!backing || contrast(ink, backing) < 3 || casing?.getAttribute('stroke') !== backing)
             differ.push(`${name} ${e.id} ${who}: ${ink} is hidden with no casing`);
+          // Each end mark gets its casing too, or it sits on the fill that hides it.
+          for (const end of ['marker-end', 'marker-start'])
+            if (!!line?.getAttribute(end) !== !!casing?.getAttribute(end))
+              differ.push(`${name} ${e.id} ${who}: ${end} has no casing`);
+        }
       }
     }
     expect(all.length).toBeGreaterThan(40);
