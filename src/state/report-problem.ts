@@ -43,11 +43,14 @@ export async function reportProblem() {
     // the diagram the sender saw.
     const session = activeSession(),
       source = inlineSources(session.currentSource(), session.codeFiles()),
-      seen = placedItems(session.doc, session.sceneRects(), session.routes());
+      page = session.deckPage(),
+      // A deck reports the page on screen, at its step; a page has no drawing to compare.
+      slide = page ? page.name + (session.slideStep() ? `@${session.slideStep()}` : '') : undefined,
+      seen = page ? undefined : placedItems(session.doc, session.sceneRects(), session.routes());
     const { hideWords, CHECKED_WITH } = await import('../lib/report-words');
     // Hiding the words holds the main thread: let the toast show first.
     await new Promise(resolve => setTimeout(resolve, 30));
-    const { hidden, original, elsewhere } = await hideWords(source, { seen });
+    const { hidden, original, elsewhere } = await hideWords(source, { seen, slide });
     dismissToast();
     const n = elsewhere.length,
       shown = elsewhere.slice(0, 5).join(', ') + (n > 5 ? ` and ${n - 5} more` : '');

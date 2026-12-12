@@ -7,7 +7,8 @@ import { initWasm, Resvg } from '@resvg/resvg-wasm';
 import wasm from '@resvg/resvg-wasm/index_bg.wasm';
 import { renderSvg, type Geometry } from '@draftably/runtime';
 import { MAX_SOURCE_BYTES, SourceError, webLinks } from '../../../src/lib/render-url';
-import { formatSource } from '../../../src/dsl/syntax';
+import { DslError, formatSource, readSource } from '../../../src/dsl/syntax';
+import { drawDeckPage, hasSlides } from '../../../src/dsl/slides';
 import { withSourceStrip } from '../../../src/model/strip';
 import { drawPng, svgSize, type Step } from '../../../src/model/raster';
 import { growSvg, type Mark } from '../../../src/model/report';
@@ -177,13 +178,27 @@ export async function draw(
  * `marks` that pass the drawing's edges. The PNG takes scale 2, or less when the image would pass
  * MAX_PIXELS.
  */
+/** A deck's page, or a DiagramError the routes report as a source that does not draw. */
+export async function drawSlide(source: string, slide?: string) {
+  try {
+    return await drawDeckPage(source, slide);
+  } catch (error) {
+    if (error instanceof DslError) throw new DiagramError(error.message, 'deck');
+    throw error;
+  }
+}
+
 export async function drawMarked(
   source: string,
   marks: Mark[],
   overlay: (geometry: Geometry | null) => string,
   format: Format,
+  slide?: string,
 ) {
-  const { svg: drawn, geometry } = await drawWithGeometry(source, { scheme: 'light', scale: 1 });
+  // A deck draws the page the report names, as `inspect file#slide` does; it has no geometry.
+  const { svg: drawn, geometry } = hasSlides(readSource(source))
+    ? { svg: await drawSlide(source, slide), geometry: null }
+    : await drawWithGeometry(source, { scheme: 'light', scale: 1 });
   // A function, so `$&` in a mark's text is not read as a replacement pattern.
   const svg = growSvg(drawn, marks).replace(/<\/svg>\s*$/, () => `${overlay(geometry)}</svg>`);
   if (format === 'svg') return svg;

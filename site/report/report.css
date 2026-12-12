@@ -125,6 +125,11 @@
   cursor: not-allowed;
 }
 
+.report-page {
+  flex: none;
+  max-width: 220px;
+}
+
 .report-sep {
   width: 1px;
   height: 18px;

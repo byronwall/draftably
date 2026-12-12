@@ -131,7 +131,8 @@ engine=layered,flow --try rank-gap` sweeps exact values (12 at most; `same as v1
     copy's words, or none: the note is sent as written. If hiding the words changed the layout,
     the command asks, or stops off a terminal. Pass `--keep-ids` (ids as written) or
     `--original` (all of the user's own text) only when the user says so. The report carries
-    the drawing the user saw, so we see the same bug. Guide:
+    the drawing the user saw, so we see the same bug. For a deck, name the page:
+    `npx draftably report deck.draft#why@2` (slide `why`, build step 2). Guide:
     https://draftably.dev/docs/report-a-diagram
 
 ## Syntax

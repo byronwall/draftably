@@ -52,6 +52,8 @@ export type ReportBody = {
   layout: (typeof LAYOUTS)[number];
   /** The sender's drawing, when their side could draw it (a deck has none). */
   drawn?: Drawn;
+  /** A deck's page the report is about, as `inspect file#slide` names it: `why`, `why~2`, `why@2`. */
+  slide?: string;
 };
 
 /** Lengths are in UTF-16 units, as `String.length` and an input's `maxlength` count them. */
@@ -137,7 +139,7 @@ function checkDrawn(drawn: unknown): Drawn | string {
  */
 export function checkReport(body: unknown): ReportBody | string {
   if (!record(body)) return 'The report must be a JSON object.';
-  const { source, marks, note, version, app, layout, drawn } = body;
+  const { source, marks, note, version, app, layout, drawn, slide } = body;
   if (typeof source !== 'string' || !source.trim()) return 'source must be the diagram source.';
   if (typeof note !== 'string') return 'note must be text.';
   if (note.length > REPORT_LIMITS.note)
@@ -146,6 +148,8 @@ export function checkReport(body: unknown): ReportBody | string {
     return `version must be text of at most ${REPORT_LIMITS.version} characters.`;
   if (app != null && (typeof app !== 'string' || app.length > REPORT_LIMITS.version))
     return `app must be text of at most ${REPORT_LIMITS.version} characters.`;
+  if (slide != null && (typeof slide !== 'string' || !/^[^\s@#]{1,200}(@\d{1,4})?$/.test(slide)))
+    return 'slide must name one page of the deck: why, why~2 or why@2.';
   if (!LAYOUTS.includes(layout as ReportBody['layout']))
     return `layout must be ${LAYOUTS.join(', ')}.`;
   if (!Array.isArray(marks)) return 'marks must be a list.';
@@ -164,6 +168,7 @@ export function checkReport(body: unknown): ReportBody | string {
     layout: layout as ReportBody['layout'],
   };
   if (app) report.app = app;
+  if (slide) report.slide = slide as string;
   if (drawn !== undefined && drawn !== null) {
     const d = checkDrawn(drawn);
     if (typeof d === 'string') return d;

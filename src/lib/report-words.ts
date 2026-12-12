@@ -19,7 +19,7 @@ import type { Geometry } from '../runtime/geometry';
  * The source a report holds, what was done to its words, the sender's drawing and marks. A page
  * that hides the words again also carries whether ids were kept and the note typed so far.
  */
-export type Copy = Pick<ReportBody, 'source' | 'layout' | 'drawn' | 'app'> & {
+export type Copy = Pick<ReportBody, 'source' | 'layout' | 'drawn' | 'app' | 'slide'> & {
   marks?: Mark[];
   keptIds?: boolean;
   note?: string;
@@ -52,6 +52,12 @@ export async function geometryOf(source: string): Promise<Geometry | null> {
   }
 }
 
+/** A deck page's name (`why~2@3`) as the hidden copy names it: its id renamed, its step kept. */
+export const slideIn = (target: string, g: Pick<Garbled, 'mapId'>) => {
+  const [name, step] = target.split('@');
+  return g.mapId(name) + (step ? `@${step}` : '');
+};
+
 /**
  * `source` with its words hidden, and the sender's drawing under the hidden ids. `seen` is the
  * sender's own drawing when they saw it somewhere other than the CLI layout (the editor); without
@@ -61,7 +67,7 @@ export async function geometryOf(source: string): Promise<Geometry | null> {
  */
 export async function hideWords(
   source: string,
-  opts: { keepIds?: boolean; seen?: DrawnGeometry } = {},
+  opts: { keepIds?: boolean; seen?: DrawnGeometry; slide?: string } = {},
 ): Promise<{ hidden: Copy; original?: Copy; elsewhere: string[]; garbled: Garbled }> {
   const g = await garble(source, { keepIds: opts.keepIds });
   const cli = await geometryOf(source),
@@ -72,12 +78,22 @@ export async function hideWords(
     fresh = cli && own(cli, 'cli'),
     elsewhere = mine && fresh ? drawnDiff(mine, fresh) : [];
   const drawn = (seen && sentDrawing(seen, by, g)) ?? undefined,
-    hidden: Copy = { source: g.source, layout: g.layout.state, ...(drawn ? { drawn } : {}) };
+    hidden: Copy = {
+      source: g.source,
+      layout: g.layout.state,
+      ...(drawn ? { drawn } : {}),
+      ...(opts.slide ? { slide: slideIn(opts.slide, g) } : {}),
+    };
   if (g.layout.state === 'same') return { hidden, elsewhere, garbled: g };
   const kept = (seen && own(seen, by)) ?? undefined;
   return {
     hidden,
-    original: { source, layout: 'original', ...(kept ? { drawn: kept } : {}) },
+    original: {
+      source,
+      layout: 'original',
+      ...(kept ? { drawn: kept } : {}),
+      ...(opts.slide ? { slide: opts.slide } : {}),
+    },
     elsewhere,
     garbled: g,
   };

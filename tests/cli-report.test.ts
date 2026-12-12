@@ -7,6 +7,9 @@ import { report, type ReportIO, type ReportOptions } from '../src/cli/report';
 import { STOPWORDS } from '../src/dsl/garble-words';
 import { readReportLink } from '../src/lib/report-link';
 import { REPORT_LIMITS } from '../src/model/report';
+import { garble } from '../src/dsl/garble';
+import { deckPages, layoutDeck, parseDeck } from '../src/dsl/slides';
+import { slideIn } from '../src/lib/report-words';
 
 // One switch lets a test see a garbled copy whose layout changed, which no small file gives on
 // purpose.
@@ -268,6 +271,32 @@ describe('draftably report', () => {
     out = err = '';
     expect(await main(['report', 'examples/slides/card.draft', '--dry'])).toBe(0);
     expect(err).toMatch(/^layout: changed \(/);
+  });
+
+  it('sends one deck page, named as the copy that is sent names it', async () => {
+    const deck = fs.readFileSync('examples/slides/deck.draft', 'utf8');
+    const g = await garble(deck),
+      mine = deckPages(await layoutDeck(parseDeck(deck))),
+      theirs = deckPages(await layoutDeck(parseDeck(g.source)));
+    // Every page and step the sender can name is the same page in the hidden copy.
+    expect(mine.map(p => theirs.indexOf(slideIn(p, g)))).toEqual(mine.map((_, i) => i));
+
+    const sent: Array<Record<string, unknown>> = [];
+    const io = {
+      ...fakeIO(),
+      fetch: (async (_url: string, init: RequestInit) => {
+        sent.push(JSON.parse(String(init.body)));
+        return new Response('{"id":"r1"}', { status: 201 });
+      }) as typeof fetch,
+    };
+    const opts = { dry: false, send: true, asIs: true, original: false, slide: 'why@1' };
+    expect(await report(deck, opts, io)).toBe(0);
+    expect(await report(deck, { ...opts, original: true }, io)).toBe(0);
+    expect(sent.map(b => b.slide)).toEqual([slideIn('why@1', g), 'why@1']);
+    // A page the deck does not have, or a page of a diagram, is refused before anything is sent.
+    expect(await report(deck, { ...opts, slide: 'nope' }, io)).toBe(2);
+    expect(await report(SOURCE, { ...opts, slide: 'why' }, io)).toBe(2);
+    expect(sent).toHaveLength(2);
   });
 
   it('exits 2 on an option it does not know, and names the closest', async () => {

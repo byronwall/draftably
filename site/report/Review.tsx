@@ -23,7 +23,9 @@ import {
 } from '../../src/model/report';
 import { itemBox } from '../../src/runtime/geometry';
 import { runtimeVersion } from '../../src/runtime/version';
-import { draw, paperOf } from '../draw';
+import { draw, drawDeck, paperOf } from '../draw';
+import { deckPages, deckPageSvg, hasSlides } from '../../src/dsl/slides';
+import { readSource } from '../../src/dsl/syntax';
 import { highlightHtml } from '../highlight';
 import { releaseOf } from '../../src/lib/report-link';
 import type { Copy } from '../../src/lib/report-words';
@@ -67,8 +69,24 @@ export function Review(props: {
 }) {
   const [drawing] = createResource(
     () => props.copy.source,
-    source => draw(source),
+    source => (hasSlides(readSource(source)) ? drawDeck(source) : draw(source)),
   );
+  // A deck shows one page at a time: the one the copy names, else its first.
+  // eslint-disable-next-line solid/reactivity
+  const [page, setPage] = createSignal(props.copy.slide);
+  const pages = createMemo(() => {
+    const deck = drawing()?.deck;
+    return deck ? deckPages(deck) : [];
+  });
+  const svg = createMemo(() => {
+    const d = drawing();
+    if (!d?.deck) return d?.svg ?? null;
+    try {
+      return deckPageSvg(d.deck, page());
+    } catch {
+      return null;
+    }
+  });
   // Marks a link brought (`draftably report --mark`) are the first marks, ready to adjust.
   // eslint-disable-next-line solid/reactivity
   const [marks, setMarks] = createSignal<Mark[]>(props.copy.marks ?? []);
@@ -155,23 +173,20 @@ export function Review(props: {
   // The drawing goes in once; the marks layer is a group in the same SVG, so both share one set of
   // `viewBox` units at every zoom, as they do when the service draws the report.
   createEffect(
-    on(
-      () => drawing()?.svg,
-      svg => {
-        if (!svg) return;
-        // The SVG comes from our own renderer, which escapes every label.
-        stage.innerHTML = svg;
-        const el = stage.querySelector('svg')!;
-        const [x, y, w, h] = el.getAttribute('viewBox')!.split(/\s+/).map(Number);
-        layer = document.createElementNS('http://www.w3.org/2000/svg', 'g');
-        layer.setAttribute('class', 'report-layer');
-        el.append(layer);
-        shown = undefined;
-        setBox({ x, y, w, h });
-        setView(canvasBox({ x, y, w, h }, untrack(marks), MARGIN, ROOM));
-        fit();
-      },
-    ),
+    on(svg, svg => {
+      if (!svg) return;
+      // The SVG comes from our own renderer, which escapes every label.
+      stage.innerHTML = svg;
+      const el = stage.querySelector('svg')!;
+      const [x, y, w, h] = el.getAttribute('viewBox')!.split(/\s+/).map(Number);
+      layer = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+      layer.setAttribute('class', 'report-layer');
+      el.append(layer);
+      shown = undefined;
+      setBox({ x, y, w, h });
+      setView(canvasBox({ x, y, w, h }, untrack(marks), MARGIN, ROOM));
+      fit();
+    }),
   );
   /** The view and zoom on screen. */
   let shown: { view: Rect; zoom: number } | undefined;
@@ -330,6 +345,7 @@ export function Review(props: {
         app: props.copy.app ?? `site ${releaseOf(__DRAFTABLY_BUILD__)}`,
         layout: props.copy.layout,
         ...(props.copy.drawn ? { drawn: props.copy.drawn } : {}),
+        ...(pages().length ? { slide: page() ?? pages()[0] } : {}),
       },
       location.origin,
     );
@@ -342,7 +358,7 @@ export function Review(props: {
     }
   };
 
-  const broken = () => drawing() && !drawing()!.svg;
+  const broken = () => drawing() && !svg();
 
   return (
     <div class="report-body">
@@ -382,6 +398,25 @@ export function Review(props: {
           >
             Delete
           </button>
+          <Show when={pages().length}>
+            <label class="select report-page" title="The page of the deck this report is about">
+              <span class="select-label">Page</span>
+              <select
+                aria-label="Page"
+                value={page() ?? pages()[0]}
+                disabled={locked()}
+                onChange={e => {
+                  // Marks sit on one page: a new page starts with none.
+                  setHistory([]);
+                  setMarks([]);
+                  setPicked(-1);
+                  setPage(e.currentTarget.value);
+                }}
+              >
+                <For each={pages()}>{name => <option value={name}>{name}</option>}</For>
+              </select>
+            </label>
+          </Show>
           <div class="report-zoom">
             <button
               type="button"
@@ -416,7 +451,7 @@ export function Review(props: {
         <div
           class="report-canvas"
           ref={canvas}
-          style={{ background: drawing()?.svg ? paperOf(drawing()!.svg!) : undefined }}
+          style={{ background: svg() ? paperOf(svg()!) : undefined }}
           onWheel={onWheel}
         >
           <Show when={broken()}>

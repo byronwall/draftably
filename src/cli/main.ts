@@ -1031,16 +1031,19 @@ export async function main(argv: string[]): Promise<number> {
             `${file} is not a draftably file. Run draftably import ${file} first, then report the .draft file.`,
           );
         const { report, reportIO } = await import('./report');
-        const source = await read(file);
+        const target = slideTarget(file),
+          path = target.path!,
+          source = await read(path);
         return await report(
-          inlineSources(source, codeFiles(file!, source)),
+          inlineSources(source, codeFiles(path, source)),
           {
+            slide: target.slide,
             dry: flag('--dry'),
             send: flag('--send'),
             note: option(rest, '-m') ?? option(rest, '--message'),
             asIs: flag('--as-is'),
             original: flag('--original'),
-            images: imageFiles(file!, source),
+            images: imageFiles(path, source),
             noOpen: flag('--no-open'),
             json: flag('--json'),
             write: option(rest, '--write'),

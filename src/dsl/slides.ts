@@ -3324,6 +3324,24 @@ export function pickLayout(deck: DeckLayout, target?: string) {
   return { layout, step: k - 1 };
 }
 
+/**
+ * The page `target` names (`why`, `why~2`, `why@2`; the first page with no name), drawn as
+ * `inspect file#target --svg` draws it, with no embedded fonts. The report page and the service
+ * draw a reported slide with this one function.
+ */
+export function deckPageSvg(deck: DeckLayout, target?: string) {
+  const { layout, step } = pickLayout(deck, target);
+  return slideSvg(layout, '', step);
+}
+
+export async function drawDeckPage(source: string, target?: string) {
+  return deckPageSvg(await layoutDeck(parseDeck(source)), target);
+}
+
+/** Every page a report can name, in order: each slide, then each of its steps. */
+export const deckPages = (deck: DeckLayout) =>
+  deck.slides.flatMap(l => [l.name, ...l.steps.map((_, i) => `${l.name}@${i + 1}`)]);
+
 // --- Drawing -----------------------------------------------------------------------------------
 
 /** The faces a slide draws its own text in, for `@font-face` rules. */

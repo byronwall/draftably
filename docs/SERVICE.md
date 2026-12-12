@@ -110,7 +110,7 @@ share.
 
 | Field     | Value                                                                                         |
 | --------- | --------------------------------------------------------------------------------------------- |
-| `source`  | Draftably source that compiles, at most 64 KB.                                                |
+| `source`  | Draftably source that compiles, at most 64 KB. A deck is checked by drawing its `slide`.      |
 | `marks`   | At most 100 of `{kind: "rect", x, y, w, h}`, `{kind: "arrow", x1, y1, x2, y2}` or             |
 |           | `{kind: "text", x, y, text}` (200 characters), in the SVG's `viewBox` units. Each number is   |
 |           | at most 1,000,000 from 0.                                                                     |
@@ -120,6 +120,9 @@ share.
 |           | or `site 0.25.0+1a2b3c4` (a build past the release), at most 64 characters. A link from the   |
 |           | CLI or the editor carries it to the page.                                                     |
 | `layout`  | `same` or `changed` (garbled text that lays out like the original, or not), or `original`.    |
+| `slide`   | Optional, for a deck only. The page the report is about, as `inspect deck.draft#slide` names  |
+|           | it: `why`, `why~2` or `why@2` (a build step). Without it a deck draws its first page. The     |
+|           | marks are in that page's `viewBox` units.                                                     |
 | `drawn`   | Optional. What the sender's side drew, under the report's ids: `{by, boxes, lines, labels}`.  |
 |           | `by` is `cli` or `editor`; `boxes` maps each node and group id to `[x, y, w, h]`; `lines`     |
 |           | maps each edge id to its points `[x1, y1, x2, y2, …]`; `labels` maps each edge id to its      |

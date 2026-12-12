@@ -230,7 +230,10 @@ function reportTools(mcp: McpServer, env: ReportEnv) {
     async args =>
       tool('get_report', async () => {
         const { version, marks, drawn: sent, ...report } = await getReport(env.DB, args.id);
-        const drawn = await drawReport({ source: report.source, marks, drawn: sent }, 'png');
+        const drawn = await drawReport(
+          { source: report.source, marks, drawn: sent, slide: report.slide },
+          'png',
+        );
         const differs = 'differs' in drawn ? drawn.differs : null;
         const details = json({
           ...report,

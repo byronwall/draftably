@@ -147,7 +147,7 @@ ${c.issue_url ? `<dt>Issue</dt><dd>${issueLink(c.issue_url)}</dd>` : ''}`,
 ${drawing}
 <div class="cols"><div><section class="block"><h2>Note</h2><p class="said">${esc(r.note.trim()) || '<span class="muted">No note.</span>'}</p></section>
 <section class="block"><h2>Details</h2><dl class="facts"><dt>Made with</dt><dd>${r.app ? esc(r.app) : '<span class="muted">Not sent</span>'}</dd><dt>Sent from</dt><dd>${esc(r.version)}</dd>
-<dt>Drawn here with</dt><dd>${esc(r.drawn_with)}</dd><dt>Layout</dt><dd>${LAYOUT[r.layout]}</dd>
+<dt>Drawn here with</dt><dd>${esc(r.drawn_with)}</dd><dt>Layout</dt><dd>${LAYOUT[r.layout]}</dd>${r.slide ? `<dt>Slide</dt><dd><code>${esc(r.slide)}</code></dd>` : ''}
 <dt>Marks</dt><dd>${r.marks.length}</dd><dt>Sender's drawing</dt><dd>${sentDrawing(r.drawn, 'differs' in drawn ? (drawn.differs ?? null) : null)}</dd>${cause}</dl></section></div>
 <div><section class="block"><h2>Source</h2><pre class="source">${esc(r.source)}</pre></section></div></div>`,
   );
