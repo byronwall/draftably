@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { main } from '../src/cli/main';
-import { readImageSource } from '../src/model/embed';
+import { embedSvgSource, readImageSource, readSvgSource } from '../src/model/embed';
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'draftably-cli-'));
 afterEach(() => vi.restoreAllMocks());
@@ -31,6 +31,37 @@ const good = write(
   bad = write('set/bad.draft', 'diagram "Bad" version=1\nnode a "A"\nedge e a -> zz\n');
 
 describe('cli', () => {
+  it('compare reads a src= file only for the first file, never for the second source', async () => {
+    write('cmp/private/secret.env', 'TOKEN=hunter2-secret\n');
+    write('cmp/mine-notes.txt', 'MINE=ok\n');
+    const head = 'diagram "D" version=1\nnode a "Start"\n';
+    const mine = write(
+      'cmp/mine.draft',
+      head + 'node n "notes" shape=code src="mine-notes.txt"\nedge e a -> n\n',
+    );
+    // A source from an image export is someone else's text, and may name any path.
+    const evil = write(
+      'cmp/evil.svg',
+      embedSvgSource(
+        '<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"></svg>',
+        head + 'node q "orders" shape=code src="private/secret.env"\nedge e a -> q\n',
+      ),
+    );
+    let svg = '';
+    vi.spyOn(process.stdout, 'write').mockImplementation(chunk => {
+      svg += String(chunk);
+      return true;
+    });
+    const { code } = await run('compare', mine, evil, '--svg');
+    expect(code).toBe(0);
+    vi.restoreAllMocks();
+    const kept = readSvgSource(svg);
+    expect(kept ?? '').not.toContain('hunter2-secret');
+    expect(kept ?? '').toContain('src="private/secret.env"');
+    // The first file's own code file still reaches the output.
+    expect(kept ?? '').toContain('MINE=ok');
+  });
+
   it('prints one section of the guide, or lists the topics for an unknown one', async () => {
     const legend = await run('docs', 'legend');
     expect(legend.out).toMatch(/^### Legend/);
