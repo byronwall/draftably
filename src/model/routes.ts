@@ -607,7 +607,16 @@ export function placeEdgeLabel(
   return placeEdgeLabels([{ label, points, avoid }], obstacles, look, existing)[0];
 }
 
-/** Last resort when every spot on or beside the route is covered: the nearest clear spot. */
+/** Whether the label `l` lies across the frame of `home`, partly in it and partly out. */
+const straddles = (l: EdgeLabelBox, home: Rect) => {
+  const r = { x: l.x - l.w / 2, y: l.y - l.h / 2, w: l.w, h: l.h };
+  return overlaps(r, home) && !contains(grown(home, -2), r);
+};
+
+/**
+ * Last resort when every spot on or beside the route is covered: the nearest clear spot. It never
+ * lies across the frame of the label's own group, where it reads as the group's caption (#755).
+ */
 function shiftedLabel(
   points: Point[],
   w: number,
@@ -662,12 +671,15 @@ function shiftedLabel(
           offsets.add(center + extent - along);
         }
       }
-      // Just inside the label's own group, where a short gap leaves room only by its frame.
+      // Just inside the label's own group, where a short gap leaves room only by its frame, and
+      // just outside it, where even that is too tight (#755).
       if (home) {
         const center = (home.x + home.w / 2) * nx + (home.y + home.h / 2) * ny,
-          extent = (home.w * Math.abs(nx) + home.h * Math.abs(ny)) / 2 - radius - 2;
-        offsets.add(center - extent - along);
-        offsets.add(center + extent - along);
+          half = (home.w * Math.abs(nx) + home.h * Math.abs(ny)) / 2;
+        for (const extent of [half - radius - 2, half + radius + 4]) {
+          offsets.add(center - extent - along);
+          offsets.add(center + extent - along);
+        }
       }
       for (const offset of offsets) {
         if (spend(work, slides.length >> 2)) break;
@@ -689,7 +701,7 @@ function shiftedLabel(
     const s = shifted[i];
     if (s.score! < top) break;
     if (spend(work, step)) break;
-    if (blocked(s)) continue;
+    if (blocked(s) || (home && straddles(s, home))) continue;
     const rank = s.score! - cost(s) * 16;
     if (rank > top || (rank === top && i < best)) [best, top] = [i, rank];
   }
