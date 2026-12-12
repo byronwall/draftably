@@ -1152,7 +1152,7 @@ function measure(file) {
     if (sequence && edge) {
       // Messages sit 1px above their line; self-messages sit 4px beside the loop.
       attachment = edge.source === edge.target ? { ...l, x: l.x - 4 } : { ...l, y: l.y + 1 };
-    }
+    } else if (l.beside) attachment = { ...l, x: l.x - l.beside, w: l.w + 2 * l.beside };
     const dist = Math.min(...segs(l.path).map(sg => rectSegDist(attachment, sg)));
     if (!sequence || !actions.has(l.edge)) {
       if (dist > l.h / 2) note('label-detached', `"${l.text}" ${Math.round(dist)}px from its edge`);
