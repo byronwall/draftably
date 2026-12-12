@@ -169,14 +169,7 @@ export function arrangeOrgchart(
       .map(id => ({ id, ...doc.layout.nodes[id], ...sizes.get(id) })),
     by = new Map(items.map(p => [p.id, p])),
     gaps = gapsFor(clearance),
-    look = resolveAppearance(doc.appearance),
-    // A labeled reporting line draws its label on its own leg: the run from the stem to an
-    // assistant or a stacked leaf leaves room for the widest such label. The leaf modes are
-    // chosen with the plain gaps, so a label never changes which rows stack.
-    legs = { ...gaps };
-  for (const e of doc.graph.edges)
-    if (e.branch && e.label && by.has(e.from) && by.has(e.to))
-      legs.indent = Math.max(legs.indent, edgeLabelSize(e.label, look).w + 2 * clearance);
+    look = resolveAppearance(doc.appearance);
   if (!by.has(root)) return { doc, stacked: new Set() };
   const kids = new Map<string, string[]>(),
     seen = new Set([root]);
@@ -236,6 +229,27 @@ export function arrangeOrgchart(
       at = next;
     }
   }
+  // A labeled reporting line draws its label on its own leg. A run off the stem, to an
+  // assistant or a stacked leaf, leaves room for the widest such label, and a manager's labeled
+  // runs sit a label's height apart, so two labels never read as one. A drop straight down into
+  // a row leaves room for the tallest label; one off the bar has the bar for its label. The leaf
+  // modes are chosen with the plain gaps, so a label never changes which rows stack.
+  const legs = { ...gaps },
+    shortest = Math.min(...items.map(p => p.h)),
+    runs = new Map<string, number[]>(),
+    middle = (id: string) => at.get(id)!.x + at.get(id)!.w / 2;
+  for (const e of doc.graph.edges)
+    if (e.branch && e.label && at.has(e.from) && at.has(e.to)) {
+      const { w, h } = edgeLabelSize(e.label, look);
+      legs.indent = Math.max(legs.indent, w + 2 * clearance);
+      if ((modes.get(e.from) ?? 'row') !== 'row' || aside(e.to))
+        runs.set(e.from, [...(runs.get(e.from) ?? []), h]);
+      else if (Math.abs(middle(e.to) - middle(e.from)) < 0.5)
+        legs.rank = Math.max(legs.rank, h + 2 * clearance);
+    }
+  for (const hs of runs.values())
+    if (hs.length > 1) legs.stack = Math.max(legs.stack, 2 * Math.max(...hs) - shortest);
+  // Every label widens the indent, so this places the chart again whenever a label needs room.
   if (legs.indent !== gaps.indent) at = whole(modes, legs);
   // Move each member's slot onto its drawn box's center, and everything inside a group with it.
   const owner = (id: string | undefined): string | undefined =>
