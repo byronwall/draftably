@@ -127,7 +127,7 @@ describe('layout … orgchart', () => {
       'r3',
       'r4',
     ]);
-    // Tall labels too: on four stacked leaves, and on a single drop.
+    // Tall labels too: on four stacked leaves, on a single drop, and on two drops off a bar.
     const five = '"Line one\\nLine two\\nLine three\\nLine four\\nLine five"',
       stacked = ['node m "M"', 'node a "A"', 'node b "B"', 'node c "C"', 'node d "D"']
         .concat(['a', 'b', 'c', 'd'].map(k => `edge to${k} m -> ${k} ${five}`))
@@ -137,8 +137,15 @@ describe('layout … orgchart', () => {
         'node s "S"',
         'edge tos m -> s "Interim\\nChief of Staff\\nUntil May"',
         'layout root orgchart root=m',
-      ];
-    for (const lines of [source, stacked.join('\n'), single.join('\n')])
+      ],
+      row = ['node m "M"', 'node a "A"', 'node b "B"', 'node c "C"', 'node d "D"']
+        .concat(
+          ['a', 'b', 'c', 'd'].map(
+            k => `edge to${k} m -> ${k}${'bc'.includes(k) ? ` ${five}` : ''}`,
+          ),
+        )
+        .concat('layout root orgchart root=m leaves=row');
+    for (const lines of [source, stacked.join('\n'), single.join('\n'), row.join('\n')])
       for (const r of (await routed(lines)).routes.filter(r => r.label)) {
         const box = r.label!,
           meets = r.points.some((p, k) => {
