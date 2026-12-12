@@ -168,6 +168,9 @@ describe('layout … orgchart', () => {
     );
     expect(['e1', 'e9'].map(edge)).toEqual(['reports none', 'reports none']);
     expect(['e4', 'e4-was'].map(edge).map(d => d.split(' ')[1])).toEqual(['none', 'none']);
+    // A kept line that a new, nearer manager line replaced draws as the newer file draws it.
+    edge = await drawn(chart(...base), chart(...base, 'edge e5 r -> b'));
+    expect(['e2', 'e5'].map(edge)).toEqual(['link arrow', 'reports none']);
   });
 
   it('keeps the bus through a JSON round trip', async () => {

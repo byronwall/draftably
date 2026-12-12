@@ -75,14 +75,15 @@ export function withOrgcharts(m: Model): Model {
     const inside = (id: string) => layoutParent(by, id) === l.scope;
     const root = l.orgchart!.root,
       { tree } = reportingTree(out, inside, root);
-    // In a comparison, each version's own tree says which lines report: the older one has no
-    // added lines, the newer one no removed ones. Without marks both are the tree.
+    // In a comparison, a line reports as the newer version's own tree says, or the older one's
+    // for a removed line: the older version has no added lines, the newer one no removed ones.
+    // Without marks both are the tree.
     const version = (hidden: string) =>
         reportingTree({ ...out, edges: out.edges.filter(e => e.status !== hidden) }, inside, root)
           .tree,
       before = version('added'),
       after = version('removed'),
-      reports = (e: Model['edges'][number]) => before.has(e) || after.has(e);
+      reports = (e: Model['edges'][number]) => (e.status === 'removed' ? before : after).has(e);
     const pairs = new Set([...tree].map(e => `${e.source}\0${e.target}`));
     for (const e of out.edges) {
       // Compare holds a reporting line under its old and new ID: the copy draws as one too.
