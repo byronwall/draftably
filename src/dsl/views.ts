@@ -50,8 +50,8 @@ export interface View extends Show {
   /** Model edges the view draws: alone, merged into one line by a collapse, or to a stub. */
   edges: Set<string>;
   /**
-   * Color families of key rows that no drawn object wears: a swatch, or a `legend line … color=`
-   * row. A slide keeps each only when a line it draws wears that color (`stepDoc`).
+   * Swatch families no drawn object wears but a drawn line carries. A slide keeps each row only
+   * when a line on it draws in that color (`stepDoc`); `legend line` rows it checks by ink.
    */
   lineKeys: string[];
 }
@@ -303,7 +303,7 @@ export function viewOf(
   const pairs = new Map<string, Statement>(),
     drawnEdges = new Set<string>(),
     edges = new Set<string>(),
-    lineKeys: string[] = [];
+    lineKeys = new Map<Statement, string>();
   for (const s of src.lines) {
     const id = s.args[0]?.value ?? '';
     switch (s.command) {
@@ -422,15 +422,11 @@ export function viewOf(
         break;
       case 'legend': {
         // A color's entry stays when a drawn object wears the color. Otherwise only a line can
-        // wear it, and the slide decides once every line has its paint (`stepDoc`).
+        // wear it: it waits until every line is placed (below), and the slide decides by paint.
         const family =
-          s.args[0]?.value === 'line'
-            ? attr(s, 'color')?.value
-            : s.args[0]?.quoted
-              ? undefined
-              : s.args[0]?.value;
+          s.args[0]?.quoted || s.args[0]?.value === 'line' ? undefined : s.args[0]?.value;
         if (family && !model.objects.some(o => on(o.id) && !layer.has(o.id) && o.color === family))
-          lineKeys.push(family);
+          lineKeys.set(s, family);
         out.push(s);
         break;
       }
@@ -457,6 +453,16 @@ export function viewOf(
         out.push(s);
     }
   }
+  // A color's entry that no drawn object wears goes when no line the view draws carries it.
+  for (const [s, family] of lineKeys)
+    if (
+      !out.some(
+        x => (x.command === 'edge' || x.command === 'action') && attr(x, 'color')?.value === family,
+      )
+    ) {
+      out.splice(out.indexOf(s), 1);
+      lineKeys.delete(s);
+    }
   // A reply keeps `answers=` only while the message it answers is drawn.
   for (const [i, s] of out.entries()) {
     const to = attr(s, 'answers')?.value;
@@ -477,7 +483,7 @@ export function viewOf(
       groups,
       emphasis: [...new Set(show.focus.map(proxy))],
       edges,
-      lineKeys: [...new Set(lineKeys)],
+      lineKeys: [...new Set(lineKeys.values())],
     },
     lines: out,
   };

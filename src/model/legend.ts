@@ -48,7 +48,7 @@ const entryW = (look: ResolvedAppearance, label: string, e?: LegendEntry) =>
   swatchW(e, look.scale) + 8 * look.scale + measureText(label, look.annotation);
 
 /** A key line's ink: its `color=` family, or the theme's line color. */
-const rowInk = (look: ResolvedAppearance, e: LegendEntry) =>
+export const rowInk = (look: ResolvedAppearance, e: LegendEntry) =>
   e.color ? lineInk(look, e.color, e.shade) : look.connection;
 
 /** A mark at one end of a key's line, tip at `x`, as the drawing's `<marker>` draws it. */

@@ -82,7 +82,3 @@ function crossed(doc: Diagram, from: string, to: string): string[] {
   const upTo = (list: string[]) => (shared ? list.slice(0, list.indexOf(shared)) : list);
   return [...new Set([...upTo(a), ...upTo(b), ...(shared ? [shared] : [])])];
 }
-
-/** The families the drawn lines wear: what a slide's key keeps for lines. */
-export const wornColors = (paints: Map<string, LinePaint>) =>
-  new Set([...paints.values()].flatMap(p => (p.by === 'color' ? [p.family!] : [])));

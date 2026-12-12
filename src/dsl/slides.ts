@@ -93,7 +93,8 @@ import {
 } from './slide-blocks';
 import { IMAGE_LIMITS, type ImageFiles } from '../model/image-file';
 import { contrast } from '../model/appearance';
-import { linePaints, wornColors } from '../model/paint';
+import { linePaints } from '../model/paint';
+import { rowInk } from '../model/legend';
 import { flows, KINDS, kindOf, pageUnit, PX_PER_MM, readPage, type Page } from './pages';
 import { layoutFlow } from './flow';
 
@@ -1396,19 +1397,25 @@ export function stepDoc(doc: Diagram, view: View | undefined, steps: Step[], ste
 }
 
 /**
- * The key a slide draws: a row only a line can wear stays when a line wears its color on the
- * page or on any build step, as `linePaints` paints it. One key for every step, so nothing moves.
+ * The key a slide draws. A colored `legend line` row stays when a line draws in its ink, and a
+ * swatch only a line can wear (`view.lineKeys`) when a line wears its color: on the page or on
+ * any build step, as `linePaints` paints them. One key for every step, so nothing moves.
  */
 function keyed(doc: Diagram, view: View | undefined, steps: Step[]): Diagram {
-  const legend = doc.appearance.legend;
-  if (!view?.lineKeys.length || !legend?.length) return doc;
+  const legend = doc.appearance.legend,
+    swatches = view?.lineKeys ?? [];
+  if (!legend?.some(e => (e.line && e.color) || (e.family && swatches.includes(e.family))))
+    return doc;
   const look = resolveAppearance(doc.appearance),
     pages = [emphasized(doc, view), ...steps.filter(ownFocus).map(s => stepState(doc, s))],
-    worn = new Set(pages.flatMap(p => [...wornColors(linePaints(p, look))])),
-    keep = legend.filter(e => {
-      const family = e.line ? e.color : e.family;
-      return !family || !view.lineKeys.includes(family) || worn.has(family);
-    });
+    paints = pages.flatMap(p => [...linePaints(p, look).values()]).filter(p => p.by === 'color'),
+    inks = new Set(paints.map(p => p.ink)),
+    families = new Set(paints.map(p => p.family)),
+    keep = legend.filter(e =>
+      e.line
+        ? !e.color || inks.has(rowInk(look, e))
+        : !e.family || !swatches.includes(e.family) || families.has(e.family),
+    );
   return keep.length === legend.length
     ? doc
     : { ...doc, appearance: { ...doc.appearance, legend: keep } };

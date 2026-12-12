@@ -314,6 +314,54 @@ legend line solid "Failure path" color=rose
     expect(contrast(casingOf(svg, 'e1'), fill)).toBeGreaterThanOrEqual(3);
   });
 
+  it('keys a slide line row by the ink its lines draw, wherever the row is written (X4, X5)', async () => {
+    const src = [
+      'deck "Keys"',
+      'node a "Alpha" color=rose',
+      'node b "Beta"',
+      'node c "Gamma"',
+      'node d "Delta"',
+      'edge e1 a -> b',
+      'edge e2 b -> c "retry" color=rose shade=700',
+      'edge e3 c -> d "other" color=rose shade=500',
+      'legend line solid "Retry path" color=rose shade=700',
+      'slide node "A rose node"',
+      'show a b',
+      'slide shade "Only rose 500"',
+      'show c d',
+      'slide drawn "The retry line"',
+      'show b c',
+      'slide local "A row on the slide, the line faded"',
+      'show b c d focus=c,d',
+      'legend line solid "Other path" color=rose shade=500',
+      '',
+    ].join('\n');
+    expect(await slideOf(src, 'node')).not.toContain('Retry path');
+    expect(await slideOf(src, 'shade')).not.toContain('Retry path');
+    expect(await slideOf(src, 'drawn')).toContain('Retry path');
+    expect(await slideOf(src, 'local')).toContain('Other path');
+    expect(await slideOf(show(src, 'focus=c,d', 'focus=b'), 'local')).not.toContain('Other path');
+  });
+
+  it('drops a model swatch no drawn object wears before a slide row of its color (X8)', async () => {
+    const src = [
+      'deck "Store"',
+      'node api "API"',
+      'node db "DB"',
+      'node worker "Worker" color=blue',
+      'edge e1 api -> db',
+      'legend blue "Background components"',
+      'slide store "Store"',
+      'show api db',
+      'node cache "Cache" color=blue',
+      'legend blue "Local cache"',
+      '',
+    ].join('\n');
+    const svg = await slideOf(src, 'store');
+    expect(svg).toContain('Local cache');
+    expect(svg).not.toContain('Background components');
+  });
+
   it('rings a timeline link as it rings a routed line (X14)', () => {
     const src =
       paintLine(paintLine(example('roadmap'), 'e1'), 'e4') +

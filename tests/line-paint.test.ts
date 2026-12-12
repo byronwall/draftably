@@ -13,9 +13,9 @@ import { StaticScene } from '../src/components/scene/StaticScene';
 import { compile } from '../src/dsl/compile';
 import { layoutDeck, parseDeck, slideSvg, stepDoc, type PlacedDiagram } from '../src/dsl/slides';
 import { projectScene, visibleRects } from '../src/dsl/project';
-import { contrast, resolveAppearance } from '../src/model/appearance';
+import { contrast, lineInk, resolveAppearance, type LegendEntry } from '../src/model/appearance';
 import { drawnSwatch } from '../src/model/colors';
-import { linePaints, wornColors } from '../src/model/paint';
+import { linePaints } from '../src/model/paint';
 import { computeRoutes } from '../src/model/routes';
 import { buildStaticScene } from '../src/model/static-scene';
 import { withState } from '../src/model/status';
@@ -47,6 +47,11 @@ function colorAll(src: string) {
   const rows = ['rose', 'blue', 'amber']
     .filter(f => !new RegExp(`^legend ${f}\\b`, 'm').test(src))
     .map(f => `legend ${f} "Lines in ${f}"`)
+    // Line rows: one every rose 700 line draws in, one in a shade no line draws.
+    .concat([
+      'legend line solid "Rose 700 lines" color=rose shade=700',
+      'legend line solid "Rose 300 lines" color=rose shade=300',
+    ])
     .join('\n');
   return `${out}\n${rows}\n${rest}`;
 }
@@ -206,7 +211,16 @@ it.each(Object.keys(passes) as Pass[])(
         const { doc, view, steps = [] } = b.drawn,
           look = resolveAppearance(doc.appearance),
           name = `${file}#${l.name}`,
-          lineKeys = new Set(view?.lineKeys ?? []),
+          swatches = new Set(view?.lineKeys ?? []),
+          // A row a line decides: a colored line row by its ink, a swatch by its family.
+          decided = (e: LegendEntry): string[] =>
+            e.line
+              ? e.color
+                ? [`line ${lineInk(look, e.color, e.shade)}`]
+                : []
+              : e.family && swatches.has(e.family)
+                ? [`swatch ${e.family}`]
+                : [],
           worn = new Set<string>(),
           boxes = new Set<string>();
         let kept: string[] = [];
@@ -215,11 +229,10 @@ it.each(Object.keys(passes) as Pass[])(
           const page = stepDoc(doc, view, steps, k ? steps[k - 1] : undefined),
             paints = linePaints(page, look),
             svg = slideSvg(l, '', k || undefined);
-          for (const f of wornColors(paints)) worn.add(f);
+          for (const p of paints.values())
+            if (p.by === 'color') worn.add(`line ${p.ink}`).add(`swatch ${p.family}`);
           // Every page draws one key; every colored line's ink is on the page.
-          const rows = (page.appearance.legend ?? [])
-            .map(e => (e.line ? e.color : e.family))
-            .filter((f): f is string => !!f && lineKeys.has(f));
+          const rows = (page.appearance.legend ?? []).flatMap(decided);
           if (k && rows.join() !== kept.join())
             differ.push(`${name} step ${k}: key ${rows} != ${kept}`);
           kept = rows;
@@ -230,12 +243,9 @@ it.each(Object.keys(passes) as Pass[])(
           boxes.add([...svg.matchAll(/<svg[^>]*viewBox="([^"]+)"/g)].map(m => m[1]).join('|'));
         }
         keyed += kept.length;
-        // A row only a line can wear stays exactly when a line on some page wears its color.
-        for (const f of lineKeys)
-          if (
-            kept.includes(f) !== worn.has(f) &&
-            (doc.appearance.legend ?? []).some(e => (e.line ? e.color : e.family) === f)
-          )
+        // A row a line decides stays exactly when a line on some page draws in it.
+        for (const f of new Set((doc.appearance.legend ?? []).flatMap(decided)))
+          if (kept.includes(f) !== worn.has(f))
             differ.push(`${name}: key ${f} kept=${kept.includes(f)} worn=${worn.has(f)}`);
         if (boxes.size > 1) differ.push(`${name}: the drawing moves between steps`);
       }
