@@ -106,7 +106,7 @@ for (const name of fixtureNames) {
       maxIterations: 160,
       // The order priors postdate v7: the layered one (authored in-rank order unless sweeps
       // clearly cut crossings) is covered by tests/growth-order.test.ts, and a compound group's
-      // outside-link order (#908) by tests/dsl.test.ts.
+      // outside-link order (#908) and a grid's rank cells (#929) by tests/dsl.test.ts.
       orderPrior: false,
     };
     const oldLayout = await engines.layout.compute(copy(fixture), options);

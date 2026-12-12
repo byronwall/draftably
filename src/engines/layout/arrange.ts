@@ -195,7 +195,12 @@ export async function arrange(
   if (s.algorithm === 'grid') {
     const linked = new Set(t.forward.flatMap(e => [e.from, e.to]));
     target = gridTarget(items, local, availableAspect);
-    if (s.mode === 'rebuild' && s.respectDirection && items.every(i => linked.has(i.id))) {
+    if (
+      opts.orderPrior !== false &&
+      s.mode === 'rebuild' &&
+      s.respectDirection &&
+      items.every(i => linked.has(i.id))
+    ) {
       const row = layeredTarget(items, t, { ...local, fold: 'never' }, availableAspect),
         b = bounds(
           items.map(i => ({ ...i, x: row.get(i.id)!.x - i.w / 2, y: row.get(i.id)!.y - i.h / 2 })),

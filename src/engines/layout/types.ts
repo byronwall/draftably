@@ -66,8 +66,9 @@ export interface LayoutOptions extends Partial<LayoutSettings> {
   /** Travel per tick below which a settling solve counts the tick as quiet; 0.08 when unset. */
   tolerance?: number;
   /**
-   * False restores the v7 order: a rebuild never keeps the authored order within ranks, and a
-   * group with no inner edges keeps ID order instead of its outside links' order.
+   * False restores the v7 order: a rebuild never keeps the authored order within ranks, a
+   * group with no inner edges keeps ID order instead of its outside links' order, and a grid
+   * keeps ID-order cells instead of its ranks.
    */
   orderPrior?: boolean;
 }
