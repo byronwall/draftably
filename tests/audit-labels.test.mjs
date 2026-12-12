@@ -90,3 +90,26 @@ test('uses each panel’s painted group frame', () => {
   const labels = parseLabels(panel(50, 100, frame + edge('a', 10, 0)), helpers);
   assert.deepEqual(labels[0].panel.frames.get('group'), { x: 54, y: 105, w: 80, h: 60 });
 });
+
+test('joins a timeline connection drawn as separate groups, at the timeline offset', () => {
+  const mark = shape => `<g data-id="t" data-kind="edge">${shape}</g>`;
+  const svg = panel(
+    10,
+    20,
+    `<g transform="translate(100,200)"><g class="timeline">` +
+      mark('<line x1="50" y1="0" x2="50" y2="40" class="edge-stroke"/>') +
+      mark('<path d="M46,33L50,40L54,33Z" fill="#000"/>') +
+      mark('<rect x="53" y="12" width="40" height="15" rx="3" fill="#eee"/>') +
+      mark('<text x="56" y="20" font-size="11">gates</text>') +
+      // The transparent click copies repeat the ids.
+      `<line data-id="t" data-kind="edge" x1="50" y1="0" x2="50" y2="40" stroke="transparent"/>` +
+      `</g></g>`,
+  );
+  const [label, ...rest] = parseLabels(svg, helpers);
+  assert.equal(rest.length, 0);
+  assert.deepEqual([label.edge, label.x, label.y, label.beside], ['t', 163, 232, 3]);
+  assert.deepEqual(label.path, [
+    { x: 160, y: 220 },
+    { x: 160, y: 260 },
+  ]);
+});
