@@ -1,7 +1,10 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { LayoutLab } from '../src/engines/layout-engine';
 import { renderSvg } from '../src/cli/svg';
+import { compareSources } from '../src/dsl/compare';
 import { checkSource } from '../src/dsl/compile';
+import { layoutSlide, parseDeck, slideSvg } from '../src/dsl/slides';
 import { legendNotes } from '../src/dsl/legend-notes';
 import { projectScene } from '../src/dsl/project';
 import { DslError, formatSource, parseModel } from '../src/dsl/syntax';
@@ -112,6 +115,58 @@ legend line solid "Failure path" color=rose
     // The key's line takes the same ink, and the plain line keeps the theme's.
     expect(svg.match(new RegExp(`<line[^>]*stroke="${rose}"`, 'g'))?.length).toBeGreaterThan(0);
     expect(svg).toContain(`stroke="${look.connection}"`);
+  });
+
+  it('carries an edge color through timelines, slides and compare (#751)', async () => {
+    const example = (name: string) => readFileSync(`examples/${name}.draft`, 'utf8'),
+      colored = (src: string, id: string) =>
+        src.replace(new RegExp(`^(edge ${id} .*)$`, 'm'), '$1 color=rose shade=700'),
+      before = (src: string, line: string) => src.replace(/^slide /m, `${line}\nslide `),
+      inks = (svg: string, id: string) => {
+        const at = svg.indexOf(`data-id="${id}"`);
+        return at < 0
+          ? []
+          : [...new Set(svg.slice(at, svg.indexOf('</g>', at)).match(/#[0-9A-F]{6}/g))];
+      },
+      slide = async (src: string, id: string) => {
+        const deck = parseDeck(src);
+        return slideSvg(
+          await layoutSlide(
+            deck,
+            deck.slides.find(s => s.id === id)!,
+          ),
+        );
+      };
+    // A timeline draws its links itself; a colored one takes the line ink, and the key counts it.
+    const roadmap = colored(example('roadmap'), 'e1'),
+      rose = lineInk(resolveAppearance(projectScene(checkSource(roadmap)).appearance), 'rose', 700);
+    expect(
+      inks(renderSvg(projectScene(checkSource(roadmap + 'legend blue "Build"\n'))), 'e1'),
+    ).toEqual([rose]);
+    expect(checkSource(roadmap + 'legend blue "Build"\n').diagnostics.map(d => d.code)).toContain(
+      'legend-missing',
+    );
+    // A slide keeps a swatch that only a drawn line wears.
+    expect(
+      await slide(
+        before(colored(example('slides/tour'), 'e3'), 'legend rose "Write path"'),
+        'plat',
+      ),
+    ).toContain('Write path');
+    // A collapse that merges a colored and a plain edge draws it plain, whichever comes first.
+    const cluster = colored(example('slides/cluster'), 'e4'),
+      swapped = cluster.replace(/^(edge e3 .*)\n(edge e4 .*)$/m, '$2\n$1');
+    expect(swapped).not.toBe(cluster);
+    expect((await slide(cluster, 'overview')).match(/#70364B/g)).toBeNull();
+    expect((await slide(swapped, 'overview')).match(/#70364B/g)).toBeNull();
+    // compare drops a removed line's color when the newer file no longer defines it.
+    const basil = 'theme-color basil shade=600 fill="#4F7A34" stroke="#3B5E25" ink="#FFFFFF"\n',
+      merged = compareSources(
+        `node a "A"\nnode b "B"\n${basil}edge e a -> b color=basil shade=600\n`,
+        'node a "A"\nnode b "B"\n',
+      );
+    expect(merged).toMatch(/^-edge e a -> b$/m);
+    expect(() => checkSource(merged)).not.toThrow();
   });
 
   it('keys, counts and drops edge colors as it does node colors (#751)', () => {

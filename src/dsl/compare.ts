@@ -18,6 +18,7 @@ import {
   type Statement,
   type Word,
 } from './syntax';
+import { groupShadeFor, isBuiltInFamily, NODE_SHADE } from '../model/appearance';
 import { readBodyRows } from './table-rows';
 
 const DECLARATIONS = ['node', 'group', 'edge'];
@@ -234,11 +235,29 @@ export function compareDetailed(before: string, after: string) {
         )
         .map(e => 'edge:' + e.id),
     ]);
+  // A removed line draws in change colors only, so it drops a color the newer file no longer
+  // defines: the merged file keeps the newer palette, and the color would not parse there.
+  const palette = new Set(next.appearance.colors.map(c => `${c.family}:${c.shade}`)),
+    shadeOf = (line: Statement) =>
+      line.attrs.find(([k]) => k === 'shade')?.[1].value ??
+      String(line.command === 'group' ? groupShadeFor(next.appearance.theme) : NODE_SHADE),
+    paintable = (line: Statement) => {
+      const color = line.attrs.find(([k]) => k === 'color')?.[1].value;
+      return (
+        !color ||
+        color === 'auto' ||
+        isBuiltInFamily(color) ||
+        palette.has(`${color}:${shadeOf(line)}`)
+      );
+    };
   // A removed line, joined to the old copies of moved nodes; a split one also takes a spare ID.
   const spares = new Map<string, string>();
   const removedLine = (line: Statement): Statement => {
     const args = line.args.map(w => ({ ...w })),
-      own = split.has(keyOf(line));
+      own = split.has(keyOf(line)),
+      attrs = paintable(line)
+        ? line.attrs
+        : line.attrs.filter(([k]) => k !== 'color' && k !== 'shade');
     if (line.command === 'edge') {
       if (own) spares.set(line.args[0].value, (args[0].value = spare('edge:', args[0].value)));
       for (const i of [1, 3]) args[i].value = movedNodes.get(args[i].value) ?? args[i].value;
@@ -246,6 +265,7 @@ export function compareDetailed(before: string, after: string) {
     return {
       ...line,
       args,
+      attrs,
       mark: '-',
       comment: undefined,
       ...(line.command === 'group' && line.body
