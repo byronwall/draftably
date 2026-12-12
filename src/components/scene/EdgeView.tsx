@@ -15,7 +15,7 @@ import {
   type EndMarker,
 } from '../../model/markers';
 import { isDiff, statusPaint } from '../../model/status';
-import { linePaints, type LinePaint } from '../../model/paint';
+import { linePaints, routeBacking, type LinePaint } from '../../model/paint';
 import { haloPieces, surfaces } from '../../model/surface';
 import type { Diagram } from '../../model/types';
 
@@ -127,7 +127,14 @@ export function EdgeView(props: EdgeViewProps) {
   const under = () => sharedSurfaces(props.doc)();
   /** A casing where the fill under the line would hide its ink (`linePaints`). */
   const backing = () =>
-    props.route.blocked ? undefined : sharedPaints(props.doc)().get(props.route.id)!.backing;
+    props.route.blocked
+      ? undefined
+      : routeBacking(
+          sharedPaints(props.doc)().get(props.route.id)!,
+          props.route.points,
+          under(),
+          look().canvas,
+        );
   const width = () => (paint().width ? paint().width! - 0.5 : edge().emphasis ? 2 : 1.4);
   const labelBg = () =>
     backing()
@@ -236,8 +243,8 @@ export function EdgeView(props: EdgeViewProps) {
             stroke-linejoin="round"
             stroke={b()}
             stroke-width={width() + 3}
-            marker-end={headOf(edge()) === 'none' ? undefined : `url(#${markerId()}-case)`}
-            marker-start={tailOf(edge()) === 'none' ? undefined : `url(#${tailId()}-case)`}
+            marker-end={headOf(edge()) === 'none' ? undefined : `url(#${`${markerId()}-case`})`}
+            marker-start={tailOf(edge()) === 'none' ? undefined : `url(#${`${tailId()}-case`})`}
           />
         )}
       </Show>

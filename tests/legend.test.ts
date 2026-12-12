@@ -1,3 +1,4 @@
+import path from 'node:path';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { LayoutLab } from '../src/engines/layout-engine';
@@ -360,6 +361,24 @@ legend line solid "Failure path" color=rose
     const svg = await slideOf(src, 'store');
     expect(svg).toContain('Local cache');
     expect(svg).not.toContain('Background components');
+  });
+
+  it('keeps a colored handoff visible across a lane that holds neither end (X9)', () => {
+    const src = show(
+      show(
+        readFileSync(path.join(__dirname, '../examples/support-lanes.draft'), 'utf8'),
+        'group agents "Support agents" color=mint',
+        'group agents "Support agents" color=rose shade=700',
+      ),
+      'edge e10 refund -> resolved',
+      'edge e10 refund -> resolved color=rose shade=700',
+    );
+    const doc = projectScene(checkSource(src)),
+      look = resolveAppearance(doc.appearance),
+      fill = drawnSwatch(doc, look, 'agents', 'group').fill,
+      svg = renderSvg(doc);
+    expect(contrast(lineInk(look, 'rose', 700), fill)).toBeLessThan(3);
+    expect(contrast(casingOf(svg, 'e10'), fill)).toBeGreaterThanOrEqual(3);
   });
 
   it('rings a timeline link as it rings a routed line (X14)', () => {

@@ -2,14 +2,15 @@
  * The paint of every drawn line, decided once (#751). The SVG export, the viewer, the timeline's
  * dependency marks and a slide's key all read this result, so a line and the key that explains
  * it can never disagree. It reads the drawn document: after the view, the stub fade and the
- * emphasis state have set each edge's `spot`. It needs no routes.
+ * emphasis state have set each edge's `spot`. It needs no routes; a routed line's casing, which
+ * depends on where its route runs, comes from `routeBacking`.
  */
 import { contrast, lineInk, type ResolvedAppearance, type Shade } from './appearance';
 import { drawnSwatch } from './colors';
-import { ancestors } from './graph';
 import { haloInk, isDiff, statusPaint } from './status';
 import { timelineColor } from './timeline';
-import type { Diagram } from './types';
+import type { Surface } from './surface';
+import type { Diagram, Point } from './types';
 
 export interface LinePaint {
   /** The stroke, the arrowhead and the label ink. */
@@ -56,29 +57,36 @@ export function linePaints(doc: Diagram, look: ResolvedAppearance): Map<string, 
                 ...(e.shade ? { shade: e.shade } : {}),
               }
             : { ink: quiet(look.connection), by: 'theme' };
-    // A routed colored line is measured on every group it crosses: from each end up to the
-    // nearest group around both ends. A plain line keeps the theme's own line, as before.
-    const under =
-      fill !== undefined
-        ? [fill]
-        : paint.by === 'color'
-          ? crossed(doc, e.from, e.to).map(id => drawnSwatch(doc, look, id, 'group').fill)
-          : [];
-    if (under.some(f => contrast(paint.ink, f) < 4.5)) paint.backing = look.canvas;
+    if (fill !== undefined && contrast(paint.ink, fill) < 4.5) paint.backing = look.canvas;
     out.set(e.id, paint);
   }
   return out;
 }
 
 /**
- * The groups a line between two objects passes over: each end's groups, nearest first, up to and
- * including the nearest group around both ends. The line lies inside that group, so the groups
- * around it hold none of the line.
+ * A routed line's casing: the canvas, where a fill its route passes over would hide its colored
+ * ink (under 4.5:1). The export and the viewer each ask with the line's route and the surfaces
+ * they draw, so both case the same lines. A plain line keeps the theme's own line, as before.
  */
-function crossed(doc: Diagram, from: string, to: string): string[] {
-  const a = ancestors(doc, from),
-    b = ancestors(doc, to),
-    shared = a.find(id => b.includes(id));
-  const upTo = (list: string[]) => (shared ? list.slice(0, list.indexOf(shared)) : list);
-  return [...new Set([...upTo(a), ...upTo(b), ...(shared ? [shared] : [])])];
+export function routeBacking(
+  paint: LinePaint,
+  points: Point[],
+  under: (p: Point) => Surface,
+  canvas: string,
+): string | undefined {
+  if (paint.by !== 'color') return undefined;
+  for (let i = 1; i < points.length; i++) {
+    const a = points[i - 1],
+      b = points[i],
+      steps = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 4));
+    for (let k = 0; k <= steps; k++) {
+      const t = k / steps;
+      if (
+        contrast(paint.ink, under({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t }).fill) <
+        4.5
+      )
+        return canvas;
+    }
+  }
+  return undefined;
 }

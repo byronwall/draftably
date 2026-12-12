@@ -15,7 +15,7 @@ import { measureText } from '../model/fonts';
 import { diagramFrame, type DiagramFrame } from '../model/frame';
 import { headingMarkup } from '../model/heading';
 import { legendMarkup, markerMarkup } from '../model/legend';
-import { linePaints } from '../model/paint';
+import { linePaints, routeBacking } from '../model/paint';
 import { footnoteMarkup } from '../model/footnote';
 import { noteMarkup, placeNotes } from '../model/note';
 import { detailInk, drawnSwatch, participantAccent } from '../model/colors';
@@ -533,7 +533,9 @@ function sceneMarkup(
     const edge = doc.graph.edges.find(e => e.id === route.id)!,
       p = statusPaint(look, edge.status, edge.spot),
       ink = route.blocked ? blockedInk(look) : paints.get(edge.id)!.ink,
-      backing = route.blocked ? undefined : paints.get(edge.id)!.backing,
+      backing = route.blocked
+        ? undefined
+        : routeBacking(paints.get(edge.id)!, route.points, under, look.canvas),
       width = thick(look, p.width ? p.width - 0.5 : 1.4),
       dash = p.dash ?? (edge.dashed || route.blocked ? '5 5' : ''),
       head = headOf(edge),
@@ -691,8 +693,9 @@ function markersFor(
     const paints = linePaints(d, look);
     return d.graph.edges.map(e =>
       blocked.has(e.id)
-        ? ([e, blockedInk(look), undefined] as const)
-        : ([e, paints.get(e.id)!.ink, paints.get(e.id)!.backing] as const),
+        ? ([e, blockedInk(look), false] as const)
+        : // A colored line may need a casing where its route runs (`routeBacking`).
+          ([e, paints.get(e.id)!.ink, paints.get(e.id)!.by === 'color'] as const),
     );
   });
   const inks = [...new Set([look.connection, ...lines.map(([, ink]) => ink)])];
@@ -722,12 +725,12 @@ function markersFor(
     );
   };
   for (const ink of inks) add('arrow', ink);
-  for (const [e, ink, backing] of lines) {
+  for (const [e, ink, cased] of lines) {
     add(headOf(e), ink);
     add(tailOf(e), ink, true);
-    if (backing) {
-      add(headOf(e), backing, false, true);
-      add(tailOf(e), backing, true, true);
+    if (cased) {
+      add(headOf(e), look.canvas, false, true);
+      add(tailOf(e), look.canvas, true, true);
     }
   }
   return { defs: [...defs.values()].join(''), marker };

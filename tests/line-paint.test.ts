@@ -156,10 +156,17 @@ it.each(Object.keys(passes) as Pass[])(
         ] as const)
           if (!drawn || drawn.some(x => x !== ink))
             differ.push(`${name} ${e.id} ${who}: ${drawn?.join(' ')} != ${ink}`);
+        // Both renderers case the same lines.
+        if (
+          !!exportRoot.querySelector(`[data-id="${e.id}"] .edge-casing`) !==
+          !!solid.root.querySelector(`[data-id="${e.id}"] .edge-casing`)
+        )
+          differ.push(`${name} ${e.id}: the export and the viewer disagree on its casing`);
         // A colored line reads on the drawn fill of each group its ends sit in, or on a casing
         // both renderers draw.
         if (paints.get(e.id)!.by !== 'color') continue;
-        const backing = paints.get(e.id)!.backing,
+        // A routed line's casing is the canvas (`routeBacking`).
+        const backing = look.canvas,
           hidden = [e.from, e.to].some(end => {
             const parent = doc.graph.nodes.find(n => n.id === end)?.parentId;
             const fill = parent
