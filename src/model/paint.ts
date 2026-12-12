@@ -6,7 +6,7 @@
  */
 import { contrast, lineInk, type ResolvedAppearance, type Shade } from './appearance';
 import { drawnSwatch } from './colors';
-import { findObject } from './graph';
+import { ancestors } from './graph';
 import { haloInk, isDiff, statusPaint } from './status';
 import { timelineColor } from './timeline';
 import type { Diagram } from './types';
@@ -56,21 +56,31 @@ export function linePaints(doc: Diagram, look: ResolvedAppearance): Map<string, 
                 ...(e.shade ? { shade: e.shade } : {}),
               }
             : { ink: quiet(look.connection), by: 'theme' };
-    // A routed colored line is measured on the groups its ends sit in; a plain one keeps the
-    // theme's own line, as before.
+    // A routed colored line is measured on every group it crosses: from each end up to the
+    // nearest group around both ends. A plain line keeps the theme's own line, as before.
     const under =
       fill !== undefined
         ? [fill]
         : paint.by === 'color'
-          ? [e.from, e.to].map(id => {
-              const parent = findObject(doc, id)?.parentId;
-              return parent ? drawnSwatch(doc, look, parent, 'group').fill : look.canvas;
-            })
+          ? crossed(doc, e.from, e.to).map(id => drawnSwatch(doc, look, id, 'group').fill)
           : [];
     if (under.some(f => contrast(paint.ink, f) < 4.5)) paint.backing = look.canvas;
     out.set(e.id, paint);
   }
   return out;
+}
+
+/**
+ * The groups a line between two objects passes over: each end's groups, nearest first, up to and
+ * including the nearest group around both ends. The line lies inside that group, so the groups
+ * around it hold none of the line.
+ */
+function crossed(doc: Diagram, from: string, to: string): string[] {
+  const a = ancestors(doc, from),
+    b = ancestors(doc, to),
+    shared = a.find(id => b.includes(id));
+  const upTo = (list: string[]) => (shared ? list.slice(0, list.indexOf(shared)) : list);
+  return [...new Set([...upTo(a), ...upTo(b), ...(shared ? [shared] : [])])];
 }
 
 /** The families the drawn lines wear: what a slide's key keeps for lines. */

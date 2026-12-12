@@ -222,6 +222,15 @@ legend line solid "Failure path" color=rose
       [...svg.matchAll(new RegExp(`data-id="${id}"`, 'g'))].flatMap(
         m => svg.slice(m.index, svg.indexOf('</g>', m.index)).match(/#[0-9A-F]{6}/g) ?? [],
       ),
+    /** The casing stroke under a line, or none. */
+    casingOf = (svg: string, id: string) => {
+      const at = svg.indexOf(`data-id="${id}"`);
+      return (
+        /class="edge-casing"[^>]*stroke="(#[0-9A-F]{6})"/.exec(
+          svg.slice(at, svg.indexOf('</g>', at)),
+        )?.[1] ?? '#000000'
+      );
+    },
     slideOf = async (src: string, id: string) => {
       const deck = parseDeck(src);
       return slideSvg(
@@ -280,10 +289,29 @@ legend line solid "Failure path" color=rose
     const doc = projectScene(checkSource(src)),
       look = resolveAppearance(doc.appearance),
       fill = drawnSwatch(doc, look, 'g', 'group').fill,
-      inks = inksOf(renderSvg(doc), 'e1');
+      svg = renderSvg(doc);
     expect(contrast(lineInk(look, 'rose', 700), fill)).toBeLessThan(3);
-    expect(inks).toContain(lineInk(look, 'rose', 700));
-    expect(inks.some(c => contrast(c, fill) >= 3)).toBe(true);
+    expect(inksOf(svg, 'e1')).toContain(lineInk(look, 'rose', 700));
+    expect(contrast(casingOf(svg, 'e1'), fill)).toBeGreaterThanOrEqual(3);
+  });
+
+  it('keeps a colored line visible where it crosses a dark group between its ends (C5)', () => {
+    const src = [
+      'group outer "Platform" color=rose shade=700',
+      'group g1 "Left" in=outer color=slate shade=100',
+      'group g2 "Right" in=outer color=slate shade=100',
+      'node a "A" in=g1',
+      'node b "B" in=g2',
+      'edge e1 a -> b "sync" color=rose shade=700',
+      '',
+    ].join('\n');
+    const doc = projectScene(checkSource(src)),
+      look = resolveAppearance(doc.appearance),
+      fill = drawnSwatch(doc, look, 'outer', 'group').fill,
+      svg = renderSvg(doc);
+    expect(contrast(lineInk(look, 'rose', 700), fill)).toBeLessThan(3);
+    expect(inksOf(svg, 'e1')).toContain(lineInk(look, 'rose', 700));
+    expect(contrast(casingOf(svg, 'e1'), fill)).toBeGreaterThanOrEqual(3);
   });
 
   it('rings a timeline link as it rings a routed line (X14)', () => {

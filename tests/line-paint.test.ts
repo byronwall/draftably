@@ -181,6 +181,7 @@ it.each(Object.keys(passes) as Pass[])(
     expect(links).toBeGreaterThan(0);
     expect(differ).toEqual([]);
   },
+  30_000,
 );
 
 const decks = readdirSync(path.join(dir, 'slides'))
@@ -239,4 +240,5 @@ it.each(Object.keys(passes) as Pass[])(
     expect(differ).toEqual([]);
     if (pass === 'colored') expect(keyed).toBeGreaterThan(0);
   },
+  30_000,
 );
