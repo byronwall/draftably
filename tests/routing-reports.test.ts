@@ -96,6 +96,36 @@ describe('routes from live diagram reports', () => {
     }
   });
 
+  it('keeps each label off the corners of its own line (#907)', async () => {
+    // Diagram report 7c69480fc093 (2026-12-11): e2's three-line label sat on its short level
+    // segment and hid both turns, so the reader could not follow the line into the table.
+    const routes = await drawn(wide('7c69480f'));
+    for (const r of routes.values()) {
+      if (!r.label) continue;
+      const l = r.label,
+        hidden = r.points
+          .slice(1, -1)
+          .filter(p => Math.abs(p.x - l.x) < l.w / 2 && Math.abs(p.y - l.y) < l.h / 2);
+      expect([r.id, hidden]).toEqual([r.id, []]);
+    }
+  });
+
+  it('steps a label off another line rather than onto its turn (#907)', async () => {
+    // A two-way link in a private diagram (words hidden): once luto_3's label left its own corner,
+    // tace_6's label took the room and hid luto_3's top run and turn.
+    const routes = await drawn(
+      readFileSync(path.join(__dirname, 'fixtures/population-51f64997.draft'), 'utf8'),
+    );
+    for (const r of routes.values()) {
+      if (!r.label) continue;
+      const l = r.label,
+        // The text, inside the label's 8px padding.
+        hit = (p: Point) => Math.abs(p.x - l.x) < l.w / 2 - 8 && Math.abs(p.y - l.y) < l.h / 2,
+        under = [...routes.values()].filter(o => o !== r && o.points.slice(1, -1).some(hit));
+      expect([r.id, under.map(o => o.id)]).toEqual([r.id, []]);
+    }
+  });
+
   it('routes a line between two cells of one group round the outline (#905)', async () => {
     // Report b8068bf6c34e, cut down: the router kept such a line inside the group, where the
     // cells leave no room, so it ran back through them.
