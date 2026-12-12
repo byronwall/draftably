@@ -110,6 +110,7 @@ Plain TypeScript with no DOM or Solid dependencies, so it is unit tested directl
 | `rich-text.ts`       | `[label](href)` links in notes and footnotes, wrapped as plain words wrap.                                                                |
 | `link.ts`            | `href=` kinds (URL, `.draft`, file with `:line:col`), link-base joins, editor URLs and the ↗ mark's position.                             |
 | `status.ts`          | One paint layer for diff marks and emphasis states. `withState` changes paint only, never geometry.                                       |
+| `paint.ts`           | `linePaints`: each line's one paint (status, ring, fade, color, theme) and its casing; every renderer and the slide key read it.          |
 | `surface.ts`         | The fill under a point (canvas, panel, group, phase band), which edge halos and label cards take.                                         |
 | `timeline.ts`        | A timeline's display list of marks, drawn by both the canvas and SVG: type, colors, validation and markup.                                |
 | `footnote.ts`        | The footnote block between the drawing and the key.                                                                                       |
