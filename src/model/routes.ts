@@ -24,6 +24,7 @@ import { statusPaint } from './status';
 import { drawnRect, rangeLabelBoxes, rangePort } from './ranges';
 import {
   ancestors,
+  cellsBandOf,
   findEdge,
   findNode,
   isCell,
@@ -998,6 +999,7 @@ export function routeInput(doc: Diagram, vg: VisibleGraph, all: Map<string, Rect
           ...r,
           collapsed: isCollapsed(doc, g.id),
           ...(doc.layout.containers[g.id]?.lane ? { lane: true } : {}),
+          ...(cellsBandOf(doc, g.id) !== undefined ? { cells: true } : {}),
           titleWidth: titleWidth(g.title, r.w, look, g.titleLines),
           // A wrapped title makes the band it blocks taller by a line per extra line.
           ...(g.titleLines
