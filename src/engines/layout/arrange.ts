@@ -226,6 +226,21 @@ export async function arrange(
         move(p.id, x - pos[p.id].x, y - pos[p.id].y);
       }
   }
+  if (
+    opts.orderPrior !== false &&
+    compound &&
+    s.mode === 'rebuild' &&
+    !opts.warmStart &&
+    !t.forward.length
+  )
+    orderByPartners(
+      items,
+      boundaryLinks,
+      pos,
+      direction,
+      move,
+      container && !s.growContainers ? container : null,
+    );
   const sync = () =>
     items.forEach(p => {
       p.x = pos[p.id].x;
@@ -384,4 +399,51 @@ export async function arrange(
     'Finished ' + (parentId ? groups.get(parentId)?.title || 'container' : 'diagram'),
     true,
   );
+}
+
+/**
+ * Puts a container's items, which have no edges between them, in the order of the boxes they link
+ * to outside it: each item takes the place, across the reading direction, that matches the mean
+ * place of its outside ends. The items swap the places they already hold, so the shape of the
+ * seed stays, and only the order changes; a frame that may not grow (`frame`) still holds each box
+ * that fits it. Without this a spring or grid seed keeps ID order, and
+ * one-to-one lines between two groups cross where a matching order draws them with none.
+ */
+function orderByPartners(
+  items: Item[],
+  links: BoundaryLink[],
+  pos: Record<string, Rect>,
+  direction: Direction,
+  move: (id: string, dx: number, dy: number) => void,
+  frame: Rect | null,
+) {
+  const free = items.filter(p => !p.fixed);
+  if (free.length < 2) return;
+  const across = (r: Rect) => (direction === 'DOWN' ? r.x + r.w / 2 : r.y + r.h / 2),
+    along = (r: Rect) => (direction === 'DOWN' ? r.y + r.h / 2 : r.x + r.w / 2);
+  const ends = new Map(free.map(p => [p.id, [] as number[]]));
+  for (const e of links) {
+    if (e.a && e.b) continue;
+    const [own, far] = e.a ? [e.a, e.to] : [e.b!, e.from];
+    if (pos[far]) ends.get(own)?.push(across(pos[far]));
+  }
+  if (![...ends.values()].some(v => v.length)) return;
+  const key = (p: Item) => {
+    const v = ends.get(p.id)!;
+    return v.length ? v.reduce((a, b) => a + b, 0) / v.length : across(pos[p.id]);
+  };
+  const slots = free
+    .map(p => ({ ...pos[p.id] }))
+    .sort((a, b) => across(a) - across(b) || along(a) - along(b));
+  const order = [...free].sort((a, b) => key(a) - key(b));
+  order.forEach((p, i) => {
+    const r = pos[p.id],
+      q = slots[i];
+    let x = q.x + q.w / 2 - r.w / 2,
+      y = q.y + q.h / 2 - r.h / 2;
+    // A frame that may not grow keeps a box that fits it inside, as the seed does.
+    if (frame && r.w <= frame.w) x = clamp(x, frame.x, frame.x + frame.w - r.w);
+    if (frame && r.h <= frame.h) y = clamp(y, frame.y, frame.y + frame.h - r.h);
+    move(p.id, x - r.x, y - r.y);
+  });
 }

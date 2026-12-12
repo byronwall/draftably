@@ -44,6 +44,65 @@ function paddings(scene: Scene) {
 /** Every object's box, for comparing two compiles exactly. */
 const geometry = (scene: Scene) => scene.objects.map(({ id, x, y, w, h }) => ({ id, x, y, w, h }));
 
+describe('fixed frames', () => {
+  it('keeps each member inside a group that may not grow when a rebuild reorders it (#908)', async () => {
+    // b is tall and links up, a is short and links down: the rebuild swaps their places.
+    const template = JSON.parse(
+      readFileSync(path.join(__dirname, '../src/samples/guided-process.json'), 'utf8'),
+    );
+    const node = (id: string, parentId?: string) => ({
+      ...template.graph.nodes[0],
+      id,
+      title: id,
+      parentId: parentId ?? null,
+    });
+    const rect = (x: number, y: number, w: number, h: number) => ({ x, y, w, h, pinned: false });
+    const doc = {
+      ...template,
+      settings: { ...template.settings, growContainers: false },
+      graph: {
+        nodes: [node('a', 'g'), node('b', 'g'), node('c'), node('d')],
+        groups: [{ id: 'g', title: 'Group', parentId: null }],
+        edges: [
+          { id: 'b-c', from: 'b', to: 'c' },
+          { id: 'a-d', from: 'a', to: 'd' },
+        ],
+      },
+      collapsed: [],
+      layout: {
+        ...template.layout,
+        intent: {},
+        edges: {},
+        containers: { g: { padding: 24, direction: 'inherit' } },
+        nodes: {
+          g: rect(200, 200, 330, 395),
+          a: rect(230, 442, 100, 40),
+          b: rect(230, 256, 100, 160),
+          c: rect(610, 217, 100, 40),
+          d: rect(610, 465, 100, 40),
+        },
+      },
+    };
+    for (const algorithm of ['boundary-align', 'compound-spring'] as const) {
+      const out = await LayoutLab.compute(doc, {
+        algorithm,
+        direction: 'RIGHT',
+        scope: 'container',
+        containerId: 'g',
+        mode: 'rebuild',
+        growContainers: false,
+      });
+      const at = out.document.layout.nodes,
+        g = at.g;
+      for (const id of ['a', 'b']) {
+        expect(at[id].y, `${algorithm} ${id}`).toBeGreaterThanOrEqual(g.y + 24 + 28 - 0.5);
+        expect(at[id].y + at[id].h, `${algorithm} ${id}`).toBeLessThanOrEqual(g.y + g.h - 24 + 0.5);
+      }
+      expect(at.b.y, algorithm).toBeLessThan(at.a.y);
+    }
+  });
+});
+
 describe('group fit', () => {
   // Swim lanes and a sequence's bands span the whole drawing by design, and a timeline's rows and
   // bands span its whole axis, so they are not fitted to their content.
