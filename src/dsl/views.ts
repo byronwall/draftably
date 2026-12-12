@@ -11,6 +11,7 @@
  *
  * It is a filter on statements, so each kept line keeps its source line number for errors.
  */
+import { NODE_SHADE } from '../model/appearance';
 import { DslError, type Model, type ModelObject, type Statement, type Word } from './syntax';
 
 /**
@@ -48,6 +49,11 @@ export interface View extends Show {
   emphasis: string[];
   /** Model edges the view draws: alone, merged into one line by a collapse, or to a stub. */
   edges: Set<string>;
+  /**
+   * Swatch families no drawn object wears but a drawn line carries. A slide keeps each row only
+   * when a line on it draws in that color (`stepDoc`); `legend line` rows it checks by ink.
+   */
+  lineKeys: string[];
 }
 
 /** The lines above the first slide that describe objects, and their parsed model. */
@@ -296,7 +302,8 @@ export function viewOf(
     whole = all && !collapsed.size;
   const pairs = new Map<string, Statement>(),
     drawnEdges = new Set<string>(),
-    edges = new Set<string>();
+    edges = new Set<string>(),
+    lineKeys = new Map<Statement, string>();
   for (const s of src.lines) {
     const id = s.args[0]?.value ?? '';
     switch (s.command) {
@@ -333,9 +340,13 @@ export function viewOf(
           had = moved ? pairs.get(key) : undefined;
         edges.add(id);
         if (had) {
-          // Edges a collapse makes into one keep a label only when they all say the same.
+          // Edges a collapse makes into one keep a label only when they all say the same, and a
+          // color only when they all wear the same.
           const label = had.args[4];
           if (label && label.value !== (s.args[4]?.value ?? '')) had.args = had.args.slice(0, 4);
+          const paint = (x: Statement) =>
+            `${attr(x, 'color')?.value}:${attr(x, 'shade')?.value ?? NODE_SHADE}`;
+          if (paint(had) !== paint(s)) had.attrs = withAttr(withAttr(had, 'color'), 'shade').attrs;
           break;
         }
         const args = [...s.args];
@@ -410,11 +421,13 @@ export function viewOf(
         if (whole) out.push(s);
         break;
       case 'legend': {
-        // A color's entry comes when something drawn wears the color; a line's entry always.
+        // A color's entry stays when a drawn object wears the color. Otherwise only a line can
+        // wear it: it waits until every line is placed (below), and the slide decides by paint.
         const family =
           s.args[0]?.quoted || s.args[0]?.value === 'line' ? undefined : s.args[0]?.value;
-        if (!family || model.objects.some(o => on(o.id) && !layer.has(o.id) && o.color === family))
-          out.push(s);
+        if (family && !model.objects.some(o => on(o.id) && !layer.has(o.id) && o.color === family))
+          lineKeys.set(s, family);
+        out.push(s);
         break;
       }
       case 'state': {
@@ -440,6 +453,16 @@ export function viewOf(
         out.push(s);
     }
   }
+  // A color's entry that no drawn object wears goes when no line the view draws carries it.
+  for (const [s, family] of lineKeys)
+    if (
+      !out.some(
+        x => (x.command === 'edge' || x.command === 'action') && attr(x, 'color')?.value === family,
+      )
+    ) {
+      out.splice(out.indexOf(s), 1);
+      lineKeys.delete(s);
+    }
   // A reply keeps `answers=` only while the message it answers is drawn.
   for (const [i, s] of out.entries()) {
     const to = attr(s, 'answers')?.value;
@@ -460,6 +483,7 @@ export function viewOf(
       groups,
       emphasis: [...new Set(show.focus.map(proxy))],
       edges,
+      lineKeys: [...new Set(lineKeys.values())],
     },
     lines: out,
   };

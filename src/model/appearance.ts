@@ -146,6 +146,8 @@ export interface LegendEntry {
   /** With `line`: the marks at its ends, as `head=` and `tail=` draw them on an edge. */
   head?: EndMarker;
   tail?: EndMarker;
+  /** With `line`: the family it draws in, as `color=` draws an edge; `shade` is its shade. */
+  color?: string;
   message?: MessageKind;
   /** An activation bar, which a sequence with `activations=on` adds a row for. */
   activation?: true;
@@ -779,6 +781,18 @@ export function swatchFor(
       ?.get(shade ?? (kind === 'group' ? groupShadeFor(r.theme) : NODE_SHADE)) ?? surface
   );
 }
+
+/**
+ * The ink of a line drawn in a color family (`edge color=`, a colored `legend line`, a timeline
+ * link): the family's node shade, or `shade`, held to 4.5:1 on `backdrop` so its label reads as
+ * text. Every renderer takes a colored line's ink from here, so they all agree.
+ */
+export const lineInk = (
+  look: ResolvedAppearance,
+  family: string,
+  shade?: Shade,
+  backdrop: string = look.canvas,
+) => ensureContrast(swatchFor(look, family, shade ?? NODE_SHADE).fill, backdrop, 4.5);
 
 /**
  * The quiet panel behind notes and a sequence diagram: slate 50 in light themes, and the theme's

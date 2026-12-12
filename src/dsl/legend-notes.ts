@@ -41,29 +41,51 @@ function kindNotes(m: Model): Diagnostic[] {
 /** Neutrals frame things, so they need no row. */
 const NEUTRALS = new Set(['slate', 'stone']);
 
+/** Whether a file is a diff, which draws change colors only: any change mark, or a `compare` line. */
+export const isMarked = (m: Model) =>
+  !!m.appearance.compare ||
+  m.objects.some(o => o.status || o.code?.ranges?.some(r => r.status)) ||
+  m.edges.some(e => e.status);
+
 /**
  * A key explains the whole drawing or misleads: warn when it names some colors and not others, and
  * note when dashed and solid lines both appear with no `legend line` row to say how they differ. A
- * diff draws change colors only and keys them itself, so it gets neither.
+ * diff draws change colors only and keys them itself, so it gets neither; a line's own color is
+ * ignored there, which it says. A diff is a file with any change mark or a `compare` line, as `isDiff` draws it.
  */
 function gapNotes(m: Model): Diagnostic[] {
-  if (m.objects.some(o => o.status) || m.edges.some(e => e.status)) return [];
+  if (isMarked(m)) {
+    const colored = m.edges.filter(e => e.color);
+    return colored.length
+      ? [
+          {
+            level: 'warning',
+            code: 'line-color-in-diff',
+            message: `${colored.map(e => e.id).join(', ')} ${colored.length > 1 ? 'have' : 'has'} color=, but a file with change marks or a compare line draws its lines in change colors only. Remove color=, or the change marks.`,
+            line: colored[0].line,
+            ids: colored.map(e => e.id),
+          },
+        ]
+      : [];
+  }
   const legend = m.appearance.legend ?? [],
     out: Diagnostic[] = [];
   if (legend.length) {
-    const named = new Set(legend.map(e => e.family)),
+    // A swatch names its family, and a colored line row names its color.
+    const named = new Set(legend.map(e => e.family ?? e.color)),
       // A mind-map topic's color marks its branch, which the branch topic itself names.
-      unnamed = m.objects.filter(
-        o => o.color !== 'auto' && !o.branch && !NEUTRALS.has(o.color) && !named.has(o.color),
-      ),
-      families = [...new Set(unnamed.map(o => o.color))];
+      unnamed = [
+        ...m.objects.filter(o => o.color !== 'auto' && !o.branch),
+        ...m.edges.filter(e => e.color),
+      ].filter(x => !NEUTRALS.has(x.color!) && !named.has(x.color!)),
+      families = [...new Set(unnamed.map(x => x.color!))];
     if (families.length)
       out.push({
         level: 'warning',
         code: 'legend-missing',
-        message: `The legend has no row for ${families.join(', ')}. Add a \`legend <color> "meaning"\` line for each color the drawing uses, or draw those objects in slate.`,
+        message: `The legend has no row for ${families.join(', ')}. Add a \`legend <color> "meaning"\` line for each color the objects use, and a \`legend line solid "meaning" color=<color>\` line for each color the lines use, or draw them in slate.`,
         line: m.legendLines[0],
-        ids: unnamed.map(o => o.id),
+        ids: unnamed.map(x => x.id),
       });
   }
   // In a sequence a dashed message is a reply, which readers already know.

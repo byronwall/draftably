@@ -777,15 +777,36 @@ export function createActions(
     });
   }
 
-  /** Add a row for each color the given objects use that the legend does not name. */
+  /**
+   * Add a row for each color the given objects and lines use that the legend does not name: a
+   * swatch for an object's color, a colored line for a line's.
+   */
   function addLegendFamilies(ids: string[]) {
     const legend = s.doc.appearance.legend ?? [],
+      named = (f: string) => legend.some(e => (e.family ?? e.color) === f),
       families = [...new Set(ids.map(id => s.doc.styles[id]?.color))].filter(
-        (f): f is string => !!f && f !== 'auto' && !legend.some(e => e.family === f),
+        (f): f is string => !!f && f !== 'auto' && !named(f),
+      ),
+      lines = s.doc.graph.edges.filter(
+        (e, i, all) =>
+          ids.includes(e.id) &&
+          e.color &&
+          !named(e.color) &&
+          !families.includes(e.color) &&
+          all.findIndex(x => ids.includes(x.id) && x.color === e.color) === i,
       );
-    if (!families.length) return;
+    if (!families.length && !lines.length) return;
     addText('Add legend rows', d => {
-      const rows = families.map(family => pushLegendRow(d, { family }));
+      const rows = [
+        ...families.map(family => pushLegendRow(d, { family })),
+        ...lines.map(e =>
+          pushLegendRow(d, {
+            line: e.dashed ? 'dashed' : 'solid',
+            color: e.color,
+            ...(e.shade ? { shade: e.shade } : {}),
+          }),
+        ),
+      ];
       return rows[0];
     });
   }

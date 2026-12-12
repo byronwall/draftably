@@ -977,16 +977,22 @@ const NEUTRALS = new Set(['slate', 'stone']);
 function paletteNotes(m: Model): Diagnostic[] {
   const notes: Diagnostic[] = [];
   // A mind map's branch colors mark branches, not roles, so they are left out.
-  const named = m.objects.filter(o => o.color !== 'auto' && !o.branch);
+  const named = m.objects.filter(o => o.color !== 'auto' && !o.branch),
+    // A line's color is a role too, so it counts with the objects'.
+    painted = [...named, ...m.edges.filter(e => e.color)] as {
+      id: string;
+      color: string;
+      line: number;
+    }[];
   // Neutrals frame things; only accent families compete for meaning.
-  const families = [...new Set(named.map(o => o.color))].filter(f => !NEUTRALS.has(f));
+  const families = [...new Set(painted.map(x => x.color))].filter(f => !NEUTRALS.has(f));
   if (families.length > MANY_FAMILIES)
     notes.push({
       level: 'info',
       code: 'many-colors',
       message: `${families.length} accent colors (${families.join(', ')}). Use two to four, each for one role, with slate or stone for the rest, and say what each one means with legend lines.`,
-      line: named.find(o => o.color === families[MANY_FAMILIES])?.line,
-      ids: named.filter(o => families.includes(o.color)).map(o => o.id),
+      line: painted.find(x => x.color === families[MANY_FAMILIES])?.line,
+      ids: painted.filter(x => families.includes(x.color)).map(x => x.id),
     });
   const byId = new Map(m.objects.map(o => [o.id, o]));
   const same = named.filter(o => byId.get(o.parent)?.color === o.color);
@@ -5056,9 +5062,10 @@ function layoutPass(
   }
   for (const o of objects) if (o.code) diagnostics.push(...codeNotes(o, m, look));
   settleLegendShades(m);
+  // The key and the palette count every line drawn, a timeline's own links too.
   diagnostics.push(
-    ...paletteNotes(m),
-    ...legendNotes(m),
+    ...paletteNotes(model),
+    ...legendNotes(model),
     ...orderNotes(m),
     ...packNotes(m, objects),
   );

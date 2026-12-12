@@ -3,7 +3,9 @@ import type { ResolvedAppearance } from '../../model/appearance';
 import { resolveAppearance } from '../../model/appearance';
 import { drawnSwatch } from '../../model/colors';
 import { shownTimelines } from '../../model/graph';
+import { sharedPaints } from './EdgeView';
 import {
+  paintedMarks,
   timelineOrigin,
   timelineColor,
   timelineFont,
@@ -77,7 +79,9 @@ function TimelineView(props: {
         {id => hit(id, 'node', 6)}
       </For>
       <g pointer-events="none" transform={`translate(${origin().x},${origin().y})`}>
-        <For each={props.t.over}>{m => <Mark look={look()} m={m} backdrop={backdrop()} />}</For>
+        <For each={paintedMarks(props.t.over, sharedPaints(props.doc)())}>
+          {m => <Mark look={look()} m={m} backdrop={backdrop()} />}
+        </For>
       </g>
     </g>
   );

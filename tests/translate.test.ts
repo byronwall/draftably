@@ -591,6 +591,27 @@ describe('saving Inspector attributes', () => {
       value: false,
     },
     {
+      name: 'edge color',
+      source: 'node a "A"\nnode b "B"\nedge e a -> b\n',
+      id: 'e',
+      line: /^edge e a -> b color=rose shade=700$/m,
+      set: (d, id) =>
+        Object.assign(
+          d.graph.edges.find(e => e.id === id)!,
+          { color: 'rose', shade: 700 },
+        ),
+      clear: (d, id) => {
+        const e = d.graph.edges.find(x => x.id === id)!;
+        delete e.color;
+        delete e.shade;
+      },
+      read: (sc, id) => [
+        sc.edges.find(e => e.id === id)!.color,
+        sc.edges.find(e => e.id === id)!.shade,
+      ],
+      value: ['rose', 700],
+    },
+    {
       name: 'changed mark with was',
       source: 'node a "A"\n',
       id: 'a',

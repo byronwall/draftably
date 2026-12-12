@@ -5,6 +5,7 @@
 import { createSignal } from 'solid-js';
 import { forScheme } from '../../model/appearance';
 import { withState } from '../../model/status';
+import { stepDoc } from '../../dsl/slides';
 import type { DocumentPart } from './document';
 import type { FileSessionPart } from './file-session';
 
@@ -60,17 +61,17 @@ export function createEmphasis(s: DocumentPart & FileSessionPart) {
     return appearance === doc.appearance ? doc : { ...doc, appearance };
   };
   /**
-   * A deck page's diagram in the shown build step's focus, as `slideSvg` draws that step. A deck
-   * draws in its own theme: the page around the editor does not change it.
+   * A deck page's diagram as `slideSvg` draws the shown page or build step: lines to stubs faded,
+   * the slide's key, and the view's or the step's focus (`stepDoc`). A deck draws in its own
+   * theme: the page around the editor does not change it.
    */
   const slideFocus = () => {
     const page = s.deckPage(),
       k = s.slideStep();
     if (!page) return null;
-    const step = k ? page.layout.steps[k - 1] : undefined;
-    if (!step || (!step.focus.length && !step.textFocus)) return s.doc;
-    const state = { id: '__step', label: step.label, ids: step.focus, rest: step.rest };
-    return withState({ ...s.doc, appearance: { ...s.doc.appearance, states: [state] } }, '__step');
+    const drawn = page.diagram?.drawn;
+    if (!drawn) return s.doc;
+    return stepDoc(s.doc, drawn.view, drawn.steps ?? [], k ? page.layout.steps[k - 1] : undefined);
   };
   return {
     states,

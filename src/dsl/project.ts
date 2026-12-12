@@ -128,6 +128,8 @@ export function projectScene(scene: Scene, view: ViewState = {}): Diagram {
       ...(e.fromRange ? { fromRange: e.fromRange } : {}),
       ...(e.toRange ? { toRange: e.toRange } : {}),
       ...(e.inferred ? { inferred: true as const } : {}),
+      ...(e.color ? { color: e.color } : {}),
+      ...(e.shade ? { shade: e.shade } : {}),
     });
     set(doc.layout.edges, e.id, {
       ...(e.from !== 'auto' ? { fromSide: e.from } : {}),

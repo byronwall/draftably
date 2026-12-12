@@ -15,6 +15,7 @@ import { measureText } from '../model/fonts';
 import { diagramFrame, type DiagramFrame } from '../model/frame';
 import { headingMarkup } from '../model/heading';
 import { legendMarkup, markerMarkup } from '../model/legend';
+import { linePaints, routeBacking } from '../model/paint';
 import { footnoteMarkup } from '../model/footnote';
 import { noteMarkup, placeNotes } from '../model/note';
 import { detailInk, drawnSwatch, participantAccent } from '../model/colors';
@@ -62,6 +63,8 @@ import {
   markerFill,
   MARKER_SHAPES,
   MARKER_STROKE,
+  CASE_PAD,
+  caseBox,
   tailOf,
   type EndMarker,
 } from '../model/markers';
@@ -69,10 +72,8 @@ import { computeRoutes, HALO_WIDTH } from '../model/routes';
 import {
   drawnLegend,
   sequenceDescription,
-  edgeInk,
   HALO_GAP,
   haloInk,
-  isDiff,
   MARKER,
   statusPaint,
   usedStatuses,
@@ -403,7 +404,7 @@ function sceneMarkup(
   const kept = new Set(doc.graph.edges.map(e => e.id)),
     routes = shared ? shared.filter(r => kept.has(r.id)) : routesOf(doc);
   const out = new SvgChunks(opts.maxOutputBytes),
-    diff = isDiff(doc);
+    paints = linePaints(doc, look);
   // Timeline rows draw as the timeline's marks, not as boxes.
   const timelines = shownTimelines(doc),
     onTimeline = new Set(timelines.flatMap(t => t.ids));
@@ -501,6 +502,7 @@ function sceneMarkup(
           const r = rects.get(id);
           return r && r.w > 1 ? [{ id, rect: { ...r, x: r.x - o.x, y: r.y - o.y } }] : [];
         }),
+        paints,
         // A row or band with href= links from its whole area, as a box links from its shape.
         (id, markup) =>
           linked(
@@ -530,7 +532,11 @@ function sceneMarkup(
   for (const route of routes) {
     const edge = doc.graph.edges.find(e => e.id === route.id)!,
       p = statusPaint(look, edge.status, edge.spot),
-      ink = route.blocked ? blockedInk(look) : edgeInk(look, edge, diff),
+      ink = route.blocked ? blockedInk(look) : paints.get(edge.id)!.ink,
+      backing = route.blocked
+        ? undefined
+        : routeBacking(paints.get(edge.id)!, route.points, under, look.canvas),
+      width = thick(look, p.width ? p.width - 0.5 : 1.4),
       dash = p.dash ?? (edge.dashed || route.blocked ? '5 5' : ''),
       head = headOf(edge),
       tail = tailOf(edge);
@@ -543,7 +549,11 @@ function sceneMarkup(
           'stroke',
         ),
       ),
-      `<path d="${route.path}" class="edge-stroke" fill="none" stroke="${ink}" stroke-width="${thick(look, p.width ? p.width - 0.5 : 1.4)}" stroke-linecap="round" stroke-linejoin="round"${dash ? ` stroke-dasharray="${dash}"` : ''}${head === 'none' ? '' : ` marker-end="url(#${marker(head, ink)})"`}${tail === 'none' ? '' : ` marker-start="url(#${marker(tail, ink, true)})"`}/>`,
+      // A casing where the fill under the line would hide its ink (`linePaints`).
+      backing
+        ? `<path d="${route.path}" class="edge-casing" fill="none" stroke="${backing}" stroke-width="${width + 3}" stroke-linecap="round" stroke-linejoin="round"${head === 'none' ? '' : ` marker-end="url(#${marker(head, backing, false, true)})"`}${tail === 'none' ? '' : ` marker-start="url(#${marker(tail, backing, true, true)})"`}/>`
+        : '',
+      `<path d="${route.path}" class="edge-stroke" fill="none" stroke="${ink}" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round"${dash ? ` stroke-dasharray="${dash}"` : ''}${head === 'none' ? '' : ` marker-end="url(#${marker(head, ink)})"`}${tail === 'none' ? '' : ` marker-start="url(#${marker(tail, ink, true)})"`}/>`,
     );
     const l = route.label,
       message = doc.layout.edges[route.id]?.row !== undefined,
@@ -557,7 +567,7 @@ function sceneMarkup(
             ]
           : []),
         ...paintSurface(
-          under(l),
+          backing ? { fill: backing } : under(l),
           s =>
             `<rect x="${l.x - l.w / 2}" y="${l.y - l.h / 2}" width="${l.w}" height="${l.h}" rx="4" ${s}/>`,
         ),
@@ -643,7 +653,7 @@ function sceneMarkup(
     if (!route.cross) continue;
     const edge = doc.graph.edges.find(e => e.id === route.id)!,
       p = statusPaint(look, edge.status),
-      ink = edgeInk(look, edge, diff),
+      ink = paints.get(edge.id)!.ink,
       [a, b] = route.cross;
     out.push(
       `<g${fade(p)}>`,
@@ -666,7 +676,7 @@ const PANEL_LABEL = 24,
   PANEL_GAP = 0;
 
 /** A `<marker>` id, for one end's kind on a line of one color. */
-type MarkerRef = (kind: EndMarker, ink: string, tail?: boolean) => string;
+type MarkerRef = (kind: EndMarker, ink: string, tail?: boolean, cased?: boolean) => string;
 
 /**
  * One marker per kind and line color: an arrowhead for the theme's connection color and each other
@@ -678,20 +688,31 @@ function markersFor(
   prefix = '',
   blocked: ReadonlySet<string> = new Set(),
 ) {
-  const inkOf = (e: Diagram['graph']['edges'][number], d: Diagram) =>
-    blocked.has(e.id) ? blockedInk(look) : edgeInk(look, e, isDiff(d));
-  const inks = [
-    ...new Set([look.connection, ...docs.flatMap(d => d.graph.edges.map(e => inkOf(e, d)))]),
-  ];
-  const marker: MarkerRef = (kind, ink, tail = false) => {
+  // Each drawn line with its ink, as linePaints decides it.
+  const lines = docs.flatMap(d => {
+    const paints = linePaints(d, look);
+    return d.graph.edges.map(e =>
+      blocked.has(e.id)
+        ? ([e, blockedInk(look), false] as const)
+        : // A colored line may need a casing where its route runs (`routeBacking`).
+          ([e, paints.get(e.id)!.ink, paints.get(e.id)!.by === 'color'] as const),
+    );
+  });
+  const inks = [...new Set([look.connection, ...lines.map(([, ink]) => ink)])];
+  // A casing's ends are all in the canvas, so they need no ink in their id.
+  const marker: MarkerRef = (kind, ink, tail = false, cased = false) => {
     const i = inks.indexOf(ink);
-    return `${prefix}${kind}${i ? `-${i}` : ''}${tail ? '-tail' : ''}`;
+    return `${prefix}${kind}${cased ? '-case' : i ? `-${i}` : ''}${tail ? '-tail' : ''}`;
   };
   const defs = new Map<string, string>();
-  const add = (kind: EndMarker, ink: string, tail = false) => {
+  const add = (kind: EndMarker, ink: string, tail = false, cased = false) => {
     if (kind === 'none') return;
-    const box = markerBox(kind, tail),
-      id = marker(kind, ink, tail),
+    const box = (cased ? caseBox : markerBox)(kind, tail),
+      id = marker(kind, ink, tail, cased),
+      shape = MARKER_SHAPES[kind],
+      path = cased
+        ? `<path transform="translate(${CASE_PAD} ${CASE_PAD})" d="${shape.d}" fill="${shape.fill === 'none' ? 'none' : ink}" stroke="${ink}" stroke-width="${MARKER_STROKE + 2 * CASE_PAD}" stroke-linecap="round" stroke-linejoin="round"/>`
+        : `<path d="${shape.d}" fill="${markerFill(kind, ink, look.canvas)}" stroke="${ink}" stroke-width="${MARKER_STROKE}" stroke-linecap="round" stroke-linejoin="round"/>`,
       // A slide's diagram (`scale` > 1) draws its ends a little larger, at the root of the scale.
       k = Math.sqrt(look.scale),
       size =
@@ -700,16 +721,18 @@ function markersFor(
           : `markerWidth="${box.markerWidth * k}" markerHeight="${box.markerHeight * k}" viewBox="0 0 ${box.markerWidth} ${box.markerHeight}"`;
     defs.set(
       id,
-      `<marker id="${id}" ${size} refX="${box.refX}" refY="${box.refY}" orient="${box.orient}" markerUnits="userSpaceOnUse"><path d="${MARKER_SHAPES[kind].d}" fill="${markerFill(kind, ink, look.canvas)}" stroke="${ink}" stroke-width="${MARKER_STROKE}" stroke-linecap="round" stroke-linejoin="round"/></marker>`,
+      `<marker id="${id}" ${size} refX="${box.refX}" refY="${box.refY}" orient="${box.orient}" markerUnits="userSpaceOnUse">${path}</marker>`,
     );
   };
   for (const ink of inks) add('arrow', ink);
-  for (const d of docs)
-    for (const e of d.graph.edges) {
-      const ink = inkOf(e, d);
-      add(headOf(e), ink);
-      add(tailOf(e), ink, true);
+  for (const [e, ink, cased] of lines) {
+    add(headOf(e), ink);
+    add(tailOf(e), ink, true);
+    if (cased) {
+      add(headOf(e), look.canvas, false, true);
+      add(tailOf(e), look.canvas, true, true);
     }
+  }
   return { defs: [...defs.values()].join(''), marker };
 }
 

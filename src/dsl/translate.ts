@@ -363,7 +363,8 @@ export function translateEdit(input: EditInput): EditResult {
         : statement('legend', [bare(e.family!), quoted(e.label)]);
       if (e.line && e.head) setAttr(st, 'head', bare(e.head));
       if (e.line && e.tail) setAttr(st, 'tail', bare(e.tail));
-      if (!e.line && e.shade !== undefined) setAttr(st, 'shade', bare(e.shade));
+      if (e.line && e.color) setAttr(st, 'color', bare(e.color));
+      if (e.shade !== undefined && (!e.line || e.color)) setAttr(st, 'shade', bare(e.shade));
       addRow(st);
     },
   );
@@ -583,6 +584,11 @@ export function translateEdit(input: EditInput): EditResult {
       e.message && !(e.message === 'reply' && e.replyTo) ? bare(e.message) : undefined,
     );
     setAttr(s, 'answers', e.replyTo ? bare(sid(e.replyTo)) : undefined);
+    // A new or pasted line keeps its color; an edit that leaves the color alone keeps the line's.
+    if (!old || old.color !== e.color || old.shade !== e.shade) {
+      setAttr(s, 'color', e.color ? bare(e.color) : undefined);
+      setAttr(s, 'shade', e.color && e.shade ? bare(String(e.shade)) : undefined);
+    }
     ports(after.layout.edges[e.id], s);
   };
   for (const e of after.graph.edges) {

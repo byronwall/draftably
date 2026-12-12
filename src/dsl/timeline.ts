@@ -945,9 +945,11 @@ export function layoutTimeline(
     pending: Array<{
       id: string;
       label: string;
+      ink: TimelineInk;
       tries: Array<{ x: number; y: number; anchor: 'start' | 'end' }>;
     }> = [];
-  const ink: TimelineInk = 'muted';
+  // A link draws in its line's paint, decided for every line at once (`linePaints`).
+  const ink: TimelineInk = 'link';
   // Every mark of a link, its label too, carries the link's id, so a renderer can tag it.
   const tag = (from: number, id: string) => {
     for (let i = from; i < over.length; i++) over[i].id = id;
@@ -986,6 +988,7 @@ export function layoutTimeline(
         pending.push({
           id: e.id,
           label: e.label,
+          ink,
           tries: [
             { x: x0 + 6, y: mid, anchor: 'start' },
             { x: x0 - 6, y: mid, anchor: 'end' },
@@ -1019,6 +1022,7 @@ export function layoutTimeline(
       pending.push({
         id: e.id,
         label: e.label,
+        ink,
         tries: [
           { x: x0 + right * 10, y: b.y - 10, anchor: side },
           { x: x0 + right * 6, y: mid, anchor: side },
@@ -1061,7 +1065,7 @@ export function layoutTimeline(
     if (linkGeo[p.id]) linkGeo[p.id].label = boxOf(pick);
     right = Math.max(right, boxOf(pick).x + boxOf(pick).w);
     const start = over.length;
-    text(pick.x, pick.y, p.label, ink, 'small', pick.anchor, 220, true);
+    text(pick.x, pick.y, p.label, p.ink, 'small', pick.anchor, 220, true);
     tag(start, p.id);
   }
 

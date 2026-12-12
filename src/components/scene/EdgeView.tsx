@@ -6,13 +6,16 @@ import { edgeLabelLines, edgeLabelType } from '../../model/labels';
 import {
   headOf,
   markerBox,
+  caseBox,
+  CASE_PAD,
   markerFill,
   MARKER_SHAPES,
   MARKER_STROKE,
   tailOf,
   type EndMarker,
 } from '../../model/markers';
-import { edgeInk, isDiff, statusPaint } from '../../model/status';
+import { isDiff, statusPaint } from '../../model/status';
+import { linePaints, routeBacking, type LinePaint } from '../../model/paint';
 import { haloPieces, surfaces } from '../../model/surface';
 import type { Diagram } from '../../model/types';
 
@@ -30,6 +33,23 @@ function sharedSurfaces(doc: Diagram) {
     );
   return memo;
 }
+
+const paintMemos = new WeakMap<Diagram, Accessor<Map<string, LinePaint>>>();
+/** One `linePaints` per document, shared by every edge, kept as `sharedSurfaces` is. */
+export function sharedPaints(doc: Diagram) {
+  let memo = paintMemos.get(doc);
+  if (!memo)
+    paintMemos.set(
+      doc,
+      (memo = createRoot(() =>
+        createMemo(() => linePaints(doc, resolveAppearance(doc.appearance))),
+      )),
+    );
+  return memo;
+}
+
+/** The ink `linePaints` decides for edge `id`. */
+const lineInkOf = (doc: Diagram, id: string) => sharedPaints(doc)().get(id)!.ink;
 
 export interface EdgeViewProps {
   doc: Diagram;
@@ -51,11 +71,13 @@ function EndMarkerDef(props: {
   tail?: boolean;
   ink: string;
   surface: string;
+  /** The end's casing: the mark wider all round, in the line's backing (`ink`). */
+  cased?: boolean;
 }) {
   return (
     <Show when={props.kind !== 'none' && (props.kind as Exclude<EndMarker, 'none'>)} keyed>
       {kind => {
-        const box = markerBox(kind, !!props.tail);
+        const box = (props.cased ? caseBox : markerBox)(kind, !!props.tail);
         return (
           <marker
             id={props.id}
@@ -67,10 +89,17 @@ function EndMarkerDef(props: {
             markerUnits="userSpaceOnUse"
           >
             <path
+              transform={props.cased ? `translate(${CASE_PAD} ${CASE_PAD})` : undefined}
               d={MARKER_SHAPES[kind].d}
-              fill={markerFill(kind, props.ink, props.surface)}
+              fill={
+                props.cased
+                  ? MARKER_SHAPES[kind].fill === 'none'
+                    ? 'none'
+                    : props.ink
+                  : markerFill(kind, props.ink, props.surface)
+              }
               stroke={props.ink}
-              stroke-width={MARKER_STROKE}
+              stroke-width={props.cased ? MARKER_STROKE + 2 * CASE_PAD : MARKER_STROKE}
               stroke-linecap="round"
               stroke-linejoin="round"
             />
@@ -90,16 +119,35 @@ export function EdgeView(props: EdgeViewProps) {
       ? swatchFor(look(), 'red', 600).fill
       : edge().emphasis && !edge().dashed && !isDiff(props.doc)
         ? swatchFor(look(), 'primary', 700).fill
-        : edgeInk(look(), edge(), isDiff(props.doc));
+        : lineInkOf(props.doc, props.route.id);
   /** A sequence message's label wraps and is set a step larger. */
   const message = () => props.doc.layout.edges[props.route.id]?.row !== undefined;
   const labelType = () => edgeLabelType(look(), message());
   const labelLines = () => edgeLabelLines(edge().label, look(), message(), props.route.label?.wrap);
   const under = () => sharedSurfaces(props.doc)();
-  const labelBg = () => (props.route.label ? under()(props.route.label) : { fill: look().canvas });
+  /** A casing where the fill under the line would hide its ink (`linePaints`). */
+  const backing = () =>
+    props.route.blocked
+      ? undefined
+      : routeBacking(
+          sharedPaints(props.doc)().get(props.route.id)!,
+          props.route.points,
+          under(),
+          look().canvas,
+        );
+  const width = () => (paint().width ? paint().width! - 0.5 : edge().emphasis ? 2 : 1.4);
+  const labelBg = () =>
+    backing()
+      ? { fill: backing()!, tint: undefined }
+      : props.route.label
+        ? under()(props.route.label)
+        : { fill: look().canvas };
   const halos = () => (props.route.halo ? haloPieces(under(), props.route.halo) : []);
   const markerId = () => `${props.idPrefix ?? ''}arrow-${props.route.id}`;
   const tailId = () => `${props.idPrefix ?? ''}tail-${props.route.id}`;
+  // A casing's ends: `case-` keeps them apart from any edge's own (`arrow-retry-case`).
+  const caseId = () => `${props.idPrefix ?? ''}case-arrow-${props.route.id}`;
+  const caseTailId = () => `${props.idPrefix ?? ''}case-tail-${props.route.id}`;
   const markerInk = () => (props.selected || props.paired ? 'var(--accent)' : stroke());
   const waypoints = () =>
     props.interactive && props.selected
@@ -135,6 +183,21 @@ export function EdgeView(props: EdgeViewProps) {
           ink={markerInk()}
           surface={look().canvas}
         />
+        <Show when={backing()}>
+          {b => (
+            <>
+              <EndMarkerDef id={caseId()} kind={headOf(edge())} ink={b()} surface={b()} cased />
+              <EndMarkerDef
+                id={caseTailId()}
+                kind={tailOf(edge())}
+                tail
+                ink={b()}
+                surface={b()}
+                cased
+              />
+            </>
+          )}
+        </Show>
       </defs>
       <Show when={props.interactive}>
         <path class="edge-hit" d={props.route.path} />
@@ -167,6 +230,21 @@ export function EdgeView(props: EdgeViewProps) {
           </>
         )}
       </For>
+      <Show when={backing()}>
+        {b => (
+          <path
+            class="edge-casing"
+            d={props.route.path}
+            fill="none"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            stroke={b()}
+            stroke-width={width() + 3}
+            marker-end={headOf(edge()) === 'none' ? undefined : `url(#${caseId()})`}
+            marker-start={tailOf(edge()) === 'none' ? undefined : `url(#${caseTailId()})`}
+          />
+        )}
+      </Show>
       <path
         class="edge-line"
         d={props.route.path}
@@ -174,7 +252,7 @@ export function EdgeView(props: EdgeViewProps) {
         stroke-linecap="round"
         stroke-linejoin="round"
         stroke={stroke()}
-        stroke-width={paint().width ? paint().width! - 0.5 : edge().emphasis ? 2 : 1.4}
+        stroke-width={width()}
         stroke-dasharray={
           paint().dash ?? (edge().dashed || props.route.blocked ? '5 5' : undefined)
         }
@@ -268,7 +346,7 @@ export function CrossingView(props: { doc: Diagram; route: DrawnRoute; selected?
   const edge = () => findEdge(props.doc, props.route.id)!;
   const look = () => resolveAppearance(props.doc.appearance);
   const paint = () => statusPaint(look(), edge().status);
-  const ink = () => (props.selected ? 'var(--accent)' : edgeInk(look(), edge(), isDiff(props.doc)));
+  const ink = () => (props.selected ? 'var(--accent)' : lineInkOf(props.doc, props.route.id));
   return (
     <Show when={props.route.cross}>
       {cross => (

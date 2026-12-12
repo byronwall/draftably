@@ -93,6 +93,24 @@ export const markerBox = (kind: Exclude<EndMarker, 'none'>, tail: boolean) => ({
   orient: tail ? 'auto-start-reverse' : 'auto',
 });
 
+/** Room round an end mark for its casing: the casing stroke's reach past the mark's own. */
+export const CASE_PAD = 1.5;
+
+/**
+ * The `<marker>` box for an end's casing, the mark drawn `CASE_PAD` wider all round in the
+ * line's backing; its path moves by `CASE_PAD` so the mark stays on the line end.
+ */
+export const caseBox = (kind: Exclude<EndMarker, 'none'>, tail: boolean) => {
+  const box = markerBox(kind, tail);
+  return {
+    ...box,
+    markerWidth: box.markerWidth + 2 * CASE_PAD,
+    markerHeight: box.markerHeight + 2 * CASE_PAD,
+    refX: box.refX + CASE_PAD,
+    refY: box.refY + CASE_PAD,
+  };
+};
+
 /** The fill a marker takes on this line and surface. */
 export function markerFill(kind: Exclude<EndMarker, 'none'>, ink: string, surface: string) {
   const { fill } = MARKER_SHAPES[kind];

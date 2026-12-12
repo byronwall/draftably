@@ -5,7 +5,7 @@
  * valid object id, so it never enters the object selection.
  */
 import { createSignal, batch } from 'solid-js';
-import type { LegendLine } from '../../model/appearance';
+import type { LegendLine, Shade } from '../../model/appearance';
 import type { Diagram } from '../../model/types';
 
 export type TextKind = 'title' | 'subtitle' | 'note' | 'footnote' | 'legend' | 'phase';
@@ -127,7 +127,10 @@ export function addFootnote(d: Diagram) {
 }
 
 /** Add a legend row for a color family or a line style, and return its text id. */
-export function addLegendRow(d: Diagram, row: { family: string } | { line: LegendLine }) {
+export function addLegendRow(
+  d: Diagram,
+  row: { family: string } | { line: LegendLine; color?: string; shade?: Shade },
+) {
   const legend = (d.appearance.legend ??= []);
   legend.push({ ...row, label: 'Meaning' });
   return textId('legend', legend.length - 1);

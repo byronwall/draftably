@@ -179,15 +179,6 @@ export function statusSwatch(
   };
 }
 
-/** A connection's color: its status hue, or quiet grey for an unchanged line in a diff. */
-export const edgeInk = (look: ResolvedAppearance, edge: DiagramEdge, diff: boolean) =>
-  statusPaint(look, edge.status).stroke ??
-  (edge.spot === 'ring'
-    ? haloInk(look)
-    : diff || edge.spot === 'dim'
-      ? look.muted
-      : look.connection);
-
 /**
  * The document drawn in emphasis state `id`. Listed objects (a group with all its members) and
  * listed connections are in focus, and so is a connection between two focused nodes. With

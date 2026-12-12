@@ -1,5 +1,11 @@
 /** The color key drawn under an exported diagram, shared by `inspect --svg` and the editor's export. */
-import { NODE_SHADE, swatchFor, type LegendEntry, type ResolvedAppearance } from './appearance';
+import {
+  lineInk,
+  NODE_SHADE,
+  swatchFor,
+  type LegendEntry,
+  type ResolvedAppearance,
+} from './appearance';
 import { measureText } from './fonts';
 import {
   headOf,
@@ -41,20 +47,31 @@ const swatchW = (e: LegendEntry | undefined, k = 1) =>
 const entryW = (look: ResolvedAppearance, label: string, e?: LegendEntry) =>
   swatchW(e, look.scale) + 8 * look.scale + measureText(label, look.annotation);
 
+/** A key line's ink: its `color=` family, or the theme's line color. */
+export const rowInk = (look: ResolvedAppearance, e: LegendEntry) =>
+  e.color ? lineInk(look, e.color, e.shade) : look.connection;
+
 /** A mark at one end of a key's line, tip at `x`, as the drawing's `<marker>` draws it. */
-function endMark(kind: EndMarker, x: number, y: number, tail: boolean, look: ResolvedAppearance) {
+function endMark(
+  kind: EndMarker,
+  x: number,
+  y: number,
+  tail: boolean,
+  look: ResolvedAppearance,
+  ink = look.connection,
+) {
   if (kind === 'none') return '';
   // The mark's own `x` sits where the line stops, as `markerBox` places it.
   const s = MARKER_SHAPES[kind],
     at = tail
       ? `translate(${x + s.stop + s.x} ${y - s.h / 2}) scale(-1 1)`
       : `translate(${x - s.stop - s.x} ${y - s.h / 2})`;
-  return `<path transform="${at}" d="${s.d}" fill="${markerFill(kind, look.connection, look.canvas)}" stroke="${look.connection}" stroke-width="${MARKER_STROKE}" stroke-linecap="round" stroke-linejoin="round"/>`;
+  return `<path transform="${at}" d="${s.d}" fill="${markerFill(kind, ink, look.canvas)}" stroke="${ink}" stroke-width="${MARKER_STROKE}" stroke-linecap="round" stroke-linejoin="round"/>`;
 }
 
 /** The mark of a kind of message: its line and ends, or a local action's box. A line row with ends draws the same way. */
 function messageSwatch(e: LegendEntry, left: number, mid: number, look: ResolvedAppearance) {
-  const ink = look.connection;
+  const ink = rowInk(look, e);
   if (e.message === 'action')
     return `<rect x="${left}" y="${mid - 6}" width="16" height="12" rx="3" fill="none" stroke="${ink}" stroke-width="1.4"/>`;
   const ends = e.message ? { message: e.message } : { head: e.head ?? 'none', tail: e.tail },
@@ -63,8 +80,8 @@ function messageSwatch(e: LegendEntry, left: number, mid: number, look: Resolved
     right = left + swatchW(e);
   return (
     `<line x1="${left + stop(tail)}" y1="${mid}" x2="${right - stop(head)}" y2="${mid}" stroke="${ink}" stroke-width="1.4" stroke-linecap="round"${e.message === 'reply' || e.line === 'dashed' ? ' stroke-dasharray="5 5"' : ''}/>` +
-    endMark(tail, left, mid, true, look) +
-    endMark(head, right, mid, false, look)
+    endMark(tail, left, mid, true, look, ink) +
+    endMark(head, right, mid, false, look, ink)
   );
 }
 
@@ -135,7 +152,7 @@ export function legendMarkup(
         swatch = messageSwatch(e.legend, left, mid, look);
       else if (e.legend?.line) {
         // A line row draws a short connection in the style it explains.
-        swatch = `<line x1="${left}" y1="${mid}" x2="${left + 16 * k}" y2="${mid}" stroke="${look.connection}" stroke-width="${1.4 * k}"${e.legend.line === 'dashed' ? ` stroke-dasharray="${5 * k} ${5 * k}"` : ''}/>`;
+        swatch = `<line x1="${left}" y1="${mid}" x2="${left + 16 * k}" y2="${mid}" stroke="${rowInk(look, e.legend)}" stroke-width="${1.4 * k}"${e.legend.line === 'dashed' ? ` stroke-dasharray="${5 * k} ${5 * k}"` : ''}/>`;
       } else if (e.legend) {
         const c = swatchFor(look, e.legend.family!, e.legend.shade ?? NODE_SHADE, 'node');
         swatch = box(left, top, row, `fill="${c.fill}" stroke="${c.stroke}"`, k);

@@ -423,6 +423,9 @@ export interface ModelEdge {
   toRange?: string;
   /** Drawn from a body row's `-> table.column`, not written as an `edge` line. */
   inferred?: true;
+  /** `color=` and `shade=`: the family the line, its ends and its label draw in. */
+  color?: string;
+  shade?: Shade;
   line: number;
 }
 
@@ -815,6 +818,26 @@ export function parseModel(source: string | SourceDoc, files?: CodeFiles): Model
       );
       return n as Shade;
     };
+    // `color=` and `shade=` on a line (an edge, a legend line): the family it draws in. A line
+    // has no surface to fall back to, so it takes no `color=auto`.
+    const lineColor = (): { color?: string; shade?: Shade } => {
+      const w = attrs.get('color');
+      if (!w) {
+        assert(
+          !attrs.has('shade'),
+          'shade= sets the shade of color=. Add color=<family>, or remove shade=.',
+        );
+        return {};
+      }
+      assert(
+        !w.quoted && FAMILY.test(w.value) && w.value !== 'auto',
+        `Expected color= on a line to be a built-in color (${BUILT_IN_FAMILIES.join(', ')}) or a theme-color name; got ${w.value}. A line has no color=auto.`,
+      );
+      return {
+        color: w.value,
+        ...(attrs.has('shade') ? { shade: shadeOf(attrs.get('shade')!) } : {}),
+      };
+    };
     const hex = (key: string) => {
       const w = attrs.get(key)!;
       assert(
@@ -1150,6 +1173,8 @@ export function parseModel(source: string | SourceDoc, files?: CodeFiles): Model
           'tail',
           'message',
           'answers',
+          'color',
+          'shade',
         ]);
         assert(
           args[2]?.value === '->' && !args[2].quoted,
@@ -1199,6 +1224,7 @@ export function parseModel(source: string | SourceDoc, files?: CodeFiles): Model
           ...(['kind', 'head', 'tail', 'directed'].some(k => attrs.has(k))
             ? { styled: true as const }
             : {}),
+          ...lineColor(),
           ...(s.mark ? { status } : {}),
           ...was(),
           line,
@@ -1414,23 +1440,23 @@ export function parseModel(source: string | SourceDoc, files?: CodeFiles): Model
         if (args[0]?.value === 'line' && !args[0].quoted) {
           // `legend line dashed "meaning"`: a short connection in that style, then its meaning.
           count(3);
-          allow(['head', 'tail']);
+          allow(['head', 'tail', 'color', 'shade']);
           const style = args[1].value as LegendLine;
           assert(
             !args[1].quoted && LEGEND_LINES.includes(style),
             `Expected legend line ${LEGEND_LINES.join('|')} "meaning".`,
           );
-          once(
-            `legend:line:${style}:${choice('head', 'none', MARKERS)}:${choice('tail', 'none', MARKERS)}`,
-          );
-          assert(text(args[2]).trim(), 'A legend entry needs its meaning in quotes.');
           const head = choice('head', 'none', MARKERS),
-            tail = choice('tail', 'none', MARKERS);
+            tail = choice('tail', 'none', MARKERS),
+            paint = lineColor();
+          once(`legend:line:${style}:${head}:${tail}:${paint.color ?? ''}:${paint.shade ?? ''}`);
+          assert(text(args[2]).trim(), 'A legend entry needs its meaning in quotes.');
           (m.appearance.legend ??= []).push({
             line: style,
             label: text(args[2]),
             ...(head !== 'none' ? { head } : {}),
             ...(tail !== 'none' ? { tail } : {}),
+            ...paint,
           });
           m.legendLines.push(line);
           break;
@@ -1925,33 +1951,37 @@ function validateReferences(m: Model) {
     if (a) Object.assign(e, { source: a.node, fromRange: a.name });
     if (b) Object.assign(e, { target: b.node, toRange: b.name });
   }
-  (m.appearance.legend ?? []).forEach((e, i) => {
-    if (!e.family || isBuiltInFamily(e.family)) return;
-    const shades = defined.get(e.family),
-      shade = e.shade ?? NODE_SHADE;
+  // A theme-color family is drawn only in the shades the file defines for it.
+  const known = (
+    family: string | undefined,
+    shade: number | undefined,
+    fallback: number,
+    line: number,
+  ) => {
+    if (!family || family === 'auto' || isBuiltInFamily(family)) return;
+    const shades = defined.get(family);
     assert(
-      shades?.has(shade),
-      shades
-        ? `${e.family} has no shade ${shade}; it defines ${[...shades].sort((a, b) => a - b).join(', ')}.`
-        : `Unknown color ${e.family}. Define it with theme-color ${e.family} shade=… fill= stroke= ink=.`,
-      m.legendLines[i],
+      shades,
+      `Unknown color ${family}. Define it with theme-color ${family} shade=… fill= stroke= ink=.`,
+      line,
     );
-  });
+    assert(
+      shades!.has(shade ?? fallback),
+      `${family} has no shade ${shade ?? fallback}${shade === undefined ? ' (the default)' : ''}; it defines ${[...shades!].sort((a, b) => a - b).join(', ')}.`,
+      line,
+    );
+  };
+  (m.appearance.legend ?? []).forEach((e, i) =>
+    known(e.family ?? e.color, e.shade, NODE_SHADE, m.legendLines[i]),
+  );
+  for (const e of m.edges) known(e.color, e.shade, NODE_SHADE, e.line);
   for (const o of m.objects) {
-    if (o.color !== 'auto' && !isBuiltInFamily(o.color)) {
-      const shades = defined.get(o.color),
-        shade = o.shade ?? (o.type === 'group' ? groupShadeFor(m.appearance.theme) : NODE_SHADE);
-      assert(
-        shades,
-        `Unknown color ${o.color}. Define it with theme-color ${o.color} shade=… fill= stroke= ink=.`,
-        o.line,
-      );
-      assert(
-        shades!.has(shade),
-        `${o.color} has no shade ${shade}${o.shade === undefined ? ' (the default)' : ''}; it defines ${[...shades!].sort((a, b) => a - b).join(', ')}.`,
-        o.line,
-      );
-    }
+    known(
+      o.color,
+      o.shade,
+      o.type === 'group' ? groupShadeFor(m.appearance.theme) : NODE_SHADE,
+      o.line,
+    );
     scope(o.parent, o.line);
     const seen = new Set<string>();
     for (let x: ModelObject | undefined = o; x; x = by.get(x.parent)) {
