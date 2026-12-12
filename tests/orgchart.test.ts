@@ -171,6 +171,12 @@ describe('layout … orgchart', () => {
     // A kept line that a new, nearer manager line replaced draws as the newer file draws it.
     edge = await drawn(chart(...base), chart(...base, 'edge e5 r -> b'));
     expect(['e2', 'e5'].map(edge)).toEqual(['link arrow', 'reports none']);
+    // A removed line draws as the older file does, though a new, nearer line now places the report.
+    edge = await drawn(
+      chart(...base, 'edge x a -> b2', 'node b2 "B2"'),
+      chart(...base, 'edge y r -> b2', 'node b2 "B2"'),
+    );
+    expect(['x', 'y'].map(edge).map(d => d.split(' ')[1])).toEqual(['none', 'none']);
   });
 
   it('keeps the bus through a JSON round trip', async () => {
