@@ -305,6 +305,19 @@ const OFF_LINE = 2;
  * `labelRoom` sizes the gap for.
  */
 const OWN_RUN = 12;
+/**
+ * What a label spot costs for hiding a corner of a line: as much as another line through its text,
+ * since the reader loses the path either way (#907). It is charged once for the label's own line and
+ * once for the other lines: a spot that hides both ends of a short jog still lets the reader see the
+ * line come in and go on. Another line's corner counts only under the text, on top of that line
+ * through the text, so a label steps off a crossing at a turn before one along a straight run.
+ */
+const CORNER = 5;
+/**
+ * What a label's best spot on or beside its line may cost before the nearest clear spot off the line
+ * is weighed against it: two lines through the text, or a line through it at a turn.
+ */
+const CROSSED = 10;
 
 function labelSpots(
   label: string,
@@ -337,9 +350,15 @@ function labelSpots(
   const ink =
     look.annotation.size +
     (edgeLabelLines(label, look, false, wrap).length - 1) * look.annotation.lineHeight;
+  const textOf = (p: Point) => ({
+    x: p.x - w / 2 + 8,
+    y: p.y - ink / 2,
+    w: Math.max(1, w - 16),
+    h: ink,
+  });
   const cost = (p: Point, clearText = false) => {
     const r = box(p),
-      text = { x: r.x + 8, y: p.y - ink / 2, w: Math.max(1, w - 16), h: ink },
+      text = textOf(p),
       through = grown(r, -1),
       touch = grown(r, 3),
       near = grown(r, LINE_CLEARANCE),
@@ -384,6 +403,21 @@ function labelSpots(
         if (Math.abs(offset) <= w / 2 - 6 && Math.abs(offset) > h - 4) out.push(offset);
       }
     return out;
+  };
+  // The corners where lines turn (`CORNER`): the label's own, under any of the label, and the other
+  // lines', under its text. A line that shares the trunk turns where this one does.
+  const cornersOf = (ps: Point[]) =>
+    ps.slice(1, -1).filter((p, i) => {
+      const a = ps[i],
+        b = ps[i + 2];
+      return !(a.x === p.x && p.x === b.x) && !(a.y === p.y && p.y === b.y);
+    });
+  const own = cornersOf(points),
+    others = lines.flatMap(l => (l.shared ? [] : cornersOf(l.route)));
+  const corners = (at: Point) => {
+    const hides = (ps: Point[], g: Rect) =>
+      ps.some(p => p.x > g.x && p.x < g.x + g.w && p.y > g.y && p.y < g.y + g.h);
+    return (hides(own, grown(box(at), 2)) ? CORNER : 0) + (hides(others, textOf(at)) ? CORNER : 0);
   };
   // What a spot on segment `i` costs for hiding its own line next to an end (`OWN_RUN`).
   const ownRun = (r: Rect, i: number) => {
@@ -430,7 +464,7 @@ function labelSpots(
         const p = flat ? { x: along.x, y: along.y + offset } : { x: along.x + offset, y: along.y };
         if (spend(work, step)) break segs;
         if (obstacles.some(o => overlaps(box(p), o, 4))) continue;
-        const crowding = cost(p, k > steps) + ownRun(box(p), i);
+        const crowding = cost(p, k > steps) + ownRun(box(p), i) + corners(p);
         if (!Number.isFinite(crowding)) continue;
         spots.push({
           ...p,
@@ -444,7 +478,8 @@ function labelSpots(
       }
     }
   }
-  return { w, h, spots, cost };
+  // The fallback (`shiftedLabel`) costs its spots the same way, corners included.
+  return { w, h, spots, cost: (p: Point) => cost(p) + corners(p) };
 }
 
 /**
@@ -538,10 +573,11 @@ export function placeEdgeLabels(
     const others = othersOf(i),
       found = cheapest(i, others);
     if (found) [chosen[i], costs[i]] = [found.spot, found.cost];
-    else {
+    // A spot that only crosses lines (`CROSSED`) also weighs the nearest clear spot off the line.
+    if (!found || found.cost >= CROSSED) {
       const { w, h, cost } = prepared[i],
         box = (p: Point) => ({ x: p.x - w / 2, y: p.y - h / 2, w, h });
-      chosen[i] = shiftedLabel(
+      const shifted = shiftedLabel(
         jobs[i].points,
         w,
         h,
@@ -553,7 +589,8 @@ export function placeEdgeLabels(
         jobs[i].avoid?.home,
         work,
       );
-      costs[i] = cost(chosen[i]!) + 8;
+      const off = cost(shifted) + 8;
+      if (!found || off < found.cost) [chosen[i], costs[i]] = [shifted, off];
     }
   };
   // Labels with a clean spot go first, so one that crosses lines wherever it goes never takes it.
