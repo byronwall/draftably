@@ -29,6 +29,8 @@ import {
   openMenu,
   showError,
   sidebarWidth,
+  showDeck,
+  slidesShown,
 } from './state/ui';
 import { useDiagramSession } from './components/session-context';
 import './styles/app.css';
@@ -101,6 +103,8 @@ export default function App() {
     );
   });
   registerFonts();
+  // A deck opens on its slides.
+  createEffect(() => showDeck(!!s.deckView()));
 
   onMount(() => {
     installDebugApi();
@@ -179,7 +183,7 @@ export default function App() {
         </Show>
       </div>
       <div class="workspace">
-        <Show when={filesShown() || objectsOpen()}>
+        <Show when={filesShown() || objectsOpen() || slidesShown()}>
           <Sidebar />
         </Show>
         {/* The banner centers over the canvas and never covers a panel. */}

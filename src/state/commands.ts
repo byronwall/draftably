@@ -28,6 +28,8 @@ import { reportProblem, reportsOn } from './report-problem';
 import { toast } from './toast';
 import {
   filesShown,
+  setSlidesOpen,
+  slidesShown,
   focusLabelField,
   objectsOpen,
   propertiesOpen,
@@ -317,7 +319,8 @@ export const commands = {
     label: 'Sidebar',
     icon: 'panel-left',
     run: () => {
-      if (filesShown()) setFilesOpen(false);
+      if (slidesShown()) setSlidesOpen(false);
+      else if (filesShown()) setFilesOpen(false);
       else if (objectsOpen()) setObjectsOpen(false);
       else if (workspace()) setFilesOpen(true);
       else setObjectsOpen(true);

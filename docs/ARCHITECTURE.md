@@ -151,18 +151,19 @@ State has two halves. A **diagram session** holds everything about one diagram b
 `create…` part; the parts are built in dependency order on one object, so a part reads earlier
 parts through `s`. A page can hold any number of sessions.
 
-| File                        | Responsibility                                                                                    |
-| --------------------------- | ------------------------------------------------------------------------------------------------- |
-| `document.ts`               | The committed diagram store, selection, undo/redo and browser persistence.                        |
-| `editor.ts`                 | Tool, drag feedback, inline editing and camera helpers. Never saved.                              |
-| `scene.ts`                  | Derived drawing data: visible graph, rectangles and memoized routes.                              |
-| `actions.ts`                | Editor operations used by the UI; each wraps a model edit in one undo step.                       |
-| `pointer.ts`                | Canvas gestures.                                                                                  |
-| `canvas-text.ts`            | Text ids (`@note:0`, `@legend:1`, `@phase:id`) for text that is not an object, and its selection. |
-| `layout.ts`                 | Layout passes, previews, the layout lab's settings and checkpoints.                               |
-| `sculpt.ts`                 | The layout timeline and the layout brush.                                                         |
-| `emphasis.ts`, `routing.ts` | The shown emphasis state, and router settings.                                                    |
-| `file-session.ts`           | The diagram's `.draft` source: a served file, an example, or text a host owns.                    |
+| File                        | Responsibility                                                                                          |
+| --------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `document.ts`               | The committed diagram store, selection, undo/redo and browser persistence.                              |
+| `editor.ts`                 | Tool, drag feedback, inline editing and camera helpers. Never saved.                                    |
+| `scene.ts`                  | Derived drawing data: visible graph, rectangles and memoized routes.                                    |
+| `actions.ts`                | Editor operations used by the UI; each wraps a model edit in one undo step.                             |
+| `pointer.ts`                | Canvas gestures.                                                                                        |
+| `canvas-text.ts`            | Text ids (`@note:0`, `@legend:1`, `@phase:id`) for text that is not an object, and its selection.       |
+| `layout.ts`                 | Layout passes, previews, the layout lab's settings and checkpoints.                                     |
+| `sculpt.ts`                 | The layout timeline and the layout brush.                                                               |
+| `emphasis.ts`, `routing.ts` | The shown emphasis state, and router settings.                                                          |
+| `file-session.ts`           | The diagram's `.draft` source: a served file, an example, or text a host owns.                          |
+| `deck.ts`                   | A deck's pages from `layoutDeck`, each placed in world space; the shown page lives in the file session. |
 
 Session options replace hooks into the app: `storageKey` (browser persistence), `urlState`
 (`?state=`), `confirm`, `openLink` and `onInteract`. Components read the session from context with
@@ -298,9 +299,14 @@ unchanged.
   not fit the room left breaks at units (`unitsOf`: points, table rows, a stat run, a block), the
   most that fit found by binary search. Each page is one `SlideLayout` with `panels` and `band`,
   so `slideSvg`, the PDF, the sheet and `outline` read one result.
-- **Draw.** `slideSvg` draws the layout. `inspect` (SVG, PNG and `--sheet`), `pdf`, `outline` and
-  the viewer's start-page picture all read the same `layoutDeck` result. The Editor shows a deck
-  as read-only.
+- **Draw.** `slideSvg` draws the layout. `inspect` (SVG, PNG and `--sheet`), `pdf`, `outline`, the
+  viewer's start-page picture and the editor all read the same `layoutDeck` result.
+- **Edit.** The editor opens a deck in deck mode (`state/session/deck.ts`). It shows one page at a
+  time: `slideSvg(…, 'under')` draws the page without its diagram block, the canvas draws the
+  block's own `PlacedDiagram.scene` with the normal scene components, and `slideSvg(…, 'over')`
+  draws the badges and the lines from text on top. The page sits at `DeckPage.origin`, so the
+  scene keeps its own coordinates and every canvas tool works on it unchanged. The shown page and
+  build step are in the URL (`?slide=why@2`).
 
 Groups and the opinionated root layouts follow a few rules:
 

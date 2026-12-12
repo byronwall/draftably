@@ -6,8 +6,9 @@ import { createSignal } from 'solid-js';
 import { forScheme } from '../../model/appearance';
 import { withState } from '../../model/status';
 import type { DocumentPart } from './document';
+import type { FileSessionPart } from './file-session';
 
-export function createEmphasis(s: DocumentPart) {
+export function createEmphasis(s: DocumentPart & FileSessionPart) {
   const state = (() => {
     const [active, setActive] = createSignal<string | null>(
       s.options.urlState ? new URLSearchParams(location.search).get('state') : null,
@@ -51,10 +52,25 @@ export function createEmphasis(s: DocumentPart) {
   const drawnAppearance = () => forScheme(s.doc.appearance, dark());
   /** The document as the canvas draws it: in the active state, or as it is, in the page's scheme. */
   const drawnDoc = () => {
+    const step = slideFocus();
+    if (step) return step;
     const id = activeState(),
       doc = id ? withState(s.doc, id) : s.doc,
       appearance = forScheme(doc.appearance, dark());
     return appearance === doc.appearance ? doc : { ...doc, appearance };
+  };
+  /**
+   * A deck page's diagram in the shown build step's focus, as `slideSvg` draws that step. A deck
+   * draws in its own theme: the page around the editor does not change it.
+   */
+  const slideFocus = () => {
+    const page = s.deckPage(),
+      k = s.slideStep();
+    if (!page) return null;
+    const step = k ? page.layout.steps[k - 1] : undefined;
+    if (!step || (!step.focus.length && !step.textFocus)) return s.doc;
+    const state = { id: '__step', label: step.label, ids: step.focus, rest: step.rest };
+    return withState({ ...s.doc, appearance: { ...s.doc.appearance, states: [state] } }, '__step');
   };
   return {
     states,

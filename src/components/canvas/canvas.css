@@ -597,6 +597,9 @@
 }
 
 .state-chip {
+  /* A deck step's label is its bullet, which can be long: a chip keeps to one short line. */
+  max-width: 220px;
+  overflow: hidden;
   padding: 3px 10px;
   border: 0;
   border-radius: 999px;
@@ -605,6 +608,7 @@
   font-size: var(--text-xs);
   font-weight: 600;
   white-space: nowrap;
+  text-overflow: ellipsis;
   cursor: pointer;
 }
 
@@ -1273,4 +1277,13 @@
 /* Code reads as typed: `==` stays two characters, never a programming ligature. */
 .code-body text {
   font-variant-ligatures: none;
+}
+
+/* A deck page lies on the canvas as a sheet: its edge and a soft shadow under the slide. */
+.slide-page-edge {
+  fill: var(--surface);
+  stroke: var(--line-strong);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+  filter: drop-shadow(0 2px 10px #24241f1f);
 }

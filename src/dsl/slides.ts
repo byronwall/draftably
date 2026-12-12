@@ -3335,6 +3335,12 @@ export function slideFaces(layout: SlideLayout): FaceId[] {
 }
 
 /**
+ * Which part of a slide to draw. The editor draws a slide's diagram itself, so it draws the page
+ * `under` it and the badges and lines from text `over` it; everything else draws the whole slide.
+ */
+export type SlidePart = 'whole' | 'under' | 'over';
+
+/**
  * The slide as one SVG: the page in the theme's canvas color, the heading, each block, badges,
  * lines from text and the footer. With `step`, it draws that build step or state: hidden content
  * is left out where it stands and the diagram draws in the step's emphasis state, so nothing moves.
@@ -3344,6 +3350,7 @@ export function slideSvg(
   fontCss = '',
   step?: number,
   href: ImageHref = embedImage,
+  part: SlidePart = 'whole',
 ): string {
   const { w, h } = layout.page,
     look = layout.look,
@@ -3351,20 +3358,20 @@ export function slideSvg(
     out = [
       `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" data-slide="${esc(layout.name)}"${at ? ` data-step="${step! + 1}"` : ''} data-theme="${look.theme}">`,
       `<defs><style>${fontCss}text.code-text{font-variant-ligatures:none}</style></defs>`,
-      `<rect width="${w}" height="${h}" fill="${look.canvas}"/>`,
+      ...(part === 'over' ? [] : [`<rect width="${w}" height="${h}" fill="${look.canvas}"/>`]),
     ];
-  const ink = drawSlide(layout, out, at, href);
+  const ink = drawSlide(layout, out, at, href, part);
   // A print page: the rule under its title band, then each panel where the flow put it.
-  if (layout.band)
+  if (layout.band && part !== 'over')
     out.push(
       `<rect x="${round(layout.frame.x)}" y="${round(layout.band.rule)}" width="${round(layout.frame.w)}" height="${round(Math.max(1.5, 3 * pageScale(layout.page)))}" fill="${ink.rule}" data-band=""/>`,
     );
   for (const p of layout.panels ?? []) {
     out.push(`<g data-panel="${esc(p.layout.name)}">`);
-    drawSlide(p.layout, out, undefined, href);
+    drawSlide(p.layout, out, undefined, href, part);
     out.push('</g>');
   }
-  if (layout.footer)
+  if (layout.footer && part !== 'over')
     out.push(
       `<text x="${round(layout.footer.x)}" y="${round(layout.footer.y)}" dominant-baseline="central" ${fontAttrs('sans-400', layout.footer.size)} fill="${ink.muted}" data-footer="">${esc(layout.footer.text)}</text>`,
     );
@@ -3376,7 +3383,13 @@ export function slideSvg(
  * A slide's content, or a panel's, onto `out`: a bleed picture, the heading, each block, the lines
  * from text and the badges. Returns the inks it drew in.
  */
-function drawSlide(layout: SlideLayout, out: string[], at: Step | undefined, href: ImageHref) {
+function drawSlide(
+  layout: SlideLayout,
+  out: string[],
+  at: Step | undefined,
+  href: ImageHref,
+  part: SlidePart = 'whole',
+) {
   const h = layout.page.h,
     w = layout.page.w,
     look = layout.look,
@@ -3400,7 +3413,9 @@ function drawSlide(layout: SlideLayout, out: string[], at: Step | undefined, hre
   const bleed = layout.blocks.find(
     (b): b is PlacedImage => b.kind === 'image' && b.fit === 'bleed',
   );
-  if (bleed && !at?.hiddenBlocks.has(bleed.id)) {
+  const page = part !== 'over',
+    marks = part !== 'under';
+  if (page && bleed && !at?.hiddenBlocks.has(bleed.id)) {
     out.push(imageSvg(bleed, look, ink, href, uid(bleed.id)));
     if (sc) {
       const id = `scrim-${uid(bleed.id)}`,
@@ -3422,14 +3437,21 @@ function drawSlide(layout: SlideLayout, out: string[], at: Step | undefined, hre
   }
   // A title slide, and a print page's title band, carry a short bar in the theme's second color
   // above the title.
-  if (layout.title && (layout.arrangement === 'title' || layout.band) && !bleed && !layout.flow) {
+  if (
+    page &&
+    layout.title &&
+    (layout.arrangement === 'title' || layout.band) &&
+    !bleed &&
+    !layout.flow
+  ) {
     const s = pageScale(layout.page);
     out.push(
       `<rect x="${round(layout.title.x)}" y="${round(layout.title.y - 44 * s)}" width="${round(80 * s)}" height="${round(8 * s)}" rx="${round(2 * s)}" fill="${ink.accent}"/>`,
     );
   }
-  if (layout.title) out.push(proseSvg(layout.title.layout, layout.title.x, layout.title.y, ink));
-  if (layout.subtitle)
+  if (page && layout.title)
+    out.push(proseSvg(layout.title.layout, layout.title.x, layout.title.y, ink));
+  if (page && layout.subtitle)
     out.push(
       proseSvg(layout.subtitle.layout, layout.subtitle.x, layout.subtitle.y, {
         ...ink,
@@ -3444,8 +3466,14 @@ function drawSlide(layout: SlideLayout, out: string[], at: Step | undefined, hre
   const visibleRefs = new Set<string>();
   for (const b of layout.blocks) {
     if (b === bleed || at?.hiddenBlocks.has(b.id)) continue;
+    if (b.kind === 'text')
+      for (const line of b.body.lines)
+        if (shown(b.id, line.item))
+          for (const r of line.runs) if (r.mark === 'badge' && r.ref) visibleRefs.add(r.ref);
+    if (!page) continue;
     if (b.kind === 'diagram') {
-      out.push(`<g data-block="${esc(b.id)}">${at ? stepDrawing(b, at) : b.svg}</g>`);
+      if (part === 'whole')
+        out.push(`<g data-block="${esc(b.id)}">${at ? stepDrawing(b, at) : b.svg}</g>`);
       if (b.locator && b.drawn.map)
         out.push(locatorSvg(b, mapSpot(layout, b), look, layout.slide.view));
       continue;
@@ -3466,9 +3494,6 @@ function drawSlide(layout: SlideLayout, out: string[], at: Step | undefined, hre
       );
       continue;
     }
-    for (const line of b.body.lines)
-      if (shown(b.id, line.item))
-        for (const r of line.runs) if (r.mark === 'badge' && r.ref) visibleRefs.add(r.ref);
     out.push(`<g data-block="${esc(b.id)}">`);
     if (b.card)
       out.push(
@@ -3495,7 +3520,7 @@ function drawSlide(layout: SlideLayout, out: string[], at: Step | undefined, hre
   }
   const s = pageScale(layout.page),
     stroke = round(Math.max(1.5, 2 * s));
-  for (const l of layout.links) {
+  for (const l of marks ? layout.links : []) {
     if (!shown(l.block, l.item ?? -1) || at?.hiddenBlocks.has(`${layout.slide.id}.diagram`))
       continue;
     const a = l.head,
@@ -3518,7 +3543,7 @@ function drawSlide(layout: SlideLayout, out: string[], at: Step | undefined, hre
     out.push('</g>');
   }
   // A referenced object carries its phrase's badge once the phrase is on the slide.
-  for (const m of layout.marks) {
+  for (const m of marks ? layout.marks : []) {
     const ref = layout.refs.get(m.id);
     if (!ref || (at && !visibleRefs.has(m.id))) continue;
     out.push(badgeAt(m.x, m.y, ref.n, layout.type.badge, ref, look.canvas));

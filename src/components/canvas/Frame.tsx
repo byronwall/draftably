@@ -101,9 +101,12 @@ export function Frame() {
     });
   };
 
+  // On a deck page the slide is the frame: no page of its own, no heading and no width to drag.
+  const deck = () => !!s.deckPage();
   return (
     <g class="diagram-frame" classList={{ resizing: dragW() !== null }}>
       <rect
+        display={deck() ? 'none' : undefined}
         class="diagram-frame-page"
         x={frame().x}
         y={frame().y}
@@ -131,7 +134,7 @@ export function Frame() {
           </text>
         )}
       </For>
-      <For each={['title', 'subtitle'] as const}>
+      <For each={deck() ? [] : (['title', 'subtitle'] as const)}>
         {key => (
           <Show when={ghost(key)}>
             {slot => (
@@ -155,6 +158,7 @@ export function Frame() {
       {/* eslint-disable-next-line solid/no-innerhtml */}
       <g class="diagram-frame-legend" pointer-events="none" innerHTML={legend()} />
       <rect
+        display={deck() ? 'none' : undefined}
         class="diagram-frame-edge"
         data-frame-edge
         role="separator"

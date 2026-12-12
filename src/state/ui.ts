@@ -143,11 +143,31 @@ export const {
   setSavingExample,
 } = state;
 
+/** The open file is a deck; the app sets this from the session. */
+const [deckOpen, setDeckOpen] = createSignal(false);
+/** The slides panel is chosen. A deck that opens chooses it (`setDeckOpen`). */
+const [slidesOpen, setSlidesOpenState] = createSignal(false);
+
+/** The slides panel is on screen: chosen, with a deck open. It comes first in the sidebar. */
+export const slidesShown = () => slidesOpen() && deckOpen();
+
 /** The files panel is on screen: open, with a served folder to list. */
-export const filesShown = () => state.filesOpen() && !!workspace();
+export const filesShown = () => state.filesOpen() && !!workspace() && !slidesShown();
 
 /** The objects panel is on screen. It shares the sidebar with the files panel, which comes first. */
-export const objectsOpen = () => state.objectsOpen() && !filesShown();
+export const objectsOpen = () => state.objectsOpen() && !filesShown() && !slidesShown();
+
+/** Show the slides panel, or close it. A deck that opens shows it. */
+export function setSlidesOpen(open: boolean) {
+  if (open && compactPanels.matches) state.setInspectorOpen(false);
+  setSlidesOpenState(open);
+}
+
+/** A deck opened, or the open file stopped being one: a deck opens on its slides. */
+export function showDeck(open: boolean) {
+  if (open && !deckOpen()) setSlidesOpen(true);
+  setDeckOpen(open);
+}
 
 export const setSidebarWidth = (width: number) => state.setSidebarWidth(clampPanel(width));
 export const resetSidebarWidth = () => state.setSidebarWidth(SIDEBAR_WIDTH);
@@ -156,6 +176,7 @@ export const resetInspectorWidth = () => state.setInspectorWidth(INSPECTOR_WIDTH
 
 export function setObjectsOpen(open: boolean) {
   if (open) {
+    setSlidesOpenState(false);
     state.setFilesOpen(false);
     if (compactPanels.matches) state.setInspectorOpen(false);
   }
@@ -164,6 +185,7 @@ export function setObjectsOpen(open: boolean) {
 
 export function setFilesOpen(open: boolean) {
   if (open) {
+    setSlidesOpenState(false);
     state.setObjectsOpen(false);
     if (compactPanels.matches) state.setInspectorOpen(false);
   }
@@ -208,21 +230,24 @@ compactPanels.addEventListener('change', () => {
   } else if (state.filesOpen()) state.setObjectsOpen(false);
 });
 
-let hiddenPanels: { left: boolean; right: boolean; files: boolean } | null = null;
+let hiddenPanels: { left: boolean; right: boolean; files: boolean; slides: boolean } | null = null;
 
 /** Hide the side panels, or bring back the ones that were open. */
 export function togglePanels() {
-  if (objectsOpen() || state.inspectorOpen() || filesShown()) {
+  if (objectsOpen() || state.inspectorOpen() || filesShown() || slidesShown()) {
     hiddenPanels = {
       left: objectsOpen(),
       right: state.inspectorOpen(),
       files: filesShown(),
+      slides: slidesShown(),
     };
     state.setObjectsOpen(false);
     state.setInspectorOpen(false);
     state.setFilesOpen(false);
+    setSlidesOpenState(false);
   } else {
-    if (hiddenPanels?.left || !workspace()) setObjectsOpen(hiddenPanels?.left ?? true);
+    if (hiddenPanels?.slides) setSlidesOpen(true);
+    else if (hiddenPanels?.left || !workspace()) setObjectsOpen(hiddenPanels?.left ?? true);
     else setFilesOpen(hiddenPanels?.files ?? true);
     setInspectorOpen(hiddenPanels?.right ?? true);
   }
