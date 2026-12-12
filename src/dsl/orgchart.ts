@@ -169,14 +169,7 @@ export function arrangeOrgchart(
       .map(id => ({ id, ...doc.layout.nodes[id], ...sizes.get(id) })),
     by = new Map(items.map(p => [p.id, p])),
     gaps = gapsFor(clearance),
-    look = resolveAppearance(doc.appearance),
-    // A labeled reporting line draws its label on its own leg: the run from the stem to an
-    // assistant or a stacked leaf leaves room for the widest such label. The leaf modes are
-    // chosen with the plain gaps, so a label never changes which rows stack.
-    legs = { ...gaps };
-  for (const e of doc.graph.edges)
-    if (e.branch && e.label && by.has(e.from) && by.has(e.to))
-      legs.indent = Math.max(legs.indent, edgeLabelSize(e.label, look).w + 2 * clearance);
+    look = resolveAppearance(doc.appearance);
   if (!by.has(root)) return { doc, stacked: new Set() };
   const kids = new Map<string, string[]>(),
     seen = new Set([root]);
@@ -236,7 +229,23 @@ export function arrangeOrgchart(
       at = next;
     }
   }
-  if (legs.indent !== gaps.indent) at = whole(modes, legs);
+  // A labeled reporting line draws its label on its own leg. A run off the stem, to an
+  // assistant or a stacked leaf, leaves room for the widest such label, and stacked legs sit a
+  // label's height apart, so two labels never read as one. A drop into a row leaves room for the
+  // tallest label. The leaf modes are chosen with the plain gaps, so a label never changes
+  // which rows stack.
+  const legs = { ...gaps },
+    shortest = Math.min(...items.map(p => p.h));
+  for (const e of doc.graph.edges)
+    if (e.branch && e.label && by.has(e.from) && by.has(e.to)) {
+      const { w, h } = edgeLabelSize(e.label, look);
+      legs.indent = Math.max(legs.indent, w + 2 * clearance);
+      if ((modes.get(e.from) ?? 'row') !== 'row' || aside(e.to))
+        legs.stack = Math.max(legs.stack, 2 * h - shortest);
+      else legs.rank = Math.max(legs.rank, h + 2 * clearance);
+    }
+  if (legs.indent !== gaps.indent || legs.rank !== gaps.rank || legs.stack !== gaps.stack)
+    at = whole(modes, legs);
   // Move each member's slot onto its drawn box's center, and everything inside a group with it.
   const owner = (id: string | undefined): string | undefined =>
     id === undefined || by.has(id) ? id : owner(parent.get(id));

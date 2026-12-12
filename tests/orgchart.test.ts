@@ -119,7 +119,7 @@ describe('layout … orgchart', () => {
       'edge r4 cto -> w2',
       'layout root orgchart root=ceo leaves=stack',
     ].join('\n');
-    const { scene, routes } = await routed(source);
+    const { scene } = await routed(source);
     expect(scene.edges.filter(e => e.branch).map(e => e.id)).toEqual([
       'r0',
       'r1',
@@ -127,20 +127,32 @@ describe('layout … orgchart', () => {
       'r3',
       'r4',
     ]);
-    for (const r of routes.filter(r => r.label)) {
-      const box = r.label!,
-        meets = r.points.some((p, k) => {
-          const q = r.points[k + 1];
-          return (
-            !!q &&
-            Math.max(p.x, q.x) >= box.x - box.w / 2 &&
-            Math.min(p.x, q.x) <= box.x + box.w / 2 &&
-            Math.max(p.y, q.y) >= box.y - box.h / 2 &&
-            Math.min(p.y, q.y) <= box.y + box.h / 2
-          );
-        });
-      expect(meets, r.id).toBe(true);
-    }
+    // Tall labels too: on four stacked leaves, and on a single drop.
+    const five = '"Line one\\nLine two\\nLine three\\nLine four\\nLine five"',
+      stacked = ['node m "M"', 'node a "A"', 'node b "B"', 'node c "C"', 'node d "D"']
+        .concat(['a', 'b', 'c', 'd'].map(k => `edge to${k} m -> ${k} ${five}`))
+        .concat('layout root orgchart root=m leaves=stack'),
+      single = [
+        'node m "M"',
+        'node s "S"',
+        'edge tos m -> s "Interim\\nChief of Staff\\nUntil May"',
+        'layout root orgchart root=m',
+      ];
+    for (const lines of [source, stacked.join('\n'), single.join('\n')])
+      for (const r of (await routed(lines)).routes.filter(r => r.label)) {
+        const box = r.label!,
+          meets = r.points.some((p, k) => {
+            const q = r.points[k + 1];
+            return (
+              !!q &&
+              Math.max(p.x, q.x) >= box.x - box.w / 2 &&
+              Math.min(p.x, q.x) <= box.x + box.w / 2 &&
+              Math.max(p.y, q.y) >= box.y - box.h / 2 &&
+              Math.min(p.y, q.y) <= box.y + box.h / 2
+            );
+          });
+        expect(meets, r.id).toBe(true);
+      }
   });
 
   it('draws each line in a comparison as the version that holds it does', async () => {
