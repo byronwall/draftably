@@ -248,14 +248,21 @@ export const checkNotes = (
   scene: Scene,
   fileNotes: Diagnostic[] = [],
   work?: number,
-): Diagnostic[] => [...scene.diagnostics, ...fileNotes, ...sceneConflicts(scene, work)];
+  prepare?: (doc: Diagram) => void,
+): Diagnostic[] => [...scene.diagnostics, ...fileNotes, ...sceneConflicts(scene, work, prepare)];
 
 /**
  * The drawing's conflicts. When routing runs out of `work`, only the checks that need no lines
  * (boxes on boxes, a box outside its group), and a note that the others did not finish.
  */
-export function sceneConflicts(scene: Scene, work?: number): Diagnostic[] {
+export function sceneConflicts(
+  scene: Scene,
+  work?: number,
+  prepare?: (doc: Diagram) => void,
+): Diagnostic[] {
   const doc = projectScene(scene);
+  // The caller's changes to the document before it is routed, such as the renderer's dropped links.
+  prepare?.(doc);
   const { vg, rects } = visibleRects(doc);
   // Labels are placed only for lines routed in full: the line checks need both.
   const { value: routes, end } = routeWork(work, () => {
