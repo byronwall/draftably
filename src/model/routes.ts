@@ -1667,6 +1667,20 @@ export function routeWork<T>(work: number | undefined, draw: () => T, quick = fa
   }
 }
 
+/**
+ * Run `call`, a host's callback, outside any `routeWork` scope (#757). Routing it does spends none
+ * of the render's allowance, is not held to it, and does not change how the render's routing ended.
+ */
+export function outsideWork<T>(call: () => T): T {
+  const outer = [allowance, quickAfter, worst] as const;
+  [allowance, quickAfter, worst] = [null, false, 'full'];
+  try {
+    return call();
+  } finally {
+    [allowance, quickAfter, worst] = outer;
+  }
+}
+
 function routingKey(
   doc: Diagram,
   vg: VisibleGraph,

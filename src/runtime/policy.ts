@@ -1,3 +1,4 @@
+import { outsideWork } from '../model/routes';
 import type { Diagram } from '../model/types';
 import type { Diagnostic, RenderOptions } from './types';
 
@@ -58,7 +59,8 @@ export const textLink = (options: RenderOptions) => (href: string) => {
   const links = options.links;
   if (links?.mode !== 'safe') return null;
   // The host resolves note and footnote links as it resolves node links; '' is their item ID.
-  const resolved = links.resolve ? links.resolve({ itemId: '', href }) : href;
+  // Called as a method: a host's resolver may read its own fields through `this`.
+  const resolved = links.resolve ? outsideWork(() => links.resolve!({ itemId: '', href })) : href;
   return resolved === null ? null : httpUrl(resolved, links.baseUrl);
 };
 
@@ -71,7 +73,7 @@ export function applyLinks(doc: Diagram, options: Pick<RenderOptions, 'links'>):
     const resolved =
       links?.mode === 'safe'
         ? links.resolve
-          ? links.resolve({ itemId: item.id, href: item.href })
+          ? outsideWork(() => links.resolve!({ itemId: item.id, href: item.href! }))
           : item.href
         : null;
     const url =
