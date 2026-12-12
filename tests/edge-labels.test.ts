@@ -330,6 +330,27 @@ pin d x=195 y=110`;
     expect(labelled).toBeGreaterThanOrEqual(edgeLabelSize('markdown + source id').w + 20);
   });
 
+  it('steps beside a short dashed line so its dashes and arrow show (#880)', () => {
+    // Report ee9dfe47d7d2: a 49px flow gap holds a 21px label with 14px of line each side, and
+    // the arrowhead takes 12 of those, so a dashed line under the label read as solid.
+    const own = [
+        { x: 456, y: 191 },
+        { x: 456, y: 240 },
+      ],
+      // The boxes at either end of the gap.
+      boxes = [
+        { x: 360, y: 135, w: 192, h: 56 },
+        { x: 360, y: 240, w: 192, h: 56 },
+      ],
+      across = (dashed: boolean) => {
+        const r = rectOf(placeEdgeLabel('whing kiri #5252', own, boxes, [], undefined, { dashed }));
+        return r.x < 456 && r.x + r.w > 456;
+      };
+    expect(across(true)).toBe(false);
+    // A solid line keeps its label on it, in the gap sized for that.
+    expect(across(false)).toBe(true);
+  });
+
   it('shifts off-centre on an upright segment to clear a line running alongside', () => {
     // Two lines leave one box 16px apart; the label stays crossed by its own line only.
     const own = [
