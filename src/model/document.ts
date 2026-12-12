@@ -45,6 +45,8 @@ export const MAX_NODES = 500;
 export const MAX_EDGES = 1200;
 const LABEL_MODES = ['center', 'top', 'bottom', 'left', 'right', 'detached'];
 const PORT_SIDES = ['auto', 'left', 'right', 'top', 'bottom'];
+/** A color family's name, as `theme-color` and `color=` write it. */
+const FAMILY_NAME = /^[A-Za-z_][A-Za-z0-9_-]*$/;
 
 export function uid(prefix = 'n') {
   const random =
@@ -276,6 +278,10 @@ export function normalize(input: unknown): Diagram {
       ...(STATUSES.includes(e.status) && e.status !== 'same' ? { status: e.status } : {}),
       ...(e.constraint === false ? { constraint: false as const } : {}),
       ...(e.inferred === true ? { inferred: true as const } : {}),
+      ...(typeof e.color === 'string' && FAMILY_NAME.test(e.color) && e.color !== 'auto'
+        ? { color: e.color }
+        : {}),
+      ...(typeof e.color === 'string' && isShade(e.shade) ? { shade: e.shade } : {}),
     });
   }
 
@@ -562,7 +568,7 @@ export function normalizeAppearance(input: Raw): DiagramAppearance {
   out.overrides = next;
   const seen = new Set<string>();
   for (const c of Array.isArray(input.colors) ? input.colors : []) {
-    if (!c || typeof c.family !== 'string' || !/^[A-Za-z_][A-Za-z0-9_-]*$/.test(c.family))
+    if (!c || typeof c.family !== 'string' || !FAMILY_NAME.test(c.family))
       throw Error('Color definitions need a family name.');
     if (!isShade(c.shade)) throw Error(`${c.family}: unknown shade ${c.shade}.`);
     if (seen.has(c.family + ':' + c.shade)) throw Error(`Duplicate color ${c.family} ${c.shade}.`);
@@ -587,10 +593,14 @@ export function normalizeAppearance(input: Raw): DiagramAppearance {
         label: e.label,
         ...(MARKERS.includes(e.head) && e.head !== 'none' ? { head: e.head } : {}),
         ...(MARKERS.includes(e.tail) && e.tail !== 'none' ? { tail: e.tail } : {}),
+        ...(typeof e.color === 'string' && FAMILY_NAME.test(e.color) && e.color !== 'auto'
+          ? { color: e.color }
+          : {}),
+        ...(typeof e.color === 'string' && isShade(e.shade) ? { shade: e.shade } : {}),
       });
       continue;
     }
-    if (!e || typeof e.family !== 'string' || !/^[A-Za-z_][A-Za-z0-9_-]*$/.test(e.family))
+    if (!e || typeof e.family !== 'string' || !FAMILY_NAME.test(e.family))
       throw Error('Legend entries need a color family.');
     if (typeof e.label !== 'string') throw Error(`Legend ${e.family}: a label is required.`);
     if (e.shade !== undefined && !isShade(e.shade))

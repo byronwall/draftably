@@ -146,6 +146,8 @@ export interface LegendEntry {
   /** With `line`: the marks at its ends, as `head=` and `tail=` draw them on an edge. */
   head?: EndMarker;
   tail?: EndMarker;
+  /** With `line`: the family it draws in, as `color=` draws an edge; `shade` is its shade. */
+  color?: string;
   message?: MessageKind;
   /** An activation bar, which a sequence with `activations=on` adds a row for. */
   activation?: true;

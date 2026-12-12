@@ -583,6 +583,11 @@ export function translateEdit(input: EditInput): EditResult {
       e.message && !(e.message === 'reply' && e.replyTo) ? bare(e.message) : undefined,
     );
     setAttr(s, 'answers', e.replyTo ? bare(sid(e.replyTo)) : undefined);
+    // A new or pasted line keeps its color; an edit that leaves the color alone keeps the line's.
+    if (!old || old.color !== e.color || old.shade !== e.shade) {
+      setAttr(s, 'color', e.color ? bare(e.color) : undefined);
+      setAttr(s, 'shade', e.color && e.shade ? bare(String(e.shade)) : undefined);
+    }
     ports(after.layout.edges[e.id], s);
   };
   for (const e of after.graph.edges) {

@@ -10,6 +10,7 @@
  */
 import {
   ensureContrast,
+  NODE_SHADE,
   swatchFor,
   type LegendEntry,
   type ResolvedAppearance,
@@ -179,14 +180,26 @@ export function statusSwatch(
   };
 }
 
-/** A connection's color: its status hue, or quiet grey for an unchanged line in a diff. */
+/**
+ * The ink of a line drawn in a color family (`edge color=`, a colored `legend line`): the
+ * family's node shade, or `shade`, held to 4.5:1 on the canvas so its label reads as text.
+ */
+export const lineInk = (look: ResolvedAppearance, family: string, shade?: Shade) =>
+  ensureContrast(swatchFor(look, family, shade ?? NODE_SHADE).fill, look.canvas, 4.5);
+
+/**
+ * A connection's color: its status hue, or quiet grey for an unchanged line in a diff. Otherwise
+ * an emphasis state's ring or fade, then its own `color=`, then the theme's line color.
+ */
 export const edgeInk = (look: ResolvedAppearance, edge: DiagramEdge, diff: boolean) =>
   statusPaint(look, edge.status).stroke ??
   (edge.spot === 'ring'
     ? haloInk(look)
     : diff || edge.spot === 'dim'
       ? look.muted
-      : look.connection);
+      : edge.color
+        ? lineInk(look, edge.color, edge.shade)
+        : look.connection);
 
 /**
  * The document drawn in emphasis state `id`. Listed objects (a group with all its members) and

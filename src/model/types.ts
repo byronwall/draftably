@@ -112,6 +112,10 @@ export interface DiagramEdge {
   toRange?: string;
   /** Drawn from a table row's `-> table.column`; the source has no `edge` line for it. */
   inferred?: true;
+  /** `color=`: the family its line, ends and label draw in; the theme's line color when unset. */
+  color?: ColorKey;
+  /** `shade=` with `color=`: the shade of that family; 500 when unset. */
+  shade?: Shade;
 }
 
 export interface NodeLayout extends Rect {
