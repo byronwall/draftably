@@ -21,6 +21,7 @@ import { viewSummary } from '../dsl/views';
 import { embedSvgSource, isImageName, readImageSource } from '../model/embed';
 import { inlineSources } from '../dsl/inline-sources';
 import { cliRootName, readCodeFiles, readImageFiles } from '../server/code-files';
+import type { CodeFiles } from '../model/code-src';
 import { gitRoot } from '../server/file-session';
 import { deckSheetSvg, renderSlideSvg, renderSvg } from './svg';
 import { draw, FITS, type Fit, type Metrics } from './variants';
@@ -638,10 +639,10 @@ export async function main(argv: string[]): Promise<number> {
    * The source to embed in an exported image, unless `--no-source` is given, with each `src=`
    * code node's file inlined so the image opens again on its own.
    */
-  const embed = (source: string) =>
-    flag('--no-source') ? undefined : formatSource(inlineSources(source, codeFiles(file!, source)));
-  const withSource = (svg: string, source: string) => {
-    const kept = embed(source);
+  const embed = (source: string, files = codeFiles(file!, source)) =>
+    flag('--no-source') ? undefined : formatSource(inlineSources(source, files));
+  const withSource = (svg: string, source: string, files?: CodeFiles) => {
+    const kept = embed(source, files);
     return kept === undefined ? svg : embedSvgSource(svg, kept);
   };
   try {
@@ -841,10 +842,12 @@ export async function main(argv: string[]): Promise<number> {
         return 0;
       }
       case 'compare': {
-        const { merged, moved, reordered, unshown } = compareDetailed(
-          await read(file),
-          await read(rest[0]),
-        );
+        const first = await read(file);
+        const { merged, moved, reordered, unshown } = compareDetailed(first, await read(rest[0]));
+        // The merged source holds the second file's lines, which may come from a PDF or an image
+        // and name any path. Only the files the first file's own source names are read into the
+        // output, and only when it is a .draft on disk.
+        const mine = codeFiles(file!, first);
         const doc = projectScene(await compile(merged)),
           draw = async () => renderSvg(doc);
         const out = option(rest, '--write');
@@ -866,11 +869,11 @@ export async function main(argv: string[]): Promise<number> {
         // A picture leaves stderr behind, so panels carry the same list beside the older label.
         if (unshown.length && doc.appearance.compare)
           doc.appearance.compare.undrawn = unshown.join(', ');
-        if (await maybePng(draw, rest, embed(merged))) return 0;
+        if (await maybePng(draw, rest, embed(merged, mine))) return 0;
         if (out) {
           fs.writeFileSync(path.resolve(out), merged);
           console.log(`Wrote ${out}.`);
-        } else if (flag('--svg')) process.stdout.write(withSource(await draw(), merged));
+        } else if (flag('--svg')) process.stdout.write(withSource(await draw(), merged, mine));
         else process.stdout.write(merged);
         return 0;
       }
