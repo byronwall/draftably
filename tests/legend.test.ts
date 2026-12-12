@@ -268,7 +268,7 @@ legend line solid "Failure path" color=rose
     expect(svg).toContain('Failure path');
   });
 
-  it.fails('rings a timeline link as it rings a routed line (X14)', () => {
+  it('rings a timeline link as it rings a routed line (X14)', () => {
     const src =
       paintLine(paintLine(example('roadmap'), 'e1'), 'e4') +
       'state pin "Critical links" rest=plain e1 e4\n';

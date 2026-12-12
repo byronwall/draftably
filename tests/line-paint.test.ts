@@ -13,12 +13,10 @@ import { StaticScene } from '../src/components/scene/StaticScene';
 import { compile } from '../src/dsl/compile';
 import { projectScene, visibleRects } from '../src/dsl/project';
 import { resolveAppearance } from '../src/model/appearance';
-import { drawnSwatch } from '../src/model/colors';
 import { linePaints } from '../src/model/paint';
 import { computeRoutes } from '../src/model/routes';
 import { buildStaticScene } from '../src/model/static-scene';
 import { withState } from '../src/model/status';
-import { timelineColor } from '../src/model/timeline';
 import type { Diagram } from '../src/model/types';
 
 const dir = path.join(__dirname, '../examples');
@@ -54,14 +52,27 @@ function drawnInks(root: ParentNode, line: string, label: string) {
   return out;
 }
 
+/** A timeline link's drawn inks: its line and arrowhead strokes or fills, and its label. */
+const linkInks = (root: ParentNode, id: string) =>
+  [...root.querySelectorAll(`.timeline [data-id="${id}"]`)]
+    .flatMap(el => [el, ...el.querySelectorAll('*')])
+    .filter(el => ['line', 'path', 'text'].includes(el.tagName))
+    .map(el =>
+      el.tagName === 'text'
+        ? el.getAttribute('fill')
+        : (el.getAttribute('stroke') ?? el.getAttribute('fill')),
+    )
+    .filter((c): c is string => !!c && c !== 'transparent' && c !== 'none');
+
 function viewer(doc: Diagram) {
   const { vg, rects } = visibleRects(doc);
   const scene = buildStaticScene(doc, computeRoutes(doc, vg, rects, { previous: [] }).result);
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   const dispose = render(() => StaticScene({ scene, idPrefix: '' }), svg);
   const out = drawnInks(svg, '.edge-line', '.edge-label');
+  const root = svg.cloneNode(true) as Element;
   dispose();
-  return { inks: out, blocked: new Set(scene.routes.filter(r => r.blocked).map(r => r.id)) };
+  return { inks: out, root, blocked: new Set(scene.routes.filter(r => r.blocked).map(r => r.id)) };
 }
 
 it('draws every line in the paint linePaints decides, in the export and the viewer', async () => {
@@ -73,22 +84,22 @@ it('draws every line in the paint linePaints decides, in the export and the view
     const look = resolveAppearance(doc.appearance),
       paints = linePaints(doc, look),
       timeline = new Map(doc.layout.timelines?.flatMap(t => t.edges.map(id => [id, t])) ?? []),
-      exported = drawnInks(
-        new DOMParser().parseFromString(renderSvg(doc), 'image/svg+xml'),
-        '.edge-stroke',
-        'text',
-      ),
+      exportRoot = new DOMParser().parseFromString(renderSvg(doc), 'image/svg+xml'),
+      exported = drawnInks(exportRoot, '.edge-stroke', 'text'),
       solid = viewer(doc);
     for (const e of doc.graph.edges) {
       const ink = paints.get(e.id)!.ink,
         t = timeline.get(e.id);
       if (t) {
         links++;
-        const fill =
-          t.scope === 'root' ? look.canvas : drawnSwatch(doc, look, t.scope, 'group').fill;
-        for (const m of t.over.filter(m => m.id === e.id && m.ink !== 'canvas'))
-          if (timelineColor(look, m.ink, fill) !== ink)
-            differ.push(`${name} ${e.id} link: ${timelineColor(look, m.ink, fill)} != ${ink}`);
+        for (const [who, root] of [
+          ['export', exportRoot],
+          ['viewer', solid.root],
+        ] as const) {
+          const drawn = linkInks(root, e.id);
+          if (!drawn.length || drawn.some(x => x !== ink))
+            differ.push(`${name} ${e.id} link ${who}: ${drawn.join(' ')} != ${ink}`);
+        }
         continue;
       }
       if (solid.blocked.has(e.id) || !solid.inks.has(e.id)) continue;

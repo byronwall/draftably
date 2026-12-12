@@ -6,13 +6,12 @@
 import {
   contrast,
   ensureContrast,
-  isShade,
-  lineInk,
   mixColors,
   swatchFor,
   type ResolvedAppearance,
   type Shade,
 } from './appearance';
+import type { LinePaint } from './paint';
 import type { Rect } from './types';
 
 /** What a mark is painted with: a theme role, or a color family at a strong or soft step. */
@@ -23,9 +22,11 @@ export type TimelineInk =
   | 'rule'
   | 'shade'
   | 'canvas'
+  /** A link between rows: drawn in its line's paint (`linePaints`), through `paintedMarks`. */
+  | 'link'
   | { family: string; tone?: 'strong' | 'ink' | 'soft' | 'track' | 'tint' }
-  /** A link's own `color=`: the ink every colored line takes (`lineInk`). */
-  | { family: string; tone: 'line'; shade?: Shade };
+  /** A color already decided: what `paintedMarks` gives a link's marks. Never stored. */
+  | { paint: string };
 
 export type TimelineFont = 'name' | 'detail' | 'key' | 'band' | 'small' | 'label' | 'caps';
 
@@ -119,15 +120,15 @@ export function timelineFont(look: ResolvedAppearance, font: TimelineFont) {
  * - a progress track is the row's color faded 70% into the backdrop, and a period's wash 89%,
  *   so both stay visible on any fill without competing with the bars;
  * - `canvas` is the backdrop itself, so label backings and ring centers vanish into it.
- * A link's `line` tone is the exception: it is the line ink every colored line and its key row
- * draw in, measured on the canvas, so the link matches the key wherever the timeline sits.
+ * A link's marks come here already painted (`paintedMarks`): the paint is the line's own.
  */
 export function timelineColor(
   look: ResolvedAppearance,
   ink: TimelineInk,
   backdrop: string = look.canvas,
 ): string {
-  if (typeof ink === 'object' && ink.tone === 'line') return lineInk(look, ink.family, ink.shade);
+  if (ink === 'link') throw new Error('A timeline link draws in its paint: use paintedMarks.');
+  if (typeof ink === 'object' && 'paint' in ink) return ink.paint;
   if (typeof ink === 'object') {
     const tone = ink.tone ?? 'strong';
     const family = (shade: number) => {
@@ -176,14 +177,14 @@ const escText = (s: string) =>
   s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 const num = (v: unknown) => typeof v === 'number' && Number.isFinite(v);
-const INKS = ['text', 'muted', 'grid', 'rule', 'shade', 'canvas'];
+const INKS = ['text', 'muted', 'grid', 'rule', 'shade', 'canvas', 'link'];
 const FONTS = ['name', 'detail', 'key', 'band', 'small', 'label', 'caps'];
 
 /** Whether stored data is a mark this module draws, with safe values in every string field. */
 export function validMark(m: unknown): m is TimelineMark {
   if (!m || typeof m !== 'object') return false;
   const v = m as Record<string, unknown>,
-    ink = v.ink as { family?: unknown; tone?: unknown; shade?: unknown } | string;
+    ink = v.ink as { family?: unknown; tone?: unknown } | string;
   const inkOk =
     typeof ink === 'string'
       ? INKS.includes(ink)
@@ -191,9 +192,9 @@ export function validMark(m: unknown): m is TimelineMark {
         typeof ink === 'object' &&
         typeof ink.family === 'string' &&
         /^[\w-]+$/.test(ink.family) &&
+        Object.keys(ink).every(k => k === 'family' || k === 'tone') &&
         (ink.tone === undefined ||
-          ['strong', 'ink', 'soft', 'track', 'tint', 'line'].includes(ink.tone as string)) &&
-        (ink.shade === undefined || (ink.tone === 'line' && isShade(ink.shade)));
+          ['strong', 'ink', 'soft', 'track', 'tint'].includes(ink.tone as string));
   if (!inkOk || (v.id !== undefined && typeof v.id !== 'string')) return false;
   switch (v.k) {
     case 'line':
@@ -247,6 +248,10 @@ export function timelineOrigin(t: PlacedTimeline, scopeRect: Rect | undefined) {
   return scopeRect ? { x: scopeRect.x + t.dx, y: scopeRect.y + t.dy } : { x: t.x, y: t.y };
 }
 
+/** The marks with each link's marks in its line's paint, as `linePaints` decides it. */
+export const paintedMarks = (marks: TimelineMark[], paints: Map<string, LinePaint>) =>
+  marks.map(m => (m.ink === 'link' ? { ...m, ink: { paint: paints.get(m.id!)!.ink } } : m));
+
 /** One mark as SVG markup, for the string renderer. */
 export function markSvg(look: ResolvedAppearance, m: TimelineMark, backdrop?: string): string {
   let out = shapeSvg(look, m, backdrop);
@@ -291,13 +296,14 @@ export function timelineSvg(
   look: ResolvedAppearance,
   plan: TimelinePlan,
   rows: Array<{ id: string; rect: Rect }>,
+  paints: Map<string, LinePaint>,
   hit: (id: string, markup: string) => string = (_id, markup) => markup,
   backdrop?: string,
 ): string {
   return [
     '<g class="timeline">',
     ...plan.under.map(m => markSvg(look, m, backdrop)),
-    ...plan.over.map(m => markSvg(look, m, backdrop)),
+    ...paintedMarks(plan.over, paints).map(m => markSvg(look, m, backdrop)),
     ...rows.map(({ id, rect: r }) =>
       hit(
         id,

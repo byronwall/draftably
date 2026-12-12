@@ -202,7 +202,10 @@ node y "Y" from=2025-01-31 to=+1m`);
       m => m.k === 'line' && typeof m.ink === 'object' && m.w === 6 && m.y1 === m.y2,
     );
     expect(
-      bars.some(m => m.k === 'line' && typeof m.ink === 'object' && m.ink.tone === 'track'),
+      bars.some(
+        m =>
+          m.k === 'line' && typeof m.ink === 'object' && 'tone' in m.ink && m.ink.tone === 'track',
+      ),
     ).toBe(true);
     expect(plan.timelines![0].under.some(m => m.k === 'rect' && typeof m.ink === 'object')).toBe(
       true,

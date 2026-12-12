@@ -18,7 +18,6 @@ import {
 } from './appearance';
 import { descendants, styleOf } from './graph';
 import type { MessageKind } from './markers';
-import type { TimelineMark } from './timeline';
 import type { Diagram, DiagramEdge } from './types';
 
 export type Status = 'same' | 'added' | 'removed' | 'changed' | 'context';
@@ -230,23 +229,7 @@ export function withState(doc: Diagram, id: string): Diagram {
     });
     return { ...n, code: { ...n.code, ranges } };
   });
-  // A timeline draws its links itself: a faded link's colored marks take the quiet ink too.
-  const faded = new Set(edges.filter(e => e.spot === 'dim').map(e => e.id)),
-    mute = (m: TimelineMark): TimelineMark =>
-      m.id && faded.has(m.id) && typeof m.ink === 'object' && m.ink.tone === 'line'
-        ? { ...m, ink: 'muted' }
-        : m,
-    timelines = doc.layout.timelines?.map(t => ({
-      ...t,
-      under: t.under.map(mute),
-      over: t.over.map(mute),
-    }));
-  return {
-    ...doc,
-    styles,
-    graph: { ...doc.graph, nodes, edges },
-    layout: timelines ? { ...doc.layout, timelines } : doc.layout,
-  };
+  return { ...doc, styles, graph: { ...doc.graph, nodes, edges } };
 }
 
 /**

@@ -66,7 +66,7 @@ import {
 import { projectScene } from './project';
 import { arrangeMindmap, withMindmaps } from './mindmap';
 import { arrangeOrgchart, chartEdges, orgPlans, withOrgcharts } from './orgchart';
-import { isMarked, legendNotes, settleLegendShades } from './legend-notes';
+import { legendNotes, settleLegendShades } from './legend-notes';
 import {
   DslError,
   FITS,
@@ -4717,11 +4717,7 @@ function layoutPass(
    */
   function arrangeTimeline(scope: string, kids: ModelObject[], layout: ModelLayout) {
     const ids = new Set(kids.map(o => o.id)),
-      marked = isMarked(model),
-      // A diff draws change colors only, so a link's own color is left out.
-      links = model.edges
-        .filter(e => onChart.has(e.id) && ids.has(e.source) && ids.has(e.target))
-        .map(e => (marked && e.color ? { ...e, color: undefined, shade: undefined } : e));
+      links = model.edges.filter(e => onChart.has(e.id) && ids.has(e.source) && ids.has(e.target));
     const { plan, rects, drawn } = layoutTimeline(
       kids,
       (m.dissolvedGroups ?? []).filter(g => g.parent === scope),

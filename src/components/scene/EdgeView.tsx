@@ -34,7 +34,7 @@ function sharedSurfaces(doc: Diagram) {
 
 const paintMemos = new WeakMap<Diagram, Accessor<Map<string, LinePaint>>>();
 /** One `linePaints` per document, shared by every edge, kept as `sharedSurfaces` is. */
-function sharedPaints(doc: Diagram) {
+export function sharedPaints(doc: Diagram) {
   let memo = paintMemos.get(doc);
   if (!memo)
     paintMemos.set(

@@ -500,6 +500,7 @@ function sceneMarkup(
           const r = rects.get(id);
           return r && r.w > 1 ? [{ id, rect: { ...r, x: r.x - o.x, y: r.y - o.y } }] : [];
         }),
+        paints,
         // A row or band with href= links from its whole area, as a box links from its shape.
         (id, markup) =>
           linked(

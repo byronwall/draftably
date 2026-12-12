@@ -948,16 +948,14 @@ export function layoutTimeline(
       ink: TimelineInk;
       tries: Array<{ x: number; y: number; anchor: 'start' | 'end' }>;
     }> = [];
-  // A link draws in its own `color=`, as every colored line does, or in the theme's quiet ink.
-  const inkOf = (e: ModelEdge): TimelineInk =>
-    e.color ? { family: e.color, tone: 'line', ...(e.shade ? { shade: e.shade } : {}) } : 'muted';
+  // A link draws in its line's paint, decided for every line at once (`linePaints`).
+  const ink: TimelineInk = 'link';
   // Every mark of a link, its label too, carries the link's id, so a renderer can tag it.
   const tag = (from: number, id: string) => {
     for (let i = from; i < over.length; i++) over[i].id = id;
   };
   for (const e of links) {
-    const start = over.length,
-      ink = inkOf(e);
+    const start = over.length;
     const a = anchors.get(e.source),
       b = anchors.get(e.target);
     // A line to itself is routed. Across panels the elbow still runs from one row's end (on its
