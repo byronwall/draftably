@@ -44,6 +44,19 @@ export async function readBody(req: Request, max = MAX_BODY, keepBom = false) {
   return new TextDecoder('utf-8', { ignoreBOM: keepBom }).decode(bytes);
 }
 
+/**
+ * The fields of a form this site posts (they are all URL-encoded), read under the same byte limit
+ * as every other body. A body over it is answered as a plain 413 for the caller to return.
+ */
+export async function readForm(req: Request): Promise<URLSearchParams | Response> {
+  try {
+    return new URLSearchParams(await readBody(req));
+  } catch (e) {
+    if (e instanceof ApiError) return new Response(e.message, { status: e.status });
+    throw e;
+  }
+}
+
 /** The body as JSON, any shape (an MCP batch is an array). */
 export async function readJson(req: Request): Promise<unknown> {
   const text = await readBody(req);

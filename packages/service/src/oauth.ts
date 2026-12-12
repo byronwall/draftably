@@ -19,6 +19,7 @@ import { ApiError, errorJson } from './api';
 import type { ShareEnv } from './share';
 import type { ReportEnv } from './reports';
 import type { Payer } from './render';
+import { readForm } from './request';
 import { note, noteError } from './obs';
 
 export interface OAuthEnv {
@@ -215,7 +216,8 @@ export async function handleAuthorize(req: Request, env: AuthEnv & OAuthEnv, url
     return new Response('This form must be sent from this site.', { status: 403 });
   const account = await sessionAccount(req, env.DB);
   if (!account) return problem('Signed out', 'Your session ended. Start again from the app.');
-  const form = await req.formData();
+  const form = await readForm(req);
+  if (form instanceof Response) return form;
   const handle = String(form.get('handle') ?? '');
   // The page named one account; a sign-in in another tab since then must not swap in another.
   if (form.get('account') !== account.id)
