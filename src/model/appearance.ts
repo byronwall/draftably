@@ -783,6 +783,18 @@ export function swatchFor(
 }
 
 /**
+ * The ink of a line drawn in a color family (`edge color=`, a colored `legend line`, a timeline
+ * link): the family's node shade, or `shade`, held to 4.5:1 on `backdrop` so its label reads as
+ * text. Every renderer takes a colored line's ink from here, so they all agree.
+ */
+export const lineInk = (
+  look: ResolvedAppearance,
+  family: string,
+  shade?: Shade,
+  backdrop: string = look.canvas,
+) => ensureContrast(swatchFor(look, family, shade ?? NODE_SHADE).fill, backdrop, 4.5);
+
+/**
  * The quiet panel behind notes and a sequence diagram: slate 50 in light themes, and the theme's
  * own group surface in dark ones, so the theme's text ink reads on it.
  */

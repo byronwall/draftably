@@ -945,15 +945,19 @@ export function layoutTimeline(
     pending: Array<{
       id: string;
       label: string;
+      ink: TimelineInk;
       tries: Array<{ x: number; y: number; anchor: 'start' | 'end' }>;
     }> = [];
-  const ink: TimelineInk = 'muted';
+  // A link draws in its own `color=`, as every colored line does, or in the theme's quiet ink.
+  const inkOf = (e: ModelEdge): TimelineInk =>
+    e.color ? { family: e.color, tone: 'line', ...(e.shade ? { shade: e.shade } : {}) } : 'muted';
   // Every mark of a link, its label too, carries the link's id, so a renderer can tag it.
   const tag = (from: number, id: string) => {
     for (let i = from; i < over.length; i++) over[i].id = id;
   };
   for (const e of links) {
-    const start = over.length;
+    const start = over.length,
+      ink = inkOf(e);
     const a = anchors.get(e.source),
       b = anchors.get(e.target);
     // A line to itself is routed. Across panels the elbow still runs from one row's end (on its
@@ -986,6 +990,7 @@ export function layoutTimeline(
         pending.push({
           id: e.id,
           label: e.label,
+          ink,
           tries: [
             { x: x0 + 6, y: mid, anchor: 'start' },
             { x: x0 - 6, y: mid, anchor: 'end' },
@@ -1019,6 +1024,7 @@ export function layoutTimeline(
       pending.push({
         id: e.id,
         label: e.label,
+        ink,
         tries: [
           { x: x0 + right * 10, y: b.y - 10, anchor: side },
           { x: x0 + right * 6, y: mid, anchor: side },
@@ -1061,7 +1067,7 @@ export function layoutTimeline(
     if (linkGeo[p.id]) linkGeo[p.id].label = boxOf(pick);
     right = Math.max(right, boxOf(pick).x + boxOf(pick).w);
     const start = over.length;
-    text(pick.x, pick.y, p.label, ink, 'small', pick.anchor, 220, true);
+    text(pick.x, pick.y, p.label, p.ink, 'small', pick.anchor, 220, true);
     tag(start, p.id);
   }
 

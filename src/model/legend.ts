@@ -1,5 +1,11 @@
 /** The color key drawn under an exported diagram, shared by `inspect --svg` and the editor's export. */
-import { NODE_SHADE, swatchFor, type LegendEntry, type ResolvedAppearance } from './appearance';
+import {
+  lineInk,
+  NODE_SHADE,
+  swatchFor,
+  type LegendEntry,
+  type ResolvedAppearance,
+} from './appearance';
 import { measureText } from './fonts';
 import {
   headOf,
@@ -10,14 +16,7 @@ import {
   type EndMarker,
 } from './markers';
 import { iconAt, type IconData } from './iconify';
-import {
-  lineInk,
-  MARKER,
-  statusLabel,
-  statusPaint,
-  statusSwatch,
-  type StatusCount,
-} from './status';
+import { MARKER, statusLabel, statusPaint, statusSwatch, type StatusCount } from './status';
 
 const esc = (s: string) =>
   s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');

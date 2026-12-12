@@ -41,6 +41,12 @@ function kindNotes(m: Model): Diagnostic[] {
 /** Neutrals frame things, so they need no row. */
 const NEUTRALS = new Set(['slate', 'stone']);
 
+/** Whether a file is a diff, which draws change colors only: any change mark, or a `compare` line. */
+export const isMarked = (m: Model) =>
+  !!m.appearance.compare ||
+  m.objects.some(o => o.status || o.code?.ranges?.some(r => r.status)) ||
+  m.edges.some(e => e.status);
+
 /**
  * A key explains the whole drawing or misleads: warn when it names some colors and not others, and
  * note when dashed and solid lines both appear with no `legend line` row to say how they differ. A
@@ -48,11 +54,7 @@ const NEUTRALS = new Set(['slate', 'stone']);
  * ignored there, which it says. A diff is a file with any change mark or a `compare` line, as `isDiff` draws it.
  */
 function gapNotes(m: Model): Diagnostic[] {
-  if (
-    m.appearance.compare ||
-    m.objects.some(o => o.status || o.code?.ranges?.some(r => r.status)) ||
-    m.edges.some(e => e.status)
-  ) {
+  if (isMarked(m)) {
     const colored = m.edges.filter(e => e.color);
     return colored.length
       ? [

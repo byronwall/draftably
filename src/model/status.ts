@@ -10,7 +10,7 @@
  */
 import {
   ensureContrast,
-  NODE_SHADE,
+  lineInk,
   swatchFor,
   type LegendEntry,
   type ResolvedAppearance,
@@ -179,13 +179,6 @@ export function statusSwatch(
     ink: swatchFor(look, hue, look.dark ? 100 : 900).fill,
   };
 }
-
-/**
- * The ink of a line drawn in a color family (`edge color=`, a colored `legend line`): the
- * family's node shade, or `shade`, held to 4.5:1 on the canvas so its label reads as text.
- */
-export const lineInk = (look: ResolvedAppearance, family: string, shade?: Shade) =>
-  ensureContrast(swatchFor(look, family, shade ?? NODE_SHADE).fill, look.canvas, 4.5);
 
 /**
  * A connection's color: its status hue, or quiet grey for an unchanged line in a diff. Otherwise

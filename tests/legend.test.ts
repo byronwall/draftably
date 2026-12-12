@@ -5,9 +5,8 @@ import { checkSource } from '../src/dsl/compile';
 import { legendNotes } from '../src/dsl/legend-notes';
 import { projectScene } from '../src/dsl/project';
 import { DslError, formatSource, parseModel } from '../src/dsl/syntax';
-import { resolveAppearance } from '../src/model/appearance';
+import { lineInk, resolveAppearance } from '../src/model/appearance';
 import { normalize } from '../src/model/document';
-import { lineInk } from '../src/model/status';
 
 const SOURCE = `diagram "Keyed" version=1
 theme-color brand shade=500 fill="#405D48" stroke="#2F4535" ink="#FFFFFF"

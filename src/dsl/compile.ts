@@ -66,7 +66,7 @@ import {
 import { projectScene } from './project';
 import { arrangeMindmap, withMindmaps } from './mindmap';
 import { arrangeOrgchart, chartEdges, orgPlans, withOrgcharts } from './orgchart';
-import { legendNotes, settleLegendShades } from './legend-notes';
+import { isMarked, legendNotes, settleLegendShades } from './legend-notes';
 import {
   DslError,
   FITS,
@@ -4717,7 +4717,11 @@ function layoutPass(
    */
   function arrangeTimeline(scope: string, kids: ModelObject[], layout: ModelLayout) {
     const ids = new Set(kids.map(o => o.id)),
-      links = model.edges.filter(e => onChart.has(e.id) && ids.has(e.source) && ids.has(e.target));
+      marked = isMarked(model),
+      // A diff draws change colors only, so a link's own color is left out.
+      links = model.edges
+        .filter(e => onChart.has(e.id) && ids.has(e.source) && ids.has(e.target))
+        .map(e => (marked && e.color ? { ...e, color: undefined, shade: undefined } : e));
     const { plan, rects, drawn } = layoutTimeline(
       kids,
       (m.dissolvedGroups ?? []).filter(g => g.parent === scope),
@@ -5062,9 +5066,10 @@ function layoutPass(
   }
   for (const o of objects) if (o.code) diagnostics.push(...codeNotes(o, m, look));
   settleLegendShades(m);
+  // The key and the palette count every line drawn, a timeline's own links too.
   diagnostics.push(
-    ...paletteNotes(m),
-    ...legendNotes(m),
+    ...paletteNotes(model),
+    ...legendNotes(model),
     ...orderNotes(m),
     ...packNotes(m, objects),
   );

@@ -6,6 +6,8 @@
 import {
   contrast,
   ensureContrast,
+  isShade,
+  lineInk,
   mixColors,
   swatchFor,
   type ResolvedAppearance,
@@ -21,7 +23,9 @@ export type TimelineInk =
   | 'rule'
   | 'shade'
   | 'canvas'
-  | { family: string; tone?: 'strong' | 'ink' | 'soft' | 'track' | 'tint' };
+  | { family: string; tone?: 'strong' | 'ink' | 'soft' | 'track' | 'tint' }
+  /** A link's own `color=`: the ink every colored line takes (`lineInk`). */
+  | { family: string; tone: 'line'; shade?: Shade };
 
 export type TimelineFont = 'name' | 'detail' | 'key' | 'band' | 'small' | 'label' | 'caps';
 
@@ -121,6 +125,8 @@ export function timelineColor(
   ink: TimelineInk,
   backdrop: string = look.canvas,
 ): string {
+  if (typeof ink === 'object' && ink.tone === 'line')
+    return lineInk(look, ink.family, ink.shade, backdrop);
   if (typeof ink === 'object') {
     const tone = ink.tone ?? 'strong';
     const family = (shade: number) => {
@@ -176,7 +182,7 @@ const FONTS = ['name', 'detail', 'key', 'band', 'small', 'label', 'caps'];
 export function validMark(m: unknown): m is TimelineMark {
   if (!m || typeof m !== 'object') return false;
   const v = m as Record<string, unknown>,
-    ink = v.ink as { family?: unknown; tone?: unknown } | string;
+    ink = v.ink as { family?: unknown; tone?: unknown; shade?: unknown } | string;
   const inkOk =
     typeof ink === 'string'
       ? INKS.includes(ink)
@@ -185,7 +191,8 @@ export function validMark(m: unknown): m is TimelineMark {
         typeof ink.family === 'string' &&
         /^[\w-]+$/.test(ink.family) &&
         (ink.tone === undefined ||
-          ['strong', 'ink', 'soft', 'track', 'tint'].includes(ink.tone as string));
+          ['strong', 'ink', 'soft', 'track', 'tint', 'line'].includes(ink.tone as string)) &&
+        (ink.shade === undefined || (ink.tone === 'line' && isShade(ink.shade)));
   if (!inkOk || (v.id !== undefined && typeof v.id !== 'string')) return false;
   switch (v.k) {
     case 'line':
