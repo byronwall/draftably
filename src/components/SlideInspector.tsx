@@ -12,6 +12,7 @@ import {
 import type { Block, Slide } from '../dsl/slides';
 import { readSource, type Statement } from '../dsl/syntax';
 import { Field, fieldKeys, SelectField } from './controls';
+import { blockPick } from './canvas/SlidePage';
 import { useDiagramSession } from './session-context';
 
 const KINDS: Record<Block['kind'], string> = {
@@ -102,7 +103,7 @@ export function SlideInspector() {
     const id = s.slideBlock() ?? '';
     if (id.startsWith('slide:')) return { slide: slides().find(x => `slide:${x.id}` === id) };
     for (const slide of slides()) {
-      const block = slide.blocks.find(b => b.id === id);
+      const block = slide.blocks.find(b => blockPick(slide, b) === id);
       if (block) return { slide, block };
     }
     return {};
@@ -216,7 +217,7 @@ function SlideSettings(props: { slide: Slide; panel: boolean }) {
                   type="button"
                   class="slide-block-row"
                   disabled={b.kind === 'diagram'}
-                  onClick={() => s.setSlideBlock(b.id)}
+                  onClick={() => s.setSlideBlock(blockPick(slide(), b))}
                 >
                   <span>{KINDS[b.kind]}</span>
                   <small>{b.id}</small>

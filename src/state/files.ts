@@ -295,9 +295,10 @@ export function exportSvg(look = exportLook(), onlySelection = false): string {
   // A comparison draws each version as its own panel, which the canvas does not show.
   const source = exportSource(look),
     carry = (svg: string) => (source === undefined ? svg : embedSvgSource(svg, source));
-  // A deck exports the page on screen, at its step, as `draftably inspect file#slide` draws it.
+  // A deck exports the page on screen, at its step, as `draftably inspect file#slide` draws it;
+  // a selection on a slide exports as on any diagram.
   const page = activeSession().deckPage();
-  if (page) {
+  if (page && !onlySelection) {
     const step = activeSession().slideStep();
     return (
       '<?xml version="1.0" encoding="UTF-8"?>\n' +

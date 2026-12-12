@@ -42,6 +42,7 @@ function Choice<T extends string | number>(props: {
   value: T;
   options: [T, string, string?][];
   onChange: (value: T) => void;
+  disabled?: boolean;
 }) {
   return (
     <div class="segmented" role="group" aria-label={props.label}>
@@ -51,6 +52,7 @@ function Choice<T extends string | number>(props: {
             type="button"
             {...(hint ? tip(text, undefined, hint) : {})}
             aria-pressed={props.value === id}
+            disabled={props.disabled}
             onClick={() => props.onChange(id)}
           >
             {text}
@@ -72,6 +74,8 @@ export function ExportDialog() {
   const [error, setError] = createSignal('');
   const picked = s.selection().size;
   const [onlySelection, setOnlySelection] = createSignal(picked > 0);
+  // A whole slide draws as the CLI draws it: its own page color, and no diagram heading.
+  const slide = () => !!s.deckPage() && !onlySelection();
   const pdf = pdfState();
 
   /** The SVG the chosen look produces, for the preview and its size. */
@@ -191,13 +195,14 @@ export function ExportDialog() {
                 ['none', 'Transparent'],
               ]}
               onChange={v => setExportLook({ transparent: v === 'none' })}
+              disabled={slide()}
             />
             <div class="export-checks">
               <label>
                 <input
                   type="checkbox"
                   checked={exportLook().heading}
-                  disabled={onlySelection()}
+                  disabled={onlySelection() || slide()}
                   onChange={e => setExportLook({ heading: e.currentTarget.checked })}
                 />
                 Title, subtitle and key

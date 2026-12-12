@@ -8,6 +8,13 @@ import { useDiagramSession } from '../session-context';
  * of it. Both come from `slideSvg`, so the page is the one `draftably inspect` draws. A page with
  * no diagram, such as a poster's, draws whole under.
  */
+/**
+ * The pick for a block: its slide or panel and its id. Two panels of a page can use one block id,
+ * and an id holds no space.
+ */
+export const blockPick = (slide: { id: string }, block: { id: string }) =>
+  `${slide.id} ${block.id}`;
+
 export function SlidePage(props: { part: Exclude<SlidePart, 'whole'> }) {
   const s = useDiagramSession();
   const markup = createMemo(() => {
@@ -68,7 +75,7 @@ function BlockHits() {
         : []),
       ...x.blocks
         .filter(b => b.kind !== 'diagram')
-        .map(b => ({ id: b.id, x: b.x, y: b.y, w: b.w, h: b.h })),
+        .map(b => ({ id: blockPick(x.slide, b), x: b.x, y: b.y, w: b.w, h: b.h })),
     ]);
   });
   return (
