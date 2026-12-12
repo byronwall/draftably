@@ -346,6 +346,8 @@ function labelSpots(
       y0: Math.min(...route.map(p => p.y)),
       y1: Math.max(...route.map(p => p.y)),
     }));
+  // The lines `cost` tests: all of them, or only those near the segment being tried.
+  let local = lines;
   // The text itself, inside the label's padding: 8px each side, its lines of the annotation type.
   const ink =
     look.annotation.size +
@@ -370,7 +372,7 @@ function labelSpots(
       y0 = Math.min(near.y, halo.y),
       y1 = Math.max(near.y + near.h, halo.y + halo.h);
     let c = 0;
-    for (const { route, shared, ...b } of lines) {
+    for (const { route, shared, ...b } of local) {
       if (b.x1 <= x0 || b.x0 >= x1 || b.y1 <= y0 || b.y0 >= y1) continue;
       const hits = (q: Rect) => route.some((s, i) => i && segmentHits(route[i - 1], s, q));
       if (clearText && hits(halo)) return Infinity;
@@ -454,6 +456,20 @@ function labelSpots(
   };
   // A spot costs two steps, and one more per 16 boxes and lines it is tested against.
   const step = 2 + ((lines.length + obstacles.length) >> 4);
+  // The lines near one segment's spots (#830): every box `cost` tests a spot against lies within
+  // `reach` of it, so a line whose own box misses the segment's spots, grown by that, costs none
+  // of them. Testing only these gives the same costs with far fewer lines.
+  const reach = Math.max(LINE_CLEARANCE, HALO_WIDTH / 2) + 1,
+    nearOf = (a: Point, b: Point, offsets: number[], flat: boolean) => {
+      const far = Math.max(0, ...offsets.map(Math.abs)),
+        dx = w / 2 + reach + (flat ? 0 : far),
+        dy = h / 2 + reach + (flat ? far : 0),
+        x0 = Math.min(a.x, b.x) - dx,
+        x1 = Math.max(a.x, b.x) + dx,
+        y0 = Math.min(a.y, b.y) - dy,
+        y1 = Math.max(a.y, b.y) + dy;
+      return lines.filter(l => l.x1 > x0 && l.x0 < x1 && l.y1 > y0 && l.y0 < y1);
+    };
   segs: for (let i = 1; i < points.length; i++) {
     const a = points[i - 1],
       b = points[i],
@@ -473,6 +489,7 @@ function labelSpots(
         ? [0, -(h / 2 + 4), h / 2 + 4, ...clear, ...(shift > 8 ? [-shift, shift] : [])]
         : [0, -(h - 4), h - 4, ...beside(a, b), ...(avoid.dashed ? [-(w / 2 + 6), w / 2 + 6] : [])],
       steps = Math.max(2, Math.ceil(len / 6));
+    local = nearOf(a, b, offsets, flat);
     // An odd number of steps skips the exact center. In a narrow gap that can
     // be the only spot with enough clearance from both endpoint boxes.
     for (let k = 0; k <= steps + (steps % 2); k++) {
@@ -496,6 +513,7 @@ function labelSpots(
       }
     }
   }
+  local = lines;
   // The fallback (`shiftedLabel`) costs its spots the same way, corners included.
   return { w, h, spots, cost: (p: Point) => cost(p) + corners(p) };
 }
