@@ -244,11 +244,17 @@ export function markSvg(look: ResolvedAppearance, m: TimelineMark, backdrop?: st
   let out = shapeSvg(look, m, backdrop);
   if (m.id && (m.k === 'line' || (m.k === 'path' && m.stroke)))
     out = out.replace(/\/>$/, ' class="edge-stroke"/>');
-  return m.id ? `<g data-id="${escText(m.id)}">${out}</g>` : out;
+  // A link may share its id with a row, so the viewer tells them apart by `data-kind`.
+  return m.id ? `<g data-id="${escText(m.id)}" data-kind="edge">${out}</g>` : out;
 }
 
-function shapeSvg(look: ResolvedAppearance, m: TimelineMark, backdrop?: string): string {
-  const c = timelineColor(look, m.ink, backdrop);
+function shapeSvg(
+  look: ResolvedAppearance,
+  m: TimelineMark,
+  backdrop?: string,
+  paint?: string,
+): string {
+  const c = paint ?? timelineColor(look, m.ink, backdrop);
   switch (m.k) {
     case 'line':
       return `<line x1="${m.x1}" y1="${m.y1}" x2="${m.x2}" y2="${m.y2}" stroke="${c}" stroke-width="${m.w}"${m.dash ? ` stroke-dasharray="${m.dash}"` : ''}${m.round ? ' stroke-linecap="round"' : ''}/>`;
@@ -268,8 +274,10 @@ function shapeSvg(look: ResolvedAppearance, m: TimelineMark, backdrop?: string):
 }
 
 /**
- * The whole timeline as SVG, with a transparent hit area over each row last, so a click anywhere
- * on a row (its title, its bar) reaches that row. `hit` wraps each area, for example in a link.
+ * The whole timeline as SVG, with a transparent hit area over each row, so a click anywhere on a
+ * row (its title, its bar) reaches that row. `hit` wraps each area, for example in a link. The
+ * line and arrowhead of a link between rows get a transparent copy above them, the line a wider
+ * one, so a click on the link reaches the link and not the row it crosses.
  */
 export function timelineSvg(
   look: ResolvedAppearance,
@@ -288,6 +296,17 @@ export function timelineSvg(
         `<rect data-id="${escText(id)}" x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" fill="transparent"/>`,
       ),
     ),
+    ...plan.over.flatMap(m => {
+      if (!m.id) return [];
+      const at = `data-id="${escText(m.id)}" data-kind="edge"`,
+        stroke = 'fill="none" stroke="transparent" stroke-width="10"';
+      if (m.k === 'line')
+        return [`<line ${at} x1="${m.x1}" y1="${m.y1}" x2="${m.x2}" y2="${m.y2}" ${stroke}/>`];
+      if (m.k === 'path' && m.stroke) return [`<path ${at} d="${m.d}" ${stroke}/>`];
+      // A label is left out: a second copy of its text would read twice in the SVG.
+      if (m.k === 'text') return [];
+      return [`<g ${at}>${shapeSvg(look, m, backdrop, 'transparent')}</g>`];
+    }),
     '</g>',
   ].join('\n');
 }
