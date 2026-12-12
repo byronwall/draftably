@@ -12,7 +12,8 @@ import {
   tailOf,
   type EndMarker,
 } from '../../model/markers';
-import { edgeInk, isDiff, statusPaint } from '../../model/status';
+import { isDiff, statusPaint } from '../../model/status';
+import { linePaints, type LinePaint } from '../../model/paint';
 import { haloPieces, surfaces } from '../../model/surface';
 import type { Diagram } from '../../model/types';
 
@@ -30,6 +31,23 @@ function sharedSurfaces(doc: Diagram) {
     );
   return memo;
 }
+
+const paintMemos = new WeakMap<Diagram, Accessor<Map<string, LinePaint>>>();
+/** One `linePaints` per document, shared by every edge, kept as `sharedSurfaces` is. */
+function sharedPaints(doc: Diagram) {
+  let memo = paintMemos.get(doc);
+  if (!memo)
+    paintMemos.set(
+      doc,
+      (memo = createRoot(() =>
+        createMemo(() => linePaints(doc, resolveAppearance(doc.appearance))),
+      )),
+    );
+  return memo;
+}
+
+/** The ink `linePaints` decides for edge `id`. */
+const lineInkOf = (doc: Diagram, id: string) => sharedPaints(doc)().get(id)!.ink;
 
 export interface EdgeViewProps {
   doc: Diagram;
@@ -90,7 +108,7 @@ export function EdgeView(props: EdgeViewProps) {
       ? swatchFor(look(), 'red', 600).fill
       : edge().emphasis && !edge().dashed && !isDiff(props.doc)
         ? swatchFor(look(), 'primary', 700).fill
-        : edgeInk(look(), edge(), isDiff(props.doc));
+        : lineInkOf(props.doc, props.route.id);
   /** A sequence message's label wraps and is set a step larger. */
   const message = () => props.doc.layout.edges[props.route.id]?.row !== undefined;
   const labelType = () => edgeLabelType(look(), message());
@@ -268,7 +286,7 @@ export function CrossingView(props: { doc: Diagram; route: DrawnRoute; selected?
   const edge = () => findEdge(props.doc, props.route.id)!;
   const look = () => resolveAppearance(props.doc.appearance);
   const paint = () => statusPaint(look(), edge().status);
-  const ink = () => (props.selected ? 'var(--accent)' : edgeInk(look(), edge(), isDiff(props.doc)));
+  const ink = () => (props.selected ? 'var(--accent)' : lineInkOf(props.doc, props.route.id));
   return (
     <Show when={props.route.cross}>
       {cross => (

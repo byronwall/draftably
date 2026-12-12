@@ -10,7 +10,6 @@
  */
 import {
   ensureContrast,
-  lineInk,
   swatchFor,
   type LegendEntry,
   type ResolvedAppearance,
@@ -180,20 +179,6 @@ export function statusSwatch(
     ink: swatchFor(look, hue, look.dark ? 100 : 900).fill,
   };
 }
-
-/**
- * A connection's color: its status hue, or quiet grey for an unchanged line in a diff. Otherwise
- * an emphasis state's ring or fade, then its own `color=`, then the theme's line color.
- */
-export const edgeInk = (look: ResolvedAppearance, edge: DiagramEdge, diff: boolean) =>
-  statusPaint(look, edge.status).stroke ??
-  (edge.spot === 'ring'
-    ? haloInk(look)
-    : diff || edge.spot === 'dim'
-      ? look.muted
-      : edge.color
-        ? lineInk(look, edge.color, edge.shade)
-        : look.connection);
 
 /**
  * The document drawn in emphasis state `id`. Listed objects (a group with all its members) and

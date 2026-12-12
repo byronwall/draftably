@@ -15,6 +15,7 @@ import { measureText } from '../model/fonts';
 import { diagramFrame, type DiagramFrame } from '../model/frame';
 import { headingMarkup } from '../model/heading';
 import { legendMarkup, markerMarkup } from '../model/legend';
+import { linePaints } from '../model/paint';
 import { footnoteMarkup } from '../model/footnote';
 import { noteMarkup, placeNotes } from '../model/note';
 import { detailInk, drawnSwatch, participantAccent } from '../model/colors';
@@ -69,10 +70,8 @@ import { computeRoutes, HALO_WIDTH } from '../model/routes';
 import {
   drawnLegend,
   sequenceDescription,
-  edgeInk,
   HALO_GAP,
   haloInk,
-  isDiff,
   MARKER,
   statusPaint,
   usedStatuses,
@@ -403,7 +402,7 @@ function sceneMarkup(
   const kept = new Set(doc.graph.edges.map(e => e.id)),
     routes = shared ? shared.filter(r => kept.has(r.id)) : routesOf(doc);
   const out = new SvgChunks(opts.maxOutputBytes),
-    diff = isDiff(doc);
+    paints = linePaints(doc, look);
   // Timeline rows draw as the timeline's marks, not as boxes.
   const timelines = shownTimelines(doc),
     onTimeline = new Set(timelines.flatMap(t => t.ids));
@@ -530,7 +529,7 @@ function sceneMarkup(
   for (const route of routes) {
     const edge = doc.graph.edges.find(e => e.id === route.id)!,
       p = statusPaint(look, edge.status, edge.spot),
-      ink = route.blocked ? blockedInk(look) : edgeInk(look, edge, diff),
+      ink = route.blocked ? blockedInk(look) : paints.get(edge.id)!.ink,
       dash = p.dash ?? (edge.dashed || route.blocked ? '5 5' : ''),
       head = headOf(edge),
       tail = tailOf(edge);
@@ -643,7 +642,7 @@ function sceneMarkup(
     if (!route.cross) continue;
     const edge = doc.graph.edges.find(e => e.id === route.id)!,
       p = statusPaint(look, edge.status),
-      ink = edgeInk(look, edge, diff),
+      ink = paints.get(edge.id)!.ink,
       [a, b] = route.cross;
     out.push(
       `<g${fade(p)}>`,
@@ -678,11 +677,14 @@ function markersFor(
   prefix = '',
   blocked: ReadonlySet<string> = new Set(),
 ) {
-  const inkOf = (e: Diagram['graph']['edges'][number], d: Diagram) =>
-    blocked.has(e.id) ? blockedInk(look) : edgeInk(look, e, isDiff(d));
-  const inks = [
-    ...new Set([look.connection, ...docs.flatMap(d => d.graph.edges.map(e => inkOf(e, d)))]),
-  ];
+  // Each drawn line with its ink, as linePaints decides it.
+  const lines = docs.flatMap(d => {
+    const paints = linePaints(d, look);
+    return d.graph.edges.map(
+      e => [e, blocked.has(e.id) ? blockedInk(look) : paints.get(e.id)!.ink] as const,
+    );
+  });
+  const inks = [...new Set([look.connection, ...lines.map(([, ink]) => ink)])];
   const marker: MarkerRef = (kind, ink, tail = false) => {
     const i = inks.indexOf(ink);
     return `${prefix}${kind}${i ? `-${i}` : ''}${tail ? '-tail' : ''}`;
@@ -704,12 +706,10 @@ function markersFor(
     );
   };
   for (const ink of inks) add('arrow', ink);
-  for (const d of docs)
-    for (const e of d.graph.edges) {
-      const ink = inkOf(e, d);
-      add(headOf(e), ink);
-      add(tailOf(e), ink, true);
-    }
+  for (const [e, ink] of lines) {
+    add(headOf(e), ink);
+    add(tailOf(e), ink, true);
+  }
   return { defs: [...defs.values()].join(''), marker };
 }
 
