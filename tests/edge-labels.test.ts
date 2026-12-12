@@ -85,11 +85,36 @@ describe('edge label leaders', () => {
         { x: 74.25, y: -40 },
         { x: 74.25, y: 40 },
       ],
-      label = { x: 46, y: 3.1, w: 30, h: 20 };
-    expect(labelLeader(label, own, markerRects(other, { head: kind }), [other])).toBeUndefined();
+      label = { x: 46, y: 3.1, w: 30, h: 20 },
+      marks = markerRects(other, { head: kind }),
+      leader = labelLeader(label, own, marks, [other]);
+    // The nearest point is beside the marker; the leader attaches further along, clear of it.
+    expect(leader).toBeDefined();
+    for (const p of leader!.points)
+      for (const m of marks)
+        expect(p.x > m.x && p.x < m.x + m.w && p.y > m.y && p.y < m.y + m.h).toBe(false);
+  });
+  it('attaches further along when a shape blocks the nearest point (#878)', () => {
+    // A solid branch whose nearest attachment crowds an arrowhead: a point further along is clear.
+    const leader = labelLeader(label, route, [{ x: 45, y: 10, w: 10, h: 10 }], []);
+    expect(leader).toBeDefined();
+    expect(Math.abs(leader!.points[0].x - 50)).toBeGreaterThanOrEqual(5);
+  });
+  it('attaches to the middle of a painted dash on a dashed line with a bend (#878)', () => {
+    // Down 50, then right 100, with a 6px rounded corner and 5 5 dashes. The dashes on the level
+    // segment start where the corner's curve ends, 44 + 6 * 1.6232 along the line.
+    const bent = [
+        { x: 0, y: -50 },
+        { x: 0, y: 0 },
+        { x: 100, y: 0 },
+      ],
+      leader = labelLeader(label, bent, [], [], '5 5', 6);
+    expect(leader).toBeDefined();
+    const along = 44 + 6 * 1.6232 + (leader!.points[0].x - 6);
+    expect(((along % 10) + 10) % 10).toBeCloseTo(2.5, 1);
   });
   it('omits a leader blocked by a shape or another line', () => {
-    expect(labelLeader(label, route, [{ x: 45, y: 10, w: 10, h: 10 }], [])).toBeUndefined();
+    expect(labelLeader(label, route, [{ x: 25, y: 10, w: 50, h: 10 }], [])).toBeUndefined();
     expect(
       labelLeader(
         label,

@@ -125,7 +125,40 @@ export function routeBends(points: Point[], radius: number): Rect[] {
   });
 }
 
-/** A bowed connector only when its entire path and attachment are clear. */
+/** Length of a rounded corner of radius 1: `roundedPath` draws it as a quadratic curve. */
+const CORNER_LENGTH = 1.6232;
+
+/**
+ * Where the drawn line reaches the straight part of each segment of `drawn`, measured along it
+ * from its start, and how far that part starts in from the segment's first point. The dash
+ * pattern runs from the drawn start, through each rounded corner (`roundedPath`).
+ */
+function dashStarts(drawn: Point[], radius: number) {
+  const corner = (k: number) =>
+    k > 0 && k < drawn.length - 1
+      ? Math.min(
+          radius,
+          manhattan(drawn[k - 1], drawn[k]) / 2,
+          manhattan(drawn[k], drawn[k + 1]) / 2,
+        )
+      : 0;
+  const out: Array<{ at: number; inset: number }> = [];
+  let at = 0;
+  for (let i = 1; i < drawn.length; i++) {
+    const inset = corner(i - 1),
+      end = corner(i);
+    out[i] = { at, inset };
+    at += manhattan(drawn[i - 1], drawn[i]) - inset - end + end * CORNER_LENGTH;
+  }
+  return out;
+}
+
+/**
+ * A bowed connector only when its entire path and attachment are clear. It attaches as near the
+ * label's middle as it can, and further along the segment when that point is blocked (#878). On
+ * a dashed line it attaches to the middle of a painted dash; `drawn` is the line as painted
+ * (`stoppedPoints`), whose start and rounded corners set where the dashes fall.
+ */
 export function labelLeader(
   label: EdgeLabelBox,
   points: Point[],
@@ -133,13 +166,13 @@ export function labelLeader(
   otherRoutes: Point[][],
   dash?: string,
   radius = 6,
+  drawn: Point[] = points,
 ): { path: string; points: Point[] } | undefined {
   const box = { x: label.x - label.w / 2, y: label.y - label.h / 2, w: label.w, h: label.h },
     candidates: Array<{ path: string; points: Point[]; length: number }> = [];
   const nearLabel = grown(box, label.h / 2);
   if (points.some((p, i) => i > 0 && segmentHits(points[i - 1], p, nearLabel))) return;
-  // A multi-segment dashed path has rounded bends that change its dash phase.
-  if (dash && points.length !== 2) return;
+  const starts = dash ? dashStarts(drawn, radius) : [];
   for (let i = 1; i < points.length; i++) {
     const a = points[i - 1],
       b = points[i],
@@ -160,20 +193,24 @@ export function labelLeader(
       from = flat ? Math.max(lo, box.x + 4) : Math.max(lo, box.y + 4),
       to = flat ? Math.min(hi, box.x + box.w - 4) : Math.min(hi, box.y + box.h - 4);
     if (from > to) continue;
-    let axis = clamp(flat ? label.x : label.y, from, to);
+    const middle = clamp(flat ? label.x : label.y, from, to),
+      axes: number[] = [];
     if (dash) {
       const [on, off, ...rest] = dash.split(/[ ,]+/).map(Number);
       if (!(on > 0 && off > 0) || rest.length) continue;
-      const origin = flat ? a.x : a.y,
-        direction = Math.sign((flat ? b.x : b.y) - origin);
-      const choices: number[] = [];
-      for (let d = on / 2; d < manhattan(a, b); d += on + off) {
+      // The middles of the dashes painted on this segment.
+      const period = on + off,
+        { at, inset } = starts[i],
+        origin = flat ? drawn[i - 1].x : drawn[i - 1].y,
+        direction = Math.sign((flat ? b.x : b.y) - origin),
+        first = inset + ((((on / 2 - at) % period) + period) % period);
+      for (let d = first; d < manhattan(drawn[i - 1], drawn[i]); d += period) {
         const value = origin + direction * d;
-        if (value >= from && value <= to) choices.push(value);
+        if (value >= from && value <= to) axes.push(value);
       }
-      if (!choices.length) continue;
-      axis = choices.sort((a, b) => Math.abs(a - axis) - Math.abs(b - axis))[0];
-    }
+    } else for (let v = from; v <= to; v += 4) axes.push(v);
+    if (!dash) axes.push(middle);
+    axes.sort((p, q) => Math.abs(p - middle) - Math.abs(q - middle));
     const edge = flat ? (a.y < box.y ? box.y : box.y + box.h) : a.x < box.x ? box.x : box.x + box.w,
       cross = flat ? a.y : a.x,
       gap = Math.abs(edge - cross);
@@ -183,48 +220,50 @@ export function labelLeader(
       (flat ? a.y >= box.y && a.y <= box.y + box.h : a.x >= box.x && a.x <= box.x + box.w)
     )
       continue;
-    const start = flat ? { x: axis, y: cross } : { x: cross, y: axis },
-      end = flat ? { x: axis, y: edge } : { x: edge, y: axis };
-    for (const bow of [8, -8]) {
-      const control = flat
-          ? { x: axis + bow, y: (cross + edge) / 2 }
-          : { x: (cross + edge) / 2, y: axis + bow },
-        curve = Array.from({ length: 17 }, (_, k) => {
-          const t = k / 16,
-            u = 1 - t;
-          return {
-            x: u * u * start.x + 2 * u * t * control.x + t * t * end.x,
-            y: u * u * start.y + 2 * u * t * control.y + t * t * end.y,
-          };
-        });
-      const areas = curve.slice(1).map((p, j) =>
-        grown(
-          {
-            x: Math.min(p.x, curve[j].x),
-            y: Math.min(p.y, curve[j].y),
-            w: Math.abs(p.x - curve[j].x),
-            h: Math.abs(p.y - curve[j].y),
-          },
-          3,
-        ),
-      );
-      if (
-        areas.some(
-          area =>
-            obstacles.some(r => overlaps(area, r)) ||
-            points.some((p, j) => j > 0 && j !== i && segmentHits(points[j - 1], p, area)) ||
-            otherRoutes.some(route =>
-              route.some((p, j) => j > 0 && segmentHits(route[j - 1], p, area)),
-            ),
+    axes: for (const axis of axes) {
+      const start = flat ? { x: axis, y: cross } : { x: cross, y: axis },
+        end = flat ? { x: axis, y: edge } : { x: edge, y: axis };
+      for (const bow of [8, -8]) {
+        const control = flat
+            ? { x: axis + bow, y: (cross + edge) / 2 }
+            : { x: (cross + edge) / 2, y: axis + bow },
+          curve = Array.from({ length: 17 }, (_, k) => {
+            const t = k / 16,
+              u = 1 - t;
+            return {
+              x: u * u * start.x + 2 * u * t * control.x + t * t * end.x,
+              y: u * u * start.y + 2 * u * t * control.y + t * t * end.y,
+            };
+          });
+        const areas = curve.slice(1).map((p, j) =>
+          grown(
+            {
+              x: Math.min(p.x, curve[j].x),
+              y: Math.min(p.y, curve[j].y),
+              w: Math.abs(p.x - curve[j].x),
+              h: Math.abs(p.y - curve[j].y),
+            },
+            3,
+          ),
+        );
+        if (
+          areas.some(
+            area =>
+              obstacles.some(r => overlaps(area, r)) ||
+              points.some((p, j) => j > 0 && j !== i && segmentHits(points[j - 1], p, area)) ||
+              otherRoutes.some(route =>
+                route.some((p, j) => j > 0 && segmentHits(route[j - 1], p, area)),
+              ),
+          )
         )
-      )
-        continue;
-      candidates.push({
-        path: `M ${start.x} ${start.y} Q ${control.x} ${control.y} ${end.x} ${end.y}`,
-        points: curve,
-        length: gap,
-      });
-      break;
+          continue;
+        candidates.push({
+          path: `M ${start.x} ${start.y} Q ${control.x} ${control.y} ${end.x} ${end.y}`,
+          points: curve,
+          length: gap,
+        });
+        break axes;
+      }
     }
   }
   return candidates.sort((a, b) => a.length - b.length)[0];
@@ -1309,6 +1348,7 @@ export function drawRoutes(
       [...result.routes.filter(r => r !== route).map(r => r.points), ...leaders],
       dash,
       radius,
+      stoppedPoints(route.points, findEdge(doc, route.id)!),
     );
     if (label.leader) leaders.push(label.leader.points);
   }
