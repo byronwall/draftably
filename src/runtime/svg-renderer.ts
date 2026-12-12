@@ -6,6 +6,7 @@ import {
   bandSwatch,
   panelSwatch,
   resolveAppearance,
+  swatchFor,
   type ResolvedAppearance,
 } from '../model/appearance';
 import { oldDoc, panelDoc, withoutMargins } from '../model/panels';
@@ -529,8 +530,8 @@ function sceneMarkup(
   for (const route of routes) {
     const edge = doc.graph.edges.find(e => e.id === route.id)!,
       p = statusPaint(look, edge.status, edge.spot),
-      ink = edgeInk(look, edge, diff),
-      dash = p.dash ?? (edge.dashed ? '5 5' : ''),
+      ink = route.blocked ? blockedInk(look) : edgeInk(look, edge, diff),
+      dash = p.dash ?? (edge.dashed || route.blocked ? '5 5' : ''),
       head = headOf(edge),
       tail = tailOf(edge);
     out.push(
@@ -671,12 +672,16 @@ type MarkerRef = (kind: EndMarker, ink: string, tail?: boolean) => string;
  * One marker per kind and line color: an arrowhead for the theme's connection color and each other
  * color used, and any other mark the edges ask for. A tail needs its own, turned to face out.
  */
-function markersFor(look: ResolvedAppearance, docs: Diagram[], prefix = '') {
+function markersFor(
+  look: ResolvedAppearance,
+  docs: Diagram[],
+  prefix = '',
+  blocked: ReadonlySet<string> = new Set(),
+) {
+  const inkOf = (e: Diagram['graph']['edges'][number], d: Diagram) =>
+    blocked.has(e.id) ? blockedInk(look) : edgeInk(look, e, isDiff(d));
   const inks = [
-    ...new Set([
-      look.connection,
-      ...docs.flatMap(d => d.graph.edges.map(e => edgeInk(look, e, isDiff(d)))),
-    ]),
+    ...new Set([look.connection, ...docs.flatMap(d => d.graph.edges.map(e => inkOf(e, d)))]),
   ];
   const marker: MarkerRef = (kind, ink, tail = false) => {
     const i = inks.indexOf(ink);
@@ -701,12 +706,17 @@ function markersFor(look: ResolvedAppearance, docs: Diagram[], prefix = '') {
   for (const ink of inks) add('arrow', ink);
   for (const d of docs)
     for (const e of d.graph.edges) {
-      const ink = edgeInk(look, e, isDiff(d));
+      const ink = inkOf(e, d);
       add(headOf(e), ink);
       add(tailOf(e), ink, true);
     }
   return { defs: [...defs.values()].join(''), marker };
 }
+
+/** A line the router could not clear of other shapes draws red and dashed, as in the editor. */
+const blockedInk = (look: ResolvedAppearance) => swatchFor(look, 'red', 600).fill;
+const blockedIds = (routes: readonly Route[]) =>
+  new Set(routes.filter(r => r.blocked).map(r => r.id));
 
 /** The file's opening: the canvas, fonts, link hover, markers, and the title above it all. */
 function openSvg(
@@ -745,8 +755,13 @@ function openSvg(
 function statesSvg(doc: Diagram, look: ResolvedAppearance, opts: SvgOptions): string {
   const states = doc.appearance.states ?? [],
     docs = states.map(s => withState(withoutMargins(doc), s.id)),
-    { defs, marker } = markersFor(look, docs, opts.idPrefix ? `${opts.idPrefix}-` : ''),
     shared = routesOf(doc),
+    { defs, marker } = markersFor(
+      look,
+      docs,
+      opts.idPrefix ? `${opts.idPrefix}-` : '',
+      blockedIds(shared),
+    ),
     scenes = docs.map(d => sceneMarkup(d, look, marker, opts, shared));
   const b = scenes.map(s => s.bounds).reduce(union),
     x0 = Math.floor(b.x),
@@ -861,15 +876,19 @@ export function renderSvg(doc: Diagram, opts: SvgOptions = {}): string {
   const look = resolveAppearance(doc.appearance),
     compare = doc.appearance.compare;
   if (opts.states) return statesSvg(doc, look, opts);
-  const { defs, marker } = markersFor(look, [doc], opts.idPrefix ? `${opts.idPrefix}-` : '');
   // With `compare`, each version is its own panel drawn from the merged positions, so the panels
   // share one box and every unchanged object lines up across them.
   const merged = compare ? routesOf(doc) : undefined,
+    single = compare ? undefined : (opts.routes ?? routesOf(doc)),
     shared = merged ? [oldRoutes(doc, merged), merged] : [],
+    { defs, marker } = markersFor(
+      look,
+      [doc],
+      opts.idPrefix ? `${opts.idPrefix}-` : '',
+      blockedIds([...(single ?? []), ...shared.flat()]),
+    ),
     panelDocs = compare ? [panelDoc(doc, 'before'), panelDoc(doc, 'after')] : [doc],
-    scenes = panelDocs.map((d, i) =>
-      sceneMarkup(d, look, marker, opts, shared[i] ?? (compare ? undefined : opts.routes)),
-    );
+    scenes = panelDocs.map((d, i) => sceneMarkup(d, look, marker, opts, shared[i] ?? single));
   const b = scenes.map(s => s.bounds).reduce(union),
     x0 = Math.floor(b.x),
     y0 = Math.floor(b.y),

@@ -85,3 +85,42 @@ describe('portable SVG policies', () => {
     });
   });
 });
+
+describe('a line the router could not clear', () => {
+  // A wall of five boxes with 4px gaps, wider than the 30px clearance, shuts a to c in.
+  const wall = [
+    'diagram "Wall" version=1',
+    'routing clearance=30',
+    'node a "A"',
+    'node c "C"',
+    ...[0, 1, 2, 3, 4].map(i => `node w${i} "W${i}"`),
+    'edge ac a -> c',
+    'pin a x=0 y=130',
+    'pin c x=400 y=130',
+    ...[0, 1, 2, 3, 4].map(i => `pin w${i} x=200 y=${i * 60}`),
+  ].join('\n');
+
+  it('draws dashed red in the SVG, with its arrowhead, as the editor does', async () => {
+    const r = await renderSvg(wall, { target: 'image' });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    const doc = new JSDOM(r.value.svg, { contentType: 'image/svg+xml' }).window.document;
+    const line = doc.querySelector('[data-id="ac"] .edge-stroke')!;
+    // swatchFor(look, 'red', 600): the color EdgeView.tsx gives a blocked route.
+    expect(line.getAttribute('stroke')).toBe('#993423');
+    expect(line.getAttribute('stroke-dasharray')).toBe('5 5');
+    const head = doc.getElementById(/url\(#(.+)\)/.exec(line.getAttribute('marker-end')!)![1])!;
+    expect(head.querySelector('path')!.getAttribute('stroke')).toBe('#993423');
+  });
+
+  it('leaves a clear line solid in the normal ink', async () => {
+    const r = await renderSvg(source.replace(' href=javascript:alert(1)', ''), { target: 'image' });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    const line = new JSDOM(r.value.svg, {
+      contentType: 'image/svg+xml',
+    }).window.document.querySelector('[data-id="ab"] .edge-stroke')!;
+    expect(line.getAttribute('stroke')).not.toBe('#993423');
+    expect(line.getAttribute('stroke-dasharray')).toBeNull();
+  });
+});
