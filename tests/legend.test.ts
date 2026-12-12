@@ -8,9 +8,10 @@ import { layoutSlide, parseDeck, slideSvg } from '../src/dsl/slides';
 import { legendNotes } from '../src/dsl/legend-notes';
 import { projectScene } from '../src/dsl/project';
 import { DslError, formatSource, parseModel } from '../src/dsl/syntax';
-import { lineInk, resolveAppearance } from '../src/model/appearance';
+import { contrast, lineInk, resolveAppearance } from '../src/model/appearance';
 import { normalize } from '../src/model/document';
-import { withState } from '../src/model/status';
+import { withState, haloInk } from '../src/model/status';
+import { drawnSwatch } from '../src/model/colors';
 
 const SOURCE = `diagram "Keyed" version=1
 theme-color brand shade=500 fill="#405D48" stroke="#2F4535" ink="#FFFFFF"
@@ -206,6 +207,75 @@ legend line solid "Failure path" color=rose
       ),
     ).toMatch(/^-edge e a -> b color=rose$/m);
     expect(() => checkSource(merged)).not.toThrow();
+  });
+
+  // The paint a line draws in and the key that explains it come from one decision (#751, round 3).
+  const example = (name: string) => readFileSync(`examples/${name}.draft`, 'utf8'),
+    paintLine = (src: string, id: string, paint = 'color=rose shade=700') => {
+      const out = src.replace(new RegExp(`^(edge ${id} .*)$`, 'm'), `$1 ${paint}`);
+      expect(out).not.toBe(src);
+      return out;
+    },
+    keyed = (src: string) => src.replace(/^slide /m, 'legend rose "Failure path"\nslide '),
+    inksOf = (svg: string, id: string) =>
+      [...svg.matchAll(new RegExp(`data-id="${id}"`, 'g'))].flatMap(
+        m => svg.slice(m.index, svg.indexOf('</g>', m.index)).match(/#[0-9A-F]{6}/g) ?? [],
+      ),
+    slideOf = async (src: string, id: string) => {
+      const deck = parseDeck(src);
+      return slideSvg(
+        await layoutSlide(
+          deck,
+          deck.slides.find(s => s.id === id)!,
+        ),
+      );
+    },
+    show = (src: string, from: string, to: string) => {
+      expect(src).toContain(from);
+      return src.replace(from, to);
+    };
+
+  it.fails('keeps a colored timeline link visible on a group of the same color (X12)', () => {
+    const src = paintLine(
+      example('roadmap').replace(/^(group plan .*)$/m, '$1 color=rose shade=700'),
+      'e1',
+    );
+    const doc = projectScene(checkSource(src)),
+      look = resolveAppearance(doc.appearance),
+      fill = drawnSwatch(doc, look, 'plan', 'group').fill,
+      inks = inksOf(renderSvg(doc), 'e1');
+    expect(inks).toContain(lineInk(look, 'rose', 700));
+    expect(inks.some(c => contrast(c, fill) >= 3)).toBe(true);
+  });
+
+  it.fails('drops the key of a line that slide focus= fades (X13)', async () => {
+    const src = show(
+      keyed(paintLine(paintLine(example('slides/cluster'), 'e3'), 'e4')),
+      'show users lb cluster bucket collapse=ns_shop,ns_data,ns_ops',
+      'show users lb cluster bucket collapse=ns_shop,ns_data,ns_ops focus=users,lb',
+    );
+    expect(await slideOf(src, 'overview')).not.toContain('Failure path');
+  });
+
+  it.fails('keeps the key of a line that slide focus= draws in color (X13)', async () => {
+    const src = show(
+      keyed(paintLine(example('slides/tour'), 'e1')),
+      'show platform context=1 map=on',
+      'show platform context=1 map=on focus=api,web',
+    );
+    const svg = await slideOf(src, 'plat');
+    expect(svg).toMatch(/#70364B/);
+    expect(svg).toContain('Failure path');
+  });
+
+  it.fails('rings a timeline link as it rings a routed line (X14)', () => {
+    const src =
+      paintLine(paintLine(example('roadmap'), 'e1'), 'e4') +
+      'state pin "Critical links" rest=plain e1 e4\n';
+    const doc = withState(projectScene(checkSource(src)), 'pin'),
+      ring = haloInk(resolveAppearance(doc.appearance));
+    expect(inksOf(renderSvg(doc), 'e4')).toContain(ring);
+    expect(inksOf(renderSvg(doc), 'e1')).toContain(ring);
   });
 
   it('keys, counts and drops edge colors as it does node colors (#751)', () => {
