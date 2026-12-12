@@ -52,6 +52,11 @@ export interface LayoutOptions extends Partial<LayoutSettings> {
   containerId?: string;
   selected?: string[];
   fixedIds?: string[];
+  /**
+   * Containers the solve moves whole and never lays out inside: the caller arranges their
+   * children itself, so the solve takes each as one box of its current size.
+   */
+  rigid?: string[];
   viewport?: { w: number; h: number };
   warmStart?: boolean;
   settle?: boolean;

@@ -238,6 +238,18 @@ describe('spring layout order', () => {
     );
     expect(metrics.crossings).toBe(0);
   });
+
+  it('draws a grid chain of cell groups on one line (#929)', async () => {
+    // Three `cells` groups joined in a chain: on main the grid staggered them down a staircase.
+    const scene = await compile(
+      readFileSync('docs/intent/diagram-quality/issues/i929-grid-chain-staircase/v0.draft', 'utf8'),
+    );
+    const at = (id: string) => scene.objects.find(o => o.id === id)!,
+      mid = (id: string) => at(id).y + at(id).h / 2;
+    expect(at('abey').x + at('abey').w).toBeLessThan(at('acre').x);
+    expect(at('acre').x + at('acre').w).toBeLessThan(at('acca').x);
+    for (const id of ['acre', 'acca']) expect(Math.abs(mid(id) - mid('abey')), id).toBeLessThan(4);
+  });
 });
 
 describe('flow folding', () => {

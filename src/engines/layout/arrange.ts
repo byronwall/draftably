@@ -186,7 +186,13 @@ export async function arrange(
     target = layeredTarget(items, t, local, availableAspect);
   if (s.algorithm === 'tree') target = treeTarget(items, t, local);
   if (s.algorithm === 'radial') target = radialTarget(items, t, local);
-  if (s.algorithm === 'grid') target = gridTarget(items, local, availableAspect);
+  // A grid with directed lines takes its cells from the ranks in a rebuild: ID-order cells put a
+  // chain's steps in one row and the next, and the direction then pushes them into a staircase.
+  if (s.algorithm === 'grid')
+    target =
+      s.mode === 'rebuild' && s.respectDirection && t.forward.length
+        ? layeredTarget(items, t, { ...local, fold: 'never' }, availableAspect)
+        : gridTarget(items, local, availableAspect);
   const bilateral =
     localIntent.start?.placement === 'center' && s.algorithm !== 'separate'
       ? bilateralTarget(items, t, local)
