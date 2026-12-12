@@ -92,8 +92,13 @@ export async function fromMermaid(source: string, offset = 0) {
   const at = (line?: number) => (line ? line + offset : undefined);
   if (!result.nativeSource || result.status === 'failed') {
     const d = result.diagnostics.find(x => x.severity === 'error') ?? result.diagnostics[0];
+    // The importer's parse-error text names its line in `source`; a fence puts it `offset` lower.
+    const said =
+      d?.line && offset ? /^((?:Lexical|Parse) error on line )(\d+)/.exec(d.message) : null;
     throw new DiagramError(
-      d?.message ?? 'The Mermaid diagram could not be converted.',
+      said
+        ? d!.message.replace(said[0], said[1] + (Number(said[2]) + offset))
+        : (d?.message ?? 'The Mermaid diagram could not be converted.'),
       d?.code ?? 'mermaid-failed',
       at(d?.line),
     );

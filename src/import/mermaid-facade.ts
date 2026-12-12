@@ -619,7 +619,23 @@ export function createMermaidFlowParser(load: () => Promise<MermaidApi>) {
           message?: string;
           hash?: { loc?: { first_line?: number; first_column?: number } };
         };
+        // Mermaid sees only the diagram after the frontmatter, so its line 1 is the submitted line
+        // after the block. Its message says "Lexical error on line N" (and "Parse error on line
+        // N:") in that count; both the message and the location move to the submitted line.
+        const before = block
+          ? mermaidText(source).slice(0, block.length).split('\n').length - 1
+          : 0;
         const loc = e.hash?.loc;
+        let message = e.message ?? String(error);
+        let line = loc?.first_line;
+        if (phase === 'parse') {
+          const said = /^((?:Lexical|Parse) error on line )(\d+)/.exec(message);
+          if (said) {
+            line ??= Number(said[2]);
+            message = message.replace(said[0], said[1] + (Number(said[2]) + before));
+          }
+        }
+        const mapped = phase === 'parse' && line != null;
         return {
           ok: false,
           diagnostics: [
@@ -627,10 +643,10 @@ export function createMermaidFlowParser(load: () => Promise<MermaidApi>) {
             {
               code: phase === 'parse' ? 'MERMAID_PARSE_ERROR' : 'MERMAID_ADAPTER_MISMATCH',
               severity: 'error',
-              message: e.message ?? String(error),
-              line: loc?.first_line,
+              message,
+              line: mapped ? line! + before : line,
               column: loc?.first_column == null ? undefined : loc.first_column + 1,
-              locationKind: loc ? 'parser-relative' : undefined,
+              locationKind: mapped ? 'source' : loc ? 'parser-relative' : undefined,
             },
           ],
         };

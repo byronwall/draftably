@@ -19,6 +19,22 @@ afterAll(() => {
 });
 
 describe('Mermaid flowchart import', () => {
+  it('names the submitted line of a lexical error, past the frontmatter', async () => {
+    const body = 'flowchart LR\nA --> B\nA --> ]\n';
+    const front = '---\ntitle: T\nconfig:\n  theme: dark\n---\n';
+    for (const [source, line] of [
+      [body, 3],
+      [front + body, 8],
+      [front.replaceAll('\n', '\r\n') + body.replaceAll('\n', '\r\n'), 8],
+    ] as const) {
+      const imported = importMermaidFlow(await parse(source), makePlainLabel(dom.window.document));
+      const d = imported.diagnostics.find(x => x.code === 'MERMAID_PARSE_ERROR')!;
+      expect(d.line).toBe(line);
+      expect(d.message).toContain(`Lexical error on line ${line}.`);
+      expect(d.message).not.toContain('Parser-relative');
+    }
+  });
+
   it('maps circle, cross and two-ended links to native ends', async () => {
     const parsed = await parse(`flowchart LR
 A --o B
