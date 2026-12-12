@@ -1,6 +1,7 @@
 import { expect, it, vi } from 'vitest';
 import { RouteLab } from '../src/engines/routing-engine';
 import { renderSvg, validate } from '../src/runtime';
+import { route } from '../src/graph-api';
 
 // A layered DAG of 20 labeled nodes in 5 groups: groups make routing costly (TASK-0099 W6.8).
 function grouped() {
@@ -73,4 +74,32 @@ it('a check with the render link policy routes a drawing with a dropped link onl
   } finally {
     compute.mockRestore();
   }
+});
+
+it('keeps a host callback out of the route work limit of a render (#757)', async () => {
+  // A link resolver that routes an unrelated graph during a limited render.
+  const graph = {
+      nodes: [
+        { id: 'a', x: 0, y: 0, width: 80, height: 40 },
+        { id: 'b', x: 200, y: 0, width: 80, height: 40 },
+      ],
+      edges: [{ id: 'e', source: 'a', target: 'b' }],
+    },
+    inside: boolean[] = [];
+  const result = await renderSvg('diagram "Notes"\nnode a "A"\nfootnote "[docs](docs/)"\n', {
+    limits: { maxRouteWork: 1 },
+    links: {
+      mode: 'safe',
+      baseUrl: 'https://example.com/',
+      // A method that reads its own fields, as a host's resolver may.
+      resolve(this: { baseUrl: string }, { href }: { href: string }) {
+        inside.push(route(graph).edges.e.blocked);
+        return new URL(href, this.baseUrl).href;
+      },
+    },
+  });
+  expect(result.ok).toBe(true);
+  expect(inside.length).toBeGreaterThan(0);
+  expect(inside.every(blocked => !blocked)).toBe(true);
+  expect(end(result)).toBe('full');
 });
