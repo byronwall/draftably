@@ -12,7 +12,8 @@ import { renderSvg } from '../src/cli/svg';
 import { StaticScene } from '../src/components/scene/StaticScene';
 import { compile } from '../src/dsl/compile';
 import { projectScene, visibleRects } from '../src/dsl/project';
-import { resolveAppearance } from '../src/model/appearance';
+import { contrast, resolveAppearance } from '../src/model/appearance';
+import { drawnSwatch } from '../src/model/colors';
 import { linePaints } from '../src/model/paint';
 import { computeRoutes } from '../src/model/routes';
 import { buildStaticScene } from '../src/model/static-scene';
@@ -92,6 +93,12 @@ it('draws every line in the paint linePaints decides, in the export and the view
         t = timeline.get(e.id);
       if (t) {
         links++;
+        // A link reads on the timeline's fill, or on the casing its paint carries.
+        const fill =
+            t.scope === 'root' ? look.canvas : drawnSwatch(doc, look, t.scope, 'group').fill,
+          backing = paints.get(e.id)!.backing;
+        if (contrast(ink, fill) < 4.5 && !(backing && contrast(ink, backing) >= 3))
+          differ.push(`${name} ${e.id} link: ${ink} is hidden on ${fill}`);
         for (const [who, root] of [
           ['export', exportRoot],
           ['viewer', solid.root],

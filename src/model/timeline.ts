@@ -248,9 +248,24 @@ export function timelineOrigin(t: PlacedTimeline, scopeRect: Rect | undefined) {
   return scopeRect ? { x: scopeRect.x + t.dx, y: scopeRect.y + t.dy } : { x: t.x, y: t.y };
 }
 
-/** The marks with each link's marks in its line's paint, as `linePaints` decides it. */
+/**
+ * The marks with each link's marks in its line's paint, as `linePaints` decides it. Where the
+ * paint has a backing, a casing in it goes under the line and arrowhead, and the label's backing
+ * takes it, so the link reads on a fill close to its ink.
+ */
 export const paintedMarks = (marks: TimelineMark[], paints: Map<string, LinePaint>) =>
-  marks.map(m => (m.ink === 'link' ? { ...m, ink: { paint: paints.get(m.id!)!.ink } } : m));
+  marks.flatMap((m): TimelineMark[] => {
+    const paint = m.id ? paints.get(m.id) : undefined;
+    if (!paint) return [m];
+    const backing = paint.backing ? { paint: paint.backing } : undefined;
+    if (m.ink === 'canvas') return [backing ? { ...m, ink: backing } : m];
+    if (m.ink !== 'link') return [m];
+    const inked = { ...m, ink: { paint: paint.ink } };
+    if (!backing) return [inked];
+    if (m.k === 'line') return [{ ...m, ink: backing, w: m.w + 3, round: true }, inked];
+    if (m.k === 'path') return [{ ...m, ink: backing, stroke: (m.stroke ?? 0) + 3 }, inked];
+    return [inked];
+  });
 
 /** One mark as SVG markup, for the string renderer. */
 export function markSvg(look: ResolvedAppearance, m: TimelineMark, backdrop?: string): string {

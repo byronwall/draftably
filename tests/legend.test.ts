@@ -124,12 +124,13 @@ legend line solid "Failure path" color=rose
       colored = (src: string, id: string) =>
         src.replace(new RegExp(`^(edge ${id} .*)$`, 'm'), '$1 color=rose shade=700'),
       before = (src: string, line: string) => src.replace(/^slide /m, `${line}\nslide `),
-      inks = (svg: string, id: string) => {
-        const at = svg.indexOf(`data-id="${id}"`);
-        return at < 0
-          ? []
-          : [...new Set(svg.slice(at, svg.indexOf('</g>', at)).match(/#[0-9A-F]{6}/g))];
-      },
+      inks = (svg: string, id: string) => [
+        ...new Set(
+          [...svg.matchAll(new RegExp(`data-id="${id}"`, 'g'))].flatMap(
+            m => svg.slice(m.index, svg.indexOf('</g>', m.index)).match(/#[0-9A-F]{6}/g) ?? [],
+          ),
+        ),
+      ],
       slide = async (src: string, id: string) => {
         const deck = parseDeck(src);
         return slideSvg(
@@ -144,7 +145,7 @@ legend line solid "Failure path" color=rose
       rose = lineInk(resolveAppearance(projectScene(checkSource(roadmap)).appearance), 'rose', 700);
     expect(
       inks(renderSvg(projectScene(checkSource(roadmap + 'legend blue "Build"\n'))), 'e1'),
-    ).toEqual([rose]);
+    ).toContain(rose);
     expect(checkSource(roadmap + 'legend blue "Build"\n').diagnostics.map(d => d.code)).toContain(
       'legend-missing',
     );
@@ -235,7 +236,7 @@ legend line solid "Failure path" color=rose
       return src.replace(from, to);
     };
 
-  it.fails('keeps a colored timeline link visible on a group of the same color (X12)', () => {
+  it('keeps a colored timeline link visible on a group of the same color (X12)', () => {
     const src = paintLine(
       example('roadmap').replace(/^(group plan .*)$/m, '$1 color=rose shade=700'),
       'e1',
