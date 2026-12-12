@@ -1,3 +1,5 @@
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -151,6 +153,41 @@ test('each compare run writes its own folder and publishes it whole (#771)', () 
     assert.equal(fs.existsSync(first), false);
     // A file the runs don't write stays.
     assert.equal(fs.readFileSync(path.join(out, 'notes.md'), 'utf8'), 'kept');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a second publish waits for the first, so one folder never holds both runs (#831)', async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'audit-publish-test-'));
+  const out = path.join(dir, 'out');
+  const names = ['base', 'compare.md', 'head'];
+  const [a, b] = ['a', 'b'].map(id => {
+    const run = runDir(out);
+    for (const name of names) fs.writeFileSync(path.join(run, name), id);
+    return run;
+  });
+  const lib = new URL('../scripts/lib/audit-cache.mjs', import.meta.url).href;
+  const rename = fs.renameSync;
+  let second;
+  t.mock.method(fs, 'renameSync', (from, to) => {
+    rename(from, to);
+    // Right after the first run's first file lands, start the second run and give it time.
+    if (second || from !== path.join(a, names[0])) return;
+    const code = `import(${JSON.stringify(lib)}).then(m => m.publishRun(${JSON.stringify(b)}, ${JSON.stringify(out)}))`;
+    second = spawn(process.execPath, ['-e', code]);
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1500);
+  });
+  try {
+    publishRun(a, out);
+    t.mock.restoreAll();
+    const [exit] = await once(second, 'close');
+    assert.equal(exit, 0);
+    assert.deepEqual(
+      names.map(name => fs.readFileSync(path.join(out, name), 'utf8')),
+      ['b', 'b', 'b'],
+    );
+    assert.equal(fs.existsSync(`${out}.lock`), false);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
