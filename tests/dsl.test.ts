@@ -238,6 +238,40 @@ describe('spring layout order', () => {
     );
     expect(metrics.crossings).toBe(0);
   });
+
+  it('draws a grid chain of cell groups on one line (#929)', async () => {
+    // Three `cells` groups joined in a chain: on main the grid staggered them down a staircase.
+    const scene = await compile(
+      readFileSync('docs/intent/diagram-quality/issues/i929-grid-chain-staircase/v0.draft', 'utf8'),
+    );
+    const at = (id: string) => scene.objects.find(o => o.id === id)!,
+      mid = (id: string) => at(id).y + at(id).h / 2;
+    expect(at('abey').x + at('abey').w).toBeLessThan(at('acre').x);
+    expect(at('acre').x + at('acre').w).toBeLessThan(at('acca').x);
+    for (const id of ['acre', 'acca']) expect(Math.abs(mid(id) - mid('abey')), id).toBeLessThan(4);
+  });
+
+  it('keeps grid cells for a chain too long for one line', async () => {
+    // Ten steps in one row run about 38 times as wide as deep, and folded ranks do not hold:
+    // the grid keeps its cells, which main draws at 4.4.
+    const steps = Array.from({ length: 10 }, (_, i) => `node s${i} "Step ${i}"\n`).join('');
+    const links = Array.from({ length: 9 }, (_, i) => `edge e${i} s${i} -> s${i + 1}\n`).join('');
+    const scene = await compile(steps + links + 'layout root engine=grid\n');
+    expect(aspect(scene)).toBeLessThan(6);
+  });
+
+  it('keeps grid cells when some boxes are on no line', async () => {
+    // Ten boxes and one arrow: the rank order would stack the eight loose boxes in one column.
+    const boxes = Array.from('abcdefghij', (k, i) => `node ${k} "Box ${i}"\n`).join('');
+    const scene = await compile(boxes + 'edge e1 a -> b\nlayout root engine=grid\n');
+    expect(new Set(scene.objects.map(o => o.x)).size).toBeGreaterThan(1);
+    expect(new Set(scene.objects.map(o => o.y)).size).toBeGreaterThan(1);
+    expect(aspect(scene)).toBeGreaterThan(0.8);
+    // The cells still follow the grid's aspect, so tall and wide differ (X2 in the #929 review).
+    const at = async (a: number) =>
+      aspect(await compile(boxes + `edge e1 a -> b\nlayout root engine=grid aspect=${a}\n`));
+    expect(await at(0.75)).toBeLessThan(await at(2));
+  });
 });
 
 describe('flow folding', () => {

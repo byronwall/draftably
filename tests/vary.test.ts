@@ -271,22 +271,23 @@ node b "Second part" in=req`,
     expect(v1.metrics!.width).toBeLessThanOrEqual(v0.metrics!.width);
   });
 
-  it('recommends the tighter compound flow for two groups feeding one (#592)', async () => {
+  it('recommends a tight drawing for two groups feeding one (#592)', async () => {
+    // The loose drawing of #592 was 921x782 with 817px of lines. Compound flow fixed it; since
+    // the engine places recipe groups at their drawn size (#929), the file as written draws as
+    // tight, so either may be the pick.
     const source = fs.readFileSync(
       'docs/intent/diagram-quality/issues/i592-two-groups-feed/v0.draft',
       'utf8',
     );
     const result = await vary(source, { fit: 'slide' });
-    const [v0, v1] = result.variants;
-    expect(result.recommended).toBe('v1');
-    expect(v1.edits).toEqual([
-      { kind: 'layout', scope: 'root', attrs: { engine: 'compound-flow', direction: null } },
-    ]);
-    expect(v1.metrics!.width).toBeLessThan(v0.metrics!.width);
-    expect(v1.metrics!.length).toBeLessThan(v0.metrics!.length);
-    expect(v1.metrics!.width * v1.metrics!.height).toBeLessThan(
-      v0.metrics!.width * v0.metrics!.height * 0.85,
-    );
+    const pick = result.variants.find(v => v.id === result.recommended)!;
+    expect(pick.metrics!.width * pick.metrics!.height).toBeLessThan(921 * 782 * 0.85);
+    expect(pick.metrics!.length).toBeLessThan(817);
+    expect(
+      result.variants.some(v =>
+        v.edits.some(e => 'attrs' in e && e.attrs.engine === 'compound-flow'),
+      ),
+    ).toBe(true);
   });
 
   it('offers cells for a group of boxes that no edge ends on', async () => {

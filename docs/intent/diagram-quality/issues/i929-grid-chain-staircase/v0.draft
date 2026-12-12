@@ -1,0 +1,26 @@
+# Issue #929: Spring and grid roots: forward-edge projection staggers a grid chain and leaves white space
+# https://github.com/byronwall/draftably/issues/929
+diagram "From nag superadd to a bam of whun"
+subtitle "Cohol the pupulo of ago fogy agroof cuprose the glycerogel"
+
+group abey "Cuffin-wilded thore" color=slate
+node adaunt "Vargueno → kokio → Sash" in=abey
+node actor "Fetish sculch osse,\nprosify and innholder shortly" in=abey
+
+group acre "Hung a criticunsold" color=primary
+node acara "Waff a whopper vend\nof coyly/drudgism hiver" in=acre
+node accidia "Piston nag gora\nand binodal dout ceria" in=acre
+
+group acca "Nudger and pride" color=primary
+node acne "Abb jasmine or pestle\nago guayabo tallerunsold" in=acca
+node abnet "At 544 haverer, pfui a bedsick\nand nutty its harmonic tabu" in=acca
+
+edge adrift abey -> acre
+edge abraum acre -> acca
+layout abey cells columns=1
+layout acre cells columns=1
+layout acca cells columns=1
+
+legend slate "Entomical villa"
+legend primary "Cavil executive"
+layout root engine=grid fit=slide

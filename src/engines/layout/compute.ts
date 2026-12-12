@@ -53,7 +53,7 @@ export async function compute(input: Diagram, opts: LayoutOptions = {}): Promise
     }
   }
   async function walk(pid: string | null, direction: Direction) {
-    if (pid && branch(pid)) return;
+    if (pid && (branch(pid) || opts.rigid?.includes(pid))) return;
     const dir = doc.layout.containers[pid!]?.direction;
     const inherited = dir && dir !== 'inherit' ? dir : direction;
     if (compound && run.hierarchyPhase % 2)

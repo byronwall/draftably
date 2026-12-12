@@ -10,6 +10,7 @@
  * top of the engine's arrangement exactly as they do on top of `flow`.
  */
 import { LayoutLab } from '../engines/layout-engine';
+import { FOLD_ASPECT } from '../engines/layout/layered';
 import { DEFAULT_THEME, resolveAppearance, type ResolvedAppearance } from '../model/appearance';
 import { measureText, widestPiece, wrapLines } from '../model/fonts';
 import { rectUnion } from '../model/geometry';
@@ -1064,7 +1065,11 @@ async function engineArrangement(m: Model): Promise<Map<string, Pos & Size> | un
     },
   };
   let drawn: Map<string, { w: number; h: number }> | undefined;
-  const stacked = new Set<string>();
+  const stacked = new Set<string>(),
+    // A group with its own recipe line (cells, column, ...) is drawn by that recipe after the
+    // engines run. An engine above it moves it whole, as the box the recipe draws, and does not
+    // lay out its children: they would get a size the drawing never has.
+    rigid = m.layouts.flatMap(l => (l.engine || l.scope === 'root' ? [] : [alias.get(l.scope)!]));
   for (const l of engines) {
     if (l.mindmap) {
       const scope = l.scope === 'root' ? undefined : alias.get(l.scope);
@@ -1110,6 +1115,7 @@ async function engineArrangement(m: Model): Promise<Map<string, Pos & Size> | un
       maxIterations: ENGINE_ITERATIONS,
       scope: l.scope === 'root' ? 'all' : 'container',
       ...(l.scope === 'root' ? {} : { containerId: alias.get(l.scope) }),
+      rigid,
       viewport: { w: RENDER_CONTEXT.width, h: RENDER_CONTEXT.height },
     });
     doc = result.document;
@@ -1396,8 +1402,6 @@ export function rankLayers(ids: string[], pairs: Array<[string, string]>): strin
   return layers.filter(Boolean);
 }
 
-/** A long run folds once it is this many times longer than it is deep. */
-const FOLD_ASPECT = 3;
 /**
  * A packed scope (a drawing or group holding groups, under a packing engine) wraps its run into
  * rows once it is this many times longer than it is deep, like a line of text: groups are wide

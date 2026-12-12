@@ -8,7 +8,7 @@ import { clamp } from './util.ts';
 // as-yet-unsolved neighbouring container, even in a canonical rebuild.
 export function seedHierarchy(scene: Scene, pid: string | null, direction: Direction) {
   const { doc, s, aspect, pos, groups, child, branch, visible, padded, fixed, move } = scene;
-  if (pid && branch(pid)) return;
+  if (pid && (branch(pid) || scene.opts.rigid?.includes(pid))) return;
   const choice = doc.layout.containers[pid!]?.direction,
     dir = choice && choice !== 'inherit' ? choice : direction;
   const items = child(pid)
