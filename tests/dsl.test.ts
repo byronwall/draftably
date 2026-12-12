@@ -267,6 +267,10 @@ describe('spring layout order', () => {
     expect(new Set(scene.objects.map(o => o.x)).size).toBeGreaterThan(1);
     expect(new Set(scene.objects.map(o => o.y)).size).toBeGreaterThan(1);
     expect(aspect(scene)).toBeGreaterThan(0.8);
+    // The cells still follow the grid's aspect, so tall and wide differ (X2 in the #929 review).
+    const at = async (a: number) =>
+      aspect(await compile(boxes + `edge e1 a -> b\nlayout root engine=grid aspect=${a}\n`));
+    expect(await at(0.75)).toBeLessThan(await at(2));
   });
 });
 
