@@ -591,11 +591,15 @@ describe('a deck', () => {
       dupes: 2,
       refunds: 2,
     });
+    const fades = (svg: string) => svg.match(/ opacity="0\.\d+"/g)?.length ?? 0;
+    const faded: string[] = [];
     for (const l of built) {
       const whole = slideSvg(l),
         all = texts(whole);
       for (const [k] of l.steps.entries()) {
         const step = slideSvg(l, '', k);
+        // A step that focuses some of the diagram fades the rest of it.
+        if (fades(step) > fades(whole)) faded.push(`${l.name}@${k + 1}`);
         // The diagram sits in the same box, and every line of text drawn is where it is on the
         // whole slide: a step only leaves things out.
         expect(nested(step), `${l.name}@${k + 1}`).toEqual(
@@ -604,6 +608,8 @@ describe('a deck', () => {
         for (const t of texts(step)) expect(all.has(t), `${l.name}@${k + 1}: ${t}`).toBe(true);
       }
     }
+    // refunds@1 focuses the whole diagram (`build by=block`), so it fades nothing.
+    expect(faded).toEqual(['why@1', 'why@2', 'why@3', 'slow@1', 'slow@2', 'dupes@1', 'dupes@2']);
   });
 
   it('reports ref-missing, many-points, long-point and title-wraps on a bad slide, none on deck.draft', async () => {
