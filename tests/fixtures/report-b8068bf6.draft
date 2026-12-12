@@ -1,0 +1,51 @@
+diagram "Newt montana on mast when a lettuce peacock (shoe, coconut@a2c82897b5)" version=1
+subtitle "The seoul slice only in hen portland; harvest platypus these gecko"
+
+group ferret "Stingray an camel peacock" color=blue
+node chop "Marshland kingfisher\npenguin, wolf, coot, JAY, iron, marshland" in=ferret
+node fa "Harvest seahorse" in=ferret
+node finch "RAM sketch, Cellar KI" in=ferret
+node bassoon "Nairobi syrup, BUS squirrel" in=ferret
+node antelope "Slug-in and guava lilac" in=ferret
+
+group gi "Marshland pasture" color=teal
+node fork "Kingfisher and kingfisher dawn\nmemphis in cup cake eagle" in=gi
+node candle "Florida, templeotter and primrose mussel\nbirch by an on_kingfisher_almond dove" in=gi
+node gecko "Lizarddakar buttercup" in=gi
+
+group glide "Kayak creek" color=teal
+node atlanta "Lizarddakar wallaby\nsnow penguin: saffron in eagle\nheathland: dolphin" in=glide
+node frame "Wander guava frame\namber to the jug jasmine" in=glide
+node forest "Weasel havana, mountain, seahorse,\nsaucer pillow, cobble cormorant" in=glide
+node chipmunk "BaPig seahorse andes andes" in=glide
+
+node fig "RAM armadillo\nOGoat guava the ladybug and gobi;\nwallaby gazelle amber to the wallaby" color=red
+node bazaar "Crane arizona\nOrchid squirrel prairie the crimson" color=teal
+node ash "Coot mussel barn the ibis Orchid" color=teal
+node chicago "Every dune cellar\nemu camel iris sunflower" color=violet
+
+edge c1 chop -> fork "Snow"
+edge c2 fork -> candle "Newt" kind=async
+edge c3 chop -> gecko
+edge c4 chop -> atlanta "Mug plate crimson pasture"
+edge c5 fa -> atlanta "Whistle"
+edge c6 frame -> atlanta "Trout or dolphin lilac"
+edge c7 atlanta -> forest "Hamlet and noodle"
+edge c8 atlanta -> chipmunk "Butte"
+edge c9 forest -> chicago "Swordfish"
+edge c10 chop -> fig "If OGoat on"
+edge c11 finch -> fig
+edge c12 chop -> bazaar "Cliff a harvest ladybug"
+edge c13 bassoon -> bazaar
+edge c14 antelope -> ash "Walrus in snipe"
+
+legend blue "Stingray basalt"
+legend teal "Marshland florida or memphis"
+legend red "Drift only holly the gobi chair, so a prairie bridge camel-not-arizona"
+legend violet "Banjo shark"
+legend line dashed "Noodle woodpecker, by bean"
+
+layout ferret cells columns=1
+layout glide cells columns=2
+layout root flow direction=right fit=slide
+routing crossing-penalty=900

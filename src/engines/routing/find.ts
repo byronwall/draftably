@@ -87,17 +87,10 @@ export function find(
   wall: Obstacle[] = [],
   seekClearance = false,
 ): Route {
-  const { rects, titleBands, obsFor, scores, opened } = ctx;
+  const { titleBands, obsFor, scores, opened } = ctx;
   const gated = findIn(ctx, e, used, old, false, wall, seekClearance);
   if (!titleBands || !obsFor(e, false).some(r => r.gates)) return gated;
-  const a = rects.get(e.from)!,
-    b = rects.get(e.to)!,
-    ca = center(a),
-    cb = center(b),
-    // No route between the boxes is shorter than the gap between them.
-    floor =
-      Math.max(0, Math.abs(ca.x - cb.x) - (a.w + b.w) / 2) +
-      Math.max(0, Math.abs(ca.y - cb.y) - (a.h + b.h) / 2),
+  const floor = gapOf(ctx, e),
     gatedLength = gated.blocked ? Infinity : pathLength(gated.points),
     long = gatedLength > DETOUR_RATIO * floor,
     pinned = [e.cfg.fromSide, e.cfg.toSide].some(x => x && x !== 'auto'),
@@ -112,6 +105,17 @@ export function find(
   if (!shorter && !better) return gated;
   opened.add(open);
   return open;
+}
+/** No route between an edge's boxes is shorter than the gap between them. */
+export function gapOf({ rects }: Context, e: RouteEdge) {
+  const a = rects.get(e.from)!,
+    b = rects.get(e.to)!,
+    ca = center(a),
+    cb = center(b);
+  return (
+    Math.max(0, Math.abs(ca.x - cb.x) - (a.w + b.w) / 2) +
+    Math.max(0, Math.abs(ca.y - cb.y) - (a.h + b.h) / 2)
+  );
 }
 // Whether route `r` of forward edge `e` reads against its layout's direction: out of or into
 // a backward side (`BACK_OUT`, `BACK_IN`).

@@ -89,8 +89,10 @@ engine=layered,flow --try rank-gap` sweeps exact values (12 at most; `same as v1
    `layout root` line, it also notes `direction-bends` when the other direction removes most
    bends, with both sizes; take it unless the direction is deliberate. Without `direction=`, a
    chain through groups gets the same note for `engine=compound-flow direction=right` when that
-   draws it straight. A `crossing-penalty` above
-   the default can buy long detours: `crossing-detour` names the line and what one crossing saves.
+   draws it straight. At any `crossing-penalty`, a line
+   takes a crossing when its detour runs past 1.3 times a clear route that crosses, but it can
+   still detour where that route would run close to a card or along another line:
+   `crossing-detour` names the line and what one crossing saves.
 6. **Hand it to the user:** `npx draftably open diagram.draft` serves an editor (default port
    5180, use the URL on its `Viewer:` line). Edits made in the viewer are written back to the
    file, and edits to the file show in the viewer at once. If a viewer already serves the folder,

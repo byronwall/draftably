@@ -45,3 +45,8 @@ export const MAX_REPAIRS = 4,
 
 /** A step this short can straighten onto either adjacent run. */
 export const SHORT_STEP = 12;
+
+/** A line over this many times its direct route is a detour that `undetour` shortens (#879). */
+export const DETOUR_CAP = 1.3;
+/** In `undetour`, one crossing costs at most this share of the gap between the line's boxes. */
+export const CROSSING_SHARE = 0.35;

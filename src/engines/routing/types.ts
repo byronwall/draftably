@@ -148,6 +148,8 @@ export interface RoutingOptions extends Partial<RoutingSettings> {
   window?: boolean;
   /** Even out ports, fans and corridors after routing. On unless false. */
   tidy?: boolean;
+  /** Route a line that circles a group to dodge a crossing through the crossing (#879). On unless false. */
+  undetour?: boolean;
   /**
    * In the tidy pass, straighten steps under 12px by sliding a run (and its port, or through a
    * fold lane's waypoints) onto the next. On unless false.
