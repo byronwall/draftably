@@ -304,6 +304,18 @@ export function createContext(input: RouteInput, rawOptions: RoutingOptions) {
       m.laneDeficit * s.parallelPenalty
     );
   };
+  // What line `ps` adds to `total` against the other lines `used`: the same terms, so a line
+  // that costs less here lowers `total` by the difference (up to its rounding).
+  const lineCost = (ps: Point[], used: Route[]) => {
+    const p = pairSums(ps, used, s.edgeGap);
+    return (
+      segments(ps).reduce((v, [a, b]) => v + distance(a, b), 0) +
+      Math.max(0, ps.length - 2) * s.bendPenalty +
+      p.crossings * s.crossingPenalty +
+      p.shared * s.sharedPenalty +
+      p.laneDeficit * s.parallelPenalty
+    );
+  };
   // A route that leaves or enters by a side pointing away from its other end took the long way
   // round, often because the facing side was full when it was routed. Edges routed later may
   // have moved off since, so the improvement passes try it again.
@@ -340,6 +352,7 @@ export function createContext(input: RouteInput, rawOptions: RoutingOptions) {
     headerBand,
     flowOf,
     scores,
+    lineCost,
     obsFor,
     metrics,
     total,

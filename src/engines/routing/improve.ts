@@ -80,8 +80,22 @@ export function improve(ctx: Context) {
           old.points.slice(1, -2).some((p, k) => distance(p, old.points[k + 2]) < SHORT_STEP)
         )
           continue;
-        const next = find(ctx, e, used, old, [], clearanceOnly);
-        if (clearanceOnly && clearanceCost(old) - clearanceCost(next) < s.standoff) continue;
+        // A route tried for clearance must gain a standoff's worth of room at no more cost.
+        const next = find(
+          ctx,
+          e,
+          used,
+          old,
+          [],
+          clearanceOnly
+            ? { standoff: clearanceCost(old) - s.standoff, cost: ctx.lineCost(old.points, used) }
+            : undefined,
+        );
+        if (
+          clearanceOnly &&
+          (next.blocked || clearanceCost(old) - clearanceCost(next) < s.standoff)
+        )
+          continue;
         const candidate = [...state.routes];
         candidate[i] = next;
         const value = total(candidate);

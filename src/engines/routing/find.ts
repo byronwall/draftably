@@ -16,6 +16,7 @@ import {
   SIDES,
   vector,
 } from './geometry.ts';
+import { standoffCost } from './cost.ts';
 import { Queue } from './heap.ts';
 
 /** The sides a line to a code range may meet: the listing's left and right. */
@@ -30,6 +31,14 @@ import type { Candidate, Obstacle, Point, PriorRoute, Route, RouteEdge, Side } f
 
 /** The sides an edge had before, to keep them (`portStability`) or, with `quick`, to reuse them. */
 type Prior = PriorRoute | null | undefined;
+/**
+ * A retry for clearance (`improve`): the standoff a route must come under, and the drawing cost
+ * (`lineCost`) it must not pass.
+ */
+export interface Seek {
+  standoff: number;
+  cost: number;
+}
 /** The best route so far: its candidate, points, score and place in the build order. */
 type Best = Candidate & { points: Point[]; score: number; gen: number };
 /** A path waiting in the queue: a straight line (`path`) or a dogleg before `compress` (`raw`). */
@@ -85,10 +94,10 @@ export function find(
   used: Route[],
   old?: Prior,
   wall: Obstacle[] = [],
-  seekClearance = false,
+  seek?: Seek,
 ): Route {
   const { titleBands, obsFor, scores, opened } = ctx;
-  const gated = findIn(ctx, e, used, old, false, wall, seekClearance);
+  const gated = findIn(ctx, e, used, old, false, wall, seek);
   if (!titleBands || !obsFor(e, false).some(r => r.gates)) return gated;
   const floor = gapOf(ctx, e),
     gatedLength = gated.blocked ? Infinity : pathLength(gated.points),
@@ -98,7 +107,7 @@ export function find(
       !gated.blocked &&
       (against(ctx, e, gated) || (pinned && gatedLength > DETOUR_SOFT * floor + 40));
   if (!long && !weigh) return gated;
-  const open = findIn(ctx, e, used, old, true, wall, seekClearance);
+  const open = findIn(ctx, e, used, old, true, wall, seek);
   if (open.blocked) return gated;
   const shorter = long && gatedLength > DETOUR_RATIO * pathLength(open.points),
     better = weigh && scores.get(open)! + BAND_COST < scores.get(gated)!;
@@ -139,11 +148,11 @@ function findIn(
   old: Prior,
   open: boolean,
   wall: Obstacle[] = [],
-  seekClearance = false,
+  seek?: Seek,
 ) {
   const flattened = flatten(used);
   try {
-    return findAmong(ctx, e, used, old, open, wall, false, seekClearance);
+    return findAmong(ctx, e, used, old, open, wall, false, seek);
   } finally {
     if (flattened) unflatten(used);
   }
@@ -156,7 +165,7 @@ function findAmong(
   open: boolean,
   wall: Obstacle[] = [],
   loose = false,
-  seekClearance = false,
+  seek?: Seek,
 ): Route {
   const { rects, groups, s, near, rawOptions, obsFor, scores } = ctx;
   const a = rects.get(e.from)!,
@@ -228,6 +237,17 @@ function findAmong(
     }
     // A path whose cheap terms cannot beat the best needs no obstacle checks.
     if (best && score(full, c, bound, true) === Infinity) return;
+    // Seeking clearance, only a path that passes the retry's own tests may become the best or
+    // narrow the search (#749): the score can favour the crowded path it is meant to replace.
+    // Those tests weigh no sides, so it also takes no side the old route did not need: one
+    // across the layout's direction, one facing away from the other end, or a U-turn.
+    if (
+      seek &&
+      (standoffCost(full, near, seek.standoff) > seek.standoff ||
+        ctx.lineCost(full, used) > seek.cost + EPS ||
+        (old && worseSides(c, old)))
+    )
+      return;
     // No doubled-back first/last segments after attaching shape stubs.
     if (
       full.length < 2 ||
@@ -236,6 +256,16 @@ function findAmong(
       return;
     const scoreValue = score(full, c, bound);
     if (!best || scoreValue < bound) best = { ...c, points: full, score: scoreValue, gen };
+  };
+  // Whether side pair `c` reads worse than the old route's: see `remember`.
+  const worseSides = (c: Candidate, o: PriorRoute) => {
+    const was = { fs: o.fromSide, ts: o.toSide } as Candidate,
+      far = (x: Candidate) => ctx.far({ from: e.from, to: e.to, fromSide: x.fs, toSide: x.ts });
+    return (
+      axis(c) > axis(was) ||
+      (far(c) && !far(was)) ||
+      (c.fs === c.ts && e.from !== e.to && o.fromSide !== o.toSide)
+    );
   };
   const lanes = laneLines(used, s);
   // Every straight line and dogleg of every side pair, tried best first below. `floor` is under
@@ -335,7 +365,7 @@ function findAmong(
       !conflicts(best.points, used).crossings &&
       !parallelConflicts(best.points, used, s.edgeGap).lanePairs &&
       !cfg.waypoints?.length &&
-      !seekClearance &&
+      !seek &&
       best.points.length <= 6
     )
       break;
@@ -406,11 +436,11 @@ function findAmong(
     }
   }
   if (!best && rawOptions.quick && old)
-    return findAmong(ctx, e, used, null, open, wall, loose, seekClearance);
+    return findAmong(ctx, e, used, null, open, wall, loose, seek);
   // Groups stacked edge to edge (rows of a lane layout) can leave no way round one that holds
   // neither end: the line crosses it, square through its borders, rather than give up.
-  if (!best && !loose && ctx.facingFans && edgeObs.some(r => groups.has(r.id ?? '')))
-    return findAmong(ctx, e, used, old, open, wall, true, seekClearance);
+  if (!best && !loose && !seek && ctx.facingFans && edgeObs.some(r => groups.has(r.id ?? '')))
+    return findAmong(ctx, e, used, old, open, wall, true, seek);
   if (!best) {
     // No clear route: draw one anyway, through what is in the way. It still leaves and enters
     // square to its sides, a stub out, and turns in the gap between them, never along a box.
