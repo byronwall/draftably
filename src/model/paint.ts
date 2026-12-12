@@ -6,6 +6,7 @@
  */
 import { contrast, lineInk, type ResolvedAppearance, type Shade } from './appearance';
 import { drawnSwatch } from './colors';
+import { findObject } from './graph';
 import { haloInk, isDiff, statusPaint } from './status';
 import { timelineColor } from './timeline';
 import type { Diagram } from './types';
@@ -25,7 +26,10 @@ export interface LinePaint {
   backing?: string;
 }
 
-/** Each edge's paint, by id. A timeline link's quiet ink is measured on the timeline's fill. */
+/**
+ * Each edge's paint, by id. A timeline link's quiet ink is measured on the timeline's fill, and a
+ * line whose ink that fill would hide gets a backing.
+ */
 export function linePaints(doc: Diagram, look: ResolvedAppearance): Map<string, LinePaint> {
   const diff = isDiff(doc),
     fills = new Map<string, string>();
@@ -52,7 +56,18 @@ export function linePaints(doc: Diagram, look: ResolvedAppearance): Map<string, 
                 ...(e.shade ? { shade: e.shade } : {}),
               }
             : { ink: quiet(look.connection), by: 'theme' };
-    if (fill !== undefined && contrast(paint.ink, fill) < 4.5) paint.backing = look.canvas;
+    // A routed colored line is measured on the groups its ends sit in; a plain one keeps the
+    // theme's own line, as before.
+    const under =
+      fill !== undefined
+        ? [fill]
+        : paint.by === 'color'
+          ? [e.from, e.to].map(id => {
+              const parent = findObject(doc, id)?.parentId;
+              return parent ? drawnSwatch(doc, look, parent, 'group').fill : look.canvas;
+            })
+          : [];
+    if (under.some(f => contrast(paint.ink, f) < 4.5)) paint.backing = look.canvas;
     out.set(e.id, paint);
   }
   return out;

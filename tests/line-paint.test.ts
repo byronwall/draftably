@@ -151,6 +151,29 @@ it.each(Object.keys(passes) as Pass[])(
         ] as const)
           if (!drawn || drawn.some(x => x !== ink))
             differ.push(`${name} ${e.id} ${who}: ${drawn?.join(' ')} != ${ink}`);
+        // A colored line reads on the drawn fill of each group its ends sit in, or on a casing
+        // both renderers draw.
+        if (paints.get(e.id)!.by !== 'color') continue;
+        const backing = paints.get(e.id)!.backing,
+          hidden = [e.from, e.to].some(end => {
+            const parent = doc.graph.nodes.find(n => n.id === end)?.parentId;
+            const fill = parent
+              ? exportRoot.querySelector(`[data-id="${parent}"] .shape`)?.getAttribute('fill')
+              : look.canvas;
+            return !!fill && fill.startsWith('#') && contrast(ink, fill) < 4.5;
+          });
+        if (!hidden) continue;
+        for (const [who, root] of [
+          ['export', exportRoot],
+          ['viewer', solid.root],
+        ] as const)
+          if (
+            !backing ||
+            contrast(ink, backing) < 3 ||
+            root.querySelector(`[data-id="${e.id}"] .edge-casing`)?.getAttribute('stroke') !==
+              backing
+          )
+            differ.push(`${name} ${e.id} ${who}: ${ink} is hidden with no casing`);
       }
     }
     expect(all.length).toBeGreaterThan(40);

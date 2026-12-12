@@ -269,6 +269,23 @@ legend line solid "Failure path" color=rose
     expect(svg).toContain('Failure path');
   });
 
+  it('keeps a routed colored line visible in a group of the same color (R1)', () => {
+    const src = [
+      'group g "Payments" color=rose shade=700',
+      'node a "Charge" in=g',
+      'node b "Retry" in=g',
+      'edge e1 a -> b "fails" color=rose shade=700',
+      '',
+    ].join('\n');
+    const doc = projectScene(checkSource(src)),
+      look = resolveAppearance(doc.appearance),
+      fill = drawnSwatch(doc, look, 'g', 'group').fill,
+      inks = inksOf(renderSvg(doc), 'e1');
+    expect(contrast(lineInk(look, 'rose', 700), fill)).toBeLessThan(3);
+    expect(inks).toContain(lineInk(look, 'rose', 700));
+    expect(inks.some(c => contrast(c, fill) >= 3)).toBe(true);
+  });
+
   it('rings a timeline link as it rings a routed line (X14)', () => {
     const src =
       paintLine(paintLine(example('roadmap'), 'e1'), 'e4') +

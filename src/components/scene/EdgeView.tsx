@@ -114,7 +114,16 @@ export function EdgeView(props: EdgeViewProps) {
   const labelType = () => edgeLabelType(look(), message());
   const labelLines = () => edgeLabelLines(edge().label, look(), message(), props.route.label?.wrap);
   const under = () => sharedSurfaces(props.doc)();
-  const labelBg = () => (props.route.label ? under()(props.route.label) : { fill: look().canvas });
+  /** A casing where the fill under the line would hide its ink (`linePaints`). */
+  const backing = () =>
+    props.route.blocked ? undefined : sharedPaints(props.doc)().get(props.route.id)!.backing;
+  const width = () => (paint().width ? paint().width! - 0.5 : edge().emphasis ? 2 : 1.4);
+  const labelBg = () =>
+    backing()
+      ? { fill: backing()!, tint: undefined }
+      : props.route.label
+        ? under()(props.route.label)
+        : { fill: look().canvas };
   const halos = () => (props.route.halo ? haloPieces(under(), props.route.halo) : []);
   const markerId = () => `${props.idPrefix ?? ''}arrow-${props.route.id}`;
   const tailId = () => `${props.idPrefix ?? ''}tail-${props.route.id}`;
@@ -185,6 +194,19 @@ export function EdgeView(props: EdgeViewProps) {
           </>
         )}
       </For>
+      <Show when={backing()}>
+        {b => (
+          <path
+            class="edge-casing"
+            d={props.route.path}
+            fill="none"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            stroke={b()}
+            stroke-width={width() + 3}
+          />
+        )}
+      </Show>
       <path
         class="edge-line"
         d={props.route.path}
@@ -192,7 +214,7 @@ export function EdgeView(props: EdgeViewProps) {
         stroke-linecap="round"
         stroke-linejoin="round"
         stroke={stroke()}
-        stroke-width={paint().width ? paint().width! - 0.5 : edge().emphasis ? 2 : 1.4}
+        stroke-width={width()}
         stroke-dasharray={
           paint().dash ?? (edge().dashed || props.route.blocked ? '5 5' : undefined)
         }

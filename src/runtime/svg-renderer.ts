@@ -531,6 +531,8 @@ function sceneMarkup(
     const edge = doc.graph.edges.find(e => e.id === route.id)!,
       p = statusPaint(look, edge.status, edge.spot),
       ink = route.blocked ? blockedInk(look) : paints.get(edge.id)!.ink,
+      backing = route.blocked ? undefined : paints.get(edge.id)!.backing,
+      width = thick(look, p.width ? p.width - 0.5 : 1.4),
       dash = p.dash ?? (edge.dashed || route.blocked ? '5 5' : ''),
       head = headOf(edge),
       tail = tailOf(edge);
@@ -543,7 +545,11 @@ function sceneMarkup(
           'stroke',
         ),
       ),
-      `<path d="${route.path}" class="edge-stroke" fill="none" stroke="${ink}" stroke-width="${thick(look, p.width ? p.width - 0.5 : 1.4)}" stroke-linecap="round" stroke-linejoin="round"${dash ? ` stroke-dasharray="${dash}"` : ''}${head === 'none' ? '' : ` marker-end="url(#${marker(head, ink)})"`}${tail === 'none' ? '' : ` marker-start="url(#${marker(tail, ink, true)})"`}/>`,
+      // A casing where the fill under the line would hide its ink (`linePaints`).
+      backing
+        ? `<path d="${route.path}" class="edge-casing" fill="none" stroke="${backing}" stroke-width="${width + 3}" stroke-linecap="round" stroke-linejoin="round"/>`
+        : '',
+      `<path d="${route.path}" class="edge-stroke" fill="none" stroke="${ink}" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round"${dash ? ` stroke-dasharray="${dash}"` : ''}${head === 'none' ? '' : ` marker-end="url(#${marker(head, ink)})"`}${tail === 'none' ? '' : ` marker-start="url(#${marker(tail, ink, true)})"`}/>`,
     );
     const l = route.label,
       message = doc.layout.edges[route.id]?.row !== undefined,
@@ -557,7 +563,7 @@ function sceneMarkup(
             ]
           : []),
         ...paintSurface(
-          under(l),
+          backing ? { fill: backing } : under(l),
           s =>
             `<rect x="${l.x - l.w / 2}" y="${l.y - l.h / 2}" width="${l.w}" height="${l.h}" rx="4" ${s}/>`,
         ),
