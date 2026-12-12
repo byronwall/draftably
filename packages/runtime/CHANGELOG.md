@@ -1,5 +1,60 @@
 # @draftably/runtime
 
+## 0.18.0
+
+### Patch Changes
+
+- 063fb8f: Swimlanes: in a chain of out-and-backs, each leg keeps room for its label, so no label covers the leg before it.
+- 1a485d4: Swimlanes: a skip pinned to the track side (from=top) runs on its own track with room for its label, so its label no longer sits on another skip's track.
+- dcdff4b: An edge label keeps off the corners of its own line, and its text off other lines' corners, where it can, so the reader sees where each line turns (#907).
+- fb9a5f1: Editor: a group wider than its siblings, dragged past one in a row or column, saves as a new order instead of a position nudge
+- ea11d54: The editor edits a slide's text, stat, quote, table and image blocks, its title, subtitle, speaker notes, steps and arrangement from the Properties tab.
+- 018a45e: `vary`'s warnings column now counts what `check --metrics --fit <shape>` prints, including `stranded`, `crossing` and `aspect`, and `stranded` and detours count against a variant. A variant never writes `direction=` and `fit=` on one line. Clearing a fault justifies at most 1.5 times the area.
+- 400a38c: A `links.resolve` callback that calls `route()` or `layout()` during a render with `maxRouteWork` no longer inherits the render's routing limit, and its routing no longer changes how the render reports its own routing ended (#757).
+- 21ab542: A detached edge label gets its leader on a dashed line with a bend, and on a solid line whose nearest attachment point is blocked: the leader attaches further along, or to the middle of a painted dash (#878).
+- bbe2ec5: The router keeps a clearer route it finds for a line crowded against a box, instead of dropping it for the crowded one (#749).
+- 1cc50b1: `route()` strict mode now holds back a line whose rounded corner enters a card by any amount, not only by more than half a pixel (#754). At a corner radius up to four times the clearance (16 at the smallest clearance), no line changes.
+- 665727d: Edit a slide's diagram in the editor: select, move, connect, rename and arrange its boxes, and each edit is written into that slide's section of the deck.
+- c1d7a02: Viewer: a timeline link that shares its id with a row activates as the link, and a body slot for the row keeps the link's label
+- 2cd0574: A box with three or more lines into a column group beside it in a row grows to the group's height, and each line leaves it straight, level with its target (#850).
+- 8d75cea: Swimlanes: a line between two lanes stays inside the lane frames. It crosses the lanes between its ends, and a lane grows when the line needs room, instead of the line going round the lanes.
+- 163dfe6: Swimlanes: a line from the lane above into a diamond no longer bends outside the lane frames when the diamond's own input and a skip take its near tips; the skip takes the far tip.
+- 8d8d36d: Marks on a report may sit outside the drawing: the /report page has a margin around it and grows as you draw, and the maintainer's picture grows to hold them.
+- 788838a: New `draftably reports list|show|group|link|state`: triage diagram reports as an admin from the shell, with an admin API key in DRAFTABLY_API_KEY and no MCP connection.
+- 4c3d349: Editor: Quick extend on a mind-map branch or reporting line keeps both halves in the tree, and Connect to a topic that has a parent saves a cross-link
+- 0eeee53: Report a problem on a slide: `draftably report deck.draft#why@2` sends one page, the editor reports the page on screen, and the report page draws a deck with a Page list.
+- 363c9db: Editor: a selected shape shows four 8px corner squares and edge strips for resizing, and its connection ports sit inside the box as rings that grow into a + (click adds a connected shape, drag connects). Hover shows an outline only.
+- 9f70e4f: A label on a short dashed line steps beside it, so the dashes and the arrow show instead of reading as a solid line (#880).
+- c4c30f0: A box whose side faces more lines than it has room for grows along that side, so every line meets it there instead of looping round a group to another side (#849).
+- 511a497: `check` warns `empty-group` for a group nothing names with `in=`, and `indent-ignored` for an indented `node` or `group` line under a group with no `in=`. `format` keeps that indentation until the line says `in=`.
+- 9ea29c9: Swimlanes: when three skips and the normal input meet one diamond, the extra skip ends on the diamond's side with its own arrowhead instead of sharing one.
+- 7c08598: An edge label in a gap too tight for it no longer sits across its group's frame: it takes the nearest clear spot inside the group, or just outside it (#755).
+- 6ec99ac: Compact resize no longer runs slower than fresh routing on isolated row pairs: it skips the shared grid when every line is already as short and clear as rounding allows, and gives way to fresh routing past a grid setup budget (#753).
+- c744b02: A line no longer circles a group or the drawing to dodge a crossing, at the default crossing-penalty or a raised one: past 1.3 times a clear route that crosses, the line takes the crossings (#879).
+- a588cf5: The editor edits print pages: click a poster or handout panel, or a block in it, to change it in Properties. Export of a deck page (SVG, PNG) now draws the page as draftably inspect does, images included.
+- 5c517f8: The editor opens a deck, poster or document: it draws each slide at its page size, as draftably inspect draws it, with a Slides list in the sidebar, the build steps over the canvas, PageDown and PageUp between slides, and the slide in the URL.
+- 7835232: Org charts: a reporting line label of three or more lines stays on its own line. A drop straight down leaves room for the tallest label, and stacked leaves with labels sit far enough apart that two labels never read as one.
+- 09c5816: An SVG now draws a line the router could not clear of other shapes dashed red, with a red arrowhead, as the editor does. It was solid gray.
+- 106d4a1: The editor now draws an object whose ID is `prototype`, `constructor` or `__proto__` where the CLI draws it. Before, it drew the object at the top left, and Tidy failed.
+- 03f38f7: A line that leaves past the end of a folded row, to a box below its source in the same column, now turns into its target at the near corner. It no longer jogs right, drops and jogs back (#851).
+- 4a211bd: A pin, stay or nudge on one box no longer turns off the extra label room of a near hint elsewhere in its group; dragging a box keeps its neighbours' labels on their arrows.
+- 4478704: A link between two rows on the same side of one card now routes as a U outside the card instead of coming back blocked (#750).
+- 65c281d: A report names the app that made it. The CLI's and the editor's report link carries `cli 0.25.0` or `editor 0.25.0` to the page, which sends it with the report; a file opened on the page is `site <release>`. The service stores it (migration 0008) and shows it in get_report and the admin page.
+- 9a85fb2: The editor's Layout picker now highlights the active type and names an engine that drives the layout. A drag after you delete every refinement by hand reuses the `# Layout refinements` header. A new user sees the inspector open on a wide window.
+- 1da411e: A line between two cells of one `cells` group leaves one cell by a free side and goes round the outline to the other, instead of running back through the cells (#905).
+- 54228e3: Org charts: Compare draws each line as the version that holds it does. A changed link keeps its arrowhead, and a second line between two people stays a link.
+- 0f56e37: Flow: a box with no inputs now sits one rank before the first box it feeds, not in the first rank, so its line no longer runs across every rank before its target. When a fold would end a band with such a box and start the next band with its target, the box moves to the next band, before its target.
+- c92d398: `engine=grid`: boxes joined by directed lines now take their places from the order of the lines, so a chain draws on one line instead of a staircase. Under any engine, a group with its own layout line (such as `cells` or `column`) moves as the box that layout draws: the engine no longer lays out its children at a size the drawing never has.
+- 36b05bd: Boxes you drag stay put. **Lay out again** now keeps them and says so: a bar reads "Kept 3 boxes where you dragged them", and a dashed outline shows where the layout alone would put each one. Click an outline to release that box, or **Release all**. The Arrange panel lists the boxes placed by hand, with **Release** for each one.
+- 18d8653: A Mermaid syntax error now names the line of the text you sent, past any frontmatter. It named the line counted from the diagram, which is lower.
+- ca59b92: `validate` takes the `links` policy `renderSvg` takes, so its drawing checks see the document as rendering does, with the links it drops removed. A host that renders and then validates the same source with the same policy routes it once, not twice.
+- 5025a9b: A report keeps the bug the sender saw. It now carries the sender's drawing (each box and line, under the hidden ids) next to the hidden source, and the editor's Report a problem sends the editor's own drawing, so a bug in the editor's layout or one keyed on ids reaches triage. `report --keep-ids` keeps ids as written (off by default; the page has a "Keep IDs" box). `report --mark <id>` boxes a node, edge or group by your own id, with or without `--send`; on the page, a click with the Rectangle boxes what it hits. `report --dry` and the editor's dialog name the layout the check used (`layout: same (CLI layout, curated words)`), and the dialog says what the editor draws elsewhere than a fresh draw.
+- 43493e8: Report polish. The page and `report --send` show the report ID (`Sent: <id>`). Hiding words now keeps each number as long as it was, and the copy says the numbers in your text are replaced. `report --dry` prints the copy alone on stdout (layout line on stderr), with `--json` (copy, layout, id map) and `--write <file>`. `report` exits 2 on an unknown option and names the closest one. The report page has − / + zoom buttons and keeps its zoom after a mark. In the editor, Report a problem works again after a save.
+- 9e8cd63: Routing: drawings with many lines route faster, and every line keeps the route it had.
+- 1d06cf9: `check` on a dense slide deck is faster: label placement tests each spot only against the lines near it. Every drawing stays the same.
+- f0ab950: `engine=compound-spring`, `compound-flow` and `boundary-align`: the boxes of a group with no lines between them now start in the order of the boxes they link to outside the group, not in ID order. One-to-one lines between groups no longer cross where a matching order draws them with none.
+- 9328731: A title wider than the drawing now wraps to the drawing's width, at 2 lines at most, so a long title no longer sets the drawing's width. A title that fits stays on one line. SVG, PNG and PDF exports and the editor's frame wrap it the same way.
+
 ## 0.17.0
 
 ### Patch Changes
