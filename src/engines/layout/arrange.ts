@@ -2,7 +2,7 @@ import type { DiagramEdge, Direction } from '../../model/types.ts';
 import { tickForces } from './forces.ts';
 import { alignTarget, gridTarget, seedGrid } from './grid.ts';
 import { hintsOf, hintTargets } from './intent.ts';
-import { layeredTarget } from './layered.ts';
+import { FOLD_ASPECT, layeredTarget } from './layered.ts';
 import { objective } from './objective.ts';
 import { packIntoFrame } from './packing.ts';
 import type { Scene } from './scene.ts';
@@ -188,13 +188,23 @@ export async function arrange(
   if (s.algorithm === 'radial') target = radialTarget(items, t, local);
   // A grid whose every item is on a directed line takes its cells from the ranks in a rebuild:
   // ID-order cells put a chain's steps in one row and the next, and the direction then pushes
-  // them into a staircase. A grid with unlinked items keeps its cells, which pack them.
+  // them into a staircase. The ranks are used only while they fit on one line: a run longer than
+  // the viewport and more than FOLD_ASPECT times its depth keeps the cells, as a flow would fold
+  // there, and folded ranks do not hold against the direction. A grid with unlinked items keeps
+  // its cells too.
   if (s.algorithm === 'grid') {
     const linked = new Set(t.forward.flatMap(e => [e.from, e.to]));
-    target =
-      s.mode === 'rebuild' && s.respectDirection && items.every(i => linked.has(i.id))
-        ? layeredTarget(items, t, { ...local, fold: 'never' }, availableAspect)
-        : gridTarget(items, local, availableAspect);
+    target = gridTarget(items, local, availableAspect);
+    if (s.mode === 'rebuild' && s.respectDirection && items.every(i => linked.has(i.id))) {
+      const row = layeredTarget(items, t, { ...local, fold: 'never' }, availableAspect),
+        b = bounds(
+          items.map(i => ({ ...i, x: row.get(i.id)!.x - i.w / 2, y: row.get(i.id)!.y - i.h / 2 })),
+        ),
+        down = local.direction === 'DOWN',
+        along = down ? b.h : b.w,
+        room = down ? opts.viewport?.h || 760 : opts.viewport?.w || 1200;
+      if (along <= room || along <= FOLD_ASPECT * (down ? b.w : b.h)) target = row;
+    }
   }
   const bilateral =
     localIntent.start?.placement === 'center' && s.algorithm !== 'separate'

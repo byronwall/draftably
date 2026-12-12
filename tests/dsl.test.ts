@@ -251,6 +251,15 @@ describe('spring layout order', () => {
     for (const id of ['acre', 'acca']) expect(Math.abs(mid(id) - mid('abey')), id).toBeLessThan(4);
   });
 
+  it('keeps grid cells for a chain too long for one line', async () => {
+    // Ten steps in one row run about 38 times as wide as deep, and folded ranks do not hold:
+    // the grid keeps its cells, which main draws at 4.4.
+    const steps = Array.from({ length: 10 }, (_, i) => `node s${i} "Step ${i}"\n`).join('');
+    const links = Array.from({ length: 9 }, (_, i) => `edge e${i} s${i} -> s${i + 1}\n`).join('');
+    const scene = await compile(steps + links + 'layout root engine=grid\n');
+    expect(aspect(scene)).toBeLessThan(6);
+  });
+
   it('keeps grid cells when some boxes are on no line', async () => {
     // Ten boxes and one arrow: the rank order would stack the eight loose boxes in one column.
     const boxes = Array.from('abcdefghij', (k, i) => `node ${k} "Box ${i}"\n`).join('');

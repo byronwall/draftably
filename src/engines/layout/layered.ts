@@ -25,6 +25,9 @@ export function sketchCrossings(t: Topology, map: Centres) {
   }
   return cross;
 }
+/** A long run folds once it is this many times longer than it is deep. */
+export const FOLD_ASPECT = 3;
+
 /** Ranks as columns (or rows), ordered by barycentre sweeps, folded into bands when that fits the aspect better. */
 export function layeredTarget(items: Item[], t: Topology, s: Settings, aspect: number): Centres {
   const byId = new Map(items.map(i => [i.id, i])),

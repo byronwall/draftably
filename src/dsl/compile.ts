@@ -10,6 +10,7 @@
  * top of the engine's arrangement exactly as they do on top of `flow`.
  */
 import { LayoutLab } from '../engines/layout-engine';
+import { FOLD_ASPECT } from '../engines/layout/layered';
 import { DEFAULT_THEME, resolveAppearance, type ResolvedAppearance } from '../model/appearance';
 import { measureText, widestPiece, wrapLines } from '../model/fonts';
 import { rectUnion } from '../model/geometry';
@@ -1401,8 +1402,6 @@ export function rankLayers(ids: string[], pairs: Array<[string, string]>): strin
   return layers.filter(Boolean);
 }
 
-/** A long run folds once it is this many times longer than it is deep. */
-const FOLD_ASPECT = 3;
 /**
  * A packed scope (a drawing or group holding groups, under a packing engine) wraps its run into
  * rows once it is this many times longer than it is deep, like a line of text: groups are wide
