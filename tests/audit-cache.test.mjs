@@ -192,3 +192,18 @@ test('a second publish waits for the first, so one folder never holds both runs 
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('a run with no renders removes the last run’s base/ and head/ (#832)', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'audit-publish-test-'));
+  const out = path.join(dir, 'out');
+  try {
+    for (const side of ['base', 'head']) fs.mkdirSync(path.join(out, side), { recursive: true });
+    fs.writeFileSync(path.join(out, 'mine.txt'), 'kept');
+    const run = runDir(out);
+    fs.writeFileSync(path.join(run, 'compare.md'), 'Incomplete');
+    publishRun(run, out);
+    assert.deepEqual(fs.readdirSync(out).sort(), ['compare.md', 'mine.txt']);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

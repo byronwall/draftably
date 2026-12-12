@@ -22,7 +22,9 @@
  * usual output; the working tree's summary carries each render's base defect index) and
  * `<out>/compare.md`, which is also printed. Each run works in its own `<out>.run-*` folder and
  * replaces `<out>` with it when done, so two runs that share `--out` never mix results.
- * A render that fails on the working tree makes the run exit 1 after the report.
+ * A render that fails on the working tree makes the run exit 1: the report lists the failures and
+ * gives no means, gate or review. A run that fails leaves no `<out>/base` or `<out>/head`, so a
+ * later check never reads part of a result.
  */
 import { execFileSync, spawn } from 'node:child_process';
 import crypto from 'node:crypto';
@@ -35,6 +37,7 @@ import {
   publishRun,
   runDir,
   selectedInputs,
+  SIDES,
   unknownSlugs,
 } from './lib/audit-cache.mjs';
 
@@ -76,10 +79,14 @@ if (args.length) {
 const outDir = runDir(publishDir);
 // A run that gets past its arguments publishes what it wrote even when it fails, so its logs
 // sit where its messages point; one that stops on its arguments leaves the last results alone.
-let started = false;
-process.on('exit', () =>
-  started ? publishRun(outDir, publishDir) : fs.rmSync(outDir, { recursive: true, force: true }),
-);
+let started = false,
+  complete = false;
+process.on('exit', () => {
+  if (!started) return fs.rmSync(outDir, { recursive: true, force: true });
+  if (!complete)
+    for (const side of SIDES) fs.rmSync(path.join(outDir, side), { recursive: true, force: true });
+  publishRun(outDir, publishDir);
+});
 /** Where a path inside this run's folder will be once the run is published. */
 const shown = file => path.relative(root, path.join(publishDir, path.relative(outDir, file)));
 
@@ -317,6 +324,19 @@ const headErrors = sets.flatMap(set =>
     .filter(r => r.error)
     .map(r => `${set.name}/${r.slug}/${r.file}: ${r.error.split('\n')[0]}`),
 );
+// Means over only the renders that built would read as whole results, so name the failures and stop.
+if (headErrors.length) {
+  const report = [
+    `# Audit: ${baseRef} (${short}) → working tree`,
+    '',
+    `**Incomplete:** ${headErrors.length} working-tree render(s) failed, so this run has no means.`,
+    '',
+    ...headErrors.map(e => `- ${e}`),
+  ].join('\n');
+  fs.writeFileSync(path.join(outDir, 'compare.md'), report + '\n');
+  console.log(`\n${report}\n\nWrote ${shown(path.join(outDir, 'compare.md'))}`);
+  process.exit(1);
+}
 if (optionAudit) {
   optionAudit.writeCoverage(
     outDir,
@@ -677,17 +697,10 @@ if (gate === 'flat') lines.push(...gateLines('Gate (flat)', gates.flat, false));
 if (gate === 'weighted') lines.push(...gateLines('Gate', gates.weighted, true));
 if (gate) failed = verdict(gates[gate]) === 'FAIL';
 
-// Means over only the renders that built read as whole results; say the run is incomplete.
-if (headErrors.length)
-  lines.push(
-    '',
-    `**Incomplete:** ${headErrors.length} working-tree render(s) failed, so the means above leave them out:`,
-    '',
-    ...headErrors.map(e => `- ${e}`),
-  );
 const report = lines.join('\n') + '\n';
 fs.writeFileSync(path.join(outDir, 'compare.md'), report);
 console.log(`\n${report}\nWrote ${shown(path.join(outDir, 'compare.md'))}`);
+complete = true;
 
 if (review) {
   const { writeReview } = await import('./lib/audit-review.mjs');
@@ -714,4 +727,4 @@ if (review) {
   });
   console.log(`Wrote ${files.map(shown).join(' and ')}`);
 }
-if (failed || headErrors.length) process.exit(1);
+if (failed) process.exit(1);

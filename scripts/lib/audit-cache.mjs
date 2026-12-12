@@ -3,6 +3,8 @@ import path from 'node:path';
 
 /** Report files a compare run writes; a published run that doesn't write one removes the stale copy. */
 const REPORTS = ['compare.md', 'coverage.md', 'review.html', 'review.pdf'];
+/** The folders of renders a compare run writes, one per side. */
+export const SIDES = ['base', 'head'];
 
 export async function baselineCache(dir, render, load) {
   const valid = () => {
@@ -122,7 +124,8 @@ export function publishRun(run, outDir) {
 function publish(run, outDir) {
   fs.mkdirSync(outDir, { recursive: true });
   const written = fs.readdirSync(run);
-  for (const name of [...written, ...REPORTS.filter(r => !written.includes(r))]) {
+  // The renders go with the reports: a failed run has none, and the last run's must not stand in.
+  for (const name of [...written, ...[...REPORTS, ...SIDES].filter(r => !written.includes(r))]) {
     const at = path.join(outDir, name),
       old = `${run}.old-${name}`;
     if (fs.existsSync(at)) {
