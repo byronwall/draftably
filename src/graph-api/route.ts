@@ -89,7 +89,8 @@ export function edgeIds(edges: EdgeIn[]) {
 
 /** Whether the box spanned by `a` and `b` overlaps the inside of `r`; its outline does not count. */
 function through(a: Point, b: Point, r: Rect) {
-  const e = 0.5;
+  // As small as `inside`'s margin: a piece that dips under half a pixel in still gets checked.
+  const e = 1e-3;
   return (
     Math.max(a.x, b.x) > r.x + e &&
     Math.min(a.x, b.x) < r.x + r.w - e &&
@@ -100,9 +101,9 @@ function through(a: Point, b: Point, r: Rect) {
 
 type Obstacle = { id: string; r: Rect; shape: Shape };
 
-/** Whether `p` is inside a node's outline, more than half a pixel in. */
+/** Whether `p` is inside a node's outline: a point on it, to rounding, is not (#754). */
 function inside(p: Point, { r, shape }: Obstacle) {
-  const e = 0.5,
+  const e = 1e-3,
     a = r.w / 2 - e,
     b = r.h / 2 - e,
     dx = Math.abs(p.x - r.x - r.w / 2),
