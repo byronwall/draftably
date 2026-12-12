@@ -294,13 +294,26 @@ legend line solid "Failure path" color=rose
     expect(contrast(lineInk(look, 'rose', 700), fill)).toBeLessThan(3);
     expect(inksOf(svg, 'e1')).toContain(lineInk(look, 'rose', 700));
     expect(contrast(casingOf(svg, 'e1'), fill)).toBeGreaterThanOrEqual(3);
-    // Both ends of the casing are defined, and each faces the way the mark on top of it does.
-    const orient = (cls: string, end: string) => {
+    // Each casing end mark is defined, faces the way the mark on top of it does, and is wider,
+    // so it rims that mark. The label sits on the casing too.
+    const mark = (cls: string, end: string, attr: string) => {
       const ref = new RegExp(`class="${cls}"[^>]*${end}="url\\(#([^)]+)\\)"`).exec(svg)?.[1];
-      return new RegExp(`<marker id="${ref}"[^>]*orient="([^"]+)"`).exec(svg)?.[1];
+      return new RegExp(`<marker id="${ref}"[\\s\\S]*?${attr}="([^"]+)"`).exec(svg)?.[1];
     };
-    for (const end of ['marker-start', 'marker-end'])
-      expect(orient('edge-casing', end)).toBe(orient('edge-stroke', end) ?? 'missing');
+    for (const end of ['marker-start', 'marker-end']) {
+      expect(mark('edge-casing', end, 'orient')).toBe(
+        mark('edge-stroke', end, 'orient') ?? 'missing',
+      );
+      expect(Number(mark('edge-casing', end, 'markerWidth'))).toBeGreaterThan(
+        Number(mark('edge-stroke', end, 'markerWidth')),
+      );
+      expect(Number(mark('edge-casing', end, 'stroke-width'))).toBeGreaterThan(
+        Number(mark('edge-stroke', end, 'stroke-width')),
+      );
+    }
+    expect(/<rect [^>]*fill="([^"]+)"/.exec(svg.slice(svg.indexOf('data-id="e1"')))?.[1]).toBe(
+      casingOf(svg, 'e1'),
+    );
   });
 
   it('keeps a colored line visible where it crosses a dark group between its ends (C5)', () => {
