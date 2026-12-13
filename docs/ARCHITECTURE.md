@@ -121,6 +121,8 @@ Plain TypeScript with no DOM or Solid dependencies, so it is unit tested directl
 | `code-table.ts`      | `table=on` code: `readTable` reads a body once into a `Table`, `drawTable` lays it out, `writeTable` gives text that reads back the same. |
 | `code-table-edit.ts` | The Editor's table edits as pure functions on one `Grid`: cells, rows, columns, alignment, paste, and the psql footer count.              |
 | `highlight.ts`       | Syntax colors for code nodes: a regex lexer per `lang=`, mapped to each theme's families at 4.5:1 contrast.                               |
+| `qr.ts`              | A node's `qr=`: the modules (`qrMatrix`), the square's size (`qrSide`), its path (`qrPath`) and its two inks (`qrInks`).                  |
+| `qrcodegen.ts`       | Project Nayuki's QR Code generator (MIT), vendored so the runtime takes no package dependency.                                            |
 | `ranges.ts`          | Named line ranges on a code node: the band, margin bar and label tag (`rangeMarks`), drawn under the text.                                |
 | `code-src.ts`        | `src=` on a code node: the path and `#La-Lb` range, `lang=` from the extension, and the placeholder body.                                 |
 | `prose.ts`           | Slide prose: reads a Markdown subset (`readProse`), wraps it (`layoutProse`) and draws it (`proseSvg`).                                   |
