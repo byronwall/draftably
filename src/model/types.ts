@@ -12,6 +12,7 @@ import type { Spot, Status } from './status';
 import type { PlacedTimeline } from './timeline';
 import type { IconData } from './iconify';
 import type { TableRow } from './table';
+import type { QrSpec } from './qr';
 
 export type ShapeKind =
   | 'box'
@@ -44,6 +45,8 @@ export interface DiagramNode {
   icon?: string;
   /** `top` draws the icon large over the title; omitted means before the title. */
   iconPos?: 'left' | 'top';
+  /** A QR code of this text, from `qr=`, drawn as a square over the title. */
+  qr?: QrSpec;
   /** How many things this box stands for, or a symbol such as `N`; drawn as a stack with a badge. */
   count?: number | string;
   /** A cell's columns (or units), or `var` for a field of variable length. */

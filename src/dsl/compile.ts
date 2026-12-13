@@ -32,6 +32,7 @@ import {
   iconLift,
   iconRoom,
 } from '../model/labels';
+import { qrSide } from '../model/qr';
 import {
   loadAllIconSets,
   loadIcons,
@@ -389,6 +390,7 @@ const SEQ_TOP = 24,
 function participantWidth(o: SceneObject, look: ResolvedAppearance) {
   const text = Math.ceil(measureText(o.label, look.title));
   if (
+    o.qr ||
     o.label.includes('\n') ||
     titleArea(o.shape, o.w, o.h, look, iconRoom(o, look.scale)).width < text
   )
@@ -1321,7 +1323,13 @@ export function leafSize(
   }
   const base = defaultShapeSize(o.shape);
   if (o.shape === 'diamond') return diamondSize(o, size, base, look);
-  const w = size?.width ?? fitWidth(o, base, look);
+  // A QR code's square fits across the box, inside its padding.
+  const w =
+    size?.width ??
+    Math.max(
+      fitWidth(o, base, look),
+      o.qr ? Math.ceil(qrSide(o.qr, look.scale) + 2 * look.paddingX) : 0,
+    );
   // An icon before the title narrows its line; a tile icon over it adds to its height.
   const area = titleArea(o.shape, w, size?.height ?? base.h, look, iconRoom(o, look.scale)),
     text = textHeight(wrapTitle(o.label, area.width, look), look) + iconLift(o, look.scale);

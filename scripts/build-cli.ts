@@ -58,5 +58,8 @@ writeFileSync(
           `\n\n${name} font\n\n` +
           readFileSync(path.join(root, `src/assets/fonts/LICENSE-${name}.txt`), 'utf8'),
       )
-      .join(''),
+      .join('') +
+    // The QR code encoder, vendored in src/model/qrcodegen.ts.
+    '\n\nQR Code generator library\n\n' +
+    readFileSync(path.join(root, 'src/assets/LICENSE-qrcodegen.txt'), 'utf8'),
 );

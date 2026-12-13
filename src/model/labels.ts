@@ -4,6 +4,7 @@ import { measureText, truncateText, wrapLines, type TypeProfile } from './fonts'
 import { rectUnion } from './geometry';
 import type { Diagram, LabelMode, Rect, ShapeKind } from './types';
 import { findNode, styleOf } from './graph';
+import { qrLift, qrSide, type QrSpec } from './qr';
 
 /**
  * Room for a shape's title. Every size, wrap and overflow decision goes through these functions,
@@ -34,9 +35,19 @@ export const ICON_TILE_ROOM = ICON_TILE + ICON_TILE_GAP;
 export const iconRoom = (o: { icon?: string; iconPos?: string }, scale = 1) =>
   o.icon && o.iconPos !== 'top' ? ICON_ROOM * scale : 0;
 
-/** Height an object's icon adds over its title: only a tile icon adds any. */
-export const iconLift = (o: { icon?: string; iconPos?: string }, scale = 1) =>
-  o.icon && o.iconPos === 'top' ? ICON_TILE_ROOM * scale : 0;
+/**
+ * Height an object's icon or QR code adds over its title: a tile icon, or a node's `qr=` square
+ * (see `qrLift`). An icon before the title adds none.
+ */
+export const iconLift = (
+  o: { icon?: string; iconPos?: string; qr?: QrSpec; label?: string; title?: string },
+  scale = 1,
+) =>
+  o.qr
+    ? qrLift(o, o.label ?? o.title ?? '', scale)
+    : o.icon && o.iconPos === 'top'
+      ? ICON_TILE_ROOM * scale
+      : 0;
 
 /** `icon`: true for the editor's glyph inside a box, or the width an icon before the title takes. */
 export function titleArea(
@@ -154,6 +165,8 @@ export interface NodeLabel {
   leader: boolean;
   /** The node's `icon=` square, relative to the shape's top-left corner. */
   icon?: { x: number; y: number; size: number };
+  /** The node's `qr=` square, quiet zone included, relative to the shape's top-left corner. */
+  qr?: { x: number; y: number; size: number };
 }
 
 /** Where a shape's title is drawn, relative to the shape. */
@@ -169,7 +182,7 @@ export function nodeLabel(doc: Diagram, id: string, title: string, r: Rect): Nod
   const iconInside = mode === 'center' && !!style.icon && ['box', 'pill'].includes(style.shape);
   // A file's `icon=` sits before the title, or as a tile over it (`icon-pos=top`).
   const node = findNode(doc, id),
-    named = mode === 'center' && node?.icon ? node : undefined,
+    named = mode === 'center' && (node?.icon || node?.qr) ? node : undefined,
     room = named ? iconRoom(named, look.scale) : 0,
     lift = named ? iconLift(named, look.scale) : 0,
     // A slide's diagram (`look.scale`) grows its icons with its type.
@@ -197,8 +210,14 @@ export function nodeLabel(doc: Diagram, id: string, title: string, r: Rect): Nod
     y += cfg.dy || 0;
   }
   const offsets = lineOffsets(lines, look);
-  let icon: NodeLabel['icon'];
-  if (node?.icon && !named)
+  let icon: NodeLabel['icon'], qr: NodeLabel['qr'];
+  if (node?.qr) {
+    const side = qrSide(node.qr, look.scale);
+    // Over the title; a label outside the shape leaves the shape to the code.
+    qr = named
+      ? { x: x - side / 2, y: y - height / 2 - lift, size: side }
+      : { x: r.w / 2 - side / 2, y: r.h / 2 - side / 2, size: side };
+  } else if (node?.icon && !named)
     // A label outside the shape leaves the shape to the icon.
     icon = { x: r.w / 2 - tile / 2, y: r.h / 2 - tile / 2, size: tile };
   else if (lift) icon = { x: x - tile / 2, y: y - height / 2 - lift, size: tile };
@@ -220,6 +239,7 @@ export function nodeLabel(doc: Diagram, id: string, title: string, r: Rect): Nod
     mode,
     leader: cfg.leader ?? mode === 'detached',
     ...(icon ? { icon } : {}),
+    ...(qr ? { qr } : {}),
   };
 }
 

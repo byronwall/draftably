@@ -146,7 +146,7 @@ const RULES: Record<string, (s: Statement) => Rule> = {
   'was-order': () => ({ args: [], rest: id }),
   node: s => ({
     args: [decl, text('node')],
-    attrs: { in: id, was: text('node'), href, src: href, ...WHEN },
+    attrs: { in: id, was: text('node'), href, src: href, qr: href, ...WHEN },
     ...(s.body ? { body: 'code' as const } : {}),
   }),
   group: () => ({
