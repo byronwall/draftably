@@ -370,14 +370,23 @@ export function mountViewer(host: HTMLElement, options: ViewerOptions = {}): Vie
    * The source a page turn draws, and the one of the drawing on screen. A turn draws the newest
    * source under its host's `signal`, unless that update was aborted or failed. `page` is what the
    * host asked for or the reader turned to: `null` is the first page, `undefined` leaves it to
-   * `options.render`. An aborted update takes its page back.
+   * `options.render`. An aborted update takes its page back, also when a newer source carries
+   * that page: `asked` is the signal that can still cancel it.
    */
   let shown = '',
     drawn = '',
     signal: AbortSignal | undefined,
     page: string | null | undefined,
     turned = false,
+    asked: AbortSignal | undefined,
     drawnPage: [typeof page, boolean] = [page, turned];
+  /** Forget a page its host cancelled before it was drawn. */
+  const dropped = () => {
+    if (!asked?.aborted) return false;
+    [page, turned] = drawnPage;
+    asked = undefined;
+    return true;
+  };
   const pageIndex = (name: string | null | undefined) =>
     drawing?.pages.indexOf(name?.split('@')[0] ?? '') ?? -1;
   const turn = (by: number) => {
@@ -387,6 +396,7 @@ export function mountViewer(host: HTMLElement, options: ViewerOptions = {}): Vie
     if (name === undefined) return;
     page = name;
     turned = true;
+    asked = undefined;
     void tracked(shown, { camera: 'fit', signal });
   };
   /** Show the controls for `drawing`, and name the page for a screen reader. */
@@ -750,7 +760,10 @@ export function mountViewer(host: HTMLElement, options: ViewerOptions = {}): Vie
         if (id === revision && (terminal.status === 'aborted' || terminal.status === 'error')) {
           shown = drawn;
           signal = undefined;
-          if (terminal.status === 'aborted') [page, turned] = drawnPage;
+          if (terminal.status === 'aborted') {
+            [page, turned] = drawnPage;
+            asked = undefined;
+          }
         }
         resolve(terminal);
       };
@@ -769,217 +782,224 @@ export function mountViewer(host: HTMLElement, options: ViewerOptions = {}): Vie
       if (updateOptions.page !== undefined) {
         page = updateOptions.page;
         turned = false;
+        asked = updateOptions.signal;
       }
-      const renderOptions = {
-        ...(options.render ?? {}),
-        target: 'inline',
-        idPrefix,
-        fonts: options.render?.fonts ?? 'embed',
-        colorScheme: 'auto',
-        ...(updateOptions.state !== undefined ? { state: updateOptions.state } : {}),
-        ...(page !== undefined ? { page } : {}),
-      } satisfies RenderOptions;
-      void render(source, renderOptions, job.signal)
-        .then(result => {
-          // The page the reader turned to is gone from a new source: show the host's choice.
-          if (result.ok || !turned || result.diagnostics[0]?.code !== 'DRAFT_PAGE_UNKNOWN')
-            return result;
-          if (id !== revision) return result;
-          page = undefined;
-          turned = false;
-          const first = { ...renderOptions, page: options.render?.page ?? null };
-          return render(source, first, job.signal);
-        })
-        .then(async result => {
-          if (destroyed || id !== revision || updateOptions.signal?.aborted) {
-            finish({ status: 'superseded', revision: id });
-            return;
-          }
-          if (!result.ok) {
-            setError(id, result.diagnostics);
-            finish({ status: 'error', revision: id, error: result });
-            return;
-          }
-          let preparedFonts: PreparedFace[];
-          let parsed: XMLDocument;
-          try {
-            parsed = parseSvg(doc, result.value.svg);
-            preparedFonts = await prepareFonts(parsed, renderOptions.fonts ?? 'embed');
-          } catch (fontError) {
+      dropped();
+      const draw = (): Promise<void> => {
+        const renderOptions = {
+          ...(options.render ?? {}),
+          target: 'inline',
+          idPrefix,
+          fonts: options.render?.fonts ?? 'embed',
+          colorScheme: 'auto',
+          ...(updateOptions.state !== undefined ? { state: updateOptions.state } : {}),
+          ...(page !== undefined ? { page } : {}),
+        } satisfies RenderOptions;
+        return render(source, renderOptions, job.signal)
+          .then(result => {
+            // The page the reader turned to is gone from a new source: show the host's choice.
+            if (result.ok || !turned || result.diagnostics[0]?.code !== 'DRAFT_PAGE_UNKNOWN')
+              return result;
+            if (id !== revision) return result;
+            page = undefined;
+            turned = false;
+            const first = { ...renderOptions, page: options.render?.page ?? null };
+            return render(source, first, job.signal);
+          })
+          .then(async result => {
             if (destroyed || id !== revision || updateOptions.signal?.aborted) {
-              finish({
-                status: updateOptions.signal?.aborted ? 'aborted' : 'superseded',
-                revision: id,
-              });
+              finish({ status: 'superseded', revision: id });
               return;
             }
-            const error = fail(
-              'environment',
-              'DRAFT_FONT_UNAVAILABLE',
-              fontError instanceof Error ? fontError.message : 'Diagram fonts are unavailable.',
-            );
-            setError(id, error.diagnostics);
-            finish({ status: 'error', revision: id, error });
-            return;
-          }
-          if (destroyed || id !== revision || updateOptions.signal?.aborted) {
-            finish({ status: 'superseded', revision: id });
-            return;
-          }
-          let svg: SVGSVGElement;
-          try {
-            svg = safeSvg(doc, parsed, renderOptions.fonts !== 'host');
-          } catch (error) {
-            const message = error instanceof Error ? error.message : 'Could not build safe SVG.';
-            const failure = fail('internal', 'DRAFT_VIEWER_DOM', message);
-            setError(id, failure.diagnostics);
-            finish({ status: 'error', revision: id, error: failure });
-            return;
-          }
-          const addedFonts: string[] = [];
-          try {
-            for (const prepared of preparedFonts) {
-              if (heldFonts.has(prepared.key)) continue;
-              retainFace(doc, prepared.key, prepared.face);
-              heldFonts.add(prepared.key);
-              addedFonts.push(prepared.key);
+            if (dropped()) return draw();
+            if (!result.ok) {
+              setError(id, result.diagnostics);
+              finish({ status: 'error', revision: id, error: result });
+              return;
             }
-          } catch (fontError) {
-            for (const key of addedFonts) {
+            let preparedFonts: PreparedFace[];
+            let parsed: XMLDocument;
+            try {
+              parsed = parseSvg(doc, result.value.svg);
+              preparedFonts = await prepareFonts(parsed, renderOptions.fonts ?? 'embed');
+            } catch (fontError) {
+              if (destroyed || id !== revision || updateOptions.signal?.aborted) {
+                finish({
+                  status: updateOptions.signal?.aborted ? 'aborted' : 'superseded',
+                  revision: id,
+                });
+                return;
+              }
+              const error = fail(
+                'environment',
+                'DRAFT_FONT_UNAVAILABLE',
+                fontError instanceof Error ? fontError.message : 'Diagram fonts are unavailable.',
+              );
+              setError(id, error.diagnostics);
+              finish({ status: 'error', revision: id, error });
+              return;
+            }
+            if (destroyed || id !== revision || updateOptions.signal?.aborted) {
+              finish({ status: 'superseded', revision: id });
+              return;
+            }
+            if (dropped()) return draw();
+            let svg: SVGSVGElement;
+            try {
+              svg = safeSvg(doc, parsed, renderOptions.fonts !== 'host');
+            } catch (error) {
+              const message = error instanceof Error ? error.message : 'Could not build safe SVG.';
+              const failure = fail('internal', 'DRAFT_VIEWER_DOM', message);
+              setError(id, failure.diagnostics);
+              finish({ status: 'error', revision: id, error: failure });
+              return;
+            }
+            const addedFonts: string[] = [];
+            try {
+              for (const prepared of preparedFonts) {
+                if (heldFonts.has(prepared.key)) continue;
+                retainFace(doc, prepared.key, prepared.face);
+                heldFonts.add(prepared.key);
+                addedFonts.push(prepared.key);
+              }
+            } catch (fontError) {
+              for (const key of addedFonts) {
+                releaseFace(doc, key);
+                heldFonts.delete(key);
+              }
+              const error = fail(
+                'environment',
+                'DRAFT_FONT_UNAVAILABLE',
+                fontError instanceof Error
+                  ? fontError.message
+                  : 'Loaded fonts could not be registered.',
+              );
+              setError(id, error.diagnostics);
+              finish({ status: 'error', revision: id, error });
+              return;
+            }
+            const hadDrawing = !!drawing;
+            drawing = result.value;
+            drawn = source;
+            drawnPage = [page, turned];
+            asked = undefined;
+            signal = undefined;
+            geometry = drawing.geometry ? { ...drawing.geometry, revision: id } : null;
+            // Replace only the drawing: the anchor layer beside it keeps its targets.
+            const old = viewport.querySelector(':scope > svg');
+            if (old) old.replaceWith(svg);
+            else viewport.prepend(svg);
+            tellPage();
+            anchorLayer.setGeometry(geometry);
+            // The rebuild drops a focused outline button: give focus back to the same item's
+            // button, or to the drawing when that item is gone, so a screen reader keeps its place.
+            const focused = (outline.getRootNode() as Document | ShadowRoot).activeElement;
+            // A timeline link may share its id with a row, so the kind names the button too.
+            const [focusedId, focusedKind] = outline.contains(focused)
+              ? [(focused as HTMLElement).dataset.itemId, (focused as HTMLElement).dataset.itemKind]
+              : [];
+            outline.replaceChildren(
+              ...drawing.items.map(item => {
+                const li = doc.createElement('li');
+                const button = doc.createElement('button');
+                button.type = 'button';
+                const label =
+                  item.label.trim() ||
+                  (item.kind === 'edge' ? `${item.from ?? '?'} to ${item.to ?? '?'}` : item.id);
+                button.textContent = `${item.kind}: ${label}`;
+                button.dataset.itemId = item.id;
+                button.dataset.itemKind = item.kind;
+                button.addEventListener('click', () => {
+                  emit('itemactivate', {
+                    id: item.id,
+                    kind: item.kind,
+                    input: 'keyboard',
+                    revision: id,
+                  });
+                  const marks = Array.from(viewport.querySelectorAll('[data-id]')).filter(
+                      element => element.getAttribute('data-id') === item.id,
+                    ),
+                    mark =
+                      marks.find(element => element.getAttribute('data-kind') === item.kind) ??
+                      marks.find(element => !element.hasAttribute('data-kind'));
+                  if (mark) {
+                    const target = mark.getBoundingClientRect();
+                    const frame = viewport.getBoundingClientRect();
+                    if ((target.width || target.height) && frame.width && frame.height) {
+                      move(
+                        {
+                          centerX:
+                            camera.centerX +
+                            (target.left + target.width / 2 - (frame.left + frame.width / 2)) /
+                              camera.zoom,
+                          centerY:
+                            camera.centerY +
+                            (target.top + target.height / 2 - (frame.top + frame.height / 2)) /
+                              camera.zoom,
+                          zoom: Math.max(1, camera.zoom),
+                        },
+                        'user',
+                        true,
+                      );
+                    }
+                  }
+                });
+                li.append(button);
+                return li;
+              }),
+            );
+            if (focusedId !== undefined) {
+              const again = Array.from(outline.querySelectorAll<HTMLButtonElement>('button')).find(
+                button =>
+                  button.dataset.itemId === focusedId && button.dataset.itemKind === focusedKind,
+              );
+              (again ?? viewport).focus({ preventScroll: true });
+            }
+            const retainedFonts = new Set(preparedFonts.map(font => font.key));
+            for (const key of heldFonts) {
+              if (retainedFonts.has(key)) continue;
               releaseFace(doc, key);
               heldFonts.delete(key);
             }
-            const error = fail(
-              'environment',
-              'DRAFT_FONT_UNAVAILABLE',
-              fontError instanceof Error
-                ? fontError.message
-                : 'Loaded fonts could not be registered.',
-            );
-            setError(id, error.diagnostics);
-            finish({ status: 'error', revision: id, error });
-            return;
-          }
-          const hadDrawing = !!drawing;
-          drawing = result.value;
-          drawn = source;
-          drawnPage = [page, turned];
-          signal = undefined;
-          geometry = drawing.geometry ? { ...drawing.geometry, revision: id } : null;
-          // Replace only the drawing: the anchor layer beside it keeps its targets.
-          const old = viewport.querySelector(':scope > svg');
-          if (old) old.replaceWith(svg);
-          else viewport.prepend(svg);
-          tellPage();
-          anchorLayer.setGeometry(geometry);
-          // The rebuild drops a focused outline button: give focus back to the same item's
-          // button, or to the drawing when that item is gone, so a screen reader keeps its place.
-          const focused = (outline.getRootNode() as Document | ShadowRoot).activeElement;
-          // A timeline link may share its id with a row, so the kind names the button too.
-          const [focusedId, focusedKind] = outline.contains(focused)
-            ? [(focused as HTMLElement).dataset.itemId, (focused as HTMLElement).dataset.itemKind]
-            : [];
-          outline.replaceChildren(
-            ...drawing.items.map(item => {
-              const li = doc.createElement('li');
-              const button = doc.createElement('button');
-              button.type = 'button';
-              const label =
-                item.label.trim() ||
-                (item.kind === 'edge' ? `${item.from ?? '?'} to ${item.to ?? '?'}` : item.id);
-              button.textContent = `${item.kind}: ${label}`;
-              button.dataset.itemId = item.id;
-              button.dataset.itemKind = item.kind;
-              button.addEventListener('click', () => {
-                emit('itemactivate', {
-                  id: item.id,
-                  kind: item.kind,
-                  input: 'keyboard',
-                  revision: id,
-                });
-                const marks = Array.from(viewport.querySelectorAll('[data-id]')).filter(
-                    element => element.getAttribute('data-id') === item.id,
-                  ),
-                  mark =
-                    marks.find(element => element.getAttribute('data-kind') === item.kind) ??
-                    marks.find(element => !element.hasAttribute('data-kind'));
-                if (mark) {
-                  const target = mark.getBoundingClientRect();
-                  const frame = viewport.getBoundingClientRect();
-                  if ((target.width || target.height) && frame.width && frame.height) {
-                    move(
-                      {
-                        centerX:
-                          camera.centerX +
-                          (target.left + target.width / 2 - (frame.left + frame.width / 2)) /
-                            camera.zoom,
-                        centerY:
-                          camera.centerY +
-                          (target.top + target.height / 2 - (frame.top + frame.height / 2)) /
-                            camera.zoom,
-                        zoom: Math.max(1, camera.zoom),
-                      },
-                      'user',
-                      true,
-                    );
-                  }
-                }
-              });
-              li.append(button);
-              return li;
-            }),
-          );
-          if (focusedId !== undefined) {
-            const again = Array.from(outline.querySelectorAll<HTMLButtonElement>('button')).find(
-              button =>
-                button.dataset.itemId === focusedId && button.dataset.itemKind === focusedKind,
-            );
-            (again ?? viewport).focus({ preventScroll: true });
-          }
-          const retainedFonts = new Set(preparedFonts.map(font => font.key));
-          for (const key of heldFonts) {
-            if (retainedFonts.has(key)) continue;
-            releaseFace(doc, key);
-            heldFonts.delete(key);
-          }
-          root.classList.remove('draft-viewer--stale');
-          live.textContent = result.diagnostics.map(diagnostic => diagnostic.message).join(' ');
-          if (pendingMove) whenSized(pendingMove);
-          else if (!hadDrawing || updateOptions.camera === 'fit') fit();
-          // The new drawing takes the camera, also when a fit leaves the camera where it was, as
-          // turning between two pages of one size does.
-          applyCamera();
-          const committed: UpdateResult = {
-            status: 'committed',
-            revision: id,
-            value: drawing,
-            diagnostics: result.diagnostics,
-          };
-          // A host hidden until now could not see a scheme change; read it again.
-          scheme.check();
-          // Listeners hear the commit before `update` and `ready` resolve.
-          emit('render', { revision: id, value: drawing, geometry });
-          lastDiagnostics = { revision: id, diagnostics: result.diagnostics, stale: false };
-          tellDiagnostics();
-          tellAnchors();
-          finish(committed);
-        })
-        .catch(error => {
-          if (destroyed || id !== revision || updateOptions.signal?.aborted) {
-            finish({
-              status: updateOptions.signal?.aborted ? 'aborted' : 'superseded',
+            root.classList.remove('draft-viewer--stale');
+            live.textContent = result.diagnostics.map(diagnostic => diagnostic.message).join(' ');
+            if (pendingMove) whenSized(pendingMove);
+            else if (!hadDrawing || updateOptions.camera === 'fit') fit();
+            // The new drawing takes the camera, also when a fit leaves the camera where it was, as
+            // turning between two pages of one size does.
+            applyCamera();
+            const committed: UpdateResult = {
+              status: 'committed',
               revision: id,
-            });
-            return;
-          }
-          const failure = fail(
-            'environment',
-            'DRAFT_VIEWER_WORKER',
-            error instanceof Error ? error.message : 'Viewer render failed.',
-          );
-          setError(id, failure.diagnostics);
-          finish({ status: 'error', revision: id, error: failure });
-        });
+              value: drawing,
+              diagnostics: result.diagnostics,
+            };
+            // A host hidden until now could not see a scheme change; read it again.
+            scheme.check();
+            // Listeners hear the commit before `update` and `ready` resolve.
+            emit('render', { revision: id, value: drawing, geometry });
+            lastDiagnostics = { revision: id, diagnostics: result.diagnostics, stale: false };
+            tellDiagnostics();
+            tellAnchors();
+            finish(committed);
+          });
+      };
+      void draw().catch(error => {
+        if (destroyed || id !== revision || updateOptions.signal?.aborted) {
+          finish({
+            status: updateOptions.signal?.aborted ? 'aborted' : 'superseded',
+            revision: id,
+          });
+          return;
+        }
+        const failure = fail(
+          'environment',
+          'DRAFT_VIEWER_WORKER',
+          error instanceof Error ? error.message : 'Viewer render failed.',
+        );
+        setError(id, failure.diagnostics);
+        finish({ status: 'error', revision: id, error: failure });
+      });
     });
   };
 

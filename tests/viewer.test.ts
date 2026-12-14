@@ -471,6 +471,18 @@ edge deploy deploy -> test "Dependency"`;
     await viewer.ready;
     await viewer.update(deck('Old A', 'Old B'));
     expect(title()).toContain('page 2 of 2: Old B');
+    // A new source that arrives before the page is drawn takes the page along.
+    void viewer.update(deck('Old A', 'Old B'), { page: null });
+    await viewer.update(deck('New A', 'New B'));
+    expect(title()).toContain('page 1 of 2: New A');
+    // Its host can still cancel that page, and the new source keeps the one on screen.
+    await viewer.update(deck('New A', 'New B'), { page: 'two' });
+    const reset = new AbortController(),
+      asked = viewer.update(deck('New A', 'New B'), { page: null, signal: reset.signal }),
+      refresh = viewer.update(deck('Old A', 'Old B'));
+    reset.abort();
+    await Promise.all([asked, refresh]);
+    expect(title()).toContain('page 2 of 2: Old B');
     viewer.destroy();
   });
 });
