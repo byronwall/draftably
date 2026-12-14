@@ -268,7 +268,7 @@ an [Iconify](https://icon-sets.iconify.design) set yourself, and draftably reads
 - The official AWS, Google Cloud and Azure icon downloads are SVG files, not Iconify sets.
   Draftably does not read icon files.
 
-### QR codes
+## QR codes
 
 A QR code lets a reader of a printed poster, a handout or a slide open a link, join a Wi-Fi
 network or save a contact with a phone. `qr="https://draftably.dev/docs"` draws a QR code of the
@@ -283,7 +283,7 @@ node feedback "Tell us how it went" qr="https://example.com/feedback" color=gree
 node host "Ada Lovelace" qr-contact="Ada Lovelace; ada@example.com; +1 555 0100" shape=text
 ```
 
-What the code holds:
+### What a code holds
 
 | Write                                       | The code holds                                                                                   |
 | ------------------------------------------- | ------------------------------------------------------------------------------------------------ |
@@ -300,17 +300,19 @@ What the code holds:
   a phone number go to their fields in any order. The first other part is the name, and the second
   is an organization. A third part that is none of these is an error. The name comes first in
   the card, so write it first.
-- How the code draws:
-  - `qr-size=160` sets the side of the square, in px from 48 to 600. A longer text makes more,
-    smaller modules in the same square, and each module stays at least 3 px, so a long text can
-    make the square larger than asked. Omitted, the square is about 100 px for a short link.
-  - `qr-style=dots` draws the data modules as dots. The finder squares in three corners and the
-    alignment squares stay square, because scanners find a code by their corners.
-  - `qr-icon=wifi` puts an icon in the middle (any `icon=` name). The icon covers about 5% of the
-    code, so the error correction defaults to `H` and `qr-ecc=L` or `M` with an icon is an error.
-  - `qr-ecc=L|M|Q|H` sets how much of the code can be lost and still scan: about 7%, 15% (the
-    default), 25% or 30%. A higher level makes the code larger. The text may be up to about 2,300
-    bytes at `M`; a longer one is an error that names its size.
+
+### How a code draws
+
+- `qr-size=160` sets the side of the square, in px from 48 to 600. A longer text makes more,
+  smaller modules in the same square, and each module stays at least 3 px, so a long text can
+  make the square larger than asked. Omitted, the square is about 100 px for a short link.
+- `qr-style=dots` draws the data modules as dots. The finder squares in three corners and the
+  alignment squares stay square, because scanners find a code by their corners.
+- `qr-icon=wifi` puts an icon in the middle (any `icon=` name). The icon covers about 5% of the
+  code, so the error correction defaults to `H` and `qr-ecc=L` or `M` with an icon is an error.
+- `qr-ecc=L|M|Q|H` sets how much of the code can be lost and still scan: about 7%, 15% (the
+  default), 25% or 30%. A higher level makes the code larger. The text may be up to about 2,300
+  bytes at `M`; a longer one is an error that names its size.
 - The code is a square of dark modules on a light plate with rounded corners, over the label. The
   box grows to hold it. `shape=text` draws the code and its label with no box. A box or a text
   node takes a QR code; other shapes, `icon=` and `count=` on the same node are errors.
@@ -323,6 +325,8 @@ What the code holds:
   sets what the code holds and how it draws, and refuses what the file would refuse.
 - Like `href=`, the text is hidden when a diagram is garbled for a report, and so are Wi-Fi names,
   passwords and contact cards.
+
+### On slides and posters
 
 A slide or a poster panel takes a QR code as a block of its own, laid out as a square image with
 its caption under it (see [Stats, quotes, tables and images](#stats-quotes-tables-and-images)):
@@ -2582,6 +2586,12 @@ draftably comes with these diagrams. Select a name to open a copy in the Editor.
 - [Order intake: check cards first](https://draftably.dev/app/?example=worker-pool-change): Before and After panels that draw the old shape and count from `was-shape=` and `was-count=`.
 - [Order service paths](https://draftably.dev/app/?example=emphasis): Emphasis states: one diagram drawn three ways, for the write path, the read path and events.
 - [Field service intake](https://draftably.dev/app/?example=theme-proof): The `fieldnotes` theme: serif titles, wrapped labels, a diamond and nested groups.
+
+### QR codes
+
+- [Team offsite: check in at the door](https://draftably.dev/app/?example=offsite-check-in): A printed door sign: a Wi-Fi code with an icon, a node's own link, a contact card and a feedback form, each drawn from its text.
+
+The repository's `examples/slides/scan.draft` is a talk's first and last slides: a Wi-Fi code and a link side by side, a code beside bullets, and a contact card.
 
 ### Code
 
