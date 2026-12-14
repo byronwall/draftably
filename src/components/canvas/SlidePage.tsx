@@ -1,5 +1,6 @@
 import { createMemo, For, Show } from 'solid-js';
 import { slideSvg, type SlidePart } from '../../dsl/slides';
+import { titleBand } from '../../state/session/deck';
 import { useDiagramSession } from '../session-context';
 
 /**
@@ -55,38 +56,43 @@ export function SlidePage(props: { part: Exclude<SlidePart, 'whole'> }) {
 
 /**
  * The page's blocks as click targets: a click picks the block for the inspector, and the title
- * picks the slide's own settings. The diagram's boxes take their own clicks. On a print page, a
- * click on a panel's diagram that is not live makes it live, so its boxes take the next click.
+ * picks the slide's own settings. A print page's title band picks the deck's title and
+ * subtitles. The diagram's boxes take their own clicks. On a print page, a click on a panel's
+ * diagram that is not live makes it live, so its boxes take the next click.
  */
 function BlockHits() {
   const s = useDiagramSession();
   const hits = createMemo(() => {
     const page = s.deckPage()!,
-      l = page.layout;
+      l = page.layout,
+      band = titleBand(l);
     // A print page's own title is the deck's; its panels are the sections a click picks.
-    return (l.panels ? l.panels.map(p => p.layout) : [l]).flatMap(x => [
-      ...(x.title
-        ? [
-            {
-              id: `slide:${x.slide.id}`,
-              x: x.title.x,
-              y: x.title.y,
-              w: x.title.layout.w,
-              h: x.title.layout.h,
-            },
-          ]
-        : []),
-      ...x.blocks
-        .filter(b => b.kind !== 'diagram' || (l.panels && x.name !== page.panel))
-        .map(b => ({
-          id: blockPick(x.slide, b),
-          x: b.x,
-          y: b.y,
-          w: b.w,
-          h: b.h,
-          ...(b.kind === 'diagram' ? { panel: x.name } : {}),
-        })),
-    ]);
+    return [
+      ...(band ? [{ id: 'deck:', ...band }] : []),
+      ...(l.panels ? l.panels.map(p => p.layout) : [l]).flatMap(x => [
+        ...(x.title
+          ? [
+              {
+                id: `slide:${x.slide.id}`,
+                x: x.title.x,
+                y: x.title.y,
+                w: x.title.layout.w,
+                h: x.title.layout.h,
+              },
+            ]
+          : []),
+        ...x.blocks
+          .filter(b => b.kind !== 'diagram' || (l.panels && x.name !== page.panel))
+          .map(b => ({
+            id: blockPick(x.slide, b),
+            x: b.x,
+            y: b.y,
+            w: b.w,
+            h: b.h,
+            ...(b.kind === 'diagram' ? { panel: x.name } : {}),
+          })),
+      ]),
+    ];
   });
   return (
     <g class="slide-hits" pointer-events="all">

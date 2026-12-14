@@ -95,3 +95,20 @@ export const pageKey = (page: DeckPage) => page.panel ?? page.name;
 
 /** The scene the canvas draws and edits for a page: its diagram's, or an empty one. */
 export const sceneOf = (view: DeckView, page: DeckPage) => page.diagram?.scene ?? view.empty;
+
+/**
+ * A print page's title band as a click target: the deck's title and the subtitle lines under it.
+ * A slide's own title is the slide's, so a slide has none.
+ */
+export function titleBand(l: SlideLayout) {
+  if (!l.panels || !l.title) return undefined;
+  const t = l.title,
+    sub = l.subtitle,
+    bottom = sub ? sub.y + sub.layout.h : t.y + t.layout.h;
+  return {
+    x: Math.min(t.x, sub?.x ?? t.x),
+    y: t.y,
+    w: Math.max(t.layout.w, sub?.layout.w ?? 0),
+    h: bottom - t.y,
+  };
+}

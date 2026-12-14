@@ -329,7 +329,8 @@ unchanged.
   fields (`SlideInspector`). Each field rewrites one statement by its line
   (`dsl/slide-edits.ts`): a block's quoted words, settings and heredoc body, or the slide's
   title, subtitle, `say`, `build` and `layout <id>` lines. An unchanged value keeps the way it
-  was written.
+  was written. On a print page, a click on the title band (`titleBand`) picks the deck's own
+  title and subtitles (`setDeck`).
 
 Groups and the opinionated root layouts follow a few rules:
 
