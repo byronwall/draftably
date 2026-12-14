@@ -87,11 +87,13 @@ export function QrField(props: { id: string }) {
   const pick = (k: Kind) => {
     setKind(k);
     setProblem(undefined);
-    if (k === 'none') commit({ ecc: undefined, size: undefined, style: undefined, icon: undefined });
+    if (k === 'none')
+      commit({ ecc: undefined, size: undefined, style: undefined, icon: undefined });
     // A link needs nothing more; the others wait for their text.
     else if (k === 'href') commit({ '': { value: 'href' } });
   };
-  const quoted = (value: string) => (value.trim() ? { value: value.trim(), quoted: true } : undefined);
+  const quoted = (value: string) =>
+    value.trim() ? { value: value.trim(), quoted: true } : undefined;
 
   return (
     <Disclosure title="QR code" summary={qrSummary(qr())} open={open()} onToggle={setOpen}>
@@ -118,7 +120,9 @@ export function QrField(props: { id: string }) {
               <TextField
                 label="Network"
                 value={qr()?.wifi?.ssid ?? ''}
-                onCommit={v => commit({ ...source(), '': undefined, contact: undefined, wifi: quoted(v) })}
+                onCommit={v =>
+                  commit({ ...source(), '': undefined, contact: undefined, wifi: quoted(v) })
+                }
               />
               <TextField
                 label="Password"

@@ -8,7 +8,18 @@ import { translateEdit } from '../src/dsl/translate';
 import { contrast, forScheme, resolveAppearance, THEME_IDS } from '../src/model/appearance';
 import { normalize } from '../src/model/document';
 import { nodeLabel } from '../src/model/labels';
-import { QR_CONTRAST, QR_QUIET, qrInks, qrMatrix, qrPath, qrSide } from '../src/model/qr';
+import {
+  contactText,
+  QR_CONTRAST,
+  QR_QUIET,
+  qrInks,
+  qrMatrix,
+  qrPath,
+  qrSide,
+  wifiText,
+} from '../src/model/qr';
+import { layoutDeck, parseDeck, slideSvg } from '../src/dsl/slides';
+import { buildPdf } from '../src/cli/pdf';
 import type { Diagram } from '../src/model/types';
 
 const URL = 'https://draftably.dev/docs';
@@ -44,18 +55,30 @@ describe('qr codes', () => {
 
   it('refuses a QR code it cannot draw, with a message that says what to change', () => {
     for (const [bad, message] of [
-      ['node a "A" qr=bare', /double quotes/],
+      ['node a "A" qr=bare', /double quotes, or qr=href/],
+      ['node a "A" qr=href', /Add href=/],
+      ['node a "A" qr="x" qr-wifi="Guest"', /one of qr=, qr-wifi= and qr-contact=/],
+      ['node a "A" qr-password="x"', /Add qr="text"/],
+      ['node a "A" qr="x" qr-password="x"', /Wi-Fi password/],
+      ['node a "A" qr-contact="ada@example.com"', /needs a name/],
+      ['node a "A" qr-contact="Ada; Org; Third"', /"Third" is neither/],
+      ['node a "A" qr="x" qr-size=20', /qr-size from 48 to 600/],
+      ['node a "A" qr="x" qr-style=round', /qr-style=square\|dots/],
+      ['node a "A" qr="x" qr-icon=zap qr-ecc=M', /needs qr-ecc=Q or H/],
       ['node a "A" qr=""', /needs the text/],
       ['node a "A" qr-ecc=H', /Add qr="text"/],
       ['node a "A" qr="x" qr-ecc=X', /qr-ecc=L\|M\|Q\|H/],
       ['node a "A" qr="x" shape=circle', /circle takes no QR code/],
       ['node a "A" qr="x" icon=zap', /icon or a QR code/],
+      ['slide s "S"\nqr "Scan"', /qr needs what to encode/],
+      ['slide s "S"\nqr "Scan" text="x" size=200', /Unknown qr attribute: size/],
       ['node a "A" qr="x" count=3', /no count=/],
       ['group g "G" qr="x"', /Unknown group attribute: qr/],
       [`node a "A" qr="${'x'.repeat(3000)}"`, /too long for a QR code/],
     ] as const) {
-      expect(() => parseModel(bad), bad).toThrow(DslError);
-      expect(() => parseModel(bad), bad).toThrow(message);
+      const read = () => (bad.startsWith('slide') ? parseDeck(bad) : parseModel(bad));
+      expect(read, bad).toThrow(DslError);
+      expect(read, bad).toThrow(message);
     }
   });
 
@@ -151,5 +174,126 @@ describe('qr codes', () => {
     expect(docs.qr!.text).not.toBe(URL);
     expect(docs.qr!.text).toHaveLength(URL.length);
     expect(g.source).not.toContain('TICKET');
+  });
+
+  it('builds Wi-Fi and contact payloads in the formats phone cameras read', () => {
+    // The Wi-Fi form ZXing defines: special characters escaped with a backslash.
+    expect(wifiText('Guest Net', 'pa;ss:"x"')).toBe('WIFI:T:WPA;S:Guest Net;P:pa\\;ss\\:\\"x\\";;');
+    expect(wifiText('Open')).toBe('WIFI:T:nopass;S:Open;;');
+    // vCard 3.0 (RFC 2426): N and FN, then each part by its form, in any order.
+    expect(
+      contactText(
+        'Ada Lovelace; Engines, Ltd; +1 555 0100; https://ada.dev; mailto:ada@example.com',
+      ),
+    ).toEqual({
+      text: [
+        'BEGIN:VCARD',
+        'VERSION:3.0',
+        'N:Lovelace;Ada;;;',
+        'FN:Ada Lovelace',
+        'ORG:Engines\\, Ltd',
+        'TEL:+1 555 0100',
+        'URL:https://ada.dev',
+        'EMAIL:ada@example.com',
+        'END:VCARD',
+      ].join('\r\n'),
+    });
+  });
+
+  it('reads every way to write a QR code and prints each back as written', async () => {
+    const file = `node a "Agenda" href="https://example.com/a" qr=href qr-style=dots
+node w "Wi-Fi" qr-wifi="Guest Net" qr-password="hunter2" qr-icon=wifi
+node c "Ada" qr-contact="Ada Lovelace; ada@example.com" qr-size=160 qr-ecc=Q shape=text
+`;
+    const m = parseModel(file),
+      [a, w, c] = m.objects.map(o => o.qr!);
+    expect(a).toEqual({ text: 'https://example.com/a', href: true, style: 'dots' });
+    expect(w.text).toBe(wifiText('Guest Net', 'hunter2'));
+    expect(w.wifi).toEqual({ ssid: 'Guest Net', password: 'hunter2' });
+    // A center icon raises the default error correction, so the code reads past it.
+    expect(qrMatrix(w).size).toBe(qrMatrix({ text: w.text, ecc: 'H' }).size);
+    expect(c.size).toBe(160);
+    expect(qrSide(c)).toBeGreaterThanOrEqual(160);
+    expect(qrSide(c)).toBeLessThan(160 * 1.2);
+    expect(formatSource(file)).toBe(file);
+    // The Editor writes each one back the way the file wrote it.
+    const scene = await compile(file),
+      before = normalize(structuredClone(projectScene(scene))),
+      after: Diagram = structuredClone(before);
+    after.graph.nodes.find(n => n.id === 'w')!.title = 'Guest Wi-Fi';
+    const out = printSource(
+      translateEdit({
+        source: readSource(file),
+        scene,
+        before,
+        after,
+        label: 'Edit',
+        selection: [],
+      }).source,
+    );
+    expect(out).toBe(file.replace('"Wi-Fi"', '"Guest Wi-Fi"'));
+  });
+
+  it('draws the same dark modules as dots, and leaves the center icon light', () => {
+    const count = (d: string) => (d.match(/a[\d.]+,[\d.]+ 0 1,0/g) ?? []).length / 2;
+    const spec = { text: URL, style: 'dots' as const },
+      { size, dark } = qrMatrix(spec),
+      // Finder and alignment squares stay square; every other dark module is one dot.
+      squares = new Set<string>();
+    for (const [r, c] of [
+      [0, 0],
+      [0, size - 7],
+      [size - 7, 0],
+    ])
+      for (let i = 0; i < 7; i++) for (let j = 0; j < 7; j++) squares.add(`${r + i},${c + j}`);
+    for (let i = 0; i < 5; i++) for (let j = 0; j < 5; j++) squares.add(`${16 + i},${16 + j}`);
+    const dots = dark.flatMap((row, r) => row.filter((d, c) => d && !squares.has(`${r},${c}`)));
+    expect(count(qrPath(spec, 0, 0, 132))).toBe(dots.length);
+    // A center icon clears a square of modules in the middle.
+    const iconed = { text: URL, icon: 'wifi' },
+      mid = qrMatrix(iconed).size / 2;
+    const grid = modulesOf(qrPath(iconed, 0, 0, 200), 0, 0, 200, qrMatrix(iconed).size);
+    expect(grid[Math.floor(mid)][Math.floor(mid)]).toBe(false);
+  });
+
+  it('hides Wi-Fi passwords and contact cards when a diagram is garbled', async () => {
+    const ok = await garble(
+      'node w "Wi-Fi" qr-wifi="Guest Net" qr-password="hunter2"\nnode c "Ada" qr-contact="Ada Lovelace; ada@example.com"\nnode l "L" href="https://x.dev" qr=href',
+    );
+    for (const secret of ['Guest Net', 'hunter2', 'Lovelace', 'ada@example.com'])
+      expect(ok.source).not.toContain(secret);
+    expect(ok.source).toContain('qr=href');
+  });
+
+  it('lays a slide qr block out as a square, captioned at its modules, and prints it in a PDF', async () => {
+    const deck = `deck "Talk"
+page 16:9
+slide try "Try it now"
+text <<MD
+  - Open the editor
+MD
+qr "draftably.dev" text="https://draftably.dev" style=dots
+slide wifi "Before we start"
+qr wifi="Guest" password="hunter2"
+`;
+    const laid = await layoutDeck(parseDeck(deck)),
+      [l] = laid.slides,
+      qr = l.blocks.find(b => b.kind === 'image')!;
+    expect(laid.diagnostics.filter(d => d.level !== 'info')).toEqual([]);
+    if (qr.kind !== 'image') throw new Error('not placed');
+    expect(qr.clip.w).toBe(qr.clip.h);
+    // The caption starts at the code's modules, inside its quiet zone.
+    const unit = qr.clip.w / (qrMatrix(qr.qr!).size + 2 * QR_QUIET);
+    expect(qr.captionX).toBeCloseTo(QR_QUIET * unit, 5);
+    const svg = slideSvg(l);
+    expect(svg).toContain('<g class="qr">');
+    expect(svg).toContain('aria-label="QR code: https://draftably.dev"');
+    // The alt text of a Wi-Fi code names the network and never the password.
+    expect(slideSvg(laid.slides[1])).toContain(
+      'aria-label="QR code to join the Wi-Fi network Guest"',
+    );
+    expect(slideSvg(laid.slides[1])).not.toContain('hunter2"');
+    const { bytes } = await buildPdf([{ name: 'talk.draft', source: deck }]);
+    expect(bytes.length).toBeGreaterThan(1000);
   });
 });

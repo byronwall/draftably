@@ -161,11 +161,7 @@ const OBJECT_ATTRS: Array<
           : quoted(o.qr.text),
   ],
   ['qr-wifi', 'node', o => (o.qr?.wifi ? quoted(o.qr.wifi.ssid) : undefined)],
-  [
-    'qr-password',
-    'node',
-    o => (o.qr?.wifi?.password ? quoted(o.qr.wifi.password) : undefined),
-  ],
+  ['qr-password', 'node', o => (o.qr?.wifi?.password ? quoted(o.qr.wifi.password) : undefined)],
   ['qr-contact', 'node', o => (o.qr?.contact !== undefined ? quoted(o.qr.contact) : undefined)],
   ['qr-ecc', 'node', o => (o.qr?.ecc ? bare(o.qr.ecc) : undefined)],
   ['qr-size', 'node', o => (o.qr?.size ? bare(o.qr.size) : undefined)],

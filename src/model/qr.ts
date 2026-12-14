@@ -143,7 +143,16 @@ export function contactText(parts: string): { text: string } | { error: string }
 }
 
 /** The fields `readQr` reads; `''` is the text. */
-export const QR_FIELDS = ['', 'wifi', 'password', 'contact', 'ecc', 'size', 'style', 'icon'] as const;
+export const QR_FIELDS = [
+  '',
+  'wifi',
+  'password',
+  'contact',
+  'ecc',
+  'size',
+  'style',
+  'icon',
+] as const;
 /** A node's QR code attributes: `qr=` and `qr-<field>=`. */
 export const QR_ATTRS = QR_FIELDS.map(f => (f ? `qr-${f}` : 'qr'));
 
@@ -221,9 +230,7 @@ export function readQr(
     if (!opts.sized) fail(`Unknown attribute: ${name('size')}. The page decides a block's size.`);
     const n = Number(size.value);
     if (size.quoted || !Number.isFinite(n) || n < QR_SIZE.min || n > QR_SIZE.max)
-      fail(
-        `Expected ${name('size')} from ${QR_SIZE.min} to ${QR_SIZE.max} px; got ${size.value}.`,
-      );
+      fail(`Expected ${name('size')} from ${QR_SIZE.min} to ${QR_SIZE.max} px; got ${size.value}.`);
     spec.size = Math.round(n);
   }
   const style = at('style');
@@ -316,7 +323,9 @@ function aligns(size: number) {
   for (let p = size - 7; pos.length < n; p -= step) pos.splice(1, 0, p);
   return pos.flatMap((r, i) =>
     pos
-      .filter((_, j) => !((i === 0 && j === 0) || (i === 0 && j === n - 1) || (i === n - 1 && j === 0)))
+      .filter(
+        (_, j) => !((i === 0 && j === 0) || (i === 0 && j === n - 1) || (i === n - 1 && j === 0)),
+      )
       .map(c => [r, c]),
   );
 }
