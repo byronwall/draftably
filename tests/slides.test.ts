@@ -1189,6 +1189,63 @@ describe('print pages', () => {
   };
   const words = (n: number) => Array.from({ length: n }, (_, i) => `word${i}`).join(' ');
 
+  // A compare diagram in a panel draws as the editor shows it, one merged drawing, unless the panel
+  // holds Before and After side by side at the merged drawing's label size (TASK-0164, option A).
+  describe('a compare diagram in a panel', () => {
+    const compared = (head: string, compare = 'compare "Before" "After"') => `deck "Refunds"
+page a1 landscape columns=2
+
+panel why "Why we split refunds out"
+text <<MD
+  - Refunds blocked checkout deploys
+MD
+
+${head}
+${compare}
+group platform "Commerce platform"
+node api "API gateway" in=platform
+~node orders "Orders service" in=platform was="Orders"
+node payments "Payments" in=platform
++node refunds "Refunds" in=platform
+node db "Postgres"
+-node hook "Legacy webhook"
+edge dispatch api -> orders "create order"
+edge charge orders -> payments "authorize"
++edge refund orders -> refunds "refund"
++edge ledger refunds -> db "record"
+-edge notify payments -> hook "notify"
+`;
+    const diagramOf = async (source: string) => {
+      const { laid, panels } = await posterOf(source),
+        panel = panels.find(p => p.layout.id === 'change')!.layout,
+        d = panel.blocks.find(b => b.kind === 'diagram')!;
+      return { svg: slideSvg(panel), d, notes: laid.diagnostics };
+    };
+    const sideBySide = (svg: string) =>
+      /data-panel-label|>Before</.test(svg) && />After</.test(svg);
+
+    it('draws merged in a one-column panel, and says why', async () => {
+      const { svg, notes } = await diagramOf(compared('panel change "What changed"'));
+      expect(sideBySide(svg)).toBe(false);
+      expect(svg).toContain('Refunds');
+      expect(svg).toContain('Legacy webhook');
+      expect(notes.find(n => n.code === 'compare-merged')?.message).toMatch(/span=2/);
+    });
+
+    it('draws side by side when the panel holds both at the merged size', async () => {
+      const { svg, notes } = await diagramOf(compared('panel change "What changed" span=all'));
+      expect(sideBySide(svg)).toBe(true);
+      expect(notes.some(n => n.code === 'compare-merged')).toBe(false);
+    });
+
+    it('keeps the arrangement a compare line names', async () => {
+      const { svg } = await diagramOf(
+        compared('panel change "What changed"', 'compare "Before" "After" direction=right'),
+      );
+      expect(sideBySide(svg)).toBe(true);
+    });
+  });
+
   it('prints the A1 poster on one page of 594 by 841 mm, in points', async () => {
     const { bytes } = await buildPdf([
         { name: 'poster.draft', source: read('poster'), images: imagesOf('poster') },
