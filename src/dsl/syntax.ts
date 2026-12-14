@@ -37,6 +37,7 @@ import { drawTable, readTable } from '../model/code-table';
 import { langOf, parseSrc, srcBody, type CodeFiles } from '../model/code-src';
 import { NOTE_SIDES, NOTE_WIDTH } from '../model/note';
 import { ICON_NAME } from '../model/iconify';
+import { QR_ECC, qrProblem, type QrSpec } from '../model/qr';
 import type { TableRow } from '../model/table';
 import { readBodyRows } from './table-rows';
 import type { Status } from '../model/status';
@@ -356,6 +357,8 @@ export interface ModelObject {
   icon?: string;
   /** Nodes only: `top` draws the icon large over the label; omitted means before the label. */
   iconPos?: IconPos;
+  /** Nodes only: `qr="text"` draws a QR code of the text over the label; `qr-ecc=` sets its error correction. */
+  qr?: QrSpec;
   /**
    * Nodes only: how many things this one box stands for, drawn as a stack with a badge. A short
    * symbol such as `N` or `many` stands for an unknown number.
@@ -810,6 +813,34 @@ export function parseModel(source: string | SourceDoc, files?: CodeFiles): Model
       const pos = choice('icon-pos', 'left', ICON_POSITIONS);
       return { icon: w.value, ...(pos === 'top' ? { iconPos: pos } : {}) };
     };
+    // `qr="https://…"` draws a QR code of the text over the label; `qr-ecc=` sets its error correction.
+    const qrOf = (): { qr?: QrSpec } => {
+      const w = attrs.get('qr');
+      assert(
+        !attrs.has('qr-ecc') || w,
+        'qr-ecc= sets the error correction of a QR code. Add qr="text", or remove qr-ecc=.',
+      );
+      if (!w) return {};
+      assert(w.quoted, `Expected qr="text" in double quotes; got ${w.value || 'nothing'}.`);
+      const shape = attrs.get('shape')?.value ?? 'box';
+      assert(
+        shape === 'box' || shape === 'text',
+        `A ${shape} takes no QR code. Use shape=box or shape=text, or remove qr=.`,
+      );
+      assert(
+        !attrs.has('icon'),
+        'A node takes an icon or a QR code, not both. Remove icon= or qr=.',
+      );
+      assert(
+        !attrs.has('count'),
+        'A QR code stands for one thing, so it takes no count=. Remove count=.',
+      );
+      const ecc = choice('qr-ecc', 'M', QR_ECC),
+        spec: QrSpec = { text: w.value, ...(ecc !== 'M' ? { ecc } : {}) },
+        problem = qrProblem(spec);
+      if (problem) fail(problem);
+      return { qr: spec };
+    };
     const shadeOf = (w: Word) => {
       const n = Number(w.value);
       assert(
@@ -1023,6 +1054,8 @@ export function parseModel(source: string | SourceDoc, files?: CodeFiles): Model
                 'span',
                 'icon',
                 'icon-pos',
+                'qr',
+                'qr-ecc',
                 'role',
                 ...TIMELINE_ATTRS,
               ]
@@ -1099,6 +1132,7 @@ export function parseModel(source: string | SourceDoc, files?: CodeFiles): Model
           ...was(),
           ...(attrs.has('href') ? { href: text(attrs.get('href')) } : {}),
           ...iconOf(command === 'node' ? (attrs.get('shape')?.value ?? 'box') : 'group'),
+          ...(command === 'node' ? qrOf() : {}),
           ...(attrs.has('count') ? { count: countOf('count', 2) } : {}),
           ...(attrs.has('role')
             ? { role: choice('role', 'vacant', ['assistant', 'vacant'] as const) }

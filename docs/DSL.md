@@ -46,7 +46,7 @@ and groups. References may point to later lines.
 | `compare "before" "after"`          | Draw the change marks as two aligned panels. `direction=auto\|right\|down`, `aspect=` (0.25–8). At most one. See [Side by side](#side-by-side).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `was-order m2 m1`                   | The older message order of a sequence diagram. At most one. See [Side by side](#side-by-side).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | `subtitle "text"`                   | One short line under the title: the takeaway in about 10 words. At most one. A longer one wraps.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| `node id "label"`                   | A shape. `in=group`, `color=`, `shade=`, `shape=box\|pill\|circle\|diamond\|text\|marker\|code`, `href=`, `count=`, `icon=`, `icon-pos=left\|top` ([Icons](#icons)), `role=assistant\|vacant` ([Org charts](#org-charts)). A code node takes a `<<TAG` body or `src=`; see [Code](#code).                                                                                                                                                                                                                                                                                                                                                |
+| `node id "label"`                   | A shape. `in=group`, `color=`, `shade=`, `shape=box\|pill\|circle\|diamond\|text\|marker\|code`, `href=`, `count=`, `icon=`, `icon-pos=left\|top` ([Icons](#icons)), `qr=`, `qr-ecc=` ([QR codes](#qr-codes)), `role=assistant\|vacant` ([Org charts](#org-charts)). A code node takes a `<<TAG` body or `src=`; see [Code](#code).                                                                                                                                                                                                                                                                                                      |
 | `group id "label"`                  | A container. `in=group`, `color=`, `shade=`, `frame=box\|soft\|none`, `fold=never`, `icon=` in the title band. A `<<TAG` body lists its members, one per line; see [Database tables](#database-tables). See [Soft groups](#soft-groups).                                                                                                                                                                                                                                                                                                                                                                                                 |
 | `theme name`                        | The diagram's theme and diagram-wide overrides. See [Themes and colors](#themes-and-colors).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | `theme-color family`                | One shade of a color family. See [Themes and colors](#themes-and-colors).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
@@ -267,6 +267,34 @@ an [Iconify](https://icon-sets.iconify.design) set yourself, and draftably reads
   `check` warns `unknown-icon` and the box draws a dashed square.
 - The official AWS, Google Cloud and Azure icon downloads are SVG files, not Iconify sets.
   Draftably does not read icon files.
+
+### QR codes
+
+`qr="https://draftably.dev/docs"` draws a QR code of the text in a box, over its label, so a
+reader of a printed poster or a slide can open the link with a phone. The text can be any text,
+not only a URL. Nothing is fetched: the code is drawn from the text when the diagram draws.
+
+```draft
+diagram "Ordering at the counter" version=1
+node menu "Menu and prices" qr="https://example.com/menu"
+node pay "Pay at the till" icon=credit-card
+node table "Table 12" qr="TABLE-12" qr-ecc=H shape=text
+edge e1 menu -> pay "order"
+```
+
+- The code is a square of dark modules on a light plate, over the label. The box grows to hold
+  it. `shape=text` draws the code and its label with no box. A box or a text node takes a QR code;
+  other shapes, `icon=` and `count=` on the same node are errors.
+- The modules draw in the theme's text ink and the plate in its canvas, whichever is the darker
+  as the modules, so the code reads dark on light in every theme and on a dark page. A pale box
+  shows through the plate; a deep fill, such as a `color=` with white text, keeps the plate.
+- A longer text makes a larger code. The square is about 100 px for a short link, and every module
+  is at least 3 px, with four light modules round the code, as the QR code standard asks.
+- `qr-ecc=L|M|Q|H` sets how much of the code can be lost and still scan: about 7%, 15% (the
+  default), 25% or 30%. A higher level makes the code larger. The text may be up to about 2,300
+  bytes at `M`; a longer one is an error that names its size.
+- The Editor, `inspect --svg`, PNG and PDF draw the same code. Like `href=`, the text is hidden
+  when a diagram is garbled for a report, so the code a report draws does not open the link.
 
 ## Code
 

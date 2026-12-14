@@ -148,6 +148,8 @@ const OBJECT_ATTRS: Array<
   ['fold', 'group', o => (o.fold ? bare(o.fold) : undefined)],
   ['icon', 'both', o => (o.icon ? bare(o.icon) : undefined)],
   ['icon-pos', 'node', o => (o.iconPos === 'top' ? bare('top') : undefined)],
+  ['qr', 'node', o => (o.qr ? quoted(o.qr.text) : undefined)],
+  ['qr-ecc', 'node', o => (o.qr?.ecc ? bare(o.qr.ecc) : undefined)],
 ];
 const attrsFor = (command: string) =>
   OBJECT_ATTRS.filter(([, on]) => on === 'both' || on === command);

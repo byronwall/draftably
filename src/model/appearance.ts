@@ -436,7 +436,7 @@ function lchToHex([L, C, H]: Lch): string {
 }
 
 /** WCAG relative luminance and contrast ratio. */
-function luminance(hex: string) {
+export function luminance(hex: string) {
   const [r, g, b] = hexToRgb(hex).map(toLinear);
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
