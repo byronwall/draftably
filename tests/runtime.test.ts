@@ -112,6 +112,11 @@ describe('native runtime', () => {
     const arrow = slide + 'text t <<MD\n- A line {#l}\nMD\nnode a "A"\nedge k t.l -> a\n';
     const bounded = await renderSvg(arrow, { limits: { maxRouteWork: 16_000_000 } });
     expect(bounded.diagnostics.map(d => d.code)).not.toContain('DRAFT_ROUTE_UNFINISHED');
+    const free = await renderSvg(arrow);
+    expect(bounded.ok && bounded.value.svg).toBe(free.ok && free.value.svg);
+    // A file `src=` names is not read: the page still draws, and says so.
+    const missing = await renderSvg(slide + 'image i "Chart" src="chart.png"\n');
+    expect(missing.ok && missing.diagnostics.map(d => d.severity)).toContain('warning');
     // A box's link on a slide follows the policy too, and the drawing's references stay whole.
     const boxed = slide + 'node a "A" href=https://example.com/a\n';
     const stripped = await renderSvg(boxed);
