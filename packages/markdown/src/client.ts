@@ -120,6 +120,7 @@ export function enhanceDrafts(
         handles.add(handle);
         const result = await handle.update(init.source, {
           state: init.state,
+          page: init.page ?? undefined,
           camera: 'fit',
           signal: controller.signal,
         });

@@ -17,6 +17,8 @@ export const DraftDiagram = defineComponent({
     source: { type: String, required: true },
     /** A declared emphasis state to show. */
     state: { type: String as PropType<string | null>, default: undefined },
+    /** A file of slides or panels only: the page to show. The reader can turn to others. */
+    page: { type: String as PropType<string | null>, default: undefined },
     /** The accessible name. */
     label: { type: String, default: undefined },
     /** `'visible'` shows the item list under the drawing; `'hidden'` (default) shows it on focus. */
@@ -38,6 +40,7 @@ export const DraftDiagram = defineComponent({
           ref: el,
           source: props.source,
           state: props.state ?? undefined,
+          page: props.page ?? undefined,
           label: props.label,
           outline: props.outline,
           // Only when set, so options a host set through the ref survive.

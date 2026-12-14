@@ -32,6 +32,7 @@ Each framework package re-exports `renderSvg` and `HOST_EVENTS`.
 | `source`         | both            | Attribute and property: the `.draft` text.                                        |
 | `label`          | `draft-diagram` | Attribute and property: the accessible name.                                      |
 | `state`          | `draft-diagram` | Attribute and property: an emphasis state to show.                                |
+| `page`           | `draft-diagram` | Attribute: the slide or page to show, for a source with slides or panels.         |
 | `outline`        | `draft-diagram` | Attribute and property: `visible` or `hidden` (default).                          |
 | `options`        | both            | Property: [viewer options](#viewer-options) or [editor options](#editor-options). |
 | `status`         | both            | Attribute the element sets: `loading`, `ready` or `error`.                        |
@@ -71,6 +72,10 @@ document.querySelector('#diagrams')!.append(diagram);
 | `render.limits`                      | the defaults       | Lower caps on source size, objects, edges, depth and output bytes.            |
 
 A new `execution` or `render.fonts` mounts a new viewer. Every other option applies live.
+
+A source with `slide` or `panel` lines shows one page. The toolbar gets `Previous` and `Next`
+buttons, and the arrow keys turn the page while the drawing has focus. A new source keeps the page
+by its name. `update(source, { page })` shows a page from your code.
 
 ## Viewer handle
 

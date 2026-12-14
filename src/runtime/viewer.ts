@@ -55,6 +55,11 @@ export interface ViewerOptions {
 export interface UpdateOptions {
   camera?: 'preserve' | 'fit';
   state?: string | null;
+  /**
+   * For a file of slides or panels: the page to show; `null` goes back to the first. Left out,
+   * the viewer keeps the page it shows, also across a new source.
+   */
+  page?: string | null;
   signal?: AbortSignal;
 }
 
@@ -124,7 +129,8 @@ export interface ViewerHandle {
 }
 
 type Drawing = Extract<RenderResult, { ok: true }>['value'];
-type FontSpec = { family: string; weight: string };
+/** Slide prose has a regular and an italic face with one family and weight, so style counts. */
+type FontSpec = { family: string; weight: string; style: 'normal' | 'italic' };
 type EmbeddedFace = FontSpec & { data: string };
 type PreparedFace = { key: string; face: FontFace };
 
@@ -145,6 +151,17 @@ function parseSvg(doc: Document, svg: string): XMLDocument {
   return new doc.defaultView!.DOMParser().parseFromString(svg, 'image/svg+xml');
 }
 
+const faceKey = ({ family, weight, style }: FontSpec) =>
+  `${family}:${weight}${style === 'italic' ? ':italic' : ''}`;
+
+const bundledFace = ({ family, weight, style }: FontSpec) =>
+  Object.values(FACES).some(
+    face =>
+      face.family === family &&
+      String(face.weight) === weight &&
+      (face.style ?? 'normal') === style,
+  );
+
 function fontSpecs(parsed: XMLDocument): FontSpec[] {
   const specs = new Map<string, FontSpec>();
   for (const text of Array.from(parsed.querySelectorAll('text[font-family]'))) {
@@ -153,12 +170,14 @@ function fontSpecs(parsed: XMLDocument): FontSpec[] {
       .trim()
       .replace(/^['"]|['"]$/g, '');
     const weight = text.getAttribute('font-weight') ?? '400';
-    if (
-      !Object.values(FACES).some(face => face.family === family && String(face.weight) === weight)
-    ) {
-      throw new Error('Runtime SVG requested an unknown bundled font face.');
-    }
-    specs.set(`${family}:${weight}`, { family, weight });
+    // Italic text with no italic face of its own takes the regular one, slanted by the browser.
+    const slanted: FontSpec = { family, weight, style: 'italic' };
+    const spec: FontSpec =
+      text.getAttribute('font-style') === 'italic' && bundledFace(slanted)
+        ? slanted
+        : { family, weight, style: 'normal' };
+    if (!bundledFace(spec)) throw new Error('Runtime SVG requested an unknown bundled font face.');
+    specs.set(faceKey(spec), spec);
   }
   return [...specs.values()];
 }
@@ -172,15 +191,14 @@ function embeddedFaces(parsed: XMLDocument, required: readonly FontSpec[]): Embe
       const weight = /font-weight\s*:\s*(\d{1,4})/i.exec(rule)?.[1];
       const data = /src\s*:\s*url\((data:font\/woff2;base64,[A-Za-z0-9+/=]+)\)/i.exec(rule)?.[1];
       if (!family || !weight || !data) continue;
-      if (
-        !Object.values(FACES).some(face => face.family === family && String(face.weight) === weight)
-      )
-        continue;
-      found.set(`${family}:${weight}`, { family, weight, data });
+      const style = /font-style\s*:\s*italic/i.test(rule) ? 'italic' : 'normal';
+      const spec: FontSpec = { family, weight, style };
+      if (!bundledFace(spec)) continue;
+      found.set(faceKey(spec), { ...spec, data });
     }
   }
   return required.map(spec => {
-    const face = found.get(`${spec.family}:${spec.weight}`);
+    const face = found.get(faceKey(spec));
     if (!face) throw new Error(`Embedded font ${spec.family} ${spec.weight} is missing.`);
     return face;
   });
@@ -324,13 +342,60 @@ export function mountViewer(host: HTMLElement, options: ViewerOptions = {}): Vie
       }
     }
   };
-  const addButton = (label: string, action: () => void) => {
+  const addButton = (
+    label: string,
+    action: () => void,
+    parent: HTMLElement = toolbar,
+    text = label,
+  ) => {
     const button = doc.createElement('button');
     button.type = 'button';
-    button.textContent = label;
+    button.textContent = text;
     button.setAttribute('aria-label', label);
     button.addEventListener('click', action);
-    toolbar.append(button);
+    parent.append(button);
+    return button;
+  };
+  // A file of slides or panels draws one page; these controls turn to the others.
+  const pager = doc.createElement('span');
+  pager.className = 'draft-viewer__pager';
+  pager.hidden = true;
+  toolbar.append(pager);
+  const previous = addButton('Previous page', () => turn(-1), pager, 'Previous');
+  const count = doc.createElement('span');
+  count.className = 'draft-viewer__count';
+  pager.append(count);
+  const next = addButton('Next page', () => turn(1), pager, 'Next');
+  /** The source being shown, and the page asked for by the host or turned to by the reader. */
+  let shown = '',
+    page: string | undefined,
+    turned = false;
+  const pageIndex = (name: string | null | undefined) =>
+    drawing?.pages.indexOf(name?.split('@')[0] ?? '') ?? -1;
+  const turn = (by: number) => {
+    // A turn not drawn yet counts, so two quick presses move two pages.
+    const at = pageIndex(turned ? page : drawing?.page);
+    const name = at < 0 ? undefined : drawing!.pages[at + by];
+    if (name === undefined) return;
+    page = name;
+    turned = true;
+    void tracked(shown, { camera: 'fit' });
+  };
+  /** Show the controls for `drawing`, and name the page for a screen reader. */
+  const tellPage = () => {
+    const pages = drawing!.pages,
+      at = pageIndex(drawing!.page);
+    pager.hidden = pages.length < 2;
+    count.textContent = pager.hidden ? '' : `${at + 1} / ${pages.length}`;
+    // `aria-disabled` keeps the focus on the button at the first and last page.
+    previous.setAttribute('aria-disabled', String(at <= 0));
+    next.setAttribute('aria-disabled', String(at >= pages.length - 1));
+    viewport.setAttribute(
+      'aria-label',
+      pager.hidden
+        ? (options.label ?? 'Diagram')
+        : `${options.label ?? 'Diagram'}, page ${at + 1} of ${pages.length}: ${drawing!.title}`,
+    );
   };
   const applyCamera = () => {
     const svg = viewport.querySelector('svg');
@@ -456,12 +521,13 @@ export function mountViewer(host: HTMLElement, options: ViewerOptions = {}): Vie
     if (!doc.fonts) throw new Error('The host document cannot load diagram fonts.');
     if (mode === 'host') {
       for (const spec of required) {
-        const css = `${spec.weight} 12px "${spec.family}"`;
+        const css = `${spec.style === 'italic' ? 'italic ' : ''}${spec.weight} 12px "${spec.family}"`;
         const loaded = await doc.fonts.load(css);
         const hasFace = loaded.some(
           face =>
             face.family.replace(/^['"]|['"]$/g, '') === spec.family &&
             face.weight === spec.weight &&
+            face.style === spec.style &&
             face.status === 'loaded',
         );
         if (!hasFace || !doc.fonts.check(css))
@@ -471,7 +537,7 @@ export function mountViewer(host: HTMLElement, options: ViewerOptions = {}): Vie
     }
 
     // Faces the page already holds need no decoding.
-    const keys = required.map(spec => `${spec.family}:${spec.weight}`);
+    const keys = required.map(faceKey);
     if (keys.every(key => sharedFace(doc, key)))
       return keys.map(key => ({ key, face: sharedFace(doc, key)! }));
     const fonts = embeddedFaces(parsed, required);
@@ -479,10 +545,13 @@ export function mountViewer(host: HTMLElement, options: ViewerOptions = {}): Vie
     if (!FontFaceCtor) throw new Error('The browser cannot load embedded diagram fonts.');
     return Promise.all(
       fonts.map(async font => {
-        const key = `${font.family}:${font.weight}`;
+        const key = faceKey(font);
         const existing = sharedFace(doc, key);
         if (existing) return { key, face: existing };
-        const face = new FontFaceCtor(font.family, `url("${font.data}")`, { weight: font.weight });
+        const face = new FontFaceCtor(font.family, `url("${font.data}")`, {
+          weight: font.weight,
+          style: font.style,
+        });
         await face.load();
         if (face.status !== 'loaded')
           throw new Error(`Embedded font ${font.family} ${font.weight} did not load.`);
@@ -633,6 +702,13 @@ export function mountViewer(host: HTMLElement, options: ViewerOptions = {}): Vie
     if (event.key === '+' || event.key === '=') zoomBy(1.2);
     else if (event.key === '-') zoomBy(1 / 1.2);
     else if (event.key.toLowerCase() === 'f') fit();
+    else if (!pager.hidden && (event.key === 'ArrowLeft' || event.key === 'PageUp')) {
+      event.preventDefault();
+      turn(-1);
+    } else if (!pager.hidden && (event.key === 'ArrowRight' || event.key === 'PageDown')) {
+      event.preventDefault();
+      turn(1);
+    }
   });
 
   const finishPending = (at: number, status: 'superseded' | 'destroyed' | 'aborted') => {
@@ -675,6 +751,11 @@ export function mountViewer(host: HTMLElement, options: ViewerOptions = {}): Vie
         return;
       }
       updateOptions.signal?.addEventListener('abort', abort, { once: true });
+      shown = source;
+      if (updateOptions.page !== undefined) {
+        page = updateOptions.page ?? undefined;
+        turned = false;
+      }
       const renderOptions = {
         ...(options.render ?? {}),
         target: 'inline',
@@ -682,8 +763,19 @@ export function mountViewer(host: HTMLElement, options: ViewerOptions = {}): Vie
         fonts: options.render?.fonts ?? 'embed',
         colorScheme: 'auto',
         ...(updateOptions.state !== undefined ? { state: updateOptions.state } : {}),
+        ...(page !== undefined ? { page } : {}),
       } satisfies RenderOptions;
       void render(source, renderOptions, job.signal)
+        .then(result => {
+          // The page the reader turned to is gone from a new source: show the host's choice.
+          if (result.ok || !turned || result.diagnostics[0]?.code !== 'DRAFT_PAGE_UNKNOWN')
+            return result;
+          if (id !== revision) return result;
+          page = undefined;
+          turned = false;
+          const first = { ...renderOptions, page: options.render?.page ?? null };
+          return render(source, first, job.signal);
+        })
         .then(async result => {
           if (destroyed || id !== revision || updateOptions.signal?.aborted) {
             finish({ status: 'superseded', revision: id });
@@ -761,6 +853,7 @@ export function mountViewer(host: HTMLElement, options: ViewerOptions = {}): Vie
           const old = viewport.querySelector(':scope > svg');
           if (old) old.replaceWith(svg);
           else viewport.prepend(svg);
+          tellPage();
           anchorLayer.setGeometry(geometry);
           // The rebuild drops a focused outline button: give focus back to the same item's
           // button, or to the drawing when that item is gone, so a screen reader keeps its place.
@@ -836,7 +929,9 @@ export function mountViewer(host: HTMLElement, options: ViewerOptions = {}): Vie
           live.textContent = result.diagnostics.map(diagnostic => diagnostic.message).join(' ');
           if (pendingMove) whenSized(pendingMove);
           else if (!hadDrawing || updateOptions.camera === 'fit') fit();
-          else applyCamera();
+          // The new drawing takes the camera, also when a fit leaves the camera where it was, as
+          // turning between two pages of one size does.
+          applyCamera();
           const committed: UpdateResult = {
             status: 'committed',
             revision: id,

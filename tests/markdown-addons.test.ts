@@ -5,7 +5,12 @@ import {
   imageHtml,
   isDraftFenceInfo,
 } from '../packages/markdown/src/markdown-it-helpers.js';
-import { hostFailure, isHostFailure, isNoPlaceholder } from '../packages/markdown/src/core.js';
+import {
+  hostFailure,
+  isHostFailure,
+  isNoPlaceholder,
+  prepare,
+} from '../packages/markdown/src/core.js';
 
 describe('markdown-it helpers', () => {
   it('matches only the complete draft language token', () => {
@@ -29,6 +34,7 @@ describe('interactive init validation', () => {
     key: 'draft-0123456789abcdef01234567',
     source: 'diagram "A" version=1',
     state: null,
+    page: null,
     label: 'A & B',
     policyId: 'docs',
   });
@@ -95,5 +101,23 @@ describe('host failure classification', () => {
     expect(
       isNoPlaceholder(Object.assign(new Error('renderer failed'), { noPlaceholder: true })),
     ).toBe(true);
+  });
+});
+
+describe('a fence with slides', () => {
+  it('draws the page it names, and warns when it names none of several', async () => {
+    const svgs: string[] = [];
+    const options = {
+      emitAsset: async (asset: { bytes: Uint8Array }) => {
+        svgs.push(new TextDecoder().decode(asset.bytes));
+        return { url: `https://example.com/${svgs.length}.svg` };
+      },
+    };
+    const deck = 'slide one "One"\nslide two "Two"\nnode a "A"\n';
+    const named = await prepare(deck, { page: 'two' }, undefined, {}, 0, options);
+    const unnamed = await prepare(deck, {}, undefined, {}, 1, options);
+    expect(svgs.map(svg => /data-slide="(\w+)"/.exec(svg)?.[1])).toEqual(['two', 'one']);
+    expect(named.diagnostics.map(d => d.code)).not.toContain('DRAFT_PAGES');
+    expect(unnamed.diagnostics.map(d => d.code)).toContain('DRAFT_PAGES');
   });
 });

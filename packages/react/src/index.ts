@@ -29,6 +29,8 @@ export interface DraftDiagramProps extends HostEventProps, ElementAttributes {
   source: string;
   /** A declared emphasis state to show. */
   state?: string | null;
+  /** A file of slides or panels only: the page to show. The reader can turn to others. */
+  page?: string | null;
   /** The accessible name. */
   label?: string;
   /** `'visible'` shows the item list under the drawing; `'hidden'` (default) shows it on focus. */
@@ -46,7 +48,7 @@ export interface DraftDiagramProps extends HostEventProps, ElementAttributes {
 
 export const DraftDiagram = forwardRef<DraftDiagramElement | null, DraftDiagramProps>(
   function DraftDiagram(props, ref) {
-    const { state, svg, options, children } = props;
+    const { state, page, svg, options, children } = props;
     const el = useRef<DraftDiagramElement>(null);
     useImperativeHandle(ref, () => el.current!, []);
     useBeforeMount(() => {
@@ -57,9 +59,10 @@ export const DraftDiagram = forwardRef<DraftDiagramElement | null, DraftDiagramP
     return createElement(
       'draft-diagram',
       {
-        ...elementProps(props, ['state', 'svg', 'options', 'children']),
+        ...elementProps(props, ['state', 'page', 'svg', 'options', 'children']),
         ref: el,
         state: state ?? undefined,
+        page: page ?? undefined,
       },
       svg ? createElement('div', { dangerouslySetInnerHTML: { __html: svg } }) : null,
       children,

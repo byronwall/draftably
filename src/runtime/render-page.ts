@@ -208,8 +208,9 @@ export async function renderPage(
       'limit',
       diagnostic('DRAFT_LIMIT', `The SVG is larger than ${limits.maxOutputBytes} bytes.`, sourceId),
     );
+  // Info notes describe each slide's fit, for `validate` and `check`; a drawing carries warnings.
   const diagnostics: Diagnostic[] = [
-    ...laid.diagnostics.map(d => noteOf(d, sourceId)),
+    ...laid.diagnostics.filter(d => d.level !== 'info').map(d => noteOf(d, sourceId)),
     ...unfinished(scope.end, sourceId),
   ];
   if (linked.blocked)
