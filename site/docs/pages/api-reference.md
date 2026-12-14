@@ -79,17 +79,17 @@ by its name. `update(source, { page })` shows a page from your code.
 
 ## Viewer handle
 
-| Member                                  | Meaning                                                                                                     |
-| --------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| `update(source, opts?)`                 | Draws new source. `opts`: `camera` (`preserve` or `fit`), `state`, `signal`. Resolves to an `UpdateResult`. |
-| `ready`                                 | Resolves after the first drawing or failure, then after each later one.                                     |
-| `geometry()`                            | Where each item is drawn, in world units. See [Find where things are](#find-where-things-are).              |
-| `on(type, listener)`                    | Listens for an event; returns the function that stops it.                                                   |
-| `getCamera()`, `setCamera(camera)`      | Reads or sets `{ centerX, centerY, zoom }`.                                                                 |
-| `fit(ids?, opts?)`, `reveal(id, opts?)` | Moves the camera. See [Steer the camera](#steer-the-camera).                                                |
-| `focusItem(id)`                         | Focuses an item's outline button. `false` when the item does not exist.                                     |
-| `anchor(slots)`                         | Keeps a target for each slot, for content without the element. See [Content on nodes](#content-on-nodes).   |
-| `destroy()`                             | Removes the viewer and its listeners.                                                                       |
+| Member                                  | Meaning                                                                                                             |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `update(source, opts?)`                 | Draws new source. `opts`: `camera` (`preserve` or `fit`), `state`, `page`, `signal`. Resolves to an `UpdateResult`. |
+| `ready`                                 | Resolves after the first drawing or failure, then after each later one.                                             |
+| `geometry()`                            | Where each item is drawn, in world units. See [Find where things are](#find-where-things-are).                      |
+| `on(type, listener)`                    | Listens for an event; returns the function that stops it.                                                           |
+| `getCamera()`, `setCamera(camera)`      | Reads or sets `{ centerX, centerY, zoom }`.                                                                         |
+| `fit(ids?, opts?)`, `reveal(id, opts?)` | Moves the camera. See [Steer the camera](#steer-the-camera).                                                        |
+| `focusItem(id)`                         | Focuses an item's outline button. `false` when the item does not exist.                                             |
+| `anchor(slots)`                         | Keeps a target for each slot, for content without the element. See [Content on nodes](#content-on-nodes).           |
+| `destroy()`                             | Removes the viewer and its listeners.                                                                               |
 
 ## Editor options
 

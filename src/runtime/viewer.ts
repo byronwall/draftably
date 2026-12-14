@@ -366,9 +366,14 @@ export function mountViewer(host: HTMLElement, options: ViewerOptions = {}): Vie
   count.className = 'draft-viewer__count';
   pager.append(count);
   const next = addButton('Next page', () => turn(1), pager, 'Next');
-  /** The source being shown, and the page asked for by the host or turned to by the reader. */
+  /**
+   * The source a page turn draws, and the one of the drawing on screen. A turn draws the newest
+   * source, unless its update was aborted or failed. `page` is what the host asked for or the
+   * reader turned to: `null` is the first page, `undefined` leaves it to `options.render`.
+   */
   let shown = '',
-    page: string | undefined,
+    drawn = '',
+    page: string | null | undefined,
     turned = false;
   const pageIndex = (name: string | null | undefined) =>
     drawing?.pages.indexOf(name?.split('@')[0] ?? '') ?? -1;
@@ -739,6 +744,8 @@ export function mountViewer(host: HTMLElement, options: ViewerOptions = {}): Vie
             : updateOptions.signal?.aborted
               ? { status: 'aborted' as const, revision: id }
               : result;
+        if (id === revision && (terminal.status === 'aborted' || terminal.status === 'error'))
+          shown = drawn;
         resolve(terminal);
       };
       const abort = () => {
@@ -753,7 +760,7 @@ export function mountViewer(host: HTMLElement, options: ViewerOptions = {}): Vie
       updateOptions.signal?.addEventListener('abort', abort, { once: true });
       shown = source;
       if (updateOptions.page !== undefined) {
-        page = updateOptions.page ?? undefined;
+        page = updateOptions.page;
         turned = false;
       }
       const renderOptions = {
@@ -848,6 +855,7 @@ export function mountViewer(host: HTMLElement, options: ViewerOptions = {}): Vie
           }
           const hadDrawing = !!drawing;
           drawing = result.value;
+          drawn = source;
           geometry = drawing.geometry ? { ...drawing.geometry, revision: id } : null;
           // Replace only the drawing: the anchor layer beside it keeps its targets.
           const old = viewport.querySelector(':scope > svg');

@@ -443,4 +443,25 @@ edge deploy deploy -> test "Dependency"`;
     expect(events).toEqual(['api']);
     viewer.destroy();
   });
+
+  it('turns the pages of the drawing on screen, and goes back to the first on page null', async () => {
+    const element = host(),
+      viewer = mountViewer(element, { render: { page: 'two' } }),
+      deck = (a: string, b: string) => `slide one "${a}"\nslide two "${b}"\n`,
+      title = () => element.querySelector('.draft-viewer__viewport')!.getAttribute('aria-label'),
+      press = (name: string) =>
+        element.querySelector<HTMLElement>(`[aria-label="${name}"]`)!.click();
+    await viewer.update(deck('Old A', 'Old B'));
+    expect(title()).toContain('page 2 of 2: Old B');
+    await viewer.update(deck('Old A', 'Old B'), { page: null });
+    expect(title()).toContain('page 1 of 2: Old A');
+    // A cancelled source was never drawn, so the next turn does not show it.
+    const cancel = new AbortController(),
+      update = viewer.update(deck('New A', 'New B'), { signal: cancel.signal });
+    cancel.abort();
+    expect((await update).status).toBe('aborted');
+    press('Next page');
+    await vi.waitFor(() => expect(title()).toContain('page 2 of 2: Old B'));
+    viewer.destroy();
+  });
 });
