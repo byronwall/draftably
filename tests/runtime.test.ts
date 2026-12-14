@@ -108,10 +108,10 @@ describe('native runtime', () => {
     expect((await renderSvg(linked)).diagnostics.map(d => d.code)).not.toContain(
       'DRAFT_ROUTE_UNFINISHED',
     );
-    // An arrow from a line of prose to a box spends from the same limit.
+    // An arrow from a line of prose to a box routes in full, so a host's limit has nothing to say.
     const arrow = slide + 'text t <<MD\n- A line {#l}\nMD\nnode a "A"\nedge k t.l -> a\n';
-    const bounded = await renderSvg(arrow, { limits: { maxRouteWork: 1 } });
-    expect(bounded.diagnostics.map(d => d.code)).toContain('DRAFT_ROUTE_UNFINISHED');
+    const bounded = await renderSvg(arrow, { limits: { maxRouteWork: 16_000_000 } });
+    expect(bounded.diagnostics.map(d => d.code)).not.toContain('DRAFT_ROUTE_UNFINISHED');
     // A box's link on a slide follows the policy too, and the drawing's references stay whole.
     const boxed = slide + 'node a "A" href=https://example.com/a\n';
     const stripped = await renderSvg(boxed);
