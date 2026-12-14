@@ -1,3 +1,4 @@
+import { blockCommand } from '../src/dsl/slide-blocks';
 import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { layoutDeck, parseDeck, slideSvg, type DiagramBlock } from '../src/dsl/slides';
@@ -166,7 +167,7 @@ describe('slide inspector', () => {
         );
         for (const b of slide.blocks) {
           if (b.kind === 'diagram' || !b.line) continue;
-          const out = replaceStatement(src, b.line, b.kind, (s: Statement) =>
+          const out = replaceStatement(src, b.line, blockCommand(b), (s: Statement) =>
             withFields(s, blockFields(s)),
           );
           expect(out, `${path}#${b.id}`).toBe(same);
@@ -264,6 +265,6 @@ describe('slide export in the editor', () => {
         pages++;
       }
     }
-    expect(pages).toBe(37);
+    expect(pages).toBe(40);
   });
 });

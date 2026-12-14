@@ -50,7 +50,11 @@ function marks(root: ParentNode) {
 }
 
 /** Gaps between the renderers today, by example, with what differs. Delete a line once fixed. */
-const KNOWN: Record<string, string> = {};
+const KNOWN: Record<string, string> = {
+  // The first example with a node href=: the export wraps the node in <a>, the Solid scene draws
+  // only the link mark, which opens the link on the canvas.
+  'offsite-check-in.draft': 'agenda: Solid {"link":null',
+};
 
 /** The Solid scene's marks for one document. */
 function solidMarks(doc: Diagram) {

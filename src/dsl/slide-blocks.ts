@@ -82,6 +82,10 @@ export interface ImageBlock {
 
 export type OtherBlock = StatBlock | QuoteBlock | TableBlock | ImageBlock;
 
+/** The word that writes a block: its kind, except a `qr` block, which lays out as an image. */
+export const blockCommand = <K extends string>(b: { kind: K; qr?: unknown }): K | 'qr' =>
+  b.kind === 'image' && b.qr ? 'qr' : b.kind;
+
 /** The words that make these blocks. */
 export const BLOCK_WORDS = ['stat', 'quote', 'image', 'table', 'qr'] as const;
 
