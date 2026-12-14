@@ -21,6 +21,11 @@ export async function rasterize(svg: string) {
   return loadSvg(await engine(), svg);
 }
 
+/** `svg` as PNG bytes at `scale` times its own size. */
+export async function renderPng(svg: string, scale = 2) {
+  return drawPng(await engine(), svg, { scale });
+}
+
 /**
  * Write `svg` as a PNG at `scale` times its own size, with `source` embedded when given: in a
  * metadata chunk, and unless `strip` is false, as a faint pixel strip below the drawing. Returns

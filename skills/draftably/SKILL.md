@@ -539,7 +539,9 @@ it, and warnings with a code: `many-points` (more than 6), `long-point` (more th
 ellipsis), and `overflow` when continuation cannot help. Draw with
 `draftably inspect deck.draft#why --png why.png` (`#why@2` for build step 2,
 `--sheet sheet.png` for every slide), print with `draftably pdf deck.draft -o deck.pdf` (a page
-per slide; `--builds` for a page per build step, `--notes` for notes pages), and list
+per slide; `--builds` for a page per build step, `--notes` for notes pages), hand it off as an
+editable PowerPoint file with `draftably pptx deck.draft -o deck.pptx` (text boxes, diagrams as
+pictures, `say` lines as notes), and list
 the slides and notes with `draftably outline deck.draft`.
 Image `src=` stays inside the folder (no `..`, absolute path or URL), at most 10 MB. An SVG with
 a script or event attribute is refused. `check` warns `image-alt`, `image-dpi` and

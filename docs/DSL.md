@@ -2204,7 +2204,12 @@ its fonts. With no `#slide`, it draws the first slide. `#slide@k` draws build st
 draws every slide on one contact sheet. `draftably pdf deck.draft -o deck.pdf` writes a page per
 slide at the page size, with the fonts embedded, and opens on the first slide. `--builds` adds a
 page per build step, `--notes` prints notes pages (each slide above its `say` lines), and
-`--contents` adds a contents page first. A QR code of a web link is a link in the PDF and SVG. `draftably outline
+`--contents` adds a contents page first. A QR code of a web link is a link in the PDF and SVG.
+`draftably pptx deck.draft -o deck.pptx` (in the Editor, **Export → Export PowerPoint**) writes a
+PowerPoint file that Keynote and PowerPoint open and edit: the title, subtitle and text blocks are
+text boxes with their bullets, bold, italic, links and colors; each diagram, stat, quote, table and
+image is a picture at twice the page size; `say` lines are the speaker notes. Text is set in Inter,
+which a machine without it replaces. A poster or document prints as a PDF only. `draftably outline
 deck.draft` prints each slide's title, subtitle, step count, what its `show` lines draw and its `say` lines. `open` shows a deck as read-only: the
 start page shows its first slide, and the Editor says that it cannot draw or edit a deck yet.
 

@@ -207,6 +207,34 @@ export function createWorkspace(root: string): Workspace {
     }
   };
 
+  /** A deck as a PowerPoint file, drawn as `draftably pptx` draws it. */
+  const pptx = async (body: string, res: ServerResponse) => {
+    let file: string | null;
+    try {
+      file = resolve((JSON.parse(body) as { file?: string }).file ?? '');
+    } catch {
+      return json(res, 400, { error: 'Expected JSON.' });
+    }
+    if (!file || !fs.existsSync(file))
+      return json(res, 400, { error: 'Choose a deck inside this folder.' });
+    try {
+      const [{ buildPptx }, { pdfInput }] = await Promise.all([
+        import('../cli/pptx'),
+        import('../cli/pdf'),
+      ]);
+      const { bytes } = await buildPptx(
+        pdfInput(path.relative(root, file).split(path.sep).join('/'), file, root),
+      );
+      res.writeHead(200, {
+        'content-type': 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+        'cache-control': 'no-store',
+      });
+      res.end(bytes);
+    } catch (error) {
+      json(res, 422, { error: (error as Error).message });
+    }
+  };
+
   return {
     root,
     handle(req, res) {
@@ -238,13 +266,16 @@ export function createWorkspace(root: string): Workspace {
         return true;
       }
       if (
-        (url === '/api/workspace/files' || url === '/api/workspace/pdf') &&
+        (url === '/api/workspace/files' ||
+          url === '/api/workspace/pdf' ||
+          url === '/api/workspace/pptx') &&
         req.method === 'POST'
       ) {
         let body = '';
         req.setEncoding('utf8');
         req.on('data', chunk => (body += chunk));
-        req.on('end', () => void (url.endsWith('pdf') ? pdf(body, res) : create(body, res)));
+        const handle = url.endsWith('pdf') ? pdf : url.endsWith('pptx') ? pptx : create;
+        req.on('end', () => void handle(body, res));
         return true;
       }
       const perFile = ['/api/session', '/api/source', '/api/events', '/api/workspace/thumbnail'];
