@@ -5,14 +5,16 @@ import { layoutDeck, parseDeck, slideSvg, type DiagramBlock } from '../src/dsl/s
 import { slideSource } from '../src/dsl/slide-source';
 import {
   blockFields,
+  deckFields,
   replaceStatement,
+  setDeck,
   setSlide,
   slideFields,
   withFields,
 } from '../src/dsl/slide-edits';
 import { formatSource, parseModel, type Statement } from '../src/dsl/syntax';
 import { UnsupportedEdit } from '../src/dsl/translate';
-import { layoutDeckView, pageOf } from '../src/state/session/deck';
+import { layoutDeckView, pageOf, titleBand } from '../src/state/session/deck';
 import { renderSlideSvg } from '../src/cli/svg';
 import { exportHref, imagesOf } from '../src/cli/slide-images';
 import { readCodeFiles, readImageFiles } from '../src/server/code-files';
@@ -211,6 +213,35 @@ describe('slide source', () => {
  * notes, build and arrangement. Each field writes one statement of the slide.
  */
 describe('slide inspector', () => {
+  // A print page's title band is the deck's title and its subtitle lines: a click on it picks
+  // them, and the inspector writes them back.
+  it("picks a print page's title band, and sets the deck title and subtitles", async () => {
+    const file = readFileSync('examples/slides/poster.draft', 'utf8'),
+      page = (await layoutDeckView(file)).pages[0].layout,
+      band = titleBand(page)!;
+    expect(band.y).toBeLessThanOrEqual(page.title!.y);
+    expect(band.y + band.h).toBeGreaterThanOrEqual(page.subtitle!.y + page.subtitle!.layout.h);
+    expect(band.w).toBeGreaterThan(page.title!.layout.w - 1);
+    // A slide's own title is picked as the slide's; it has no band.
+    const deck = readFileSync('examples/slides/deck.draft', 'utf8');
+    expect(titleBand((await layoutDeckView(deck)).pages[0].layout)).toBeUndefined();
+
+    const was = deckFields(file);
+    expect(was).toEqual({
+      title: 'Checkout rewrite: orders persist before payment',
+      subtitles:
+        'How one retry queue cut failed checkouts by two thirds\nPlatform team · Payments and Orders · December 2026',
+    });
+    expect(setDeck(file, was)).toBe(formatSource(file));
+    const out = setDeck(file, { title: 'Orders first', subtitles: 'One retry queue\n\nPlatform' });
+    expect(deckFields(out)).toEqual({
+      title: 'Orders first',
+      subtitles: 'One retry queue\nPlatform',
+    });
+    expect(parseDeck(out).subtitles).toEqual(['One retry queue', 'Platform']);
+    expect(deckFields(setDeck(out, { title: 'Orders first', subtitles: '' })).subtitles).toBe('');
+  });
+
   it('writes back the same file for every block and slide it shows unchanged', () => {
     let blocks = 0;
     for (const path of decks) {

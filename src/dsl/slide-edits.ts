@@ -229,3 +229,66 @@ export function slideFields(file: string, line: number): SlideFields {
     arrange: arrange === 'row' || arrange === 'column' ? arrange : 'auto',
   };
 }
+
+/** A deck's own title band: the `deck` title and the `subtitle` lines above the first section. */
+export interface DeckFields {
+  title: string;
+  /** One subtitle per line. */
+  subtitles: string;
+}
+
+/** Where the first slide or panel starts in `doc.lines`: the deck's own lines come before it. */
+const firstSection = (doc: SourceDoc) => {
+  const i = doc.lines.findIndex(l => l.kind === 'statement' && isSection(l.command));
+  return i < 0 ? doc.lines.length : i;
+};
+
+/** The deck's title and subtitles, read from the lines above its first section. */
+export function deckFields(file: string): DeckFields {
+  const doc = readSource(file),
+    top = doc.lines
+      .slice(0, firstSection(doc))
+      .filter((l): l is Statement => l.kind === 'statement');
+  return {
+    title: top.find(s => s.command === 'deck')?.args[0]?.value ?? '',
+    subtitles: top
+      .filter(s => s.command === 'subtitle')
+      .map(s => s.args[0]?.value ?? '')
+      .join('\n'),
+  };
+}
+
+/**
+ * The file with the deck's title and subtitles set. The title rewrites the `deck` line, or adds
+ * one at the top; the subtitles replace the old lines where the first was, or go under the `deck`
+ * line. An empty subtitle line is dropped.
+ */
+export function setDeck(file: string, f: DeckFields): string {
+  const doc = readSource(file),
+    end = firstSection(doc),
+    at = (command: string) =>
+      doc.lines.flatMap((l, i) =>
+        i < end && l.kind === 'statement' && l.command === command ? [i] : [],
+      ),
+    deck = at('deck')[0],
+    old = at('subtitle'),
+    subs = f.subtitles
+      .split('\n')
+      .map(t => t.trim())
+      .filter(Boolean)
+      .map(t => stmt('subtitle', [quoted(t)])),
+    title = f.title.trim(),
+    // The subtitles go where the first old one was, else under the deck line, else on top.
+    put = old[0] ?? (deck === undefined ? -1 : deck);
+  const lines = doc.lines.flatMap((l, i) => {
+    if (old.includes(i)) return i === put ? subs : [];
+    if (i === deck) {
+      const head = title ? [{ ...(l as Statement), args: [quoted(title)] }] : [];
+      return i === put ? [...head, ...subs] : head;
+    }
+    return [l];
+  });
+  if (put < 0) lines.unshift(...subs);
+  if (deck === undefined && title) lines.unshift(stmt('deck', [quoted(title)]));
+  return printSource({ ...doc, lines });
+}

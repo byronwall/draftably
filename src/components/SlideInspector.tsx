@@ -2,11 +2,14 @@ import { createMemo, For, Index, Match, Show, Switch } from 'solid-js';
 import {
   BLOCK_SPECS,
   blockFields,
+  deckFields,
   replaceStatement,
+  setDeck,
   setSlide,
   slideFields,
   withFields,
   type BlockFields,
+  type DeckFields,
   type SlideFields,
 } from '../dsl/slide-edits';
 import type { Block, Slide } from '../dsl/slides';
@@ -112,6 +115,9 @@ export function SlideInspector() {
   };
   return (
     <Switch fallback={<PageSummary slides={slides()} />}>
+      <Match when={s.slideBlock() === 'deck:'}>
+        <DeckSettings />
+      </Match>
       <Match when={picked().block}>
         {b => <BlockSettings block={b()} owner={picked().slide!} />}
       </Match>
@@ -144,6 +150,30 @@ function PageSummary(props: { slides: Slide[] }) {
           )}
         </For>
       </ul>
+    </section>
+  );
+}
+
+/** A print page's title band: the deck's title and the subtitle lines under it. */
+function DeckSettings() {
+  const s = useDiagramSession();
+  const fields = createMemo(() => {
+    s.liveSource();
+    return deckFields(s.currentSource());
+  });
+  const set = (patch: Partial<DeckFields>) =>
+    void s.editFile(f => setDeck(f, { ...deckFields(f), ...patch }), 'Edit title');
+  return (
+    <section class="inspector-section">
+      <h3>Title band</h3>
+      <Line label="Title" value={fields().title} onCommit={title => set({ title })} />
+      <Lines
+        label="Subtitles"
+        hint="Up to three, one per line"
+        rows={3}
+        value={fields().subtitles}
+        onCommit={subtitles => set({ subtitles })}
+      />
     </section>
   );
 }
