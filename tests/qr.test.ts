@@ -112,10 +112,12 @@ describe('qr codes', () => {
           ),
         ];
       expect(groups).toHaveLength(2);
-      for (const [, light, ink] of groups) {
+      for (const [, light, ink] of groups)
         expect(contrast(light, ink)).toBeGreaterThanOrEqual(QR_CONTRAST);
-        expect(ink).toBe(qrInks(look.text, look.canvas).dark);
-      }
+      // The violet box tints its modules; the text node with no color draws the theme's ink.
+      const [[, , violet], [, , plain]] = groups;
+      expect(violet).not.toBe(qrInks(look.text, look.canvas).dark);
+      expect(plain).toBe(qrInks(look.text, look.canvas).dark);
     }
   });
 

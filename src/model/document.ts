@@ -7,7 +7,7 @@ import { RouteLab } from '../engines/routing-engine';
 import { clamp, clone, finite } from './geometry';
 import { ICONS } from './icons';
 import { ICON_NAME } from './iconify';
-import { QR_ECC, qrProblem } from './qr';
+import { normalizeQr } from './qr';
 import {
   defaultAppearance,
   resolveAppearance,
@@ -201,9 +201,7 @@ export function normalize(input: unknown): Diagram {
       ...(typeof n.href === 'string' ? { href: n.href } : {}),
       ...(typeof n.icon === 'string' && ICON_NAME.test(n.icon) ? { icon: n.icon } : {}),
       ...(n.iconPos === 'top' ? { iconPos: 'top' as const } : {}),
-      ...(n.qr && typeof n.qr.text === 'string' && !qrProblem(n.qr)
-        ? { qr: { text: n.qr.text, ...(QR_ECC.includes(n.qr.ecc) ? { ecc: n.qr.ecc } : {}) } }
-        : {}),
+      ...(normalizeQr(n.qr) ? { qr: normalizeQr(n.qr) } : {}),
       ...((Number.isInteger(n.count) && n.count > 1) || typeof n.count === 'string'
         ? { count: n.count }
         : {}),

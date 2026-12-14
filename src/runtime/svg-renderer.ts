@@ -2,7 +2,7 @@
  * A standalone SVG of a projected diagram for terminal and agent inspection. It draws with the
  * same appearance, shapes and title wrapping as the canvas and embeds the fonts it uses.
  */
-import { qrInks, qrPath, type QrSpec } from '../model/qr';
+import { qrAccent, qrInks, qrMarkup } from '../model/qr';
 import {
   bandSwatch,
   panelSwatch,
@@ -186,24 +186,6 @@ function rowMarkup(
     (t
       ? `<text x="${r.x + t.x}" y="${r.y + t.y}" text-anchor="end" dominant-baseline="central" ${font(look.detail)} fill="${muted}"${p.inkFade ? ` fill-opacity="${p.inkFade}"` : ''}>${esc(t.text)}</text>`
       : '')
-  );
-}
-
-/** A node's QR code: dark modules on a light plate (see `qrInks`). */
-function qrMarkup(
-  spec: QrSpec,
-  x: number,
-  y: number,
-  side: number,
-  look: ResolvedAppearance,
-  ground: string,
-) {
-  const { dark, light } = qrInks(look.text, look.canvas, ground);
-  return (
-    '<g class="qr">' +
-    `<rect x="${x}" y="${y}" width="${side}" height="${side}" fill="${light}"/>` +
-    `<path d="${qrPath(spec, x, y, side)}" fill="${dark}" shape-rendering="crispEdges"/>` +
-    '</g>'
   );
 }
 
@@ -650,8 +632,9 @@ function sceneMarkup(
                 r.x + label.qr.x,
                 r.y + label.qr.y,
                 label.qr.size,
-                look,
-                inside ? c.fill : look.canvas,
+                qrInks(look.text, look.canvas, inside ? c.fill : look.canvas, qrAccent(style, c)),
+                doc.icons,
+                `${opts.idPrefix ?? ''}qr-${n.id}`,
               )
             : '',
           n.icon && label.icon
