@@ -123,7 +123,12 @@ export async function createShare(
   const draw = async () => {
     const { draft } = await toDraft(source, kind);
     const rendered: RuntimeNote[] = [];
-    const svg = await drawSvg(draft, { type: kind, scheme: 'light', scale: 1 }, rendered);
+    // A named page is drawn, so the links never name one the file does not have.
+    const svg = await drawSvg(
+      draft,
+      { type: kind, scheme: 'light', scale: 1, page: opts.page },
+      rendered,
+    );
     // A drawing whose routing ran out would run out again in the checks: they skip the drawing
     // checks, and the drawing's own warning says why.
     const partial = rendered.some(n => n.code === 'DRAFT_ROUTE_UNFINISHED');
@@ -133,7 +138,7 @@ export async function createShare(
     return { pngScale: await maxPngScale(svg, draft), notes };
   };
   const found = await find();
-  if (found?.notes != null && found.notes_day === today)
+  if (found?.notes != null && found.notes_day === today && !opts.page)
     return { id, pngScale: found.png_scale, notes: JSON.parse(found.notes) };
   await limit();
   if (found) {

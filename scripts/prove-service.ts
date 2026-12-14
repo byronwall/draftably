@@ -1356,6 +1356,20 @@ assert.deepEqual([page1.readUInt32BE(16), page1.readUInt32BE(20)], [1920, 1080])
 assert.notDeepEqual(page1, page2);
 assert.equal((await fetch(`${deck}&page=three`)).status, 400);
 assert.equal((await fetch(`${deck}&scale=2`)).status, 400);
+// A short link names a page only when the file has it, also once the source is stored.
+for (const [name, status] of [
+  ['two', 200],
+  ['three', 400],
+] as const) {
+  const linked = `${base}/api/link?page=${name}`;
+  const res = await fetch(linked, {
+    method: 'POST',
+    // Its own address: the proof has spent this minute's links from the default one.
+    headers: { 'CF-Connecting-IP': '203.0.113.77' },
+    body: 'slide one "One"\nslide two "Two"\n',
+  });
+  assert.equal(res.status, status, await res.clone().text());
+}
 console.log('Pages: a deck draws its first slide, ?page= another, at 1920 × 1080.');
 stop();
 process.exit(tally.failed.length || png.failed.length || mm.failed.length ? 1 : 0);
