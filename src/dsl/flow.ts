@@ -29,6 +29,7 @@ import {
   type Block,
   type Deck,
   type DeckLayout,
+  type DiagramBlock,
   type PlacedPanel,
   type Slide,
   type SlideLayout,
@@ -69,9 +70,50 @@ function bandOf(deck: Deck, width: number, b: number) {
   return { title, sub, titleH, gap, h: titleH + gap + (sub?.h ?? 0) };
 }
 
-/** A panel laid out at body step `b` in `frame`: as wide as its columns, as tall as the page lets. */
+/** Each panel with a `compare` diagram, drawn as one merged drawing: kept, so its fit search is. */
+const mergedPanels = new WeakMap<Slide, Slide>();
+
+/**
+ * The panel with its `compare` diagram drawn merged, as the editor's canvas shows it; undefined
+ * when it has none, or when the `compare` line names its arrangement.
+ */
+function mergedOf(slide: Slide): Slide | undefined {
+  const d = slide.blocks.find((x): x is DiagramBlock => x.kind === 'diagram'),
+    compare = d?.model.appearance.compare;
+  if (!d || !compare || compare.direction) return undefined;
+  if (!mergedPanels.has(slide)) {
+    const { compare: _, ...appearance } = d.model.appearance;
+    const block: DiagramBlock = { ...d, model: { ...d.model, appearance } };
+    mergedPanels.set(slide, { ...slide, blocks: slide.blocks.map(x => (x === d ? block : x)) });
+  }
+  return mergedPanels.get(slide);
+}
+
+const labelOf = (l: SlideLayout) => l.blocks.find(p => p.kind === 'diagram')?.label ?? 0;
+
+/**
+ * A panel laid out at body step `b` in `frame`: as wide as its columns, as tall as the page lets.
+ * A `compare` diagram draws Before and After side by side only when they fit at the label size of
+ * the merged drawing; otherwise it draws merged, so the panel prints what the editor shows.
+ */
 async function panelAt(deck: Deck, slide: Slide, b: number, frame: Rect, name = slide.id) {
-  const l = await layoutSlide({ ...deck, page: { ...deck.page, frame } }, slide, b, name);
+  const at = { ...deck, page: { ...deck.page, frame } },
+    merged = mergedOf(slide);
+  let l = await layoutSlide(at, slide, b, name);
+  if (merged) {
+    const m = await layoutSlide(at, merged, b, name),
+      [side, one] = [labelOf(l), labelOf(m)];
+    if (overflows(l) || side < one - 0.01) {
+      l = m;
+      l.diagnostics.push({
+        level: 'info',
+        code: 'compare-merged',
+        message: `Panel ${name}: Before and After draw as one drawing with change marks, as the editor shows it. Side by side, its labels would draw at ${Math.round(side)} px, not ${Math.round(one)} px. To set them side by side, widen the panel (span=2) or write compare … direction=right.`,
+        line: slide.line,
+        ids: [slide.id],
+      });
+    }
+  }
   l.diagnostics = l.diagnostics.map(d => ({
     ...d,
     message: d.message.replace(/^Slide /, 'Panel '),

@@ -701,7 +701,8 @@ show platform data like=plat focus=api,orders,db
   container by hand, remove the old one as `-node <id>-was ... in=<old>` and add the new one. Add
   `compare "main" "PR 123"` when the reader needs each version whole; leave it out for one merged
   drawing. `direction=right` (rows align) or `direction=down` (columns align) fixes the
-  arrangement; by default it follows `aspect=` (1.6).
+  arrangement; by default it follows `aspect=` (1.6). In a poster or document panel, a `compare`
+  with no `direction=` draws merged unless the panel fits both at the merged label size.
 - Give a diagram that will be shared as an image a `diagram` title naming what it shows and a
   `subtitle` with one short takeaway: one line, about 10 words. The drawing says the rest, so the
   exported picture stands alone. Don't add a paragraph of context; `check` warns

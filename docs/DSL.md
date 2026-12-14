@@ -1372,6 +1372,11 @@ only the room its version needs along that axis, and a container that lost membe
 shrinks to fit the rest; no object moves, so the alignment holds. The canvas keeps
 showing the merged drawing, where edits go; `inspect --svg` and exports draw the panels.
 
+In a poster or document panel, a `compare` with no `direction=` draws the two versions side by
+side only when they fit there at the label size of the merged drawing. Otherwise the panel draws
+the merged drawing, as the editor does, and `check` says so with an `info` line. Give the panel
+`span=2` for room, or write `direction=` to keep the panels.
+
 When a sequence's messages change order, the merged file holds the new order, and a `was-order`
 line lists the old one:
 
