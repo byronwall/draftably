@@ -21,6 +21,8 @@ export function assertOptions(options: RenderOptions) {
       throw new TypeError(`${key} must be a string.`);
   if (options.state !== undefined && options.state !== null && typeof options.state !== 'string')
     throw new TypeError('state must be a string or null.');
+  if (options.page !== undefined && options.page !== null && typeof options.page !== 'string')
+    throw new TypeError('page must be a string or null.');
   if (options.includeSource !== undefined && typeof options.includeSource !== 'boolean')
     throw new TypeError('includeSource must be a boolean.');
   if (options.colorScheme !== undefined && !['light', 'dark', 'auto'].includes(options.colorScheme))

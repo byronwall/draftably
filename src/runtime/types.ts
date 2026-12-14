@@ -54,6 +54,12 @@ export interface CommonRenderOptions {
   links?: LinkPolicy;
   styleNonce?: string;
   state?: string | null;
+  /**
+   * For a file with `slide` or `panel` lines: the slide or page to draw, by its id, such as `why`.
+   * `why~2` is the second part of a continued slide, `why@2` its second build step, and a panel's id
+   * draws the page that holds it. The first page when not given.
+   */
+  page?: string | null;
   sourceId?: string;
   signal?: AbortSignal;
   limits?: Partial<RenderLimits>;
@@ -108,13 +114,18 @@ export interface DiagramSummary {
   items: readonly ItemSummary[];
   states: readonly { id: string; label: string }[];
   activeState: string | null;
+  /** A file of slides or panels: every page's name, in order. Empty for a diagram. */
+  pages: readonly string[];
+  /** The page drawn, or `null` for a diagram. */
+  page: string | null;
 }
 
 export interface RenderedDiagram extends DiagramSummary {
   svg: string;
   /**
    * Where each node, group and edge is drawn, in the SVG's own units (its `viewBox`), in the graph
-   * API's shapes. `null` for `compare` and `states` drawings, which repeat items across panels.
+   * API's shapes. `null` for `compare` and `states` drawings, which repeat items across panels, and
+   * for a slide or page.
    */
   geometry: Geometry | null;
   provenance: {

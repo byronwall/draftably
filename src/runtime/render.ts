@@ -6,7 +6,15 @@ import { mergeSchemes } from './schemes';
 import { compile, type Scene } from '../dsl/compile';
 import { checkNotes } from '../dsl/conflicts';
 import { projectScene } from '../dsl/project';
-import { DslError, parseModel, type Model } from '../dsl/syntax';
+import { DslError, hasSlides, parseModel, readSource } from '../dsl/syntax';
+import {
+  checkModelLimits,
+  diagnostic,
+  fail,
+  failureReason,
+  nativeDiagnostic,
+  noteOf,
+} from './diagnostics';
 import { withState } from '../model/status';
 import type { Rect } from '../model/types';
 import { placedItems, type DrawnRoute, type Geometry } from './geometry';
@@ -14,7 +22,6 @@ import { ROUTE_ENDS, routeWork, type RouteEnd } from '../model/routes';
 import type {
   CompileLimits,
   Diagnostic,
-  RenderFailure,
   RenderLimits,
   RenderOptions,
   RenderResult,
@@ -95,49 +102,6 @@ function limitsOf(
   return limits;
 }
 
-const diagnostic = (
-  code: string,
-  message: string,
-  sourceId?: string,
-  line?: number,
-  column?: number,
-  nativeCode?: string,
-  itemIds: readonly string[] = [],
-): Diagnostic => ({
-  code,
-  severity: 'error',
-  message,
-  ...(line
-    ? { location: { ...(sourceId ? { sourceId } : {}), line, ...(column ? { column } : {}) } }
-    : {}),
-  itemIds: [...itemIds],
-  ...(nativeCode ? { nativeCode } : {}),
-});
-
-function fail(reason: RenderFailure['reason'], d: Diagnostic): RenderFailure {
-  return { ok: false, reason, diagnostics: [d] };
-}
-
-function nativeDiagnostic(error: unknown, sourceId?: string): Diagnostic {
-  if (error instanceof DslError && /Limit:/.test(error.message))
-    return diagnostic(
-      'DRAFT_LIMIT',
-      error.message.replace(/^Line \d+(?:, column \d+)?: /, ''),
-      sourceId,
-      error.line || undefined,
-      error.column || undefined,
-    );
-  if (error instanceof DslError)
-    return diagnostic(
-      'DRAFT_PARSE',
-      error.message.replace(/^Line \d+(?:, column \d+)?: /, ''),
-      sourceId,
-      error.line || undefined,
-      error.column || undefined,
-    );
-  return diagnostic('DRAFT_INTERNAL', 'The diagram could not be compiled.', sourceId);
-}
-
 function checkCompiledLimits(
   scene: Scene,
   limits: RenderLimits,
@@ -174,38 +138,15 @@ function checkCompiledLimits(
   }
 }
 
-function checkModelLimits(
-  model: Model,
-  limits: RenderLimits,
-  sourceId?: string,
-): Diagnostic | undefined {
-  if (model.objects.length > limits.maxObjects)
-    return diagnostic(
-      'DRAFT_LIMIT',
-      `The diagram has ${model.objects.length} objects; the limit is ${limits.maxObjects}.`,
-      sourceId,
-    );
-  if (model.edges.length > limits.maxEdges)
-    return diagnostic(
-      'DRAFT_LIMIT',
-      `The diagram has ${model.edges.length} edges; the limit is ${limits.maxEdges}.`,
-      sourceId,
-    );
-  const byId = new Map(model.objects.map(object => [object.id, object]));
-  for (const object of model.objects) {
-    let depth = 1,
-      parent = object.parent;
-    while (parent !== 'root') {
-      depth++;
-      parent = byId.get(parent)?.parent ?? 'root';
-    }
-    if (depth > limits.maxDepth)
-      return diagnostic(
-        'DRAFT_LIMIT',
-        `The diagram has containment depth ${depth}; the limit is ${limits.maxDepth}.`,
-        sourceId,
-        object.line,
-      );
+/** The parsed source when it holds slides or panels, which draw as pages. */
+function pageDoc(source: string) {
+  try {
+    const doc = readSource(source);
+    return hasSlides(doc) ? doc : undefined;
+  } catch (error) {
+    // The diagram path reads it again and reports why it does not read.
+    if (error instanceof DslError) return undefined;
+    throw error;
   }
 }
 
@@ -226,9 +167,6 @@ function preflight(
     return nativeDiagnostic(error, sourceId);
   }
 }
-
-const failureReason = (d: Diagnostic): RenderFailure['reason'] =>
-  d.code === 'DRAFT_INTERNAL' ? 'internal' : d.code === 'DRAFT_LIMIT' ? 'limit' : 'input';
 
 export interface InternalRender {
   result: RenderResult;
@@ -274,6 +212,18 @@ export async function renderWithScene(
         ),
       ),
     };
+  const pages = pageDoc(source);
+  if (pages) {
+    const { renderPage } = await import('./render-page');
+    return { result: await renderPage(source, pages, options, limits) };
+  }
+  if (options.page != null)
+    return {
+      result: fail(
+        'input',
+        diagnostic('DRAFT_PAGE_UNKNOWN', 'This source has no slides or pages.', sourceId),
+      ),
+    };
   const preflightError = preflight(source, limits, sourceId);
   if (preflightError) return { result: fail(failureReason(preflightError), preflightError) };
   let scene: Scene;
@@ -281,12 +231,7 @@ export async function renderWithScene(
     scene = await compile(source);
   } catch (error) {
     const d = nativeDiagnostic(error, sourceId);
-    return {
-      result: fail(
-        error instanceof DslError && /Limit:/.test(error.message) ? 'limit' : failureReason(d),
-        d,
-      ),
-    };
+    return { result: fail(failureReason(d), d) };
   }
   if (options.signal?.aborted)
     return {
@@ -470,6 +415,8 @@ export async function renderWithScene(
     geometry,
     states: (scene.model.appearance.states ?? []).map(s => ({ id: s.id, label: s.label })),
     activeState: options.state ?? null,
+    pages: [],
+    page: null,
     provenance: {
       runtimeVersion,
       fontMetricsVersion,
@@ -477,14 +424,7 @@ export async function renderWithScene(
       renderContextVersion: '1',
     },
   };
-  const diagnostics = scene.diagnostics.map(d => ({
-    code: d.code === 'fit' ? 'DRAFT_LAYOUT_NOTE' : 'DRAFT_COMPILE',
-    severity: d.level,
-    message: d.message,
-    ...(d.line ? { location: { ...(sourceId ? { sourceId } : {}), line: d.line } } : {}),
-    itemIds: [...d.ids],
-    nativeCode: d.code,
-  })) satisfies Diagnostic[];
+  const diagnostics: Diagnostic[] = scene.diagnostics.map(d => noteOf(d, sourceId));
   if (options.signal?.aborted)
     return {
       result: fail('aborted', diagnostic('DRAFT_ABORTED', 'Rendering was aborted.', sourceId)),
@@ -546,6 +486,11 @@ export async function validate(
         sourceId,
       ),
     );
+  const pages = pageDoc(source);
+  if (pages) {
+    const { validatePages } = await import('./render-page');
+    return validatePages(pages, options, limits as RenderLimits, routeWorkOf(limits));
+  }
   const preflightError = preflight(source, limits as RenderLimits, sourceId);
   if (preflightError) return fail(failureReason(preflightError), preflightError);
   try {
@@ -592,9 +537,6 @@ export async function validate(
       : { ok: true, diagnostics };
   } catch (error) {
     const d = nativeDiagnostic(error, sourceId);
-    return fail(
-      error instanceof DslError && /Limit:/.test(error.message) ? 'limit' : failureReason(d),
-      d,
-    );
+    return fail(failureReason(d), d);
   }
 }

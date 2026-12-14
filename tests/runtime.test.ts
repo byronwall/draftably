@@ -90,4 +90,32 @@ describe('native runtime', () => {
       diagnostics: [{ code: 'DRAFT_TEXT_INVALID' }],
     });
   });
+
+  it('draws the pages of a file of slides, and validates it', async () => {
+    const deck =
+      'slide one "One"\ntext <<MD\nSee [the docs](https://example.com).\nMD\nslide two "Two"\nnode a "A"\n';
+    expect(await validate(deck)).toMatchObject({ ok: true });
+    const first = await renderSvg(deck);
+    expect(first).toMatchObject({
+      ok: true,
+      value: { title: 'One', page: 'one', pages: ['one', 'two'], width: 1920, height: 1080 },
+    });
+    // Links follow the host's policy, as a diagram's do.
+    expect(first.ok && first.value.svg).not.toContain('<a ');
+    const linked = await renderSvg(deck, { links: { mode: 'safe' } });
+    expect(linked.ok && linked.value.svg).toContain('<a href="https://example.com/"');
+    const second = await renderSvg(deck, { page: 'two', target: 'inline', idPrefix: 'p' });
+    const svg = second.ok ? second.value.svg : '';
+    expect(second).toMatchObject({ ok: true, value: { page: 'two' } });
+    // Every ID carries the prefix, so two drawings on one page never share one.
+    expect([...svg.matchAll(/ id="([^"]*)"/g)].filter(m => !m[1].startsWith('p-'))).toEqual([]);
+    expect(await renderSvg(deck, { page: 'three' })).toMatchObject({
+      ok: false,
+      diagnostics: [{ code: 'DRAFT_PAGE_UNKNOWN' }],
+    });
+    expect(await renderSvg('node a "A"\n', { page: 'one' })).toMatchObject({
+      ok: false,
+      diagnostics: [{ code: 'DRAFT_PAGE_UNKNOWN' }],
+    });
+  });
 });

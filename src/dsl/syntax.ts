@@ -708,6 +708,13 @@ const SLIDE_WORDS: Record<string, string> = {
     'This file is a poster or document of panels, which this view cannot draw or edit yet. Draw it with draftably inspect file.draft --png.',
 };
 
+/** The words that open a section: `slide`, and `panel`, the same statement on a print page. */
+export const isSection = (command: string) => command === 'slide' || command === 'panel';
+
+/** Whether a source is a deck: it has a `slide` or `panel` line. */
+export const hasSlides = (doc: SourceDoc) =>
+  doc.lines.some(l => l.kind === 'statement' && isSection(l.command));
+
 /**
  * Parse and validate source. Throws `DslError` with a line number for the first problem. `files`
  * holds the text of the files `src=` names, read by the host; without it a `src=` node draws a

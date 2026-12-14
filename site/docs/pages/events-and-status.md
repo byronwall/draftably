@@ -118,6 +118,7 @@ drawing and shows its message under it, with the drawing marked stale.
 | `DRAFT_PARSE`            | The editor could not read the source. It keeps the text and shows it.               |
 | `DRAFT_LIMIT`            | The source is past a size limit, such as too many objects.                          |
 | `DRAFT_STATE_UNKNOWN`    | `state` names an emphasis state the source does not declare.                        |
+| `DRAFT_PAGE_UNKNOWN`     | `page` names a slide or page the source does not have.                              |
 | `DRAFT_TEXT_INVALID`     | The text holds characters that SVG cannot carry.                                    |
 | `DRAFT_LINK_BLOCKED`     | The link policy blocked a link's destination.                                       |
 | `DRAFT_SLOT_UNKNOWN`     | A slot names an item the drawing lacks, or its prefix is not `body:` or `overlay:`. |

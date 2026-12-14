@@ -12,6 +12,8 @@
 import { checkSource, compileParsed, layoutFor, type Diagnostic, type Scene } from './compile';
 import { projectScene } from './project';
 import {
+  hasSlides,
+  isSection,
   DslError,
   isIdentifier,
   parseModel,
@@ -219,12 +221,7 @@ export interface Deck {
   subtitles?: string[];
 }
 
-/** The words that open a section: `slide`, and `panel`, the same statement on a print page. */
-export const isSection = (command: string) => command === 'slide' || command === 'panel';
-
-/** Whether a source is a deck: it has a `slide` or `panel` line. */
-export const hasSlides = (doc: SourceDoc) =>
-  doc.lines.some(l => l.kind === 'statement' && isSection(l.command));
+export { hasSlides, isSection };
 
 /**
  * Refuse a file the CLI cannot read: a diagram that does not compile, or a deck that does not parse.

@@ -130,12 +130,12 @@ type PreparedFace = { key: string; face: FontFace };
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const TAGS = new Set(
-  'svg title desc metadata defs style marker g a path rect ellipse circle line polyline polygon text tspan'.split(
+  'svg title desc metadata defs style marker g a path rect ellipse circle line polyline polygon text tspan image linearGradient stop'.split(
     ' ',
   ),
 );
 const ATTRS = new Set(
-  'aria-labelledby role id data-id data-kind data-phase data-state data-theme data-panel-edges data-panel-nodes xmlns viewBox width height x y x1 y1 x2 y2 cx cy r rx ry d points transform fill fill-rule fill-opacity stroke stroke-opacity stroke-width stroke-linecap stroke-linejoin stroke-dasharray opacity font-family font-size font-weight text-anchor dominant-baseline dy text-decoration marker-start marker-end markerWidth markerHeight markerUnits refX refY orient class clip-path nonce href target rel'.split(
+  'aria-labelledby role id data-id data-kind data-phase data-state data-theme data-panel-edges data-panel-nodes xmlns viewBox width height x y x1 y1 x2 y2 cx cy r rx ry d points transform fill fill-rule fill-opacity stroke stroke-opacity stroke-width stroke-linecap stroke-linejoin stroke-dasharray opacity font-family font-size font-weight text-anchor dominant-baseline dy text-decoration marker-start marker-end markerWidth markerHeight markerUnits refX refY orient class clip-path nonce href target rel aria-label offset overflow preserveAspectRatio stop-color stop-opacity pointer-events font-style shape-rendering'.split(
     ' ',
   ),
 );
@@ -209,6 +209,9 @@ function safeSvg(
     for (const { name, value } of Array.from(source.attributes)) {
       if (/^on/i.test(name)) continue;
       if (name === 'href') {
+        // A slide's picture travels inside the SVG; no other image address is ever loaded.
+        if (source.localName === 'image' && /^data:image\/[a-z+.-]+;base64,/i.test(value))
+          target.setAttribute('href', value);
         if (source.localName !== 'a') continue;
         try {
           const url = new URL(value, doc.baseURI);
