@@ -1,8 +1,8 @@
 import type { Diagnostic, Scene } from '../src/dsl/compile';
 import type { Geometry } from '../src/runtime/geometry';
 import { renderWithScene } from '../src/runtime/render';
-import { layoutDeck, parseDeck, type DeckLayout } from '../src/dsl/slides';
-import { DslError } from '../src/dsl/syntax';
+import { deckPageSvg, hasSlides, layoutDeck, parseDeck, type DeckLayout } from '../src/dsl/slides';
+import { DslError, readSource } from '../src/dsl/syntax';
 
 /** A node, group or edge and the source line that declares it. */
 export interface DrawnItem {
@@ -28,6 +28,9 @@ export interface Drawing {
   deck?: DeckLayout;
   /** The deck's `@font-face` rules, as `inspect` embeds them, so a page draws in its own faces. */
   fontCss?: string;
+  /** A deck's pages by name, in order (`drawSource`); `svg` is the one `page` names. */
+  pages?: string[];
+  page?: string;
 }
 
 /** A deck laid out for the report page, or its error as a diagram's would show. */
@@ -35,7 +38,13 @@ export async function drawDeck(source: string): Promise<Drawing> {
   try {
     const deck = await layoutDeck(parseDeck(source)),
       { slideFontCss } = await import('../src/cli/svg');
-    return { svg: null, diagnostics: [], items: [], deck, fontCss: slideFontCss(deck.slides) };
+    return {
+      svg: null,
+      diagnostics: deck.diagnostics,
+      items: [],
+      deck,
+      fontCss: slideFontCss(deck.slides),
+    };
   } catch (error) {
     if (!(error instanceof DslError)) throw error;
     return {
@@ -107,6 +116,19 @@ export async function draw(
     ],
     items: [],
   };
+}
+
+/**
+ * Draw any `.draft` source: a diagram as `draw` does, or one page of a deck, a slide or a print
+ * page as `inspect file#page --svg` does. `page` names it; an unknown name draws the first page.
+ */
+export async function drawSource(source: string, page?: string): Promise<Drawing> {
+  if (!hasSlides(readSource(source))) return draw(source);
+  const d = await drawDeck(source);
+  if (!d.deck) return d;
+  const pages = d.deck.slides.map(l => l.name),
+    name = page && pages.includes(page) ? page : pages[0];
+  return { ...d, pages, page: name, svg: deckPageSvg(d.deck, name, d.fontCss) };
 }
 
 /** The drawing's paper color, so whatever frames it can match: a hex, or a light-dark() pair. */
