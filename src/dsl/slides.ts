@@ -71,6 +71,7 @@ import {
   measureTable,
   quoteSvg,
   readImageBlock,
+  readQrBlock,
   readQuote,
   readStat,
   readTableBlock,
@@ -431,7 +432,9 @@ function readSlide(
           ? readQuote(s, auto)
           : s.command === 'table'
             ? readTableBlock(s, auto)
-            : readImageBlock(s, auto, images),
+            : s.command === 'qr'
+              ? readQrBlock(s, auto)
+              : readImageBlock(s, auto, images),
     );
   }
   if ([...others.values()].filter(isBleed).length > 1)
@@ -3303,7 +3306,7 @@ export function pointNotes(l: SlideLayout): Diagnostic[] {
 function slideNotes(slide: Slide): Diagnostic[] {
   const out: Diagnostic[] = [];
   for (const b of slide.blocks) {
-    if (b.kind !== 'image') continue;
+    if (b.kind !== 'image' || b.qr) continue;
     const ids = [slide.id, b.id];
     if (b.problem)
       out.push({

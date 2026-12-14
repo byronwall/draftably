@@ -1,5 +1,5 @@
 /**
- * The slide blocks other than text and the diagram: `stat`, `quote`, `table` and `image`. Each is
+ * The slide blocks other than text and the diagram: `stat`, `quote`, `table`, `image` and `qr`. Each is
  * read from its statement, measured at a width (the slide's fit search places it) and drawn from
  * that measurement, so `check`, SVG, PNG and PDF read one geometry. `src/dsl/slides.ts` arranges
  * them; this file owns what each one is.
@@ -26,6 +26,7 @@ import {
 } from '../model/image-file';
 import { CONTRAST, ensureContrast, swatchFor, type ResolvedAppearance } from '../model/appearance';
 import type { Rect } from '../model/types';
+import { QR_QUIET, qrInks, qrMarkup, qrMatrix, readQr, type QrSpec } from '../model/qr';
 
 /** Limits on a pasted table: a slide holds about ten rows, so these end in continuation or a note. */
 export const TABLE_LIMITS = { rows: 200, columns: 12, cell: 300 } as const;
@@ -74,13 +75,15 @@ export interface ImageBlock {
   img?: ImageInfo;
   /** Why the file did not draw: an error from the host, or a warning that it has no file access. */
   problem?: { level: 'error' | 'warning'; message: string };
+  /** A `qr` block: a QR code drawn in the picture's place, square, with no file. */
+  qr?: QrSpec;
   line: number;
 }
 
 export type OtherBlock = StatBlock | QuoteBlock | TableBlock | ImageBlock;
 
 /** The words that make these blocks. */
-export const BLOCK_WORDS = ['stat', 'quote', 'image', 'table'] as const;
+export const BLOCK_WORDS = ['stat', 'quote', 'image', 'table', 'qr'] as const;
 
 // --- Reading -----------------------------------------------------------------------------------
 
@@ -231,6 +234,44 @@ export function readImageBlock(s: Statement, auto: string, images?: ImageFiles):
     else block.img = read;
   }
   return block;
+}
+
+/**
+ * `qr [id] ["caption"] text="https://…"`, or `wifi="Guest" password="…"`, or
+ * `contact="Name; email; phone"`, with `ecc=` and `style=dots`: a QR code laid out as a square
+ * image, so it takes an image's place beside text and its caption under it.
+ */
+export function readQrBlock(s: Statement, auto: string): ImageBlock {
+  const usage =
+      'Write: qr [id] ["caption"] text="https://…", or wifi="Guest" password="…", or contact="Ada Lovelace; ada@example.com".',
+    { id, words, fail } = idAndQuoted(s, auto, usage);
+  attrsOf(s, ['text', 'wifi', 'password', 'contact', 'ecc', 'style'], usage);
+  if (words.length > 1) fail(`qr takes one quoted caption. ${usage}`);
+  if (s.body) fail('qr takes no body.');
+  if (words[0] !== undefined && words[0].length > 200)
+    fail('A qr caption is at most 200 characters.');
+  const qr = readQr(
+    k => s.attrs.find(([key]) => key === k)?.[1],
+    f => f || 'text',
+    fail,
+  );
+  if (!qr) fail(`qr needs what to encode. ${usage}`);
+  // Say what the code holds, never a Wi-Fi password.
+  const alt = qr!.wifi
+    ? `QR code to join the Wi-Fi network ${qr!.wifi.ssid}`
+    : qr!.contact !== undefined
+      ? `QR code of a contact card: ${qr!.contact.split(';')[0].trim()}`
+      : `QR code: ${qr!.text}`;
+  return {
+    kind: 'image',
+    id,
+    ...(words[0] !== undefined ? { caption: words[0] } : {}),
+    src: '',
+    fit: 'contain',
+    alt,
+    qr: qr!,
+    line: s.line,
+  };
 }
 
 /** Refuse a deck with more images than one export may hold. */
@@ -697,12 +738,15 @@ export interface PlacedImage extends Rect {
   pic: Rect;
   clip: Rect;
   caption?: ProseLayout;
+  /** Where the caption starts, from the block's left edge: a QR code's quiet zone in. */
+  captionX?: number;
   captionY: number;
   fit: ImageFit;
   img?: ImageInfo;
   /** What a placeholder says, and the size it says it at. */
   alt: string;
   font: number;
+  qr?: QrSpec;
 }
 
 /** A missing picture's shape: a landscape slot, so the slide's layout holds. */
@@ -718,7 +762,7 @@ export function measureImage(
   h: number,
   t: BlockType,
 ): Omit<PlacedImage, 'x' | 'y'> {
-  const aspect = b.img ? b.img.w / b.img.h : PLACEHOLDER_ASPECT,
+  const aspect = b.qr ? 1 : b.img ? b.img.w / b.img.h : PLACEHOLDER_ASPECT,
     capOf = (width: number) =>
       b.caption
         ? layoutProse([{ kind: 'para', level: 0, spans: readSpans(b.caption), line: 0 }], width, {
@@ -737,7 +781,10 @@ export function measureImage(
     pw = Math.min(w, room * aspect);
     ph = pw / aspect;
   }
-  const caption = capOf(Math.max(pw, t.body * 8)),
+  // A QR code's quiet zone is light space inside its square: its caption lines up with the
+  // modules and takes the place of the zone under them.
+  const quiet = b.qr ? (pw * QR_QUIET) / (qrMatrix(b.qr).size + 2 * QR_QUIET) : 0,
+    caption = capOf(Math.max(pw - quiet, t.body * 8)),
     clip = { x: 0, y: 0, w: pw, h: ph },
     pic = coverRect(clip, aspect, b.fit !== 'contain');
   return {
@@ -746,13 +793,15 @@ export function measureImage(
     pic,
     clip,
     ...(caption ? { caption } : {}),
-    captionY: ph + gap,
+    captionX: quiet,
+    captionY: ph - quiet + gap,
     fit: b.fit,
     ...(b.img ? { img: b.img } : {}),
+    ...(b.qr ? { qr: b.qr } : {}),
     alt: b.alt ?? b.caption ?? b.src,
     font: t.nested,
-    w: Math.max(pw, caption?.w ?? 0),
-    h: Math.round(ph + (caption ? gap + caption.h : 0)),
+    w: Math.max(pw, quiet + (caption?.w ?? 0)),
+    h: Math.round(ph + (caption ? gap + caption.h - quiet : 0)),
   };
 }
 
@@ -817,7 +866,13 @@ export function imageSvg(
     s = p.font / 30,
     link = p.img ? href(p.img) : undefined,
     out: string[] = [];
-  if (link) {
+  if (p.qr)
+    out.push(
+      `<g data-image="${esc(uid)}" role="img" aria-label="${esc(p.alt)}">`,
+      qrMarkup(p.qr, x, y, p.clip.w, qrInks(ink.text, ink.canvas), undefined, `${uid}-qr`),
+      '</g>',
+    );
+  else if (link) {
     const pic = `<image x="${r(p.x + p.pic.x - x)}" y="${r(p.y + p.pic.y - y)}" width="${r(p.pic.w)}" height="${r(p.pic.h)}" preserveAspectRatio="none" href="${link}"><title>${esc(p.alt)}</title></image>`;
     // `cover` and `bleed` crop to their slot: a nested viewport clips in browsers, resvg and PDF.
     out.push(
@@ -834,7 +889,10 @@ export function imageSvg(
       '</g>',
     );
   }
-  if (p.caption) out.push(proseSvg(p.caption, p.x, p.y + p.captionY, { ...ink, text: ink.muted }));
+  if (p.caption)
+    out.push(
+      proseSvg(p.caption, p.x + (p.captionX ?? 0), p.y + p.captionY, { ...ink, text: ink.muted }),
+    );
   return out.join('');
 }
 

@@ -564,6 +564,8 @@ function outlineText(laid: Awaited<ReturnType<typeof layoutDeck>>) {
         out.push(
           `${pad}table: ${b.caption ? `${b.caption}, ` : ''}${counted(b.rows.length, 'row')} × ${counted(b.head.length, 'column')}`,
         );
+      else if (b.kind === 'image' && b.qr)
+        out.push(`${pad}qr: ${b.alt}${b.caption ? `, “${b.caption}”` : ''}`);
       else if (b.kind === 'image')
         out.push(
           `${pad}image: ${b.src}${b.alt ? ` (${b.alt})` : ''}${b.caption ? `, “${b.caption}”` : ''}`,

@@ -191,6 +191,15 @@ const RULES: Record<string, (s: Statement) => Rule> = {
   quote: () => slide(),
   table: () => slide('cells'),
   image: () => slide(),
+  qr: () => ({
+    ...slide(),
+    attrs: {
+      text: href,
+      wifi: text('hidden'),
+      password: text('hidden'),
+      contact: text('hidden'),
+    },
+  }),
   say: () => one([text('prose')]),
   show: () => ({ args: [], rest: id, attrs: { collapse: ids, focus: ids, state: id, like: id } }),
 };

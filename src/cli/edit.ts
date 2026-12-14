@@ -126,8 +126,8 @@ function findIn(doc: SourceDoc, id: string, kind: string | undefined, slide?: st
   return s && (!kind || s.command === kind) ? s : undefined;
 }
 
-/** The slide blocks an id can name: `text`, `stat`, `quote`, `image` and `table` lines. */
-const BLOCKS = new Set(['text', 'stat', 'quote', 'image', 'table']);
+/** The slide blocks an id can name: `text`, `stat`, `quote`, `image`, `table` and `qr` lines. */
+const BLOCKS = new Set(['text', 'stat', 'quote', 'image', 'table', 'qr']);
 
 /**
  * A slide block by its written id, or by the id the slide gives it (`why.text2`, `why.stat1`):
@@ -165,7 +165,7 @@ const labelAt = (s: Statement) =>
         : 1;
 
 /** Blocks whose label is optional: `label=` adds one before what follows. */
-const OPTIONAL_LABEL = new Set(['text', 'table', 'image']);
+const OPTIONAL_LABEL = new Set(['text', 'table', 'image', 'qr']);
 
 /**
  * Set fields on one declaration: `label="…"` replaces its label, `key=value` sets an attribute,
