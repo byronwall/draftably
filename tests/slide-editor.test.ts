@@ -12,7 +12,7 @@ import {
 } from '../src/dsl/slide-edits';
 import { formatSource, parseModel, type Statement } from '../src/dsl/syntax';
 import { UnsupportedEdit } from '../src/dsl/translate';
-import { layoutDeckView } from '../src/state/session/deck';
+import { layoutDeckView, pageOf } from '../src/state/session/deck';
 import { renderSlideSvg } from '../src/cli/svg';
 import { exportHref, imagesOf } from '../src/cli/slide-images';
 import { readCodeFiles, readImageFiles } from '../src/server/code-files';
@@ -64,6 +64,62 @@ describe('slide geometry in the editor', () => {
     const badges = (svg: string) => svg.match(/data-badge=/g)?.length ?? 0;
     expect(badges(over)).toBe(3);
     expect(badges(under) + badges(over)).toBe(badges(slideSvg(why.layout)));
+  });
+});
+
+/**
+ * On a print page each panel's diagram is a page of its own for the editor: the canvas draws it
+ * from its scene and every diagram tool edits it, as on a slide. The rest of the page draws under
+ * it, other panels' diagrams included.
+ */
+describe('poster panels in the editor', () => {
+  const poster = readFileSync('examples/slides/poster.draft', 'utf8');
+
+  it("makes a panel's diagram the page the canvas draws, at the CLI's place", async () => {
+    const view = await layoutDeckView(poster),
+      design = pageOf(view, 'design');
+    expect(design.panel).toBe('design');
+    expect(design.name).toBe(view.pages[0].name);
+    // The print page opens on its first panel with a diagram.
+    expect(pageOf(view, view.pages[0].name)).toBe(design);
+    const svg = slideSvg(design.layout),
+      inPanel = svg.slice(svg.indexOf('<g data-panel="design">')),
+      nest =
+        /<svg x="([-\d.]+)" y="([-\d.]+)" width="[\d.]+" height="[\d.]+" viewBox="([-\d.]+) ([-\d.]+)/.exec(
+          inPanel,
+        )!;
+    const [x, y, vx, vy] = nest.slice(1).map(Number);
+    let checked = 0;
+    for (const o of design.diagram!.scene.objects) {
+      if (o.type !== 'node') continue;
+      expect(o.x - design.origin.x).toBeCloseTo(x + o.x - vx, 1);
+      expect(o.y - design.origin.y).toBeCloseTo(y + o.y - vy, 1);
+      checked++;
+    }
+    expect(checked).toBe(5);
+  });
+
+  it('draws the other panels whole under the live one, and only its marks over it', async () => {
+    // A second panel with a diagram of its own, drawn whole while design is live.
+    const two = `${poster}\npanel later "Later"\nnode cron "Cron"\nnode batch "Batch"\nedge e9 cron -> batch\n`,
+      design = pageOf(await layoutDeckView(two), 'design');
+    const under = slideSvg(design.layout, '', undefined, undefined, 'under', 'design'),
+      over = slideSvg(design.layout, '', undefined, undefined, 'over', 'design');
+    // The design panel's group, up to the next panel's.
+    const panel = (svg: string) =>
+      svg.split('<g data-panel="design">')[1].split('<g data-panel=')[0];
+    expect(panel(slideSvg(design.layout))).toContain('data-id="orders"');
+    expect(panel(under)).not.toContain('data-id="orders"');
+    expect(panel(under)).toContain('Orders persist first');
+    expect(under).toContain('A failed charge lost');
+    expect(under).toContain('data-id="cron"');
+    expect(over).not.toContain('A failed charge lost');
+  });
+
+  it("edits a panel's diagram as a source of its own", () => {
+    const src = slideSource(poster, 'design')!;
+    expect(src.text).toContain('node orders "Orders"');
+    expect(src.splice(src.text)).toBe(poster);
   });
 });
 

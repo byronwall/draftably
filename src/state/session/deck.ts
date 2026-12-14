@@ -23,6 +23,10 @@ export const isDeckSource = (source: string) =>
 export interface DeckPage {
   /** `why`, `runbook~2` for the second part of a continued slide, or `p2` for a print page. */
   name: string;
+  /** On a print page, the panel whose diagram the canvas draws and edits. */
+  panel?: string;
+  /** A print page's panels with a diagram, each as the page with that panel live. */
+  live?: DeckPage[];
   /** Its position in the deck, from 1. */
   n: number;
   layout: SlideLayout;
@@ -48,17 +52,26 @@ export async function layoutDeckView(
   images?: ImageFiles,
 ): Promise<DeckView> {
   const layout = await layoutDeck(parseDeck(source, files, images));
+  const page = (l: SlideLayout, n: number, diagram?: PlacedDiagram, panel?: string): DeckPage => ({
+    name: l.name,
+    n,
+    layout: l,
+    ...(panel ? { panel } : {}),
+    ...(diagram ? { diagram } : {}),
+    // A panel's blocks are placed on the page, so its diagram's origin is found as a slide's is.
+    origin: diagram
+      ? { x: diagram.drawn.x - diagram.x, y: diagram.drawn.y - diagram.y }
+      : { x: 0, y: 0 },
+  });
+  const diagramOf = (l: SlideLayout) =>
+    l.blocks.find((b): b is PlacedDiagram => b.kind === 'diagram');
   const pages = layout.slides.map((l, i): DeckPage => {
-    const diagram = l.panels ? undefined : l.blocks.find(b => b.kind === 'diagram');
-    return {
-      name: l.name,
-      n: i + 1,
-      layout: l,
-      ...(diagram ? { diagram } : {}),
-      origin: diagram
-        ? { x: diagram.drawn.x - diagram.x, y: diagram.drawn.y - diagram.y }
-        : { x: 0, y: 0 },
-    };
+    if (!l.panels) return page(l, i + 1, diagramOf(l));
+    const live = l.panels.flatMap(p => {
+      const d = diagramOf(p.layout);
+      return d ? [page(l, i + 1, d, p.layout.name)] : [];
+    });
+    return { ...page(l, i + 1), ...(live.length ? { live } : {}) };
   });
   empty ??= compileParsed(parseModel(''));
   return { layout, pages, empty: await empty };
@@ -66,15 +79,19 @@ export async function layoutDeckView(
 
 /**
  * The page `name` names: a page, or a slide whose first part it is; else the first page. A name
- * from an older revision (a slide removed or renamed) falls back too.
+ * from an older revision (a slide removed or renamed) falls back too. A print page comes with a
+ * panel live: the one `name` names, else its first with a diagram.
  */
 export function pageOf(view: DeckView, name: string | null | undefined): DeckPage {
-  return (
+  const page =
     view.pages.find(p => p.name === name) ??
     view.pages.find(p => p.layout.panels?.some(x => x.layout.name === name)) ??
-    view.pages[0]
-  );
+    view.pages[0];
+  return page.live?.find(p => p.panel === name) ?? page.live?.[0] ?? page;
 }
+
+/** The name that shows `page` again: its live panel's, or its own. */
+export const pageKey = (page: DeckPage) => page.panel ?? page.name;
 
 /** The scene the canvas draws and edits for a page: its diagram's, or an empty one. */
 export const sceneOf = (view: DeckView, page: DeckPage) => page.diagram?.scene ?? view.empty;

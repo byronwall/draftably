@@ -61,7 +61,7 @@ import { type EditKind } from './document';
 import { toast, type ToastAction } from '../toast';
 import type { DocumentPart } from './document';
 import type { CanvasTextPart } from './canvas-text';
-import { isDeckSource, layoutDeckView, pageOf, sceneOf, type DeckView } from './deck';
+import { isDeckSource, layoutDeckView, pageKey, pageOf, sceneOf, type DeckView } from './deck';
 
 /**
  * Read icon sets the local server has installed (`/api/icons`), so a served file draws the
@@ -267,8 +267,19 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
       commands.length = 0;
     }
     if (!same) s.setSlideBlock(null);
-    setSlide({ name: page.name, step: Math.max(0, Math.min(step, page.layout.steps.length)) });
-    writeSlideParam(s.options.urlState, page.name, slideStep());
+    const was = deckPage();
+    setSlide({ name: pageKey(page), step: Math.max(0, Math.min(step, page.layout.steps.length)) });
+    // Another panel of the same print page: each panel's page sits at its own origin, so the
+    // camera moves with it and the page stays where it is on screen.
+    if (!same && was?.n === page.n) {
+      const c = s.doc.camera;
+      s.setCamera({
+        ...c,
+        x: c.x - (page.origin.x - was.origin.x) * c.k,
+        y: c.y - (page.origin.y - was.origin.y) * c.k,
+      });
+    }
+    writeSlideParam(s.options.urlState, pageKey(page), slideStep());
     if (same) return false;
     // A newer revision is being laid out: it draws the page now chosen when it lands. Drawing the
     // shown revision here would replace it with an older one.
@@ -286,7 +297,7 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
     if (!view || !page) return null;
     if (steps) {
       const k = slideStep() + by;
-      if (k >= 0 && k <= page.layout.steps.length) return { name: page.name, step: k };
+      if (k >= 0 && k <= page.layout.steps.length) return { name: pageKey(page), step: k };
     }
     const next = view.pages[page.n - 1 + by];
     return next ? { name: next.name, step: steps && by < 0 ? next.layout.steps.length : 0 } : null;
@@ -426,8 +437,8 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
   /** On a deck, the shown slide's diagram as a source of its own; null on a print page. */
   function slideText(): SlideSource | null {
     const page = deckPage();
-    if (!page || page.layout.panels) return null;
-    const id = page.name.split('~')[0];
+    if (!page || (page.layout.panels && !page.panel)) return null;
+    const id = page.panel ?? page.name.split('~')[0];
     if (slideCache?.file !== localSource || slideCache.id !== id) {
       let src: SlideSource | null = null;
       try {
@@ -447,7 +458,8 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
   const toFile = (source: string) => slideText()?.splice(source) ?? source;
   /** A line of `editSource()` as the file writes it: on a slide, its root is `<slide>.diagram`. */
   const asWritten = (line: string) => {
-    const id = slideText() && deckPage()!.name.split('~')[0];
+    const page = deckPage(),
+      id = slideText() && (page!.panel ?? page!.name.split('~')[0]);
     return id ? line.replace(/^(layout|order) root\b/, `$1 ${id}.diagram`) : line;
   };
   /** A deck page the tools cannot edit yet: a print page. */
@@ -655,8 +667,8 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
       // The shown page keeps its place on screen: its origin follows the diagram's own bounds, so
       // the camera moves with it and only the diagram changes.
       const was = deckPage(),
-        now = deck && was && deck.pages.find(p => p.name === was.name);
-      if (was && now) {
+        now = deck && was && pageOf(deck, pageKey(was));
+      if (was && now && pageKey(now) === pageKey(was)) {
         const c = s.doc.camera;
         s.setCamera({
           ...c,
@@ -1066,13 +1078,14 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
       drawn => drawn && checkDrops(drawn, next, drops),
     );
     savedMessage = `${keptLabel()} · ${result.notes.length ? result.notes.join(' · ') : label}`;
-    const page = deckPage()?.name;
+    const on = deckPage(),
+      page = on && pageKey(on);
     savedAction = drops.length
       ? {
           label: 'Keep exact position',
           // The drop belongs to the slide it was made on.
           run: () =>
-            deckPage()?.name === page
+            (deckPage() ? pageKey(deckPage()!) : undefined) === page
               ? void keepExact(drops)
               : toast('That box is on another slide now. Go back to it to keep its position.'),
         }

@@ -11,7 +11,9 @@ export function SlidesPanel() {
   const s = useDiagramSession();
   const pages = () => s.deckView()?.pages ?? [];
   let list!: HTMLOListElement;
-  const open = (page: DeckPage) => void s.showSlide(page.name).then(shown => shown && s.fitView());
+  // A print page's row keeps the panel that is live on it.
+  const open = (page: DeckPage) =>
+    s.deckPage()?.n !== page.n && void s.showSlide(page.name).then(shown => shown && s.fitView());
   // The shown page stays in view as PageDown walks the deck.
   createEffect(() => {
     const name = s.deckPage()?.name;
@@ -32,7 +34,7 @@ export function SlidesPanel() {
   return (
     <ol ref={list} class="panel-scroll slides-list" aria-label="Slides" onKeyDown={onKey}>
       <For each={pages()}>
-        {page => <SlideRow page={page} current={s.deckPage() === page} onOpen={open} />}
+        {page => <SlideRow page={page} current={s.deckPage()?.n === page.n} onOpen={open} />}
       </For>
     </ol>
   );

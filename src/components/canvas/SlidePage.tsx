@@ -6,7 +6,8 @@ import { useDiagramSession } from '../session-context';
  * A deck page on the canvas: `under` draws the page and every block but the diagram, which the
  * canvas draws itself from its own scene; `over` draws the badges and the lines from text on top
  * of it. Both come from `slideSvg`, so the page is the one `draftably inspect` draws. A page with
- * no diagram, such as a poster's, draws whole under.
+ * no diagram draws whole under. On a print page the live panel's diagram is the canvas's, and the
+ * other panels draw whole under it.
  */
 /**
  * The pick for a block: its slide or panel and its id. Two panels of a page can use one block id,
@@ -23,7 +24,7 @@ export function SlidePage(props: { part: Exclude<SlidePart, 'whole'> }) {
     if (!page.diagram && props.part === 'over') return '';
     const step = s.slideStep() ? s.slideStep() - 1 : undefined,
       part = page.diagram ? props.part : 'whole';
-    return slideSvg(page.layout, '', step, undefined, part);
+    return slideSvg(page.layout, '', step, undefined, part, page.panel);
   });
   return (
     <Show when={s.deckPage()}>
@@ -54,12 +55,14 @@ export function SlidePage(props: { part: Exclude<SlidePart, 'whole'> }) {
 
 /**
  * The page's blocks as click targets: a click picks the block for the inspector, and the title
- * picks the slide's own settings. The diagram's boxes take their own clicks.
+ * picks the slide's own settings. The diagram's boxes take their own clicks. On a print page, a
+ * click on a panel's diagram that is not live makes it live, so its boxes take the next click.
  */
 function BlockHits() {
   const s = useDiagramSession();
   const hits = createMemo(() => {
-    const l = s.deckPage()!.layout;
+    const page = s.deckPage()!,
+      l = page.layout;
     // A print page's own title is the deck's; its panels are the sections a click picks.
     return (l.panels ? l.panels.map(p => p.layout) : [l]).flatMap(x => [
       ...(x.title
@@ -74,8 +77,15 @@ function BlockHits() {
           ]
         : []),
       ...x.blocks
-        .filter(b => b.kind !== 'diagram')
-        .map(b => ({ id: blockPick(x.slide, b), x: b.x, y: b.y, w: b.w, h: b.h })),
+        .filter(b => b.kind !== 'diagram' || (l.panels && x.name !== page.panel))
+        .map(b => ({
+          id: blockPick(x.slide, b),
+          x: b.x,
+          y: b.y,
+          w: b.w,
+          h: b.h,
+          ...(b.kind === 'diagram' ? { panel: x.name } : {}),
+        })),
     ]);
   });
   return (
@@ -94,7 +104,8 @@ function BlockHits() {
             onPointerDown={e => {
               e.stopPropagation();
               s.setSelection([]);
-              s.setSlideBlock(hit.id);
+              if (hit.panel) void s.showSlide(hit.panel);
+              else s.setSlideBlock(hit.id);
             }}
           />
         )}
