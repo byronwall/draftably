@@ -9,11 +9,14 @@ import { projectScene } from '../dsl/project';
 import { DslError, hasSlides, parseModel, readSource } from '../dsl/syntax';
 import {
   checkModelLimits,
+  checkText,
   diagnostic,
   fail,
   failureReason,
+  hasInvalidText,
   nativeDiagnostic,
   noteOf,
+  UNFINISHED,
 } from './diagnostics';
 import { withState } from '../model/status';
 import type { Rect } from '../model/types';
@@ -41,45 +44,7 @@ const NATIVE: Required<RenderLimits> = {
 /** The routing work limit to apply: none at the native default, so routing is as the CLI's. */
 const routeWorkOf = (limits: Required<CompileLimits>) =>
   limits.maxRouteWork < NATIVE.maxRouteWork ? limits.maxRouteWork : undefined;
-/** The warning a drawing gets when its routing ran out of work, by how it ended. */
-const UNFINISHED = {
-  rough:
-    'Routing or label placement ran out of its work limit: lines may cross more, and labels sit less clear, than `draftably render` draws them.',
-  stopped:
-    'Routing stopped at its work limit: some lines run straight through boxes or groups, and labels ignore the lines. `draftably render` draws this file in full.',
-};
 const encoder = new TextEncoder();
-const xmlChar = (n: number) =>
-  n === 0x9 ||
-  n === 0xa ||
-  n === 0xd ||
-  (n >= 0x20 && n <= 0xd7ff) ||
-  (n >= 0xe000 && n <= 0xfffd) ||
-  (n >= 0x10000 && n <= 0x10ffff);
-
-function checkText(value: string): boolean {
-  for (let i = 0; i < value.length; i++) {
-    const n = value.charCodeAt(i);
-    if (n >= 0xd800 && n <= 0xdbff) {
-      const next = value.charCodeAt(i + 1);
-      if (!(next >= 0xdc00 && next <= 0xdfff)) return false;
-      i++;
-      if (!xmlChar(0x10000 + ((n - 0xd800) << 10) + (next - 0xdc00))) return false;
-    } else if (n >= 0xdc00 && n <= 0xdfff) return false;
-    else if (!xmlChar(n)) return false;
-  }
-  return true;
-}
-
-function hasInvalidText(value: unknown, seen = new Set<object>()): boolean {
-  if (typeof value === 'string') return !checkText(value);
-  if (!value || typeof value !== 'object' || seen.has(value)) return false;
-  seen.add(value);
-  return Array.isArray(value)
-    ? value.some(v => hasInvalidText(v, seen))
-    : Object.values(value).some(v => hasInvalidText(v, seen));
-}
-
 function limitsOf(
   input: Partial<RenderLimits> | undefined,
   compileOnly = false,
@@ -215,7 +180,7 @@ export async function renderWithScene(
   const pages = pageDoc(source);
   if (pages) {
     const { renderPage } = await import('./render-page');
-    return { result: await renderPage(source, pages, options, limits) };
+    return { result: await renderPage(source, pages, options, limits, routeWorkOf(limits)) };
   }
   if (options.page != null)
     return {

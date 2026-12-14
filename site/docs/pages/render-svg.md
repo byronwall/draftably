@@ -70,6 +70,10 @@ A page has no `items` or `geometry`, and takes no `state`. It draws the colors i
 `colorScheme` does not change it. A file that `src=` names is not read: the page draws a
 placeholder and reports a warning.
 
+`limits` hold each slide's diagram as they hold a diagram file, and `maxRouteWork` is one limit for
+the whole file. On a page, `links.resolve` gets an empty `itemId`, and a box keeps its `↗` mark
+when the policy refuses its link.
+
 ## Validate
 
 ```ts

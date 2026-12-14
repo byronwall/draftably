@@ -6,7 +6,16 @@
 import { deckConflicts } from '../dsl/conflicts';
 import { deckFaces, layoutDeck, parseDeck, pickLayout, slideSvg } from '../dsl/slides';
 import { DslError, type SourceDoc } from '../dsl/syntax';
-import { checkModelLimits, diagnostic, fail, nativeDiagnostic, noteOf } from './diagnostics';
+import { routeScope } from '../model/routes';
+import {
+  checkModelLimits,
+  diagnostic,
+  fail,
+  hasInvalidText,
+  nativeDiagnostic,
+  noteOf,
+  UNFINISHED,
+} from './diagnostics';
 import { textLink } from './policy';
 import { fontMetricsVersion, runtimeVersion } from './version';
 import type {
@@ -34,20 +43,35 @@ async function layout(
   limits: RenderLimits,
   sourceId: string | undefined,
   signal: AbortSignal | undefined,
+  work: number | undefined,
 ) {
   const aborted = () =>
     fail('aborted', diagnostic('DRAFT_ABORTED', 'Rendering was aborted.', sourceId));
   try {
-    const deck = parseDeck(doc);
+    const deck = parseDeck(doc),
+      scope = routeScope(work);
+    if (hasInvalidText(deck))
+      return {
+        failure: fail(
+          'input',
+          diagnostic(
+            'DRAFT_TEXT_INVALID',
+            'A decoded slide label contains text that XML cannot represent.',
+            sourceId,
+          ),
+        ),
+      };
     // Each slide's diagram is held to the limits one diagram file has.
     for (const slide of deck.slides)
       for (const b of slide.blocks) {
-        const over = b.kind === 'diagram' && checkModelLimits(b.model, limits, sourceId);
+        if (b.kind !== 'diagram') continue;
+        const over = checkModelLimits(b.model, limits, sourceId);
         if (over) return { failure: fail('limit', over) };
+        b.scope = scope;
       }
     const laid = await layoutDeck(deck);
     if (signal?.aborted) return { failure: aborted() };
-    return { deck, laid };
+    return { deck, laid, scope };
   } catch (error) {
     const d = nativeDiagnostic(error, sourceId);
     const reason: RenderFailure['reason'] =
@@ -55,6 +79,24 @@ async function layout(
     return { failure: fail(reason, d) };
   }
 }
+
+/** The warning a diagram gets when its routing ran out, for a whole file of pages. */
+const unfinished = (end: 'full' | 'rough' | 'stopped', sourceId: string | undefined) =>
+  end === 'full'
+    ? []
+    : [
+        {
+          ...diagnostic(
+            'DRAFT_ROUTE_UNFINISHED',
+            UNFINISHED[end],
+            sourceId,
+            undefined,
+            undefined,
+            end,
+          ),
+          severity: 'warning' as const,
+        },
+      ];
 
 /**
  * Keep the links the host's policy allows, and unwrap the others. A page holds links from its
@@ -98,11 +140,12 @@ export async function renderPage(
   doc: SourceDoc,
   options: RenderOptions,
   limits: RenderLimits,
+  work: number | undefined,
 ): Promise<RenderResult> {
   const sourceId = options.sourceId;
-  const made = await layout(doc, limits, sourceId, options.signal);
+  const made = await layout(doc, limits, sourceId, options.signal, work);
   if (made.failure) return made.failure;
-  const { deck, laid } = made;
+  const { deck, laid, scope } = made;
   const errors = laid.diagnostics.filter(d => d.level === 'error');
   if (errors.length)
     return { ok: false, reason: 'input', diagnostics: errors.map(d => noteOf(d, sourceId)) };
@@ -135,8 +178,17 @@ export async function renderPage(
   }
   const prefix = options.target === 'inline' ? options.idPrefix : 'draft';
   const title = options.title ?? (page.slide.title || deck.title || page.name);
-  const linked = applyPageLinks(slideSvg(page, fontCss, step), options);
+  // A build step redraws its diagram, under the same limit as the layout.
+  const linked = applyPageLinks(
+    scope.run(() => slideSvg(page, fontCss, step)),
+    options,
+  );
   let svg = options.target === 'inline' ? prefixIds(linked.svg, prefix) : linked.svg;
+  // The page's own `<style>` and its diagrams' take the nonce; all text in the drawing is escaped.
+  if (options.styleNonce) {
+    const nonce = esc(options.styleNonce);
+    svg = svg.replace(/<style>/g, () => `<style nonce="${nonce}">`);
+  }
   const head =
     `<title id="${prefix}-page-title">${esc(title)}</title>` +
     (options.description !== undefined
@@ -156,7 +208,10 @@ export async function renderPage(
       'limit',
       diagnostic('DRAFT_LIMIT', `The SVG is larger than ${limits.maxOutputBytes} bytes.`, sourceId),
     );
-  const diagnostics: Diagnostic[] = laid.diagnostics.map(d => noteOf(d, sourceId));
+  const diagnostics: Diagnostic[] = [
+    ...laid.diagnostics.map(d => noteOf(d, sourceId)),
+    ...unfinished(scope.end, sourceId),
+  ];
   if (linked.blocked)
     diagnostics.push({
       code: 'DRAFT_LINK_BLOCKED',
@@ -199,7 +254,7 @@ export async function validatePages(
   work: number | undefined,
 ): Promise<ValidationResult> {
   const sourceId = options.sourceId;
-  const made = await layout(doc, limits, sourceId, options.signal);
+  const made = await layout(doc, limits, sourceId, options.signal, work);
   if (made.failure) return made.failure;
   const found = made.laid.diagnostics;
   // A source with errors gets only its errors, as a diagram does.
@@ -207,7 +262,10 @@ export async function validatePages(
   const notes = errors.length
     ? errors
     : [...found, ...(options.layoutChecks ? deckConflicts(made.laid, work) : [])];
-  const diagnostics = notes.map(d => noteOf(d, sourceId));
+  const diagnostics = [
+    ...notes.map(d => noteOf(d, sourceId)),
+    ...(errors.length ? [] : unfinished(made.scope.end, sourceId)),
+  ];
   return notes.some(d => d.level === 'error')
     ? { ok: false, reason: 'input', diagnostics }
     : { ok: true, diagnostics };

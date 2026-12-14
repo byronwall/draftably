@@ -91,6 +91,25 @@ describe('native runtime', () => {
     });
   });
 
+  it('holds a page to the nonce, text and routing rules a diagram has', async () => {
+    const slide = 'slide one "One"\n',
+      linked =
+        slide +
+        'node a "A"\nnode b "B"\nnode c "C"\nedge e1 a -> b\nedge e2 b -> c\nedge e3 a -> c\n';
+    const nonced = await renderSvg(slide + 'node a "A"\n', { styleNonce: 'n1' });
+    expect(nonced.ok && nonced.value.svg.match(/<style(?! nonce="n1")/g)).toBeNull();
+    for (const source of [slide + 'node a "\\u0001"\n', 'slide one "\\u0001"\n']) {
+      const invalid = { ok: false, diagnostics: [{ code: 'DRAFT_TEXT_INVALID' }] };
+      expect(await renderSvg(source)).toMatchObject(invalid);
+      expect(await validate(source)).toMatchObject(invalid);
+    }
+    const capped = await renderSvg(linked, { limits: { maxRouteWork: 1 } });
+    expect(capped.diagnostics.map(d => d.code)).toContain('DRAFT_ROUTE_UNFINISHED');
+    expect((await renderSvg(linked)).diagnostics.map(d => d.code)).not.toContain(
+      'DRAFT_ROUTE_UNFINISHED',
+    );
+  });
+
   it('draws the pages of a file of slides, and validates it', async () => {
     const deck =
       'slide one "One"\ntext <<MD\nSee [the docs](https://example.com).\nMD\nslide two "Two"\nnode a "A"\n';

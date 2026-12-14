@@ -56,6 +56,7 @@ import {
 import { unsafeLinks } from '../model/rich-text';
 import { rangeRect } from '../model/ranges';
 import { route } from '../graph-api/route';
+import type { RouteScope } from '../model/routes';
 import type { Diagram, Rect } from '../model/types';
 import { renderSvg } from '../runtime/svg-renderer';
 import { CONTEXT_FADE, withState } from '../model/status';
@@ -140,6 +141,8 @@ export interface DiagramBlock {
   fix?: Fix;
   /** The slide's build or state steps: its key lists a line's color any of them draws. */
   steps?: Step[];
+  /** The host's routing limit, one for the whole deck; unset draws in full. */
+  scope?: RouteScope;
 }
 
 /** A drawing held to one label size, and to one gap scale and root variant when they are set. */
@@ -1330,7 +1333,8 @@ function frameOf(scene: Scene, block: DiagramBlock) {
     steps = block.steps ?? [],
     page = stepDoc(doc, block.view, steps),
     prefix = `slide-${block.id.replace(/[^A-Za-z0-9_-]/g, '-')}`,
-    svg = dropCanvas(renderSvg(page, { idPrefix: prefix })),
+    draw = () => renderSvg(page, { idPrefix: prefix }),
+    svg = dropCanvas(block.scope ? block.scope.run(draw) : draw()),
     box = /viewBox="([-\d.]+) ([-\d.]+) ([\d.]+) ([\d.]+)"/.exec(svg)!.slice(1).map(Number),
     keyed = !!page.appearance.legend?.length || !!page.appearance.footnotes?.length,
     bottom = keyed ? 0 : FRAME_PAD;
