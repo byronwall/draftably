@@ -2,7 +2,7 @@
  * Interaction state that is never saved: the active tool, temporary geometry, drag feedback,
  * and the canvas camera helpers.
  */
-import { createSignal } from 'solid-js';
+import { createSignal, onCleanup } from 'solid-js';
 import { clamp, rectUnion } from '../../model/geometry';
 import { findNode, objectRect } from '../../model/graph';
 import type { NodeGeometry, Point, PortSide, Rect } from '../../model/types';
@@ -123,6 +123,10 @@ export function createEditor(s: DocumentPart & ScenePart & FileSessionPart) {
   if (typeof window?.addEventListener === 'function') {
     window.addEventListener('resize', forgetCanvasRect);
     window.addEventListener('scroll', forgetCanvasRect, true);
+    onCleanup(() => {
+      window.removeEventListener('resize', forgetCanvasRect);
+      window.removeEventListener('scroll', forgetCanvasRect, true);
+    });
   }
 
   /**

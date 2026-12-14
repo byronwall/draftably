@@ -206,6 +206,8 @@ editor changes only that editor; a failed update keeps the drawing and shows its
 page is served with a strict nonce CSP (no `'unsafe-inline'`) and reports no violation; and 50
 mount cycles of a viewer and an editor end with heap within 5 % and listeners, workers and fonts
 at baseline. Screenshots and the server HTML go next to each run's output.
+`tests/mount-listeners.test.ts` holds the listener part in the local checks: it mounts and removes
+a viewer and an editor in jsdom and compares the `window` and `document` listeners.
 
 - `pnpm prove:frameworks` (CI) runs it on each Vite app's `proof.html`, after the app's own
   checks.
