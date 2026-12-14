@@ -14,7 +14,7 @@ import {
 import { decodeSource, encodeSource } from '../../src/lib/source-hash';
 import { EXAMPLES, findExample } from '../../src/model/examples';
 import { THEME_IDS } from '../../src/model/appearance';
-import { draw, type Drawing } from '../draw';
+import { draw, drawSource, type Drawing } from '../draw';
 import { CodeEditor, type EditorApi } from '../live/CodeEditor';
 import { DiagramView } from '../live/DiagramView';
 import { addedLines, moveNote, moveObject } from '../live/move';
@@ -75,7 +75,8 @@ async function startingSource() {
 const isCustom = (text: string) =>
   !!text.trim() && text !== BLANK && !EXAMPLES.some(e => e.source === text);
 
-const titleOf = (source: string) => /^diagram\s+"([^"]*)"/m.exec(source)?.[1] || 'Untitled diagram';
+const titleOf = (source: string) =>
+  /^(?:diagram|deck)\s+"([^"]*)"/m.exec(source)?.[1] || 'Untitled diagram';
 const fileName = (source: string, ext: string) =>
   `${
     titleOf(source)
@@ -119,8 +120,12 @@ export function Playground() {
   // The source that `drawing` was drawn from; it lags `source` while a redraw is pending.
   const [drawn, setDrawn] = createSignal('');
   const [svg, setSvg] = createSignal('');
-  // A download is the light drawing, as the CLI makes it, whatever scheme the screen shows.
-  const lightSvg = async () => (await draw(source(), undefined, 'light')).svg ?? svg();
+  // A deck draws one page at a time: the one picked, else its first.
+  const [page, setPage] = createSignal<string>();
+  // A download is the light drawing, as the CLI makes it, whatever scheme the screen shows. A
+  // deck's page draws in its own colors, so it downloads as shown.
+  const lightSvg = async () =>
+    drawing().pages ? svg() : ((await draw(source(), undefined, 'light')).svg ?? svg());
   // Ids for completion and linking, kept from the last source that parsed.
   const [items, setItems] = createSignal<Drawing['items']>([]);
   const [ms, setMs] = createSignal(0);
@@ -202,7 +207,7 @@ export function Playground() {
   let run = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
   createEffect(
-    on([source, ready], ([text]) => {
+    on([source, ready, page], ([text]) => {
       if (!ready()) return;
       clearTimeout(timer);
       timer = setTimeout(
@@ -230,15 +235,16 @@ export function Playground() {
             setItems([]);
             return;
           }
-          const result = await draw(text);
+          const result = await drawSource(text, page());
           if (mine !== run) return;
           setImported(null);
           setMs(Math.round(performance.now() - t0));
           setDrawing(result);
           setDrawn(text);
           if (result.svg) setSvg(result.svg);
-          if (result.svg && result.scene) setGood({ source: text, scene: result.scene });
-          if (result.items.length) setItems(result.items);
+          // A deck's page has no scene, so nothing on it drags.
+          if (result.svg) setGood(result.scene ? { source: text, scene: result.scene } : undefined);
+          if (result.items.length || result.pages) setItems(result.items);
         },
         svg() ? 150 : 0,
       );
@@ -835,7 +841,7 @@ export function Playground() {
                   </span>
                 )}
               </Show>
-              <Show when={shown() && !note() && !imported()}>
+              <Show when={shown() && !note() && !imported() && !drawing().pages}>
                 <span class="play-hint">
                   Drag a shape to move it. Click it or use Outline to find its line.
                 </span>
@@ -860,7 +866,22 @@ export function Playground() {
           }}
         />
         <section class="play-diagram" id="play-diagram" aria-label="Diagram">
-          <Show when={shown()}>
+          <Show when={shown() && (drawing().pages?.length ?? 0) > 1}>
+            <label class="select diagram-pages">
+              <span class="select-label">Page</span>
+              <select
+                aria-label="Page"
+                value={drawing().page}
+                onChange={e => {
+                  setPage(e.currentTarget.value);
+                  setFitKey(`page:${e.currentTarget.value}`);
+                }}
+              >
+                <For each={drawing().pages}>{name => <option value={name}>{name}</option>}</For>
+              </select>
+            </label>
+          </Show>
+          <Show when={shown() && !drawing().pages}>
             <button
               type="button"
               class="tool diagram-outline-toggle"

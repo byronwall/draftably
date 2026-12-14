@@ -4784,7 +4784,8 @@ kbd {
 }
 
 /* The diagram's text outline. Closed, it is visually hidden but still read by screen readers. */
-.diagram-outline-toggle {
+.diagram-outline-toggle,
+.diagram-pages {
   position: absolute;
   top: 12px;
   left: 12px;
