@@ -79,13 +79,23 @@ const COVER_PAD = 72,
   COVER_HEAD = 38.4 + 6 + 20.3 + 36 + 18.85 + 10,
   COVER_ROW = 29.3;
 
-/** The contents page's size: landscape Letter for `fit`, and portrait with notes pages. */
-const coverSize = (page: PdfPage, notes = false) =>
-  notes ? (page === 'a4' ? SIZES.a4 : SIZES.letter) : page === 'fit' ? [1056, 816] : SIZES[page];
+/**
+ * The contents page's size, from the first page it lists: the notes page's, a document's own
+ * page under `fit`, else Letter (or the fixed size) turned to the first page.
+ */
+const coverSize = (page: PdfPage, first: Sheet) =>
+  first.notes
+    ? page === 'a4'
+      ? SIZES.a4
+      : SIZES.letter
+    : page === 'fit' && first.exact && first.w <= SIZES.a4[0] * 1.1
+      ? [first.w, first.h]
+      : pageSize(page === 'fit' ? 'letter' : page, first.w, first.h);
 
 /** The first contents row on each cover page; each page holds as many rows as fit. */
-function coverStarts(page: PdfPage, rows: number, notes: boolean) {
-  const h = coverSize(page, notes)[1],
+function coverStarts(page: PdfPage, pages: Sheet[]) {
+  const h = coverSize(page, pages[0])[1],
+    rows = pages.length,
     starts: number[] = [];
   for (let at = 0; at < rows;) {
     starts.push(at);
@@ -273,14 +283,16 @@ async function draw(
       content = ((f.ascender - f.descender) / 1000) * size;
     doc
       .fontSize(size * PX)
-      .text(text, x * PX, (top + (lh - content) / 2) * PX, { lineBreak: false, ...o });
+      // A width wraps PDFKit's text, so a height holds it to one line, with its ellipsis.
+      .text(text, x * PX, (top + (lh - content) / 2) * PX, {
+        lineBreak: false,
+        height: lh * PX,
+        ...o,
+      });
   };
   const cover = starts.length;
   if (cover) {
-    const [w, h] = coverSize(
-      page,
-      pages.some(p => p.notes),
-    );
+    const [w, h] = coverSize(page, pages[0]);
     for (let c = 0; c < cover; c++) {
       add(w, h);
       let y = COVER_PAD;
@@ -428,13 +440,7 @@ export async function buildPdf(inputs: PdfInput[], opts: PdfOptions = {}) {
   if (!inputs.length) throw Error('No diagrams to print.');
   const drawn = await sheets(inputs, opts),
     pages = drawn.flatMap(d => d.pages),
-    starts = opts.contents
-      ? coverStarts(
-          opts.page ?? 'fit',
-          pages.length,
-          pages.some(p => p.notes),
-        )
-      : [],
+    starts = opts.contents ? coverStarts(opts.page ?? 'fit', pages) : [],
     cover = starts.length,
     title = opts.title || (drawn.length === 1 ? drawn[0].title : 'Diagrams');
   // What the PDF holds, for the contents page and the CLI: slides from decks, and diagram files.
