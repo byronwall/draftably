@@ -368,13 +368,16 @@ export function mountViewer(host: HTMLElement, options: ViewerOptions = {}): Vie
   const next = addButton('Next page', () => turn(1), pager, 'Next');
   /**
    * The source a page turn draws, and the one of the drawing on screen. A turn draws the newest
-   * source, unless its update was aborted or failed. `page` is what the host asked for or the
-   * reader turned to: `null` is the first page, `undefined` leaves it to `options.render`.
+   * source under its host's `signal`, unless that update was aborted or failed. `page` is what the
+   * host asked for or the reader turned to: `null` is the first page, `undefined` leaves it to
+   * `options.render`. An aborted update takes its page back.
    */
   let shown = '',
     drawn = '',
+    signal: AbortSignal | undefined,
     page: string | null | undefined,
-    turned = false;
+    turned = false,
+    drawnPage: [typeof page, boolean] = [page, turned];
   const pageIndex = (name: string | null | undefined) =>
     drawing?.pages.indexOf(name?.split('@')[0] ?? '') ?? -1;
   const turn = (by: number) => {
@@ -384,7 +387,7 @@ export function mountViewer(host: HTMLElement, options: ViewerOptions = {}): Vie
     if (name === undefined) return;
     page = name;
     turned = true;
-    void tracked(shown, { camera: 'fit' });
+    void tracked(shown, { camera: 'fit', signal });
   };
   /** Show the controls for `drawing`, and name the page for a screen reader. */
   const tellPage = () => {
@@ -744,8 +747,11 @@ export function mountViewer(host: HTMLElement, options: ViewerOptions = {}): Vie
             : updateOptions.signal?.aborted
               ? { status: 'aborted' as const, revision: id }
               : result;
-        if (id === revision && (terminal.status === 'aborted' || terminal.status === 'error'))
+        if (id === revision && (terminal.status === 'aborted' || terminal.status === 'error')) {
           shown = drawn;
+          signal = undefined;
+          if (terminal.status === 'aborted') [page, turned] = drawnPage;
+        }
         resolve(terminal);
       };
       const abort = () => {
@@ -759,6 +765,7 @@ export function mountViewer(host: HTMLElement, options: ViewerOptions = {}): Vie
       }
       updateOptions.signal?.addEventListener('abort', abort, { once: true });
       shown = source;
+      signal = updateOptions.signal;
       if (updateOptions.page !== undefined) {
         page = updateOptions.page;
         turned = false;
@@ -856,6 +863,8 @@ export function mountViewer(host: HTMLElement, options: ViewerOptions = {}): Vie
           const hadDrawing = !!drawing;
           drawing = result.value;
           drawn = source;
+          drawnPage = [page, turned];
+          signal = undefined;
           geometry = drawing.geometry ? { ...drawing.geometry, revision: id } : null;
           // Replace only the drawing: the anchor layer beside it keeps its targets.
           const old = viewport.querySelector(':scope > svg');

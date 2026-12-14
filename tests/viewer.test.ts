@@ -462,6 +462,15 @@ edge deploy deploy -> test "Dependency"`;
     expect((await update).status).toBe('aborted');
     press('Next page');
     await vi.waitFor(() => expect(title()).toContain('page 2 of 2: Old B'));
+    // A turn while an update draws is cancelled with it, and takes the update's page back.
+    const late = new AbortController(),
+      pending = viewer.update(deck('New A', 'New B'), { page: null, signal: late.signal });
+    press('Next page');
+    late.abort();
+    await pending;
+    await viewer.ready;
+    await viewer.update(deck('Old A', 'Old B'));
+    expect(title()).toContain('page 2 of 2: Old B');
     viewer.destroy();
   });
 });
