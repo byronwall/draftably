@@ -618,6 +618,11 @@ function ExportMenu() {
       <Show when={s.fileMode() && workspace()}>
         <MenuItem command="export-pdf" />
       </Show>
+      <Show
+        when={s.fileMode() && workspace() && s.deckView() && !s.deckView()!.layout.deck.page.print}
+      >
+        <MenuItem command="export-pptx" />
+      </Show>
       <p class="menu-note">
         {s.fileMode()
           ? 'Copy takes the selection when something is selected. An image with its source opens again as an editable diagram.'

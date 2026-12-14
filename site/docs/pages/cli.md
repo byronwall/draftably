@@ -127,6 +127,23 @@ Each file's source is attached, with each `src=` code file inlined, so `check`, 
 | `--states`      | Add a page for each [emphasis state](#emphasis-states).                                                                         |
 | `--no-source`   | Don't attach the source.                                                                                                        |
 
+## pptx
+
+```sh
+draftably pptx talk.draft -o talk.pptx
+```
+
+Saves a deck as a PowerPoint file that Keynote and PowerPoint open and edit. The title, subtitle
+and text blocks are text boxes, with their bullets, bold, italic, links and colors. Each diagram,
+stat, quote, table and image is a picture at twice the page size, which moves and scales on its
+own. `say` lines are the speaker notes. Text is set in Inter; a machine without Inter shows another
+font, so a line can break in another place. A poster or document has no PowerPoint form: print it
+with `pdf`. In the Editor, **Export → Export PowerPoint** saves the same file.
+
+| Option          | Effect                                                           |
+| --------------- | ---------------------------------------------------------------- |
+| `-o <out.pptx>` | Where to save the file. You must give this. `--out` is the same. |
+
 ## compare
 
 ```sh

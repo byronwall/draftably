@@ -97,6 +97,10 @@ Commands:
                             --page a4). --states prints a page per emphasis state. Each file's
                             source is attached (--no-source leaves it out). Stops on a file
                             with errors.
+  pptx <deck.draft> -o <out.pptx>
+                            Save a deck as a PowerPoint file that Keynote and PowerPoint edit:
+                            titles and text as text boxes, each diagram, stat, quote, table and
+                            image as a picture at twice the page size, say lines as notes.
   compare <before> <after>  Print one file holding both versions, with + - ~ change marks.
        [--write <file>]     Save it instead of printing it.
        [--svg]              Print it as an SVG drawing instead.
@@ -993,6 +997,18 @@ export async function main(argv: string[]): Promise<number> {
         console.log(
           `Wrote ${out} (${[`${pages} page${pages === 1 ? '' : 's'}`, ...held].join(', ')}).`,
         );
+        return 0;
+      }
+      case 'pptx': {
+        const out = option(rest, '-o') ?? option(rest, '--out');
+        if (!file || !out) throw new UsageError('pptx needs a deck and -o <out.pptx>.');
+        const [{ buildPptx }, { pdfInputs }] = await Promise.all([
+          import('./pptx'),
+          import('./pdf'),
+        ]);
+        const { bytes, slides } = await buildPptx(pdfInputs([file])[0]);
+        fs.writeFileSync(path.resolve(out), bytes);
+        console.log(`Wrote ${out} (${slides} slide${slides === 1 ? '' : 's'}).`);
         return 0;
       }
       case 'url': {

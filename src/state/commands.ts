@@ -8,6 +8,7 @@ import {
   exportDocument,
   openExport,
   openPdfExport,
+  exportPptx,
   type CopyAs,
   type ExportKind,
 } from './files';
@@ -466,6 +467,15 @@ export const commands = {
     label: 'Export PDF…',
     icon: 'file',
     run: () => openExportCommand('pdf'),
+  },
+  'export-pptx': {
+    hint: 'Save the deck as a PowerPoint file that Keynote and PowerPoint can edit.',
+    label: 'Export PowerPoint',
+    icon: 'file',
+    enabled: () =>
+      !!activeSession().deckView() && !activeSession().deckView()!.layout.deck.page.print,
+    run: () =>
+      exportPptx().catch(error => toast(error instanceof Error ? error.message : String(error))),
   },
   'copy-image': {
     hint: 'Copy the diagram or selection to the clipboard as a picture.',

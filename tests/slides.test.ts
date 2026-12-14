@@ -1,3 +1,4 @@
+import zlib from 'node:zlib';
 import fs from 'node:fs';
 import { afterAll, describe, expect, it } from 'vitest';
 import {
@@ -25,6 +26,7 @@ import { projectScene } from '../src/dsl/project';
 import { renderSvg } from '../src/runtime/svg-renderer';
 import { schemeNotes } from '../src/cli/links';
 import { buildPdf } from '../src/cli/pdf';
+import { buildPptx } from '../src/cli/pptx';
 import { budgetNotes } from '../src/cli/slide-images';
 import { readImageFiles } from '../src/server/code-files';
 import { readImage, type ImageFiles } from '../src/model/image-file';
@@ -720,6 +722,36 @@ describe('a deck', () => {
     await expect(buildPdf([{ name: 'big.draft', source: big }], { builds: true })).rejects.toThrow(
       /Limit: 1000 pages/,
     );
+  }, 20_000);
+
+  it('writes a PowerPoint file: text boxes, a picture per diagram, and say lines as notes', async () => {
+    const laid = await layoutDeck(parseDeck(source, files, images)),
+      { bytes, slides } = await buildPptx({ name: 'deck.draft', source, files, images });
+    // The zip's parts by name, read back from their local headers.
+    const parts = new Map<string, string>(),
+      buf = Buffer.from(bytes);
+    for (let at = 0; buf.readUInt32LE(at) === 0x04034b50;) {
+      const size = buf.readUInt32LE(at + 18),
+        len = buf.readUInt16LE(at + 26),
+        name = buf.toString('utf8', at + 30, at + 30 + len),
+        data = buf.subarray(at + 30 + len, at + 30 + len + size);
+      parts.set(name, zlib.inflateRawSync(data).toString('utf8'));
+      at += 30 + len + size;
+    }
+    expect([...parts.keys()][0]).toBe('[Content_Types].xml');
+    expect(slides).toBe(laid.slides.length);
+    const why = laid.slides.findIndex(l => l.name === 'why') + 1,
+      slide = parts.get(`ppt/slides/slide${why}.xml`)!;
+    // The title and each point are text the reader can edit; the diagram is one picture.
+    expect(slide).toContain('<a:t>A failed charge no longer loses the cart</a:t>');
+    expect(slide).toContain('<a:t>Orders</a:t>');
+    expect(slide.match(/name="Diagram"/g)).toHaveLength(1);
+    expect(parts.get(`ppt/notesSlides/notesSlide${why}.xml`)).toContain(
+      'Walk the three boxes left to right.',
+    );
+    await expect(
+      buildPptx({ name: 'handout.draft', source: read('handout'), files }),
+    ).rejects.toThrow(/poster or document/);
   }, 20_000);
 });
 

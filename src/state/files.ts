@@ -442,6 +442,22 @@ export async function exportPdf(paths: string[], opts: PdfOptions) {
   toast(`Exported ${paths.length === 1 ? '1 diagram' : `${paths.length} diagrams`} as PDF`);
 }
 
+/** Download the open deck as a PowerPoint file, as `draftably pptx` writes it. */
+export async function exportPptx() {
+  const s = activeSession(),
+    file = s.fileSession()?.file;
+  if (!file) return;
+  await s.settleSave();
+  const res = await fetch('./api/workspace/pptx', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ file }),
+  });
+  if (!res.ok) throw Error(((await res.json()) as { error: string }).error);
+  downloadBlob(await res.blob(), fileName(s.deckView()?.layout.deck.title ?? 'deck', 'pptx'));
+  toast('Exported the deck as PowerPoint');
+}
+
 export type ExportFormat = 'json' | 'svg' | 'png';
 
 /** The width and height an SVG's root declares. */
