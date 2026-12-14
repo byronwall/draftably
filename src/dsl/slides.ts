@@ -2570,7 +2570,9 @@ function placeLinks(slide: Slide, layout: SlideLayout): PlacedLink[] {
       width: o.w,
       height: o.h,
     }));
-  const out: PlacedLink[] = [];
+  const out: PlacedLink[] = [],
+    // These arrows spend from the same routing limit as the slide's diagram.
+    scope = slide.blocks.find((b): b is DiagramBlock => b.kind === 'diagram')?.scope;
   for (const l of slide.links) {
     const fromText = !!lineOf(slide, l.from),
       line = lineOf(slide, fromText ? l.from : l.to),
@@ -2585,19 +2587,21 @@ function placeLinks(slide: Slide, layout: SlideLayout): PlacedLink[] {
       side = cx >= p.x + inkW ? 'right' : cx <= p.x ? 'left' : undefined,
       // The text as drawn, its widest line and a little room, not the whole column it was given.
       text = { id: '__text', x: p.x, y: p.y, width: inkW + layout.type.body * 0.4, height: p.h };
-    const routed = route({
-      nodes: [text, ...boxes],
-      edges: [
-        {
-          id: l.id,
-          source: fromText ? '__text' : other,
-          target: fromText ? other : '__text',
-          ...(l.label ? { label: l.label } : {}),
-          ...(side && fromText ? { sourceSide: side, sourceAt: at } : {}),
-          ...(side && !fromText ? { targetSide: side, targetAt: at } : {}),
-        },
-      ],
-    }).edges[l.id];
+    const draw = () =>
+      route({
+        nodes: [text, ...boxes],
+        edges: [
+          {
+            id: l.id,
+            source: fromText ? '__text' : other,
+            target: fromText ? other : '__text',
+            ...(l.label ? { label: l.label } : {}),
+            ...(side && fromText ? { sourceSide: side, sourceAt: at } : {}),
+            ...(side && !fromText ? { targetSide: side, targetAt: at } : {}),
+          },
+        ],
+      }).edges[l.id];
+    const routed = scope ? scope.run(draw) : draw();
     if (!routed?.points.length) continue;
     const [a, b] = routed.points.slice(-2);
     out.push({

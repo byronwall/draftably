@@ -108,6 +108,25 @@ describe('native runtime', () => {
     expect((await renderSvg(linked)).diagnostics.map(d => d.code)).not.toContain(
       'DRAFT_ROUTE_UNFINISHED',
     );
+    // An arrow from a line of prose to a box spends from the same limit.
+    const arrow = slide + 'text t <<MD\n- A line {#l}\nMD\nnode a "A"\nedge k t.l -> a\n';
+    const bounded = await renderSvg(arrow, { limits: { maxRouteWork: 1 } });
+    expect(bounded.diagnostics.map(d => d.code)).toContain('DRAFT_ROUTE_UNFINISHED');
+    // A box's link on a slide follows the policy too, and the drawing's references stay whole.
+    const boxed = slide + 'node a "A" href=https://example.com/a\n';
+    const stripped = await renderSvg(boxed);
+    expect(stripped.ok && stripped.value.svg).not.toContain('<a ');
+    const kept = await renderSvg(boxed + 'node b "B"\nedge e a -> b\n', {
+      links: { mode: 'safe' },
+      target: 'inline',
+      idPrefix: 'p',
+    });
+    const svg = kept.ok ? kept.value.svg : '';
+    expect(svg).toContain('href="https://example.com/a" target="_self"');
+    const ids = new Set([...svg.matchAll(/ id="([^"]*)"/g)].map(m => m[1])),
+      refs = [...svg.matchAll(/url\(#([^)]*)\)/g)].map(m => m[1]);
+    expect(refs.length).toBeGreaterThan(0);
+    expect(refs.filter(id => !ids.has(id))).toEqual([]);
   });
 
   it('draws the pages of a file of slides, and validates it', async () => {
