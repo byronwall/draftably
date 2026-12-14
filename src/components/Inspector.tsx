@@ -35,6 +35,7 @@ import type {
   ShapeKind,
 } from '../model/types';
 import { IconPicker } from './IconPicker';
+import { QrField } from './QrField';
 import {
   commandEnabled,
   commands,
@@ -59,6 +60,7 @@ import {
   IconButton,
   NumberField,
   SelectField,
+  TextField,
   tip,
 } from './controls';
 import { CommandButton as IconCommand } from './CommandButton';
@@ -212,36 +214,6 @@ function ShadePicker(props: { family: string; shade?: Shade; group?: boolean }) 
         }}
       </For>
     </div>
-  );
-}
-
-function TextField(props: {
-  label: string;
-  value: string;
-  onCommit: (value: string) => void;
-  ref?: (el: HTMLInputElement) => void;
-  /** Runs after Enter saves the field, to hand the keys on. */
-  onEnter?: () => void;
-  disabled?: boolean;
-  placeholder?: string;
-}) {
-  return (
-    <Field label={props.label}>
-      <input
-        ref={props.ref}
-        value={props.value}
-        onChange={e => props.onCommit(e.currentTarget.value)}
-        onKeyDown={e => {
-          fieldKeys(() => props.value)(e);
-          if (e.key !== 'Enter' || !props.onEnter) return;
-          // Leaving the field saves it, as Enter does; then the keys go on.
-          e.currentTarget.blur();
-          props.onEnter();
-        }}
-        disabled={props.disabled}
-        placeholder={props.placeholder}
-      />
-    </Field>
   );
 }
 
@@ -855,6 +827,9 @@ function ObjectInspector(props: { id: string }) {
               }
             />
           </Disclosure>
+        </Show>
+        <Show when={s.fileMode() && !container() && ['box', 'text'].includes(style().shape)}>
+          <QrField id={props.id} />
         </Show>
         {/* Rare fields stay folded until used; the summary says what is set. */}
         <Show when={s.fileMode()}>

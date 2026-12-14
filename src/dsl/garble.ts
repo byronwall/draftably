@@ -92,6 +92,7 @@ type Kind =
   | 'idOrText'
   | 'text'
   | 'href'
+  | 'qr'
   | 'regex'
   | 'keep';
 
@@ -117,6 +118,8 @@ const decl: Slot = { kind: 'decl' },
   ids: Slot = { kind: 'ids' },
   keep: Slot = { kind: 'keep' },
   href: Slot = { kind: 'href' },
+  // `qr=href` names the node's link and stays; quoted text is hidden like a link.
+  qr: Slot = { kind: 'qr' },
   text = (role: Role = 'note'): Slot => ({ kind: 'text', role });
 /** A timeline row's text attributes (`timeline.ts` `readWhen`), drawn beside the bar. */
 const WHEN = {
@@ -146,7 +149,17 @@ const RULES: Record<string, (s: Statement) => Rule> = {
   'was-order': () => ({ args: [], rest: id }),
   node: s => ({
     args: [decl, text('node')],
-    attrs: { in: id, was: text('node'), href, src: href, qr: href, ...WHEN },
+    attrs: {
+      in: id,
+      was: text('node'),
+      href,
+      src: href,
+      qr,
+      'qr-wifi': text('hidden'),
+      'qr-password': text('hidden'),
+      'qr-contact': text('hidden'),
+      ...WHEN,
+    },
     ...(s.body ? { body: 'code' as const } : {}),
   }),
   group: () => ({
@@ -184,6 +197,15 @@ const RULES: Record<string, (s: Statement) => Rule> = {
   quote: () => slide(),
   table: () => slide('cells'),
   image: () => slide(),
+  qr: () => ({
+    ...slide(),
+    attrs: {
+      text: href,
+      wifi: text('hidden'),
+      password: text('hidden'),
+      contact: text('hidden'),
+    },
+  }),
   say: () => one([text('prose')]),
   show: () => ({ args: [], rest: id, attrs: { collapse: ids, focus: ids, state: id, like: id } }),
 };
@@ -272,6 +294,8 @@ function slotValue(w: Word, slot: Slot | undefined, v: Visit, owner: string): st
       return HEX.test(w.value) ? w.value : v.text(w.value, role, 'label', owner);
     case 'href':
       return v.text(w.value, 'hidden', 'href', owner);
+    case 'qr':
+      return w.quoted ? v.text(w.value, 'hidden', 'href', owner) : w.value;
     case 'regex':
       return v.text(w.value, 'code', 'regex', owner);
   }

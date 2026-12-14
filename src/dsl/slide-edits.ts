@@ -43,6 +43,11 @@ export const BLOCK_SPECS: Record<string, BlockSpec> = {
   quote: { words: ['Quote'], required: 1, attrs: ['by'] },
   table: { words: ['Caption'], required: 0, attrs: [], body: 'Table' },
   image: { words: ['Caption'], required: 0, attrs: ['src', 'fit', 'alt'] },
+  qr: {
+    words: ['Caption'],
+    required: 0,
+    attrs: ['text', 'wifi', 'password', 'contact', 'ecc', 'style'],
+  },
 };
 
 export interface BlockFields {

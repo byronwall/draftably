@@ -11,7 +11,7 @@ import { measureText } from '../../model/fonts';
 import { linkMark } from '../../model/link';
 import type { Diagram, NodeLayout, Side } from '../../model/types';
 import { codeLayout } from '../../model/code';
-import { qrInks, qrPath } from '../../model/qr';
+import { qrAccent, qrInks, qrMarkup } from '../../model/qr';
 import { DiagramIcon, SceneGlyph } from '../Icon';
 import { LinkMarkView } from './LinkMark';
 import {
@@ -288,26 +288,27 @@ export function NodeView(props: NodeViewProps) {
         )}
       </Show>
       <Show when={node().qr ? label().qr : undefined}>
-        {box => {
-          const inks = () =>
-            qrInks(look().text, look().canvas, inside() ? color().fill : look().canvas);
-          return (
-            <g class="qr" pointer-events="none">
-              <rect
-                x={box().x}
-                y={box().y}
-                width={box().size}
-                height={box().size}
-                fill={inks().light}
-              />
-              <path
-                d={qrPath(node().qr!, box().x, box().y, box().size)}
-                fill={inks().dark}
-                shape-rendering="crispEdges"
-              />
-            </g>
-          );
-        }}
+        {box => (
+          <g
+            pointer-events="none"
+            // Built from the file's QR text and the compiler's icon data, never raw markup.
+            // eslint-disable-next-line solid/no-innerhtml
+            innerHTML={qrMarkup(
+              node().qr!,
+              box().x,
+              box().y,
+              box().size,
+              qrInks(
+                look().text,
+                look().canvas,
+                inside() ? color().fill : look().canvas,
+                qrAccent(style(), color()),
+              ),
+              props.doc.icons,
+              `${props.id}-qr`,
+            )}
+          />
+        )}
       </Show>
       <Show
         when={isTableRow(props.doc, props.id) && node().row}

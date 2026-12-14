@@ -301,3 +301,34 @@ export function NumberField(props: {
 export function Kbd(props: { children: JSX.Element }) {
   return <kbd>{props.children}</kbd>;
 }
+
+/** A one-line text input that commits on change, as the Inspector's fields do. */
+export function TextField(props: {
+  label: string;
+  value: string;
+  onCommit: (value: string) => void;
+  ref?: (el: HTMLInputElement) => void;
+  /** Runs after Enter saves the field, to hand the keys on. */
+  onEnter?: () => void;
+  disabled?: boolean;
+  placeholder?: string;
+}) {
+  return (
+    <Field label={props.label}>
+      <input
+        ref={props.ref}
+        value={props.value}
+        onChange={e => props.onCommit(e.currentTarget.value)}
+        onKeyDown={e => {
+          fieldKeys(() => props.value)(e);
+          if (e.key !== 'Enter' || !props.onEnter) return;
+          // Leaving the field saves it, as Enter does; then the keys go on.
+          e.currentTarget.blur();
+          props.onEnter();
+        }}
+        disabled={props.disabled}
+        placeholder={props.placeholder}
+      />
+    </Field>
+  );
+}

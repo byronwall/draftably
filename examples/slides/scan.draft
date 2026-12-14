@@ -1,0 +1,22 @@
+# A talk's first and last slides: codes the room can scan from their seats.
+deck "Draftably in ten minutes"
+page 16:9
+
+slide before "Before we start"
+qr "Join the Wi-Fi: Offsite Guest" wifi="Offsite Guest" password="coffee&cake"
+qr "Slides and notes" text="https://example.com/talk"
+layout before row
+
+slide try "Try it on your phone now"
+text <<MD
+  - Open the editor in a browser
+  - Paste any diagram
+  - Share it with one link
+MD
+qr "draftably.dev" text="https://draftably.dev" style=dots
+
+slide thanks "Thank you"
+text <<MD
+  Questions after the talk: find me, or save my card.
+MD
+qr "Ada Lovelace" contact="Ada Lovelace; Platform team; ada@example.com; https://ada.dev"

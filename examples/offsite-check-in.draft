@@ -1,0 +1,14 @@
+diagram "Team offsite: check in at the door" version=1
+# Print this as a sign for the door. Every code is drawn from its text: nothing is fetched.
+
+node arrive "Arrive at the venue" icon=map-pin
+node wifi "Join the guest Wi-Fi" qr-wifi="Offsite Guest" qr-password="coffee&cake" qr-icon=wifi color=blue
+node agenda "Agenda and slides" href="https://example.com/offsite/agenda" qr=href qr-style=dots
+node host "Questions? Ada Lovelace" qr-contact="Ada Lovelace; Platform team; ada@example.com; +1 555 0100" shape=text
+node feedback "Tell us how it went" qr="https://example.com/offsite/feedback" qr-style=dots qr-icon=message-circle color=green
+
+edge e1 arrive -> wifi "first"
+edge e2 wifi -> agenda "then"
+edge e3 agenda -> feedback "at the end"
+edge e4 agenda -> host "stuck?" kind=async
+legend line dashed "only if you need it"

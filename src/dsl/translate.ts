@@ -148,8 +148,25 @@ const OBJECT_ATTRS: Array<
   ['fold', 'group', o => (o.fold ? bare(o.fold) : undefined)],
   ['icon', 'both', o => (o.icon ? bare(o.icon) : undefined)],
   ['icon-pos', 'node', o => (o.iconPos === 'top' ? bare('top') : undefined)],
-  ['qr', 'node', o => (o.qr ? quoted(o.qr.text) : undefined)],
+  // A QR code writes back the way the file wrote it: `qr=href`, a Wi-Fi network, a contact card
+  // or the text itself.
+  [
+    'qr',
+    'node',
+    o =>
+      !o.qr || o.qr.wifi || o.qr.contact !== undefined
+        ? undefined
+        : o.qr.href
+          ? bare('href')
+          : quoted(o.qr.text),
+  ],
+  ['qr-wifi', 'node', o => (o.qr?.wifi ? quoted(o.qr.wifi.ssid) : undefined)],
+  ['qr-password', 'node', o => (o.qr?.wifi?.password ? quoted(o.qr.wifi.password) : undefined)],
+  ['qr-contact', 'node', o => (o.qr?.contact !== undefined ? quoted(o.qr.contact) : undefined)],
   ['qr-ecc', 'node', o => (o.qr?.ecc ? bare(o.qr.ecc) : undefined)],
+  ['qr-size', 'node', o => (o.qr?.size ? bare(o.qr.size) : undefined)],
+  ['qr-style', 'node', o => (o.qr?.style ? bare(o.qr.style) : undefined)],
+  ['qr-icon', 'node', o => (o.qr?.icon ? bare(o.qr.icon) : undefined)],
 ];
 const attrsFor = (command: string) =>
   OBJECT_ATTRS.filter(([, on]) => on === 'both' || on === command);

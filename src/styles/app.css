@@ -519,6 +519,10 @@ input[type='range'] {
   line-height: 1.45;
 }
 
+.hint.error {
+  color: var(--danger);
+}
+
 .warning-text {
   color: var(--warning);
   font-size: var(--text-xs);

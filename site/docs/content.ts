@@ -53,6 +53,7 @@ const GROUPS: [string, string[]][] = [
     [
       'overview',
       'rules',
+      'qr-codes',
       'code',
       'refinements',
       'themes-and-colors',

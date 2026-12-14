@@ -12,10 +12,12 @@ import {
 import type { Block, Slide } from '../dsl/slides';
 import { readSource, type Statement } from '../dsl/syntax';
 import { Field, fieldKeys, SelectField } from './controls';
+import { blockCommand } from '../dsl/slide-blocks';
 import { blockPick } from './canvas/SlidePage';
 import { useDiagramSession } from './session-context';
 
-const KINDS: Record<Block['kind'], string> = {
+const KINDS: Record<Block['kind'] | 'qr', string> = {
+  qr: 'QR code',
   text: 'Text',
   stat: 'Stat',
   quote: 'Quote',
@@ -219,7 +221,7 @@ function SlideSettings(props: { slide: Slide; panel: boolean }) {
                   disabled={b.kind === 'diagram'}
                   onClick={() => s.setSlideBlock(blockPick(slide(), b))}
                 >
-                  <span>{KINDS[b.kind]}</span>
+                  <span>{KINDS[blockCommand(b)]}</span>
                   <small>{b.id}</small>
                 </button>
               </li>
@@ -233,28 +235,28 @@ function SlideSettings(props: { slide: Slide; panel: boolean }) {
 
 function BlockSettings(props: { block: Block; owner: Slide }) {
   const s = useDiagramSession();
-  const spec = () => BLOCK_SPECS[props.block.kind];
+  const command = () => blockCommand(props.block);
+  const spec = () => BLOCK_SPECS[command()];
   const statement = createMemo(() => {
     s.liveSource();
     const doc = readSource(s.currentSource());
     return doc.lines.find(
       (l): l is Statement =>
-        l.kind === 'statement' && l.line === props.block.line && l.command === props.block.kind,
+        l.kind === 'statement' && l.line === props.block.line && l.command === command(),
     );
   });
   const fields = () => (statement() ? blockFields(statement()!) : null);
   const set = (patch: (f: BlockFields) => BlockFields) => {
     const line = props.block.line;
     void s.editFile(
-      f =>
-        replaceStatement(f, line, props.block.kind, st => withFields(st, patch(blockFields(st)))),
-      `Edit ${KINDS[props.block.kind].toLowerCase()}`,
+      f => replaceStatement(f, line, command(), st => withFields(st, patch(blockFields(st)))),
+      `Edit ${KINDS[command()].toLowerCase()}`,
     );
   };
   return (
     <section class="inspector-section">
       <h3>
-        {KINDS[props.block.kind]} · {props.block.id}
+        {KINDS[command()]} · {props.block.id}
       </h3>
       <Show when={fields()}>
         {f => (

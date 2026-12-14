@@ -234,7 +234,10 @@ export async function completeIcons(scene: Scene): Promise<Scene> {
 
 /** Each icon a file names, with its line and object. */
 const iconUses = (m: Model) => [
-  ...m.objects.flatMap(o => (o.icon ? [{ name: o.icon, line: o.line, ids: [o.id] }] : [])),
+  ...m.objects.flatMap(o => [
+    ...(o.icon ? [{ name: o.icon, line: o.line, ids: [o.id] }] : []),
+    ...(o.qr?.icon ? [{ name: o.qr.icon, line: o.line, ids: [o.id] }] : []),
+  ]),
   ...(m.appearance.legend ?? []).flatMap((e, i) =>
     e.icon ? [{ name: e.icon, line: m.legendLines[i], ids: [] as string[] }] : [],
   ),

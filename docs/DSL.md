@@ -46,7 +46,7 @@ and groups. References may point to later lines.
 | `compare "before" "after"`          | Draw the change marks as two aligned panels. `direction=auto\|right\|down`, `aspect=` (0.25–8). At most one. See [Side by side](#side-by-side).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `was-order m2 m1`                   | The older message order of a sequence diagram. At most one. See [Side by side](#side-by-side).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | `subtitle "text"`                   | One short line under the title: the takeaway in about 10 words. At most one. A longer one wraps.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| `node id "label"`                   | A shape. `in=group`, `color=`, `shade=`, `shape=box\|pill\|circle\|diamond\|text\|marker\|code`, `href=`, `count=`, `icon=`, `icon-pos=left\|top` ([Icons](#icons)), `qr=`, `qr-ecc=` ([QR codes](#qr-codes)), `role=assistant\|vacant` ([Org charts](#org-charts)). A code node takes a `<<TAG` body or `src=`; see [Code](#code).                                                                                                                                                                                                                                                                                                      |
+| `node id "label"`                   | A shape. `in=group`, `color=`, `shade=`, `shape=box\|pill\|circle\|diamond\|text\|marker\|code`, `href=`, `count=`, `icon=`, `icon-pos=left\|top` ([Icons](#icons)), `qr=`, `qr-wifi=`, `qr-contact=`, `qr-size=`, `qr-style=`, `qr-icon=` ([QR codes](#qr-codes)), `role=assistant\|vacant` ([Org charts](#org-charts)). A code node takes a `<<TAG` body or `src=`; see [Code](#code).                                                                                                                                                                                                                                                 |
 | `group id "label"`                  | A container. `in=group`, `color=`, `shade=`, `frame=box\|soft\|none`, `fold=never`, `icon=` in the title band. A `<<TAG` body lists its members, one per line; see [Database tables](#database-tables). See [Soft groups](#soft-groups).                                                                                                                                                                                                                                                                                                                                                                                                 |
 | `theme name`                        | The diagram's theme and diagram-wide overrides. See [Themes and colors](#themes-and-colors).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | `theme-color family`                | One shade of a color family. See [Themes and colors](#themes-and-colors).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
@@ -268,33 +268,83 @@ an [Iconify](https://icon-sets.iconify.design) set yourself, and draftably reads
 - The official AWS, Google Cloud and Azure icon downloads are SVG files, not Iconify sets.
   Draftably does not read icon files.
 
-### QR codes
+## QR codes
 
-`qr="https://draftably.dev/docs"` draws a QR code of the text in a box, over its label, so a
-reader of a printed poster or a slide can open the link with a phone. The text can be any text,
-not only a URL. Nothing is fetched: the code is drawn from the text when the diagram draws.
+A QR code lets a reader of a printed poster, a handout or a slide open a link, join a Wi-Fi
+network or save a contact with a phone. `qr="https://draftably.dev/docs"` draws a QR code of the
+text in a box, over its label. Nothing is fetched: the code is drawn from the text when the
+diagram draws.
 
 ```draft
-diagram "Ordering at the counter" version=1
-node menu "Menu and prices" qr="https://example.com/menu"
-node pay "Pay at the till" icon=credit-card
-node table "Table 12" qr="TABLE-12" qr-ecc=H shape=text
-edge e1 menu -> pay "order"
+diagram "Team offsite" version=1
+node wifi "Guest Wi-Fi" qr-wifi="Offsite Guest" qr-password="coffee&cake" qr-icon=wifi
+node agenda "Agenda and slides" href="https://example.com/offsite" qr=href qr-style=dots
+node feedback "Tell us how it went" qr="https://example.com/feedback" color=green
+node host "Ada Lovelace" qr-contact="Ada Lovelace; ada@example.com; +1 555 0100" shape=text
 ```
 
-- The code is a square of dark modules on a light plate, over the label. The box grows to hold
-  it. `shape=text` draws the code and its label with no box. A box or a text node takes a QR code;
-  other shapes, `icon=` and `count=` on the same node are errors.
-- The modules draw in the theme's text ink and the plate in its canvas, whichever is the darker
-  as the modules, so the code reads dark on light in every theme and on a dark page. A pale box
-  shows through the plate; a deep fill, such as a `color=` with white text, keeps the plate.
-- A longer text makes a larger code. The square is about 100 px for a short link, and every module
-  is at least 3 px, with four light modules round the code, as the QR code standard asks.
+### What a code holds
+
+| Write                                       | The code holds                                                                                   |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `qr="https://…"`                            | The text as written: a link, a ticket number, any text.                                          |
+| `qr=href`                                   | The node's own `href=`, so a link on screen and its code in print stay one link.                 |
+| `qr-wifi="Guest"` `qr-password="…"`         | A Wi-Fi join code: a phone camera offers to join the network. No password means an open network. |
+| `qr-contact="Name; email; phone; web; org"` | A contact card (vCard): a phone offers to save the contact.                                      |
+| `qr="mailto:…"`, `qr="tel:…"`, `qr="geo:…"` | An email to write, a number to call, a place on a map.                                           |
+
+- A node takes one of `qr=`, `qr-wifi=` and `qr-contact=`. `qr-password=` needs `qr-wifi=`.
+  Draftably escapes the characters the Wi-Fi format reserves (`; , : " \`), so write the password
+  as it is.
+- `qr-contact=` reads its `;`-separated parts by their form: an email address, a web address and
+  a phone number go to their fields in any order. The first other part is the name, and the second
+  is an organization. A third part that is none of these is an error. The name comes first in
+  the card, so write it first.
+
+### How a code draws
+
+- `qr-size=160` sets the side of the square, in px from 48 to 600. A longer text makes more,
+  smaller modules in the same square, and each module stays at least 3 px, so a long text can
+  make the square larger than asked. Omitted, the square is about 100 px for a short link.
+- `qr-style=dots` draws the data modules as dots. The finder squares in three corners and the
+  alignment squares stay square, because scanners find a code by their corners.
+- `qr-icon=wifi` puts an icon in the middle (any `icon=` name). The icon covers about 5% of the
+  code, so the error correction defaults to `H` and `qr-ecc=L` or `M` with an icon is an error.
 - `qr-ecc=L|M|Q|H` sets how much of the code can be lost and still scan: about 7%, 15% (the
   default), 25% or 30%. A higher level makes the code larger. The text may be up to about 2,300
   bytes at `M`; a longer one is an error that names its size.
-- The Editor, `inspect --svg`, PNG and PDF draw the same code. Like `href=`, the text is hidden
-  when a diagram is garbled for a report, so the code a report draws does not open the link.
+- The code is a square of dark modules on a light plate with rounded corners, over the label. The
+  box grows to hold it. `shape=text` draws the code and its label with no box. A box or a text
+  node takes a QR code; other shapes, `icon=` and `count=` on the same node are errors.
+- The plate is the theme's canvas and the modules its text ink, whichever is the darker as the
+  modules, so the code reads dark on light in every theme and on a dark page. A pale box shows
+  through the plate; a deep fill, such as a `color=` with white text, keeps the plate. A node's
+  `color=` tints the modules: its color darkened until it keeps 7:1 on the plate, so a green box
+  draws a deep green code that still scans.
+- The Editor, `inspect --svg`, PNG and PDF draw the same code. The Inspector's **QR code** section
+  sets what the code holds and how it draws, and refuses what the file would refuse.
+- Like `href=`, the text is hidden when a diagram is garbled for a report, and so are Wi-Fi names,
+  passwords and contact cards.
+
+### On slides and posters
+
+A slide or a poster panel takes a QR code as a block of its own, laid out as a square image with
+its caption under it (see [Stats, quotes, tables and images](#stats-quotes-tables-and-images)):
+
+```text
+slide try "Try it on your phone now"
+text <<MD
+  - Open the editor in a browser
+  - Paste any diagram
+MD
+qr "draftably.dev" text="https://draftably.dev" style=dots
+```
+
+- `qr [id] ["caption"]` takes `text=`, `wifi=` with `password=`, or `contact=`, and `ecc=` and
+  `style=dots`, as a node's `qr-` attributes do. The page sets its size; it takes no icon.
+- The caption starts at the code's modules, inside its quiet zone. The alt text says what the
+  code holds: the link, the network name (never its password) or the contact's name.
+- Two codes on one slide stack; `layout <slide> row` sets them side by side.
 
 ## Code
 
@@ -1850,6 +1900,7 @@ edge e2 orders -> payments "authorize"
 | `quote [id] "text" by="who"`      | A quotation a step above body, with an opening mark in the theme's accent and the attribution under it.                                                                                                                                                             |
 | `table [id] ["caption"] <<T`      | A Markdown table at body size, in sans. A `:` on the right of a rule cell aligns that column right. Cells take inline Markdown.                                                                                                                                     |
 | `image [id] ["caption"] src=`     | A PNG, JPEG, WebP, GIF (first frame) or SVG file. `fit=contain` (default) keeps its shape, `cover` fills the slot and crops evenly, `bleed` fills the page behind the title. `alt=` says what it shows.                                                             |
+| `qr [id] ["caption"] text=`       | A QR code laid out as a square image: `text=`, `wifi=` with `password=`, or `contact=`; `ecc=` and `style=dots`. See [QR codes](#qr-codes).                                                                                                                         |
 | `node`, `group`, `edge`, `range`… | Inside a slide, the slide's diagram block, `<slide>.diagram`. Ids are local to the slide.                                                                                                                                                                           |
 | `layout <slide> row\|column`      | Sets the slide's arrangement: blocks side by side, or stacked.                                                                                                                                                                                                      |
 | `order <slide> id...`             | Sets the order of the slide's blocks.                                                                                                                                                                                                                               |
@@ -1862,7 +1913,7 @@ Rules:
 - `node`, `group`, `edge` and their other lines above the first slide are the model. They draw
   only where a slide's `show` line asks. `text`, `show`, `build`, `say` and `subtitle` there are
   an error.
-- `page`, `deck`, `text`, `show`, `stat`, `quote`, `image` or `table` in a file with no `slide`
+- `page`, `deck`, `text`, `show`, `stat`, `quote`, `image`, `qr` or `table` in a file with no `slide`
   or `panel` line is an error. A file with no
   `slide` line is a diagram file, and compiles as before.
 - Ids written in a slide are local to it, and `set`, `rm` and `mv` change only the slide that
@@ -2535,6 +2586,12 @@ draftably comes with these diagrams. Select a name to open a copy in the Editor.
 - [Order intake: check cards first](https://draftably.dev/app/?example=worker-pool-change): Before and After panels that draw the old shape and count from `was-shape=` and `was-count=`.
 - [Order service paths](https://draftably.dev/app/?example=emphasis): Emphasis states: one diagram drawn three ways, for the write path, the read path and events.
 - [Field service intake](https://draftably.dev/app/?example=theme-proof): The `fieldnotes` theme: serif titles, wrapped labels, a diamond and nested groups.
+
+### QR codes
+
+- [Team offsite: check in at the door](https://draftably.dev/app/?example=offsite-check-in): A printed door sign: a Wi-Fi code with an icon, a node's own link, a contact card and a feedback form, each drawn from its text.
+
+The repository's `examples/slides/scan.draft` is a talk's first and last slides: a Wi-Fi code and a link side by side, a code beside bullets, and a contact card.
 
 ### Code
 
