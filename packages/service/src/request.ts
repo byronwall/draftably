@@ -9,7 +9,14 @@
  */
 import { runtimeVersion } from '@draftably/runtime';
 import { MAX_SOURCE_BYTES, SourceError } from '../../../src/lib/render-url';
-import { DEFAULT_FORMAT, drawOptions, type DrawOptions, type Format } from './draw';
+import {
+  DEFAULT_FORMAT,
+  defaultScale,
+  drawOptions,
+  isDeck,
+  type DrawOptions,
+  type Format,
+} from './draw';
 import { ApiError, DiagramError } from './errors';
 import { freshness, sourceType, type SourceType } from './mermaid';
 
@@ -82,6 +89,7 @@ export interface Fields {
   type?: unknown;
   scheme?: unknown;
   scale?: unknown;
+  page?: unknown;
   /** `/v1/convert` only. */
   from?: unknown;
 }
@@ -128,7 +136,11 @@ export function readRequest(fields: Fields, defaultFormat: Format = DEFAULT_FORM
     throw new ApiError(400, 'ERR_SOURCE', 'format must be svg or png.');
   try {
     const opts = drawOptions(get);
-    return { source, format, opts: { ...opts, type: sourceType(source, opts.type).type } };
+    const type = sourceType(source, opts.type).type;
+    if (get('scale') === null) opts.scale = defaultScale(source, type);
+    // A page draws the colors its source names, so both schemes are one image, charged once.
+    if (type === 'draftably' && isDeck(source)) opts.scheme = 'light';
+    return { source, format, opts: { ...opts, type } };
   } catch (error) {
     throw refusal(error) ?? error;
   }
@@ -146,6 +158,7 @@ export async function cacheKey(origin: string, build: string, r: DrawRequest) {
   const url = new URL(`/__cache/${r.format}/${hash}`, origin);
   url.searchParams.set('type', r.opts.type);
   url.searchParams.set('scheme', r.opts.scheme);
+  if (r.opts.page) url.searchParams.set('page', r.opts.page);
   // Scale changes only a PNG; an SVG keyed on it would be drawn and charged twice.
   if (r.format === 'png') url.searchParams.set('scale', String(r.opts.scale));
   url.searchParams.set('v', runtimeVersion);

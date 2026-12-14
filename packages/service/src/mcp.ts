@@ -48,7 +48,13 @@ const scheme = z.enum(['light', 'dark']).optional();
 const scale = z
   .union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)])
   .optional()
-  .describe('PNG only: pixels per unit. 2 when left out.');
+  .describe('PNG only: pixels per unit. 2 when left out, or 1 for a slide or page.');
+const page = z
+  .string()
+  .optional()
+  .describe(
+    'A file of slides or panels only: the slide or page to draw, by id (why@2 is its second build step). The first when left out.',
+  );
 const type = z
   .enum(['draftably', 'mermaid'])
   .optional()
@@ -331,6 +337,7 @@ function server(
         format: z.enum(['png', 'svg']).default(DEFAULT_FORMAT),
         scheme,
         scale,
+        page,
       },
     },
     async args =>
@@ -397,7 +404,14 @@ function server(
     {
       description:
         'A long public URL that holds the whole source and draws the diagram, for Markdown or an <img> tag. Nothing is stored; share_diagram gives a short link instead. The URL is free to fetch (rate-limited per address). Free.',
-      inputSchema: { code, type, format: z.enum(['png', 'svg']).default('svg'), scheme, scale },
+      inputSchema: {
+        code,
+        type,
+        format: z.enum(['png', 'svg']).default('svg'),
+        scheme,
+        scale,
+        page,
+      },
     },
     async args =>
       tool('image_url', async () => {
@@ -418,13 +432,13 @@ function server(
       description:
         'Store the diagram and return short public links: png, svg and an edit link that opens it on draftably.dev. ' +
         'The same source always gets the same link. Use it instead of image_url for links people will read. Free.',
-      inputSchema: { code, type, scheme, scale },
+      inputSchema: { code, type, scheme, scale, page },
     },
     async args =>
       tool('share_diagram', async () => {
         const r = readRequest({ ...args, format: 'svg' });
         const share = await createShare(req, env, r, who.account);
-        return text(shareText(links(origin, share, r.opts)));
+        return text(shareText(links(origin, share, r)));
       }),
   );
 

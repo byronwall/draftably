@@ -1342,5 +1342,20 @@ assert.equal((await fetch(`${url}?scheme=`)).status, 400);
 console.log(
   'Cache: the second request was a hit. Bad encoding: 400. A bad source names its line and column.',
 );
+
+// A file of slides draws one page, the first unless ?page= names another, and a slide's PNG is at
+// scale 1: at the diagram default of 2 it would pass the pixel limit.
+const deck = `${base}/api/png?code=${encodeURIComponent('slide one "One"\nslide two "Two"\nnode a "A"\n')}`;
+const slidePng = async (query: string) => {
+  const res = await fetch(`${deck}${query}`);
+  assert.equal(res.status, 200, await res.clone().text());
+  return Buffer.from(await res.arrayBuffer());
+};
+const [page1, page2] = [await slidePng(''), await slidePng('&page=two')];
+assert.deepEqual([page1.readUInt32BE(16), page1.readUInt32BE(20)], [1920, 1080]);
+assert.notDeepEqual(page1, page2);
+assert.equal((await fetch(`${deck}&page=three`)).status, 400);
+assert.equal((await fetch(`${deck}&scale=2`)).status, 400);
+console.log('Pages: a deck draws its first slide, ?page= another, at 1920 × 1080.');
 stop();
 process.exit(tally.failed.length || png.failed.length || mm.failed.length ? 1 : 0);
