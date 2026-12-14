@@ -595,7 +595,10 @@ export function createLayout(s: DocumentPart & FileSessionPart & EditorPart & Sc
   // A preview, a running layout and the kept boxes belong to the slide they were made on.
   // Only a change of page counts: a build step or a new revision of the same page keeps them. The
   // new page's drawing replaces the preview, so nothing is restored.
-  const pageName = createMemo(() => s.deckPage()?.name);
+  const pageName = createMemo(() => {
+    const page = s.deckPage();
+    return page && (page.panel ?? page.name);
+  });
   createEffect(
     on(
       pageName,

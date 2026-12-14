@@ -3459,6 +3459,8 @@ export type SlidePart = 'whole' | 'under' | 'over';
  * The slide as one SVG: the page in the theme's canvas color, the heading, each block, badges,
  * lines from text and the footer. With `step`, it draws that build step or state: hidden content
  * is left out where it stands and the diagram draws in the step's emphasis state, so nothing moves.
+ * On a print page, `live` names the panel whose diagram the editor draws: `part` applies to it,
+ * and every other panel draws whole under it.
  */
 export function slideSvg(
   layout: SlideLayout,
@@ -3466,6 +3468,7 @@ export function slideSvg(
   step?: number,
   href: ImageHref = embedImage,
   part: SlidePart = 'whole',
+  live?: string,
 ): string {
   const { w, h } = layout.page,
     look = layout.look,
@@ -3482,8 +3485,11 @@ export function slideSvg(
       `<rect x="${round(layout.frame.x)}" y="${round(layout.band.rule)}" width="${round(layout.frame.w)}" height="${round(Math.max(1.5, 3 * pageScale(layout.page)))}" fill="${ink.rule}" data-band=""/>`,
     );
   for (const p of layout.panels ?? []) {
+    const mine =
+      live === undefined || p.layout.name === live ? part : part === 'over' ? null : 'whole';
+    if (!mine) continue;
     out.push(`<g data-panel="${esc(p.layout.name)}">`);
-    drawSlide(p.layout, out, undefined, href, part);
+    drawSlide(p.layout, out, undefined, href, mine);
     out.push('</g>');
   }
   if (layout.footer && part !== 'over')

@@ -318,8 +318,12 @@ unchanged.
   file otherwise; `toFile()` splices an edit back. A changed line is rewritten where it is, a new
   one goes after its neighbour in the slide's section, and a deck setting goes above the first
   slide. `layout root` is written as `layout <id>.diagram`. An edit to a line the slide shows from
-  the model is refused: it belongs to every slide that shows it. A print page is not edited on
-  the canvas yet.
+  the model is refused: it belongs to every slide that shows it.
+- **Print pages.** A print page edits one panel's diagram at a time, as a slide's: the live
+  panel is in `DeckPage.panel`, and `?slide=` names it. `pageOf` opens a page on its first panel
+  with a diagram, and a click on another panel's diagram makes that one live. `slideSvg` with
+  `live` draws that panel's part and every other panel whole under it. Each panel's page has
+  its own origin, so a switch moves the camera with it and the page stays still on screen.
 - **Blocks.** A click on a text, stat, quote, table or image block, or on the title, picks it
   (`slideBlock`, which every canvas selection change clears). The Properties tab then shows its
   fields (`SlideInspector`). Each field rewrites one statement by its line
