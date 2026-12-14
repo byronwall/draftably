@@ -1369,6 +1369,17 @@ for (const [name, status] of [
     body: 'slide one "One"\nslide two "Two"\n',
   });
   assert.equal(res.status, status, await res.clone().text());
+  // What an accepted link returns draws.
+  if (status === 200) {
+    const { png, svg } = (await (
+      await fetch(`${linked}&format=json`, {
+        method: 'POST',
+        headers: { 'CF-Connecting-IP': '203.0.113.77' },
+        body: 'slide one "One"\nslide two "Two"\n',
+      })
+    ).json()) as { png: string; svg: string };
+    assert.deepEqual([(await fetch(png)).status, (await fetch(svg)).status], [200, 200]);
+  }
 }
 console.log('Pages: a deck draws its first slide, ?page= another, at 1920 × 1080.');
 stop();
