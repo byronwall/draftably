@@ -870,13 +870,17 @@ export function imageSvg(
     s = p.font / 30,
     link = p.img ? href(p.img) : undefined,
     out: string[] = [];
-  if (p.qr)
+  if (p.qr) {
+    // A code of a web link is a link too, so a reader of the PDF or SVG can click it.
+    const web = /^https?:\/\/\S+$/i.test(p.qr.text);
     out.push(
+      ...(web ? [`<a href="${esc(p.qr.text)}">`] : []),
       `<g data-image="${esc(uid)}" role="img" aria-label="${esc(p.alt)}">`,
       qrMarkup(p.qr, x, y, p.clip.w, qrInks(ink.text, ink.canvas), undefined, `${uid}-qr`),
       '</g>',
+      ...(web ? ['</a>'] : []),
     );
-  else if (link) {
+  } else if (link) {
     const pic = `<image x="${r(p.x + p.pic.x - x)}" y="${r(p.y + p.pic.y - y)}" width="${r(p.pic.w)}" height="${r(p.pic.h)}" preserveAspectRatio="none" href="${link}"><title>${esc(p.alt)}</title></image>`;
     // `cover` and `bleed` crop to their slot: a nested viewport clips in browsers, resvg and PDF.
     out.push(

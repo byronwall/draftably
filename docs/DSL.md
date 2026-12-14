@@ -2151,8 +2151,8 @@ per top-level point: step k shows points 1 to k and puts the objects that point 
 focus. `by=block` makes a step per block. `state` lines make a step each instead, in file order.
 
 Nothing moves between steps. A step lays out the whole slide once and then hides the later items
-and fades what is not in focus. A PDF has a page for each step, and `inspect deck.draft#why@2`
-draws step 2.
+and fades what is not in focus. A PDF prints each slide once, whole; `draftably pdf --builds` adds
+a page for each step, and `inspect deck.draft#why@2` draws step 2.
 
 ### Checks
 
@@ -2202,7 +2202,9 @@ without a layout, and its size is an estimate.
 its fonts. With no `#slide`, it draws the first slide. `#slide@k` draws build step k, and
 `#slide~2` draws the second part of a continued slide. `inspect deck.draft --sheet sheet.png`
 draws every slide on one contact sheet. `draftably pdf deck.draft -o deck.pdf` writes a page per
-slide and per build step, at the page size, with the fonts embedded. `draftably outline
+slide at the page size, with the fonts embedded, and opens on the first slide. `--builds` adds a
+page per build step, `--notes` prints notes pages (each slide above its `say` lines), and
+`--contents` adds a contents page first. A QR code of a web link is a link in the PDF and SVG. `draftably outline
 deck.draft` prints each slide's title, subtitle, step count, what its `show` lines draw and its `say` lines. `open` shows a deck as read-only: the
 start page shows its first slide, and the Editor says that it cannot draw or edit a deck yet.
 

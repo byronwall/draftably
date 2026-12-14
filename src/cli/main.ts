@@ -87,13 +87,16 @@ Commands:
                             the SVG as text. --no-source-strip as for --png.
   pdf <file|folder>… -o <out.pdf>
                             Save the diagrams as one vector PDF, one per page, each with its
-       [--order <how>]      heading and key; a deck prints a page per slide and build step at
-                            its page size. --order: given (default;
-                            a folder's files by name), name or title. --page: fit (default,
-       [--page <size>]      each page the diagram's size), letter, a4 or slide; a fixed size
-                            scales the drawing to fit. --title adds a cover and contents.
-       [--title "…"]        --states prints a page per emphasis state. Each file's source is
-       [--states]           attached (--no-source leaves it out). Stops on a file with errors.
+       [--order <how>]      heading and key; a deck prints a page per slide at its page size,
+       [--page <size>]      starting on the first slide. --order: given (default; a folder's
+       [--title "…"]        files by name), name or title. --page: fit (default, each page the
+       [--contents]         diagram's size), letter, a4 or slide; a fixed size scales the
+       [--builds]           drawing to fit. --title names the PDF. --contents adds a contents
+       [--notes]            page first. --builds prints a page per build step. --notes prints
+       [--states]           notes pages: each slide above its say lines (Letter, or A4 with
+                            --page a4). --states prints a page per emphasis state. Each file's
+                            source is attached (--no-source leaves it out). Stops on a file
+                            with errors.
   compare <before> <after>  Print one file holding both versions, with + - ~ change marks.
        [--write <file>]     Save it instead of printing it.
        [--svg]              Print it as an SVG drawing instead.
@@ -976,20 +979,20 @@ export async function main(argv: string[]): Promise<number> {
         if (!targets.length) throw new UsageError('pdf needs .draft files or a folder.');
         const inputs = pdfInputs(targets);
         if (!inputs.length) throw new UsageError(`No .draft files in ${targets.join(', ')}.`);
-        const { bytes, pages, slides, diagrams } = await buildPdf(inputs, {
+        const { bytes, pages, held } = await buildPdf(inputs, {
           order: order as 'given',
           page: page as 'fit',
           title: option(args, '--title'),
+          contents: args.includes('--contents'),
+          builds: args.includes('--builds'),
+          notes: args.includes('--notes'),
           states: args.includes('--states'),
           source: !args.includes('--no-source'),
         });
         fs.writeFileSync(path.resolve(out), bytes);
-        const n = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`;
-        const held = [
-          ...(slides ? [n(slides, 'slide')] : []),
-          ...(diagrams ? [n(diagrams, 'diagram')] : []),
-        ];
-        console.log(`Wrote ${out} (${[n(pages, 'page'), ...held].join(', ')}).`);
+        console.log(
+          `Wrote ${out} (${[`${pages} page${pages === 1 ? '' : 's'}`, ...held].join(', ')}).`,
+        );
         return 0;
       }
       case 'url': {

@@ -105,11 +105,13 @@ embed the source, with each `src=` code file inlined as a body.
 
 ```sh
 draftably pdf architecture.draft -o architecture.pdf
-draftably pdf diagrams/ -o diagrams.pdf --title "System notes" --page letter
+draftably pdf diagrams/ -o diagrams.pdf --title "System notes" --contents --page letter
+draftably pdf talk.draft -o talk.pdf --notes
 ```
 
 Saves diagrams as one vector PDF, with one diagram per page and its heading and key. A folder adds
-each `.draft` in it, in name order. It stops on a file with errors.
+each `.draft` in it, in name order. It stops on a file with errors. A deck prints one page per
+slide at its page size and opens on its first slide. A poster or document prints its pages.
 Each file's source is attached, with each `src=` code file inlined, so `check`, `extract` and
 `open` can read the PDF.
 
@@ -118,7 +120,10 @@ Each file's source is attached, with each `src=` code file inlined, so `check`, 
 | `-o <out.pdf>`  | Where to save the PDF. You must give this. `--out` is the same.                                                                 |
 | `--order <how>` | `given` by default, `name` or `title`.                                                                                          |
 | `--page <size>` | `fit` by default, which makes each page the diagram's size, or `letter`, `a4`, `slide`. A fixed size scales the drawing to fit. |
-| `--title "…"`   | Add a cover and contents.                                                                                                       |
+| `--title "…"`   | The PDF's title, and the heading of its contents page. By default, the one file's title.                                        |
+| `--contents`    | Add a contents page first, which lists every page and links to it.                                                              |
+| `--builds`      | Add a page for each build step of a slide. By default each slide prints once, whole.                                            |
+| `--notes`       | Print notes pages: each slide on a portrait page above its `say` lines. Letter, or A4 with `--page a4`.                         |
 | `--states`      | Add a page for each [emphasis state](#emphasis-states).                                                                         |
 | `--no-source`   | Don't attach the source.                                                                                                        |
 

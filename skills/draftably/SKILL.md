@@ -104,8 +104,8 @@ engine=layered,flow --try rank-gap` sweeps exact values (12 at most; `same as v1
    `npx draftably extract diagram.png` prints it (`--write diagram.draft` saves it), and `check`,
    `inspect`, `format`, `compare` and `open` accept the image in place of the `.draft`. Use
    `--no-source` on `--png`/`--svg` exports when the labels must not travel with the picture.
-   **A PDF of several diagrams:** `npx draftably pdf diagrams/ -o diagrams.pdf --title "…"` writes
-   one vector page per diagram with its heading and key, a cover with contents, bookmarks, and
+   **A PDF of several diagrams:** `npx draftably pdf diagrams/ -o diagrams.pdf --title "…" --contents`
+   writes one vector page per diagram with its heading and key, a contents page, bookmarks, and
    each file's source attached (`--order name|title`, `--page letter|a4|slide`, `--states`). Use
    it instead of joining PNGs with image tools. `check diagrams.pdf` reads the sources back, and
    `diagrams.pdf#name.draft` names one.
@@ -538,7 +538,8 @@ it, and warnings with a code: `many-points` (more than 6), `long-point` (more th
 `title-wraps`, `ref-missing`, `footer-long` (the footer, with `{title}` filled in, ends in an
 ellipsis), and `overflow` when continuation cannot help. Draw with
 `draftably inspect deck.draft#why --png why.png` (`#why@2` for build step 2,
-`--sheet sheet.png` for every slide), print with `draftably pdf deck.draft -o deck.pdf`, and list
+`--sheet sheet.png` for every slide), print with `draftably pdf deck.draft -o deck.pdf` (a page
+per slide; `--builds` for a page per build step, `--notes` for notes pages), and list
 the slides and notes with `draftably outline deck.draft`.
 Image `src=` stays inside the folder (no `..`, absolute path or URL), at most 10 MB. An SVG with
 a script or event attribute is refused. `check` warns `image-alt`, `image-dpi` and
