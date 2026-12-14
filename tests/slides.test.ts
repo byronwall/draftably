@@ -697,18 +697,30 @@ describe('a deck', () => {
     ).toContainEqual(['overflow', ['runbook']]);
   });
 
-  it('prints a PDF page per slide and per build step, and refuses more than 1000 pages', async () => {
+  it('prints a PDF page per slide, per build step or as notes pages, and refuses more than 1000 pages', async () => {
     const laid = await layoutDeck(parseDeck(source, files, images)),
-      { pages } = await buildPdf([{ name: 'deck.draft', source, files }]);
-    expect(pages).toBe(laid.slides.reduce((n, l) => n + Math.max(1, l.steps.length), 0));
+      input = { name: 'deck.draft', source, files };
+    // By default the PDF opens on the first slide: no contents page, and each slide once, whole.
+    const plain = await PDFDocument.load((await buildPdf([input])).bytes);
+    expect(plain.getPageCount()).toBe(laid.slides.length);
+    expect(plain.getPage(0).getSize()).toEqual({ width: 1440, height: 810 });
+    expect((await buildPdf([input], { builds: true })).pages).toBe(
+      laid.slides.reduce((n, l) => n + Math.max(1, l.steps.length), 0),
+    );
+    expect((await buildPdf([input], { contents: true })).pages).toBe(laid.slides.length + 1);
+    // Notes pages: portrait Letter, one per slide, the say lines below the slide.
+    const noted = await PDFDocument.load((await buildPdf([input], { notes: true })).bytes);
+    expect(noted.getPageCount()).toBe(laid.slides.length);
+    expect(noted.getPage(0).getSize()).toEqual({ width: 612, height: 792 });
     const big = Array.from(
       { length: 200 },
       (_, i) => `slide s${i} "Slide ${i}"\ntext <<MD\n${'  - a point\n'.repeat(6)}MD\nbuild`,
     ).join('\n');
-    await expect(buildPdf([{ name: 'big.draft', source: big }])).rejects.toThrow(
+    expect((await buildPdf([{ name: 'big.draft', source: big }])).pages).toBe(200);
+    await expect(buildPdf([{ name: 'big.draft', source: big }], { builds: true })).rejects.toThrow(
       /Limit: 1000 pages/,
     );
-  });
+  }, 20_000);
 });
 
 // Milestone 3: views of a model. Expected values come from design.md task 6 and "Views of a model".

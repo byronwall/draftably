@@ -133,6 +133,11 @@
   font-size: var(--text-md);
 }
 
+.pdf-options .export-checks {
+  flex-wrap: wrap;
+  gap: 8px var(--space-4);
+}
+
 .export-checks label {
   display: flex;
   align-items: center;

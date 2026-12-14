@@ -45,8 +45,14 @@ export const PDF_PAGES: PdfPage[] = ['fit', 'letter', 'a4', 'slide'];
 export interface PdfOptions {
   order?: PdfOrder;
   page?: PdfPage;
-  /** A cover page with this title and a contents list. */
+  /** The PDF's title, and the heading of its contents page; by default the one file's title. */
   title?: string;
+  /** A contents page first, listing every page. Off by default, so a deck opens on its first slide. */
+  contents?: boolean;
+  /** A page per build step of a slide. Off by default: each slide prints once, whole. */
+  builds?: boolean;
+  /** Notes pages: each slide on a portrait page above its `say` lines, as slide tools print them. */
+  notes?: boolean;
   /** One page per emphasis state. */
   states?: boolean;
   /** Attach each file's source; on unless set false. */
@@ -73,11 +79,23 @@ const COVER_PAD = 72,
   COVER_HEAD = 38.4 + 6 + 20.3 + 36 + 18.85 + 10,
   COVER_ROW = 29.3;
 
-const coverSize = (page: PdfPage) => (page === 'fit' ? [1056, 816] : SIZES[page]);
+/**
+ * The contents page's size, from the first page it lists: the notes page's, a document's own
+ * page under `fit`, else Letter (or the fixed size) turned to the first page.
+ */
+const coverSize = (page: PdfPage, first: Sheet) =>
+  first.notes
+    ? page === 'a4'
+      ? SIZES.a4
+      : SIZES.letter
+    : page === 'fit' && first.exact && first.w <= SIZES.a4[0] * 1.1
+      ? [first.w, first.h]
+      : pageSize(page === 'fit' ? 'letter' : page, first.w, first.h);
 
 /** The first contents row on each cover page; each page holds as many rows as fit. */
-function coverStarts(page: PdfPage, rows: number) {
-  const h = coverSize(page)[1],
+function coverStarts(page: PdfPage, pages: Sheet[]) {
+  const h = coverSize(page, pages[0])[1],
+    rows = pages.length,
     starts: number[] = [];
   for (let at = 0; at < rows;) {
     starts.push(at);
@@ -127,6 +145,8 @@ interface Sheet {
   h: number;
   /** A print page: `fit` keeps its size to the hundredth of a point, not rounded up. */
   exact?: boolean;
+  /** A notes page: the slide above these `say` lines. */
+  notes?: string[];
 }
 
 /** Each input's pages; throws naming the first file with errors, before anything is printed. */
@@ -138,7 +158,7 @@ async function sheets(inputs: PdfInput[], opts: PdfOptions) {
       throw Error(`${input.name} has errors; fix them or leave it out. ${lines.join(' ')}`);
     };
     if (hasSlides(readSource(input.source))) {
-      drawn.push(await deckSheets(input, fail));
+      drawn.push(await deckSheets(input, fail, opts));
       continue;
     }
     const scene = await compile(input.source, input.files).catch((e: Error) => fail([e.message]));
@@ -167,10 +187,15 @@ async function sheets(inputs: PdfInput[], opts: PdfOptions) {
 }
 
 /**
- * A deck's pages: one per slide, and one per build step of a slide that has steps, each at the
- * deck's page size, from the one layout `inspect` and `check` use.
+ * A deck's pages, from the one layout `inspect` and `check` use: one per slide at the deck's page
+ * size, the whole slide. `builds` prints a page per build step instead, and `notes` a notes page
+ * per slide. A poster or document has no notes, so it prints its pages.
  */
-async function deckSheets(input: PdfInput, fail: (lines: string[]) => never) {
+async function deckSheets(
+  input: PdfInput,
+  fail: (lines: string[]) => never,
+  opts: Pick<PdfOptions, 'builds' | 'notes'>,
+) {
   const deck = (() => {
     try {
       return parseDeck(input.source, input.files, input.images);
@@ -181,23 +206,36 @@ async function deckSheets(input: PdfInput, fail: (lines: string[]) => never) {
   const laid = await layoutDeck(deck),
     errors = laid.diagnostics.filter(d => d.level === 'error');
   if (errors.length) fail(errors.map(d => `${d.line ? `Line ${d.line}: ` : ''}${d.message}`));
-  const pages = laid.slides.reduce((n, l) => n + Math.max(1, l.steps.length), 0);
+  const exact = !!deck.page.print,
+    notes = !!opts.notes && !exact,
+    builds = !!opts.builds && !notes,
+    stepsOf = (l: (typeof laid.slides)[number]) =>
+      builds && l.steps.length ? l.steps.map((_, k) => k) : [undefined];
+  const pages = laid.slides.reduce((n, l) => n + stepsOf(l).length, 0);
   if (pages > MAX_PAGES)
     fail([`Limit: ${MAX_PAGES} pages in a PDF; the deck makes ${pages}. Use fewer build steps.`]);
   const title = deck.title || path.basename(input.name, '.draft'),
     { w, h } = deck.page,
-    exact = !!deck.page.print,
     href = await exportHref('pdf', imagesOf(deck.slides));
-  const sheets: Sheet[] = laid.slides.flatMap(l =>
-    (l.steps.length ? l.steps.map((_, k) => k) : [undefined]).map(k => ({
-      title: `${l.slide.title || l.name}${k === undefined ? '' : ` (${k + 1}/${l.steps.length})`}`,
+  // A print page shares the deck's title, so its panels' titles name it.
+  const named = (l: (typeof laid.slides)[number], i: number) =>
+    exact
+      ? l.panels
+          ?.map(p => p.layout.slide.title)
+          .filter(Boolean)
+          .join(' · ') || `Page ${i + 1}`
+      : l.slide.title || l.name;
+  const sheets: Sheet[] = laid.slides.flatMap((l, i) =>
+    stepsOf(l).map(k => ({
+      title: `${named(l, i)}${k === undefined ? '' : ` (${k + 1}/${l.steps.length})`}`,
       svg: renderSlideSvg(l, k, href),
       w,
       h,
       exact,
+      ...(notes ? { notes: l.slide.say } : {}),
     })),
   );
-  return { input, title, pages: sheets, slides: laid.slides.length };
+  return { input, title, pages: sheets, slides: exact ? 0 : laid.slides.length };
 }
 
 /** A page's size: the diagram's own, or the fixed size turned to the diagram's orientation. */
@@ -217,7 +255,13 @@ interface LoadedFont {
  * Draw the cover pages and one page per sheet with PDFKit. Sizes are CSS pixels, as the diagrams
  * are, drawn as points (96 px to 72 pt), so a page prints at the size the viewer shows.
  */
-async function draw(pages: Sheet[], opts: PdfOptions, starts: number[], count: number) {
+async function draw(
+  pages: Sheet[],
+  opts: PdfOptions,
+  title: string,
+  starts: number[],
+  held: string,
+) {
   const [{ default: PDFDocument }, { default: SVGtoPDF }] = await Promise.all([
     import('pdfkit'),
     import('svg-to-pdfkit'),
@@ -231,28 +275,33 @@ async function draw(pages: Sheet[], opts: PdfOptions, starts: number[], count: n
   const add = (w: number, h: number) => doc.addPage({ size: [w * PX, h * PX], margin: 0 });
   const page = opts.page ?? 'fit';
 
-  if (opts.title) {
-    const [w, h] = coverSize(page),
-      cover = starts.length;
-    // One line of text in a CSS line box `lh` tall whose top is at `top`. The cover is laid out
-    // in pixels but drawn in points: PDFKit starts a new page for text below the page's height
-    // in points, so it must not run under a scale.
-    const line = (text: string, x: number, top: number, size: number, lh: number, o = {}) => {
-      const f = (doc as unknown as { _font: LoadedFont })._font,
-        content = ((f.ascender - f.descender) / 1000) * size;
-      doc
-        .fontSize(size * PX)
-        .text(text, x * PX, (top + (lh - content) / 2) * PX, { lineBreak: false, ...o });
-    };
+  // One line of text in a CSS line box `lh` tall whose top is at `top`. The cover and notes are
+  // laid out in pixels but drawn in points: PDFKit starts a new page for text below the page's
+  // height in points, so it must not run under a scale.
+  const line = (text: string, x: number, top: number, size: number, lh: number, o = {}) => {
+    const f = (doc as unknown as { _font: LoadedFont })._font,
+      content = ((f.ascender - f.descender) / 1000) * size;
+    doc
+      .fontSize(size * PX)
+      // A width wraps PDFKit's text, so a height holds it to one line, with its ellipsis.
+      .text(text, x * PX, (top + (lh - content) / 2) * PX, {
+        lineBreak: false,
+        height: lh * PX,
+        ...o,
+      });
+  };
+  const cover = starts.length;
+  if (cover) {
+    const [w, h] = coverSize(page, pages[0]);
     for (let c = 0; c < cover; c++) {
       add(w, h);
       let y = COVER_PAD;
       if (!c) {
         doc.font('sans-600').fillColor('#1f2933');
-        line(opts.title, 80, y, 32, 38.4);
+        line(title, 80, y, 32, 38.4, { width: (w - 160) * PX, ellipsis: true });
         y += 38.4 + 6;
         doc.font('sans-500').fillColor('#6b7785');
-        line(`${count} ${count === 1 ? 'diagram' : 'diagrams'}`, 80, y, 14, 20.3);
+        line(held, 80, y, 14, 20.3);
         y += 20.3 + 36;
         doc.font('sans-600');
         line('CONTENTS', 80, y, 13, 18.85, { characterSpacing: 13 * 0.06 * PX });
@@ -274,23 +323,69 @@ async function draw(pages: Sheet[], opts: PdfOptions, starts: number[], count: n
     }
   }
 
+  const notes = pages.filter(p => p.notes).length;
+  let noted = 0;
   pages.forEach((p, i) => {
+    if (p.notes) return notesPage(p, i, notes);
     const [w, h] = pageSize(page, p.w, p.h, p.exact);
     // A fixed page scales the drawing to fit inside the margins, never past its own size.
     const scale = page === 'fit' ? 1 : Math.min(1, (w - MARGIN * 2) / p.w, (h - MARGIN * 2) / p.h);
     add(w, h).scale(PX);
     doc.addNamedDestination(`page-${i}`);
+    drawSvg(p, scale, (w - p.w * scale) / 2, (h - p.h * scale) / 2);
+  });
+
+  /** `p`'s SVG at `scale`, its top left at (x, y) in CSS pixels, under a scale of `PX`. */
+  function drawSvg(p: Sheet, scale: number, x: number, y: number) {
     // svg-to-pdfkit sizes the drawing by the root's own size, so the scale goes there.
     const svg = p.svg.replace(
       /width="[\d.]+" height="[\d.]+"/,
       `width="${p.w * scale}" height="${p.h * scale}"`,
     );
-    SVGtoPDF(doc, svg, (w - p.w * scale) / 2, (h - p.h * scale) / 2, {
+    SVGtoPDF(doc, svg, x, y, {
       assumePt: true,
       fontCallback: (family: string, bold: boolean, italic: boolean) =>
         faceId(family, bold, italic),
     });
-  });
+  }
+
+  /**
+   * A notes page, as slide tools print one: a portrait Letter or A4 page with the slide across
+   * the top, framed, its `say` lines below, and the slide's number at the foot.
+   */
+  function notesPage(p: Sheet, i: number, total: number) {
+    const [w, h] = page === 'a4' ? SIZES.a4 : SIZES.letter,
+      pad = 72,
+      scale = (w - pad * 2) / p.w,
+      sh = p.h * scale;
+    add(w, h);
+    doc.addNamedDestination(`page-${i}`);
+    doc.save().scale(PX);
+    drawSvg(p, scale, pad, pad);
+    doc.restore();
+    doc
+      .rect(pad * PX, pad * PX, (w - pad * 2) * PX, sh * PX)
+      .lineWidth(0.75)
+      .stroke('#d5dae1');
+    const top = pad + sh + 32,
+      foot = h - 48;
+    doc
+      .font('sans-400')
+      .fillColor('#1f2933')
+      .fontSize(13 * PX)
+      .text(p.notes!.join('\n'), pad * PX, top * PX, {
+        width: (w - pad * 2) * PX,
+        height: (foot - 24 - top) * PX,
+        ellipsis: true,
+        paragraphGap: 8 * PX,
+        lineGap: 4 * PX,
+      });
+    doc.font('sans-500').fillColor('#6b7785');
+    line(p.title, pad, foot, 11, 16, { width: (w - pad * 2 - 80) * PX, ellipsis: true });
+    const n = `${++noted} / ${total}`;
+    line(n, w - pad - doc.fontSize(11 * PX).widthOfString(n) / PX, foot, 11, 16);
+  }
+
   doc.end();
   await done;
   return Buffer.concat(chunks);
@@ -328,17 +423,33 @@ function addOutline(pdf: PDFDocument, entries: { title: string; page: PDFRef }[]
     ctx.obj({ Type: 'Outlines', First: refs[0], Last: refs.at(-1)!, Count: refs.length }),
   );
   pdf.catalog.set(PDFName.of('Outlines'), root);
-  pdf.catalog.set(PDFName.of('PageMode'), PDFName.of('UseOutlines'));
 }
 
-/** The PDF of `inputs`: cover, pages, bookmarks and attached sources. */
+/** `15 slides, 2 diagrams`: what a PDF holds. */
+const holds = (slides: number, diagrams: number): string[] => {
+  const n = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`;
+  return [...(slides ? [n(slides, 'slide')] : []), ...(diagrams ? [n(diagrams, 'diagram')] : [])];
+};
+
+/**
+ * The PDF of `inputs`: an optional contents page, the pages, bookmarks and attached sources. It
+ * opens on its first page; a viewer lists the bookmarks only when asked, except for a set of
+ * files, where they are the way around.
+ */
 export async function buildPdf(inputs: PdfInput[], opts: PdfOptions = {}) {
   if (!inputs.length) throw Error('No diagrams to print.');
   const drawn = await sheets(inputs, opts),
     pages = drawn.flatMap(d => d.pages),
-    starts = opts.title ? coverStarts(opts.page ?? 'fit', pages.length) : [],
-    cover = starts.length;
-  const pdf = await PDFDocument.load(await draw(pages, opts, starts, drawn.length));
+    starts = opts.contents ? coverStarts(opts.page ?? 'fit', pages) : [],
+    cover = starts.length,
+    title = opts.title || (drawn.length === 1 ? drawn[0].title : 'Diagrams');
+  // What the PDF holds, for the contents page and the CLI: slides from decks, and diagram files.
+  const slides = drawn.reduce((n, d) => n + ('slides' in d ? (d.slides as number) : 0), 0),
+    diagrams = drawn.filter(d => !('slides' in d)).length,
+    held = holds(slides, diagrams);
+  const pdf = await PDFDocument.load(
+    await draw(pages, opts, title, starts, held.join(', ') || `${pages.length} pages`),
+  );
   if (pdf.getPageCount() !== cover + pages.length)
     throw Error(`Drew ${pdf.getPageCount()} pages; expected ${cover + pages.length}.`);
   const refs = pdf.getPages().map(p => p.ref);
@@ -346,9 +457,8 @@ export async function buildPdf(inputs: PdfInput[], opts: PdfOptions = {}) {
     ...(cover ? [{ title: 'Contents', page: refs[0] }] : []),
     ...pages.map((p, i) => ({ title: p.title, page: refs[cover + i] })),
   ]);
-  pdf.setTitle(opts.title ?? (drawn.length === 1 ? drawn[0].title : 'Diagrams'), {
-    showInWindowTitleBar: true,
-  });
+  if (drawn.length > 1) pdf.catalog.set(PDFName.of('PageMode'), PDFName.of('UseOutlines'));
+  pdf.setTitle(title, { showInWindowTitleBar: true });
   pdf.setCreator('draftably');
   if (opts.source !== false) {
     const used = new Set<string>();
@@ -367,10 +477,7 @@ export async function buildPdf(inputs: PdfInput[], opts: PdfOptions = {}) {
       );
     }
   }
-  // What the PDF holds, for the CLI to say: slides from decks, and diagram files.
-  const slides = drawn.reduce((n, d) => n + ('slides' in d ? (d.slides as number) : 0), 0),
-    diagrams = drawn.filter(d => !('slides' in d)).length;
-  return { bytes: await pdf.save(), pages: pdf.getPageCount(), slides, diagrams };
+  return { bytes: await pdf.save(), pages: pdf.getPageCount(), slides, diagrams, held };
 }
 
 /** The `.draft` sources attached to a PDF, in order; empty when it has none. */

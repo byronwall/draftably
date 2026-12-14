@@ -36,6 +36,15 @@ const PAGES: [PdfPage, string, string][] = [
   ['slide', 'Slide', '16:9 landscape'],
 ];
 
+/** The PDF's on and off choices, in the order the panel lists them. */
+const PDF_CHECKS: ['contents' | 'builds' | 'notes' | 'states' | 'source', string, string][] = [
+  ['contents', 'Contents page', 'A first page that lists every page, for a long document or a set'],
+  ['builds', 'Build steps', 'A page per build step of a slide, instead of each slide once'],
+  ['notes', 'Speaker notes', 'Notes pages: each slide above its say lines, on Letter or A4'],
+  ['states', 'Emphasis states', 'A page per emphasis state of a diagram'],
+  ['source', '.draft source', 'Attach each file, so draftably can open the PDF again'],
+];
+
 /** A row of mutually exclusive choices. */
 function Choice<T extends string | number>(props: {
   label: string;
@@ -274,8 +283,14 @@ function pdfState() {
   );
   const [page, setPage] = createSignal<PdfPage>('fit');
   const [title, setTitle] = createSignal('');
-  const [states, setStates] = createSignal(false);
-  const [source, setSource] = createSignal(true);
+  // The same choices and defaults as `draftably pdf`: no contents page, each slide once, whole.
+  const [checks, setChecks] = createSignal({
+    contents: false,
+    builds: false,
+    notes: false,
+    states: false,
+    source: true,
+  });
   const picked = () => rows().filter(r => r.on);
   return {
     rows,
@@ -284,10 +299,9 @@ function pdfState() {
     setPage,
     title,
     setTitle,
-    states,
-    setStates,
-    source,
-    setSource,
+    checks,
+    check: (key: keyof ReturnType<typeof checks>, on: boolean) =>
+      setChecks({ ...checks(), [key]: on }),
     toggle: (path: string, on: boolean) =>
       setRows(rows().map(r => (r.path === path ? { ...r, on } : r))),
     setAll: (on: boolean) => setRows(rows().map(r => ({ ...r, on }))),
@@ -307,7 +321,7 @@ function pdfState() {
     run: () =>
       exportPdf(
         picked().map(r => r.path),
-        { page: page(), title: title().trim() || undefined, states: states(), source: source() },
+        { page: page(), title: title().trim() || undefined, ...checks() },
       ),
   };
 }
@@ -380,32 +394,28 @@ function PdfPanel(props: { state: ReturnType<typeof pdfState> }) {
         <span class="export-label">Page</span>
         <Choice label="Page size" value={s.page()} options={PAGES} onChange={s.setPage} />
         <label class="export-label" for="pdf-title">
-          Cover
+          Title
         </label>
         <input
           id="pdf-title"
-          placeholder="Title for a cover page with contents (optional)"
+          placeholder="The PDF's title and file name (optional)"
           value={s.title()}
           onInput={e => s.setTitle(e.currentTarget.value)}
         />
-        <span />
+        <span class="export-label">Include</span>
         <div class="export-checks row">
-          <label>
-            <input
-              type="checkbox"
-              checked={s.states()}
-              onChange={e => s.setStates(e.currentTarget.checked)}
-            />
-            A page per emphasis state
-          </label>
-          <label>
-            <input
-              type="checkbox"
-              checked={s.source()}
-              onChange={e => s.setSource(e.currentTarget.checked)}
-            />
-            Attach .draft source
-          </label>
+          <For each={PDF_CHECKS}>
+            {([key, text, hint]) => (
+              <label {...tip(text, undefined, hint)}>
+                <input
+                  type="checkbox"
+                  checked={s.checks()[key]}
+                  onChange={e => s.check(key, e.currentTarget.checked)}
+                />
+                {text}
+              </label>
+            )}
+          </For>
         </div>
       </div>
     </>
