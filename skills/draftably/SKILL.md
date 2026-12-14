@@ -183,7 +183,7 @@ layout services row gap=56
 | `compare "before" "after"`          | Optional, at most one. Exports draw a marked file as two aligned panels with these labels                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | `subtitle "text"`                   | Optional, at most one. One short line under the title in exports: the takeaway in about 10 words, not a second title or a paragraph                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | `+node`, `-node`, `~node`, `.node`  | Change marks (also on `group` and `edge`): added, removed, changed, unchanged context. `~` takes `was="old label"`; `~node` also takes `was-shape=` and `was-count=`                                                                                                                                                                                                                                                                                                                                                                                        |
-| `node id "label"`                   | `in=group`, `color=`, `shade=`, `shape=box\|pill\|circle\|diamond\|text\|marker\|code`, `href=`, `count=N`, `icon=name`, `icon-pos=left\|top`, `qr="text"`, `qr-ecc=L\|M\|Q\|H` (a QR code over the label), `role=assistant\|vacant` (org charts), cells: `span=N`; code: `<<TAG` body or `src="file#La-Lb"`, `lang=`, `wrap=on\|off`, `numbers=on`, `table=on`, `labels=inside`, `start=`, `max-width=`, `tab=` (see Code)                                                                                                                                 |
+| `node id "label"`                   | `in=group`, `color=`, `shade=`, `shape=box\|pill\|circle\|diamond\|text\|marker\|code`, `href=`, `count=N`, `icon=name`, `icon-pos=left\|top`, `qr="text"\|href`, `qr-wifi=` `qr-password=`, `qr-contact=`, `qr-size=`, `qr-style=dots`, `qr-icon=`, `qr-ecc=L\|M\|Q\|H` (a QR code over the label), `role=assistant\|vacant` (org charts), cells: `span=N`; code: `<<TAG` body or `src="file#La-Lb"`, `lang=`, `wrap=on\|off`, `numbers=on`, `table=on`, `labels=inside`, `start=`, `max-width=`, `tab=` (see Code)                                        |
 | `group id "label"`                  | `in=group` (groups nest), `color=`, `shade=`, `frame=box\|soft\|none`, `icon=name` (in the title band), `fold=never` (keep a tall group in one column); a `<<TAG` body lists its members, one per line (see Database tables)                                                                                                                                                                                                                                                                                                                                |
 | `theme name`                        | Preset look (see below); optional, at most one                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | `legend family "meaning"`           | `shade=`, `icon=`. One entry of the key drawn under the diagram; one per accent color you use. `legend line dashed\|solid "meaning"` explains a line style; `head=`/`tail=` add its ends and `color=` its color                                                                                                                                                                                                                                                                                                                                             |
@@ -517,6 +517,7 @@ edge e1 api -> orders "create"
 | `quote [id] "text" by="who"`  | A quotation. Alone on a slide it centres, larger.                                                               |
 | `table [id] ["caption"] <<T`  | A Markdown table at body size; `--:` aligns right. Long tables continue with the header repeated.               |
 | `image [id] ["caption"] src=` | PNG, JPEG, WebP, GIF or SVG next to the .draft. `fit=contain\|cover\|bleed`, `alt=` (always write it).          |
+| `qr [id] ["caption"] text=`   | A QR code laid out like an image: `text=`, `wifi=` with `password=`, or `contact=`; `ecc=`, `style=dots`.       |
 | `node`, `edge`, ... in slide  | The slide's diagram block, `<slide>.diagram`. Ids are local to the slide.                                       |
 | `layout <slide> row\|column`  | Force side by side or stacked. `order <slide> id...` orders blocks. `layout <slide>.diagram ...` = diagram.     |
 | `show ids...` in slide        | Draw objects of the model (the lines above the first slide). See Views below.                                   |
@@ -734,11 +735,18 @@ show platform data like=plat focus=api,orders,db
   `icon-pos=top` draws a large tile over the label, for the service boxes of a cloud diagram. Run
   `npx draftably icons <word>` to find a name; `check` warns `unknown-icon` and suggests close
   names. Give every box in a row an icon or none.
-- For a poster or a slide that people read away from a screen, give a box a QR code of its link:
-  `node docs "Read the docs" qr="https://example.com/docs"`. It draws over the label, dark on
-  light in every theme; `shape=text` drops the box. A box or text node takes one; not with `icon=`
-  or `count=`. `qr-ecc=H` survives more damage and makes the code larger. Keep the label short and
-  say where the code goes, because the reader cannot see the text it holds.
+- For a poster, a handout or a slide that people read away from a screen, give a box a QR code:
+  `qr="https://example.com/docs"` for a link, `qr=href` for the box's own `href=`,
+  `qr-wifi="Guest" qr-password="…"` to join a network, `qr-contact="Ada Lovelace; ada@example.com;
++1 555 0100"` for a contact card. Never build a `WIFI:` or `BEGIN:VCARD` string by hand. It draws
+  over the label, dark on light in every theme, tinted by the box's `color=`; `shape=text` drops
+  the box. A box or text node takes one; not with `icon=` or `count=`. `qr-size=160` makes it
+  larger, `qr-style=dots` rounds the modules, `qr-icon=wifi` puts an icon in the middle. Keep the
+  label short and say what the code does ("Join the Wi-Fi"), because the reader cannot see the
+  text it holds.
+- On a slide or a poster panel, write the code as a block: `qr "draftably.dev"
+text="https://draftably.dev"`, or `wifi=`/`password=`, or `contact=`. It lays out like an image
+  beside the text.
 - Draftably ships Lucide only: it cannot bundle AWS, Google Cloud or Azure logos. For vendor
   logos, install an Iconify set in the folder that holds the `.draft` (or one above it) with
   `pnpm add -D @iconify-json/logos` (or `npm install --save-dev`; run `npm init -y` first if there
