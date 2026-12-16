@@ -3,6 +3,7 @@ import { SiteNav } from '../SiteNav';
 import {
   createEffect,
   createMemo,
+  createResource,
   createSignal,
   For,
   on,
@@ -31,6 +32,9 @@ import {
 import { BLANK, ExamplePicker } from './ExamplePicker';
 import { foreignFormat, importForeign, type Imported } from './foreign';
 import { ImportNotice } from './ImportNotice';
+import { releaseOf, reportsEnabled } from '../../src/lib/report-link';
+import { prepareReport, type ReportOffer } from '../../src/lib/report-handoff';
+import '../report/report.css';
 
 const BASE = import.meta.env.BASE_URL;
 const SPLIT_KEY = 'draftably.play.split';
@@ -114,6 +118,18 @@ async function savePng(svg: string, source: string, name: string) {
 
 export function Playground() {
   const [ready, setReady] = createSignal(false);
+  const [reportsOn] = createResource(() => reportsEnabled(location.origin));
+  const [reportBusy, setReportBusy] = createSignal(false);
+  const [reportOffer, setReportOffer] = createSignal<ReportOffer>();
+  const [reportError, setReportError] = createSignal('');
+  let reportTicket = 0;
+  const closeReport = () => {
+    reportTicket++;
+    setReportBusy(false);
+    setReportOffer(undefined);
+    setReportError('');
+  };
+  onCleanup(closeReport);
   const [exampleId, setExampleId] = createSignal('');
   const [source, setSource] = createSignal('');
   const [drawing, setDrawing] = createSignal<Drawing>({ svg: null, diagnostics: [], items: [] });
@@ -210,9 +226,9 @@ export function Playground() {
     on([source, ready, page], ([text]) => {
       if (!ready()) return;
       clearTimeout(timer);
+      const mine = ++run;
       timer = setTimeout(
         async () => {
-          const mine = ++run;
           const t0 = performance.now();
           const kind = foreignFormat(text);
           if (kind) {
@@ -449,6 +465,37 @@ export function Playground() {
     return '';
   };
 
+  // A report needs the native source that produced the drawing, just as an image export does.
+  const reportBlocked = () => {
+    const blocked = imageBlocked();
+    if (blocked) return blocked.replace('export the image', 'report the diagram');
+    const d = drawing(),
+      requested = page();
+    if (requested && d.pages?.includes(requested) && d.page !== requested) return 'Drawing…';
+    return '';
+  };
+  const report = async () => {
+    if (!reportsOn() || reportBlocked() || reportBusy()) return;
+    const text = source(),
+      { geometry, page: slide } = drawing();
+    const mine = ++reportTicket;
+    setReportBusy(true);
+    try {
+      const offer = await prepareReport(
+        new URL(`${BASE}report`, location.href).href,
+        text,
+        { seen: geometry, slide, by: 'cli' },
+        `site ${releaseOf(__DRAFTABLY_BUILD__)}`,
+      );
+      if (mine === reportTicket) setReportOffer(offer);
+    } catch (error) {
+      if (mine === reportTicket)
+        setReportError(error instanceof Error ? error.message : String(error));
+    } finally {
+      if (mine === reportTicket) setReportBusy(false);
+    }
+  };
+
   const copyLink = async () => {
     await writeHash();
     await navigator.clipboard.writeText(location.href);
@@ -659,12 +706,77 @@ export function Playground() {
               </div>
             </Show>
           </div>
+          <Show when={reportsOn()}>
+            <button
+              type="button"
+              class="tool play-report"
+              aria-label="Report a problem"
+              title={reportBlocked() || 'Report a problem'}
+              disabled={!!reportBlocked() || reportBusy()}
+              onClick={() => void report()}
+            >
+              <svg viewBox="0 0 16 16" aria-hidden="true">
+                <rect x="2" y="3.5" width="12" height="9" rx="1" />
+                <path d="m2 4 6 4 6-4" />
+              </svg>
+              Report a problem
+            </button>
+          </Show>
           <button type="button" class="tool primary" onClick={openInEditor}>
             <span class="long">Open in the editor</span>
             <span class="short">Open</span>
           </button>
         </div>
       </header>
+
+      <Show when={reportBusy() || reportOffer() || reportError()}>
+        <dialog
+          class="report-dialog"
+          aria-labelledby="play-report-title"
+          ref={dialog => queueMicrotask(() => dialog.showModal())}
+          onCancel={closeReport}
+        >
+          <h2 id="play-report-title">
+            {reportOffer()?.title ??
+              (reportBusy() ? 'Hiding your words…' : 'Could not prepare the report')}
+          </h2>
+          <p role={reportError() ? 'alert' : undefined}>
+            {reportOffer()?.message ??
+              (reportError() || 'Nothing is sent while we prepare the copy.')}
+          </p>
+          <div class="report-choices">
+            <button type="button" class="tool" onClick={closeReport}>
+              Cancel
+            </button>
+            <Show when={reportOffer()}>
+              {offer => (
+                <>
+                  <Show when={offer().originalUrl}>
+                    <a
+                      class="tool"
+                      href={offer().originalUrl}
+                      target="_blank"
+                      rel="noopener"
+                      onClick={() => setTimeout(closeReport, 0)}
+                    >
+                      Send the original text
+                    </a>
+                  </Show>
+                  <a
+                    class="tool primary"
+                    href={offer().hiddenUrl}
+                    target="_blank"
+                    rel="noopener"
+                    onClick={() => setTimeout(closeReport, 0)}
+                  >
+                    {offer().confirmLabel}
+                  </a>
+                </>
+              )}
+            </Show>
+          </div>
+        </dialog>
+      </Show>
 
       <div
         class="play-tabs"

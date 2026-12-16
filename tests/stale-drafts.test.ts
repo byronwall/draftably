@@ -421,6 +421,9 @@ it('keeps a file open when its save fails while the next file is asked for', asy
   // A is still open with the edit, and Retry saves it there.
   expect(s.fileSession()?.file).toBe('a.draft');
   expect(s.currentSource()).toContain('"Mine"');
+  // A failed disk save does not make the drawn local source unreportable.
+  expect(s.asOpened()).toBe(false);
+  expect(s.reportBlocked()).toBeNull();
   fail = false;
   s.retrySave();
   await s.settleSave();

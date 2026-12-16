@@ -9,7 +9,8 @@ import { sendReport, stopAnalytics } from '../site/report/report';
 import { STOPWORDS } from '../src/dsl/garble-words';
 import { readReportLink } from '../src/lib/report-link';
 import { hideWords, type Copy } from '../src/lib/report-words';
-import { reportProblem } from '../src/state/report-problem';
+import { askReports, canReport, reportProblem } from '../src/state/report-problem';
+import { prepareReport } from '../src/lib/report-handoff';
 import type { ConfirmRequest } from '../src/state/session';
 import { analytics } from '../vite.config';
 
@@ -32,6 +33,8 @@ const leaked = (text: string) => {
 // One switch gives a hidden copy whose layout changed, which no small file gives on purpose.
 const editor = vi.hoisted(() => ({
   changed: false,
+  source: '',
+  blocked: null as string | null,
   asked: undefined as ConfirmRequest | undefined,
   /** What the editor drew: the CLI's drawing, with `ledger` where an editor-only bug put it. */
   drawn: undefined as unknown,
@@ -46,8 +49,10 @@ vi.mock('../src/dsl/garble', async importActual => {
   };
 });
 vi.mock('../src/state/active-session', () => ({
+  hasActiveSession: () => true,
   activeSession: () => ({
-    currentSource: () => SOURCE,
+    reportBlocked: () => editor.blocked,
+    currentSource: () => editor.source,
     codeFiles: () => undefined,
     doc: { editor: true },
     sceneRects: () => new Map(),
@@ -69,6 +74,11 @@ vi.mock('../src/runtime/geometry', async importActual => {
 });
 
 beforeAll(async () => {
+  editor.source = SOURCE;
+  vi.stubGlobal('fetch', async () => new Response('{"enabled":true}'));
+  askReports();
+  await vi.waitFor(() => expect(canReport()).toBe(true));
+  vi.unstubAllGlobals();
   const { renderSvg } = await import('../src/runtime/render');
   const r = await renderSvg(SOURCE);
   if (!r.ok || !r.value.geometry) throw Error('SOURCE does not draw');
@@ -86,6 +96,8 @@ vi.mock('../src/state/toast', () => ({ toast: () => {}, dismissToast: () => {} }
 
 afterEach(() => {
   editor.changed = false;
+  editor.source = SOURCE;
+  editor.blocked = null;
   editor.asked = undefined;
   vi.unstubAllGlobals();
 });
@@ -109,13 +121,18 @@ async function posted(copy: Copy) {
 /** Press Report a problem, press `button` in its dialog, and read the page it opens. */
 async function handoff(button: 'main' | 'other') {
   const opened: string[] = [];
-  vi.stubGlobal('window', { open: (url: string) => opened.push(url) });
+  const tab = { opener: {}, location: { replace: (url: string) => opened.push(url) } };
+  const open = vi.fn(() => tab);
+  vi.stubGlobal('window', { open });
   await reportProblem();
   // Nothing opens until the sender presses a button.
+  expect(open).not.toHaveBeenCalled();
   expect(opened).toEqual([]);
   if (button === 'main') editor.asked!.onConfirm();
   else editor.asked!.other!.run();
-  await vi.waitFor(() => expect(opened).toHaveLength(1));
+  // The tab must be opened synchronously on the button press.
+  expect(opened).toHaveLength(1);
+  expect(tab.opener).toBeNull();
   const url = new URL(opened[0]);
   expect(url.origin + url.pathname + url.search).toBe('https://site.test/report');
   return (await readReportLink(url.hash))!;
@@ -145,13 +162,77 @@ describe('a report from a browser', () => {
     // The dialog names the layout path, and what this editor draws elsewhere.
     expect(editor.asked!.message).toContain('Checked with the CLI layout.');
     expect(editor.asked!.message).toContain(
-      'draws 1 thing elsewhere than a fresh draw does (ledger)',
+      'places 1 thing elsewhere than a fresh draw does (ledger)',
     );
 
     editor.changed = true;
     const asIs = await handoff('main');
     expect([asIs.layout, leaked(asIs.source)]).toEqual(['changed', []]);
     expect(await handoff('other')).toMatchObject({ source: SOURCE, layout: 'original' });
+  });
+
+  it('does not start a handoff when the source has no matching drawing', async () => {
+    editor.blocked = 'Fix the source error';
+    expect(canReport()).toBe(false);
+    await reportProblem();
+    expect(editor.asked).toBeUndefined();
+  });
+
+  it('captures unsaved source at command time, and retries a blocked popup with that copy', async () => {
+    const snapshot = SOURCE + 'size ledger width=203 height=91\n';
+    editor.source = snapshot;
+    const open = vi.fn(() => null);
+    vi.stubGlobal('window', { open });
+    const preparation = reportProblem();
+    editor.source = SOURCE;
+    await preparation;
+    expect(open).not.toHaveBeenCalled();
+    editor.asked!.onConfirm();
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(editor.asked!.title).toBe('The report tab was blocked');
+    const urls: string[] = [];
+    const tab = { opener: {}, location: { replace: (url: string) => urls.push(url) } };
+    vi.stubGlobal('window', { open: () => tab });
+    editor.asked!.onConfirm();
+    expect(tab.opener).toBeNull();
+    expect(urls).toHaveLength(1);
+    const copy = await readReportLink(new URL(urls[0]).hash);
+    expect(copy!.source).toContain('width=203 height=91');
+    expect(leaked(JSON.stringify(copy))).toEqual([]);
+  });
+
+  it('copies the selected report link only on a separate click when the popup is blocked', async () => {
+    const writeText = vi.fn(async (_url: string) => {});
+    vi.stubGlobal('navigator', { clipboard: { writeText } });
+    vi.stubGlobal('window', { open: () => null });
+    await reportProblem();
+    editor.asked!.onConfirm();
+    expect(writeText).not.toHaveBeenCalled();
+    expect(editor.asked!.other!.label).toBe('Copy report link');
+    await editor.asked!.other!.run();
+    expect(writeText).toHaveBeenCalledTimes(1);
+    const copy = await readReportLink(new URL(writeText.mock.calls[0][0]).hash);
+    expect(leaked(JSON.stringify(copy))).toEqual([]);
+  });
+
+  it('prepares the Playground handoff with hidden IDs, geometry, and site attribution', async () => {
+    const before = SOURCE + 'size ledger width=203 height=91\n';
+    const offer = await prepareReport(
+      'https://site.test/report',
+      before,
+      { seen: editor.drawn as NonNullable<Parameters<typeof hideWords>[1]>['seen'], by: 'cli' },
+      'site 1.0.0',
+    );
+    const copy = await readReportLink(new URL(offer.hiddenUrl).hash);
+    expect(copy!.source).toContain('width=203 height=91');
+    expect(copy!.app).toBe('site 1.0.0');
+    expect(copy!.drawn?.by).toBe('cli');
+    expect(Object.keys(copy!.drawn!.boxes)).toHaveLength(2);
+    expect(leaked(JSON.stringify(copy))).toEqual([]);
+    editor.changed = true;
+    const changed = await prepareReport('https://site.test/report', before, {}, 'site 1.0.0');
+    const original = await readReportLink(new URL(changed.originalUrl!).hash);
+    expect(original).toMatchObject({ source: before, layout: 'original' });
   });
 
   // Google's script reads the whole address, and a handed-over diagram is in the fragment.

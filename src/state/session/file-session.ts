@@ -1175,6 +1175,20 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
 
   // --- Layout tools ------------------------------------------------------------------------------
 
+  /** Reporting needs the current native source and its matching drawing, not a disk revision.
+   * A JSON-only browser diagram has no .draft source to anonymize. */
+  function reportBlocked(): string | null {
+    if (!fileMode() || !liveSource().trim())
+      return 'Open a .draft diagram, or paste your source in the Playground to report it.';
+    if (state.sourceError() || fileDiagnostics().some(d => d.level === 'error'))
+      return 'Fix the source error before reporting the diagram.';
+    if (state.compiling() || sourceDraft() !== null)
+      return 'Wait for the current source to draw before reporting.';
+    if (undrawable || !state.scene() || shownSource !== localSource || shownFile() !== state.info())
+      return 'The current source has no valid drawing yet.';
+    return null;
+  }
+
   /** Why the file cannot take a layout change right now, or null when it can. */
   function fileBlocked(): string | null {
     if (state.sourceError()) return 'Fix the error in the file first.';
@@ -1664,6 +1678,7 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
     sourceBase,
     commitSource,
     fileBlocked,
+    reportBlocked,
     sourceWithRecipe,
     sourceWithShape,
     sourceWithRelease,

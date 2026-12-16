@@ -25,7 +25,7 @@ import {
   startUrl,
   workspace,
 } from './launch';
-import { reportProblem, reportsOn } from './report-problem';
+import { canReport, reportProblem } from './report-problem';
 import { toast } from './toast';
 import {
   filesShown,
@@ -527,7 +527,7 @@ export const commands = {
     hint: 'Send this diagram as badly drawn (a bad layout), with its words hidden.',
     label: 'Report a problem…',
     icon: 'mail',
-    enabled: () => reportsOn() && activeSession().asOpened(),
+    enabled: canReport,
     run: () => reportProblem(),
     duringTimeline: true,
   },

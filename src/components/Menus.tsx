@@ -29,7 +29,7 @@ import { FileTime } from './FilesPanel';
 import { Icon } from './Icon';
 import './menus.css';
 import { exampleUrl, fileUrl, go, workspace } from '../state/launch';
-import { askReports, reportsOn } from '../state/report-problem';
+import { askReports, reportBlocked, reportsOn } from '../state/report-problem';
 import { baseName } from './workspace-files';
 import { useDiagramSession } from './session-context';
 
@@ -548,19 +548,11 @@ function LayoutMenu() {
 
 /** Last in Help: it can arrive after the menu opens without moving another item. */
 function ReportItem() {
-  const s = useDiagramSession();
   onMount(askReports);
   return (
-    <Show when={reportsOn() && s.fileMode()}>
+    <Show when={reportsOn()}>
       <hr />
-      <MenuItem
-        command="report-problem"
-        why={
-          s.asOpened()
-            ? undefined
-            : 'Save your changes first. Reporting is for the diagram as the file holds it.'
-        }
-      />
+      <MenuItem command="report-problem" why={reportBlocked() ?? undefined} />
     </Show>
   );
 }
