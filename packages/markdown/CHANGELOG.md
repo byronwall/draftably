@@ -1,5 +1,23 @@
 # @draftably/markdown
 
+## 0.6.0
+
+### Minor Changes
+
+- 60cc6fc: A viewer of a file with slides or panels has Previous and Next buttons, and takes a `page` attribute or prop. A Markdown `draft` fence takes `page="…"`, and warns when a static image shows only the first of several pages. Italic slide prose no longer replaces the regular face in a viewer.
+
+### Patch Changes
+
+- Updated dependencies [3334af4]
+- Updated dependencies [6569390]
+- Updated dependencies [fc61ae3]
+- Updated dependencies [53469c8]
+- Updated dependencies [f576c75]
+- Updated dependencies [9aaf5ed]
+- Updated dependencies [2c3575f]
+- Updated dependencies [60cc6fc]
+  - @draftably/runtime@0.19.0
+
 ## 0.5.8
 
 ### Patch Changes
