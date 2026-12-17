@@ -140,7 +140,13 @@ export function webLinks(source: string) {
 }
 
 /** The service URL that draws `source` as `format`. */
-export async function imageUrl(source: string, format: 'svg' | 'png', base = SERVICE_URL) {
+export async function imageUrl(
+  source: string,
+  format: 'svg' | 'png',
+  base = SERVICE_URL,
+  /** For a file of slides or panels: the page the URL draws, in place of the first. */
+  page?: string,
+) {
   if (new TextEncoder().encode(source).length > MAX_SOURCE_BYTES)
     throw new SourceError(
       `The source is over ${MAX_SOURCE_BYTES / 1024} KB, so the service refuses it.`,
@@ -150,5 +156,6 @@ export async function imageUrl(source: string, format: 'svg' | 'png', base = SER
     throw new SourceError(
       `The encoded source is ${segment.length} characters, over the ${MAX_SEGMENT} a URL may carry. Use POST /api/v1/render.`,
     );
-  return `${base.replace(/\/$/, '')}/${format}/${segment}`;
+  const query = page ? `?${new URLSearchParams({ page })}` : '';
+  return `${base.replace(/\/$/, '')}/${format}/${segment}${query}`;
 }

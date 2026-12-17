@@ -134,7 +134,7 @@ Commands:
                             state mentions; a group's members move to its container.
   mv <file> <old> <new>     Rename an id everywhere it is used.
                             set, rm and mv rewrite the file through the formatter, then check it.
-  url <file> [--png]        Print an image URL that draws the file on the hosted render
+  url <file[#page]> [--png] Print an image URL that draws the file on the hosted render
        [--base <url>]       service: SVG, or PNG with --png. The URL holds the source.
                             --base points it at another server, such as a local one.
   extract <image>           Print the .draft source embedded in a PNG, SVG or PDF export.
@@ -1005,12 +1005,16 @@ export async function main(argv: string[]): Promise<number> {
       }
       case 'url': {
         const { imageUrl, SERVICE_URL } = await import('../lib/render-url');
-        const source = await read(file);
+        const target = slideTarget(file),
+          source = await read(target.path);
+        if (target.slide && !hasSlides(readSource(source)))
+          throw new UsageError(`${target.path} has no slides; give it without #${target.slide}.`);
         console.log(
           await imageUrl(
             source,
             flag('--png') ? 'png' : 'svg',
             option(rest, '--base') ?? SERVICE_URL,
+            target.slide,
           ),
         );
         return 0;

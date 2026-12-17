@@ -40,5 +40,8 @@ Other clients take a JSON block like this:
 | `image_url`        | Returns a [hosted render URL](#hosted-render-urls) for Markdown or an `<img>` tag. Nothing is drawn yet.                                      | Free                 |
 | `language_guide`   | Returns the language guide, the same text as the agent skill.                                                                                 | Free                 |
 
+For a slide deck, a poster or a document, `render_diagram`, `image_url` and `share_diagram` draw
+the first page. Their `page` argument picks another, such as `why`.
+
 A render that the server drew before comes from the cache and costs nothing. Each account gets
 1,000 free credits a month; credit packs go on sale soon. See [Pricing](https://draftably.dev/pricing).

@@ -11,7 +11,7 @@
  */
 import { encodeSource, MAX_SEGMENT } from '../../../src/lib/render-url';
 import { balance, COST, spend, type Balance } from './credits';
-import { draw, type RuntimeNote } from './draw';
+import { defaultScale, draw, type RuntimeNote } from './draw';
 import { ApiError } from './errors';
 import { freshness, sourceType } from './mermaid';
 import { bump, byteSize, note, span } from './obs';
@@ -164,6 +164,8 @@ export async function embedUrl(origin: string, r: DrawRequest) {
   // The language only when the URL would not detect the same one.
   if (sourceType(r.source).type !== r.opts.type) q.set('type', r.opts.type);
   if (r.opts.scheme !== 'light') q.set('scheme', r.opts.scheme);
-  if (r.format === 'png' && r.opts.scale !== 2) q.set('scale', String(r.opts.scale));
+  if (r.format === 'png' && r.opts.scale !== defaultScale(r.source, r.opts.type))
+    q.set('scale', String(r.opts.scale));
+  if (r.opts.page) q.set('page', r.opts.page);
   return `${origin}/api/${r.format}/${segment}${q.size ? `?${q}` : ''}`;
 }

@@ -26,6 +26,7 @@ export async function handleEdit(
       type: q.get('type'),
       scheme: q.get('scheme'),
       scale: q.get('scale'),
+      page: q.get('page'),
       format: 'svg',
     });
     await limit();

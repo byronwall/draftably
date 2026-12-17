@@ -134,6 +134,7 @@ async function imageResponse(
       type: type ?? q.get('type'),
       scheme: q.get('scheme'),
       scale: q.get('scale'),
+      page: q.get('page'),
     });
     const anonLimit = async () => {
       if (!payer) await addressLimit(req, env);
@@ -182,12 +183,15 @@ Draw a diagram with no install and no account:
 Syntax, a full example and JavaScript: https://draftably.dev/llms.txt
 
 GET /api/svg/{encoded}    SVG drawing of a Draftably diagram
-GET /api/png/{encoded}    PNG drawing, with the source embedded; ?scale=1|2|3|4 (default 2)
+GET /api/png/{encoded}    PNG drawing, with the source embedded; ?scale=1|2|3|4 (default 2,
+                          or 1 for a slide or page)
                           {encoded} = base64url(source), or "pako:" + base64url(zlib(source))
                           as mermaid.ink. With the CLI: draftably url <file.draft>
                           The source is Draftably or Mermaid (flowchart, sequence, gantt,
                           timeline); ?type=mermaid|draftably skips the guess.
                           ?scheme=light|dark
+                          A file of slides or panels draws its first page; ?page=<id>
+                          picks one (why, why@2 for its second build step).
                           Free: 60 new drawings a minute per address. Send an API key
                           (Authorization: Bearer dft_...) to use credits instead.
 
@@ -203,12 +207,13 @@ POST /api/link            The source itself as the body, so nothing is encoded:
                           curl --data-binary @diagram.draft .../api/link. The same
                           answer and options as GET /api/link. Send a JSON body
                           {"code": "..."} with Content-Type: application/json.
-GET /api/d/{id}.png       The short link's drawing; also .svg, ?scheme=, ?scale=.
+GET /api/d/{id}.png       The short link's drawing; also .svg, ?scheme=, ?scale=, ?page=.
 GET /api/d/{id}.draft     The short link's source, as Draftably.
 POST /api/v1/share        {"code": "...", "type"?}  -> {id, png, svg, edit, diagnostics}.
                           No key needed.
 
-POST /api/v1/render       {"code": "...", "format": "svg"|"png", "type"?, "scheme"?, "scale"?}
+POST /api/v1/render       {"code": "...", "format": "svg"|"png", "type"?, "scheme"?, "scale"?,
+                          "page"?}
 POST /api/v1/validate     {"code": "...", "type"?}  -> {valid, type, diagnostics}
 POST /api/v1/convert      {"code": "...", "from": "mermaid"}  -> {draft, warnings}
 GET  /api/v1/balance      -> {grant, bought, resetsAt}
