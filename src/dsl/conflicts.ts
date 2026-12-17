@@ -8,6 +8,7 @@
  * `hintMoves` compares the drawing with the same file compiled without refinements, so `check
  * --hints` can say how far each refinement moved its target.
  */
+import type { DeckLayout } from './slides';
 import { placeNotes } from '../model/note';
 import { covers, segments, segmentInside, shrink } from '../model/geometry';
 import { groupHeaderFor } from '../model/labels';
@@ -376,4 +377,20 @@ export async function hintMoves(source: string, scene: Scene) {
       return m && m.delta > 0 ? [{ id: o.id, ...m }] : [];
     });
   return { rows, pushed };
+}
+
+/**
+ * The drawing checks of every diagram on a deck's pages. A continued slide's diagram is drawn
+ * once, on its first part.
+ */
+export function deckConflicts(laid: DeckLayout, work?: number): Diagnostic[] {
+  const drawn = new Set<string>(),
+    out: Diagnostic[] = [];
+  for (const l of laid.slides)
+    for (const b of l.blocks)
+      if (b.kind === 'diagram' && !drawn.has(b.id)) {
+        drawn.add(b.id);
+        out.push(...sceneConflicts(b.scene, work));
+      }
+  return out;
 }

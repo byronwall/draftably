@@ -1728,9 +1728,15 @@ const note = (end: RouteEnd) => {
  * mode with the rest. `draw` must not await: the limit holds only while it runs.
  */
 export function routeWork<T>(work: number | undefined, draw: () => T, quick = false) {
+  return within(allowanceOf(work), draw, quick);
+}
+
+const allowanceOf = (work: number | undefined): Allowance | null =>
+  work === undefined ? null : { routes: Math.floor((work * 3) / 4), labels: Math.floor(work / 8) };
+
+function within<T>(spend: Allowance | null, draw: () => T, quick: boolean) {
   const outer = [allowance, quickAfter, worst] as const;
-  const routes = work === undefined ? 0 : Math.floor((work * 3) / 4);
-  allowance = work === undefined ? null : { routes, labels: Math.floor(work / 8) };
+  allowance = spend;
   [quickAfter, worst] = [quick, 'full'];
   try {
     const value = draw();
@@ -1741,6 +1747,27 @@ export function routeWork<T>(work: number | undefined, draw: () => T, quick = fa
     note(end);
   }
 }
+
+/**
+ * One `work` limit for drawings made between awaits, such as a deck's slides: each `run` spends
+ * from the same allowance, with quick mode when it runs out, and `end` is the worst so far. Like
+ * `routeWork`, what `run` calls must not await.
+ */
+export function routeScope(work: number | undefined) {
+  const spend = allowanceOf(work);
+  let end: RouteEnd = 'full';
+  return {
+    run<T>(draw: () => T): T {
+      const ran = within(spend, draw, true);
+      if (ROUTE_ENDS.indexOf(ran.end) > ROUTE_ENDS.indexOf(end)) end = ran.end;
+      return ran.value;
+    },
+    get end() {
+      return end;
+    },
+  };
+}
+export type RouteScope = ReturnType<typeof routeScope>;
 
 /**
  * Run `call`, a host's callback, outside any `routeWork` scope (#757). Routing it does spends none

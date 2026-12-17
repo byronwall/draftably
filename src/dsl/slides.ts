@@ -12,6 +12,8 @@
 import { checkSource, compileParsed, layoutFor, type Diagnostic, type Scene } from './compile';
 import { projectScene } from './project';
 import {
+  hasSlides,
+  isSection,
   DslError,
   isIdentifier,
   parseModel,
@@ -54,6 +56,7 @@ import {
 import { unsafeLinks } from '../model/rich-text';
 import { rangeRect } from '../model/ranges';
 import { route } from '../graph-api/route';
+import type { RouteScope } from '../model/routes';
 import type { Diagram, Rect } from '../model/types';
 import { renderSvg } from '../runtime/svg-renderer';
 import { CONTEXT_FADE, withState } from '../model/status';
@@ -138,6 +141,8 @@ export interface DiagramBlock {
   fix?: Fix;
   /** The slide's build or state steps: its key lists a line's color any of them draws. */
   steps?: Step[];
+  /** The host's routing limit, one for the whole deck; unset draws in full. */
+  scope?: RouteScope;
 }
 
 /** A drawing held to one label size, and to one gap scale and root variant when they are set. */
@@ -219,12 +224,7 @@ export interface Deck {
   subtitles?: string[];
 }
 
-/** The words that open a section: `slide`, and `panel`, the same statement on a print page. */
-export const isSection = (command: string) => command === 'slide' || command === 'panel';
-
-/** Whether a source is a deck: it has a `slide` or `panel` line. */
-export const hasSlides = (doc: SourceDoc) =>
-  doc.lines.some(l => l.kind === 'statement' && isSection(l.command));
+export { hasSlides, isSection };
 
 /**
  * Refuse a file the CLI cannot read: a diagram that does not compile, or a deck that does not parse.
@@ -1333,7 +1333,8 @@ function frameOf(scene: Scene, block: DiagramBlock) {
     steps = block.steps ?? [],
     page = stepDoc(doc, block.view, steps),
     prefix = `slide-${block.id.replace(/[^A-Za-z0-9_-]/g, '-')}`,
-    svg = dropCanvas(renderSvg(page, { idPrefix: prefix })),
+    draw = () => renderSvg(page, { idPrefix: prefix }),
+    svg = dropCanvas(block.scope ? block.scope.run(draw) : draw()),
     box = /viewBox="([-\d.]+) ([-\d.]+) ([\d.]+) ([\d.]+)"/.exec(svg)!.slice(1).map(Number),
     keyed = !!page.appearance.legend?.length || !!page.appearance.footnotes?.length,
     bottom = keyed ? 0 : FRAME_PAD;
@@ -2584,6 +2585,8 @@ function placeLinks(slide: Slide, layout: SlideLayout): PlacedLink[] {
       side = cx >= p.x + inkW ? 'right' : cx <= p.x ? 'left' : undefined,
       // The text as drawn, its widest line and a little room, not the whole column it was given.
       text = { id: '__text', x: p.x, y: p.y, width: inkW + layout.type.body * 0.4, height: p.h };
+    // One short arrow, outside a host's routing limit: under it, a lone edge reports unfinished
+    // routing although its full pass ran.
     const routed = route({
       nodes: [text, ...boxes],
       edges: [
