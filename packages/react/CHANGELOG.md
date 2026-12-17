@@ -1,5 +1,29 @@
 # @draftably/react
 
+## 0.19.0
+
+### Minor Changes
+
+- 53469c8: The runtime draws slide decks, posters and documents. `renderSvg` draws one page, the first unless `page` names another, and returns every page's name in `pages`. `validate` checks such a file as `draftably check` does, where before it reported an error. A viewer shows the first page.
+- 60cc6fc: A viewer of a file with slides or panels has Previous and Next buttons, and takes a `page` attribute or prop. A Markdown `draft` fence takes `page="…"`, and warns when a static image shows only the first of several pages. Italic slide prose no longer replaces the regular face in a viewer.
+
+### Patch Changes
+
+- Updated dependencies [3334af4]
+- Updated dependencies [3066584]
+- Updated dependencies [6569390]
+- Updated dependencies [fc61ae3]
+- Updated dependencies [90650ba]
+- Updated dependencies [53469c8]
+- Updated dependencies [f576c75]
+- Updated dependencies [9aaf5ed]
+- Updated dependencies [0b74274]
+- Updated dependencies [2c3575f]
+- Updated dependencies [cb318d3]
+- Updated dependencies [60cc6fc]
+  - @draftably/editor@0.19.0
+  - @draftably/runtime@0.19.0
+
 ## 0.18.0
 
 ### Patch Changes

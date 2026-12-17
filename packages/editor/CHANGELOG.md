@@ -1,5 +1,25 @@
 # @draftably/editor
 
+## 0.19.0
+
+### Minor Changes
+
+- fc61ae3: Draw QR codes: `qr="text"` on a node draws a QR code of the text over its label, dark on light in every theme, and `qr-ecc=L|M|Q|H` sets its error correction.
+- 90650ba: `draftably pptx deck.draft -o deck.pptx`, and **Export PowerPoint** in the Editor's Export menu, save a deck as a PowerPoint file that Keynote and PowerPoint open and edit. Titles, subtitles and text blocks are text boxes with their bullets, bold, italic, links and colors; each diagram, stat, quote, table and image is a picture at twice the page size; `say` lines are the speaker notes.
+- 53469c8: The runtime draws slide decks, posters and documents. `renderSvg` draws one page, the first unless `page` names another, and returns every page's name in `pages`. `validate` checks such a file as `draftably check` does, where before it reported an error. A viewer shows the first page.
+- 9aaf5ed: QR codes for real uses: `qr=href` encodes a node's own link, `qr-wifi=` with `qr-password=` joins a Wi-Fi network, and `qr-contact=` makes a contact card, with no hand-built payloads. `qr-size=` sets the square, `qr-style=dots` rounds the modules, and `qr-icon=` puts an icon in the middle. A node's `color=` tints its code while it keeps 7:1 contrast. Slides and poster panels take a `qr` block that lays out like an image, and the Inspector has a QR code section.
+- 60cc6fc: A viewer of a file with slides or panels has Previous and Next buttons, and takes a `page` attribute or prop. A Markdown `draft` fence takes `page="…"`, and warns when a static image shows only the first of several pages. Italic slide prose no longer replaces the regular face in a viewer.
+
+### Patch Changes
+
+- 3334af4: A compare diagram in a poster or document panel draws as one merged drawing, as the editor shows it, unless the panel fits Before and After side by side at the same label size. A compare line with direction= keeps its panels.
+- 3066584: Mounting and removing the editor no longer leaves two `window` listeners (`resize` and `scroll`) and the editor's session behind each time.
+- 6569390: On a poster or document, a click on a panel's diagram makes it editable in the editor: its boxes select, drag and take Inspector edits, as on a slide. The other panels draw as they print.
+- f576c75: On a poster or document in the editor, a click on the title or subtitle picks the title band: the Inspector edits the deck title and its subtitle lines.
+- 0b74274: Report a problem from the Playground or an edited scratch copy or file without saving first. Reports carry the current drawn source with words hidden by default; confirming opens the prepared report page without waiting for link compression.
+- 2c3575f: A deck's PDF opens on its title slide: each slide prints once, whole, with no contents page and no bookmark sidebar forced open. `draftably pdf` and the Editor's PDF export share new options: `--contents` adds a contents page (it no longer comes with `--title`, which now only names the PDF), `--builds` adds a page per build step (the old default), and `--notes` prints notes pages, each slide above its `say` lines on Letter or A4. A slide's QR code of a web link is a link in the PDF and SVG, and a document's contents and bookmarks name each page by its panels.
+- cb318d3: `draftably url` takes `file.draft#page` for a file of slides or panels, and the hosted service draws it: its image URLs, short links, REST API and MCP tools show the first page, or the one `page` names.
+
 ## 0.18.0
 
 ### Minor Changes
