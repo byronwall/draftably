@@ -20,6 +20,8 @@ export interface DraftDiagramProps extends HostEventProps, ElementAttributes {
   source: string;
   /** A declared emphasis state to show. */
   state?: string | null;
+  /** A file of slides or panels only: the page to show. The reader can turn to others. */
+  page?: string | null;
   /** The accessible name. */
   label?: string;
   /** `'visible'` shows the item list under the drawing; `'hidden'` (default) shows it on focus. */

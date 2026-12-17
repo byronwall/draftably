@@ -69,11 +69,16 @@ Options go in one brace group after `draft`, with quoted values:
 | `src`     | Draws a `.draft` file instead of the fence body. Needs `sources.rootDir`.    |
 | `id`      | A stable name for the image and its anchor.                                  |
 | `state`   | Draws a declared [emphasis state](#emphasis-states).                         |
+| `page`    | The slide or page to draw, for a source with slides or panels.               |
 | `mode`    | `static` (the default) or `interactive`. See [below](#interactive-diagrams). |
 
 An unknown or repeated key fails the build. Theme and layout belong in the `.draft` source. A
 fence inside another code block stays code, because the plugin reads the parsed document and never
 looks inside code.
+
+A fence whose source has `slide` or `panel` lines draws one page, the first unless `page` names
+another, such as `page="why"`. A static image of a source with several pages and no `page` reports
+a `DRAFT_PAGES` warning. An interactive diagram also has buttons that turn the page.
 
 ## Assets and includes
 

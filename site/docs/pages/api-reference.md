@@ -32,6 +32,7 @@ Each framework package re-exports `renderSvg` and `HOST_EVENTS`.
 | `source`         | both            | Attribute and property: the `.draft` text.                                        |
 | `label`          | `draft-diagram` | Attribute and property: the accessible name.                                      |
 | `state`          | `draft-diagram` | Attribute and property: an emphasis state to show.                                |
+| `page`           | `draft-diagram` | Attribute: the slide or page to show, for a source with slides or panels.         |
 | `outline`        | `draft-diagram` | Attribute and property: `visible` or `hidden` (default).                          |
 | `options`        | both            | Property: [viewer options](#viewer-options) or [editor options](#editor-options). |
 | `status`         | both            | Attribute the element sets: `loading`, `ready` or `error`.                        |
@@ -72,19 +73,23 @@ document.querySelector('#diagrams')!.append(diagram);
 
 A new `execution` or `render.fonts` mounts a new viewer. Every other option applies live.
 
+A source with `slide` or `panel` lines shows one page. The toolbar gets `Previous` and `Next`
+buttons, and the arrow keys turn the page while the drawing has focus. A new source keeps the page
+by its name. `update(source, { page })` shows a page from your code.
+
 ## Viewer handle
 
-| Member                                  | Meaning                                                                                                     |
-| --------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| `update(source, opts?)`                 | Draws new source. `opts`: `camera` (`preserve` or `fit`), `state`, `signal`. Resolves to an `UpdateResult`. |
-| `ready`                                 | Resolves after the first drawing or failure, then after each later one.                                     |
-| `geometry()`                            | Where each item is drawn, in world units. See [Find where things are](#find-where-things-are).              |
-| `on(type, listener)`                    | Listens for an event; returns the function that stops it.                                                   |
-| `getCamera()`, `setCamera(camera)`      | Reads or sets `{ centerX, centerY, zoom }`.                                                                 |
-| `fit(ids?, opts?)`, `reveal(id, opts?)` | Moves the camera. See [Steer the camera](#steer-the-camera).                                                |
-| `focusItem(id)`                         | Focuses an item's outline button. `false` when the item does not exist.                                     |
-| `anchor(slots)`                         | Keeps a target for each slot, for content without the element. See [Content on nodes](#content-on-nodes).   |
-| `destroy()`                             | Removes the viewer and its listeners.                                                                       |
+| Member                                  | Meaning                                                                                                             |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `update(source, opts?)`                 | Draws new source. `opts`: `camera` (`preserve` or `fit`), `state`, `page`, `signal`. Resolves to an `UpdateResult`. |
+| `ready`                                 | Resolves after the first drawing or failure, then after each later one.                                             |
+| `geometry()`                            | Where each item is drawn, in world units. See [Find where things are](#find-where-things-are).                      |
+| `on(type, listener)`                    | Listens for an event; returns the function that stops it.                                                           |
+| `getCamera()`, `setCamera(camera)`      | Reads or sets `{ centerX, centerY, zoom }`.                                                                         |
+| `fit(ids?, opts?)`, `reveal(id, opts?)` | Moves the camera. See [Steer the camera](#steer-the-camera).                                                        |
+| `focusItem(id)`                         | Focuses an item's outline button. `false` when the item does not exist.                                             |
+| `anchor(slots)`                         | Keeps a target for each slot, for content without the element. See [Content on nodes](#content-on-nodes).           |
+| `destroy()`                             | Removes the viewer and its listeners.                                                                               |
 
 ## Editor options
 

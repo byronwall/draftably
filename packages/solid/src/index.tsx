@@ -29,6 +29,7 @@ declare module 'solid-js' {
       'draft-diagram': JSX.HTMLAttributes<DraftDiagramElement> & {
         source?: string;
         state?: string;
+        page?: string;
         label?: string;
         outline?: 'visible' | 'hidden';
         'prop:options'?: ViewerOptions;
@@ -43,6 +44,8 @@ export interface DraftDiagramProps extends HostEventProps, ElementAttributes {
   source: string;
   /** A declared emphasis state to show. */
   state?: string | null;
+  /** A file of slides or panels only: the page to show. The reader can turn to others. */
+  page?: string | null;
   /** The accessible name. */
   label?: string;
   /** `'visible'` shows the item list under the drawing; `'hidden'` (default) shows it on focus. */
@@ -64,6 +67,7 @@ export interface DraftDiagramProps extends HostEventProps, ElementAttributes {
 const OWN = [
   'source',
   'state',
+  'page',
   'label',
   'outline',
   'svg',
@@ -84,6 +88,7 @@ export function DraftDiagram(props: DraftDiagramProps) {
       }}
       source={props.source}
       state={props.state ?? undefined}
+      page={props.page ?? undefined}
       label={props.label}
       outline={props.outline}
       class={props.class}

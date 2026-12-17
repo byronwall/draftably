@@ -101,6 +101,7 @@ describe('createFileAssets', () => {
       key: 'draft-0123456789abcdef01234567',
       source: 'diagram "API" version=1',
       state: null,
+      page: null,
       label: 'API',
       policyId: 'docs',
     };

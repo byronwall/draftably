@@ -7,6 +7,7 @@
   let {
     source,
     state: emphasis = null,
+    page = null,
     label,
     outline,
     svg,
@@ -25,7 +26,7 @@
   $effect(() => listenHostEvents(element, rest));
 </script>
 
-<draft-diagram bind:this={element} {...attributes} {source} state={emphasis ?? undefined} {label} {outline} {...(typeof window === 'undefined' ? {} : { options })} class={className} {style}>
+<draft-diagram bind:this={element} {...attributes} {source} state={emphasis ?? undefined} page={page ?? undefined} {label} {outline} {...(typeof window === 'undefined' ? {} : { options })} class={className} {style}>
   {#if svg}<div>{@html svg}</div>{/if}
   {@render children?.()}
 </draft-diagram>
