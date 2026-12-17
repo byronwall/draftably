@@ -79,6 +79,7 @@ export interface DraftViewerInitV1 {
   key: string;
   source: string;
   state: string | null;
+  page: string | null;
   label: string;
   policyId: string;
 }
@@ -156,10 +157,17 @@ function throwIfAborted(signal?: AbortSignal): void {
 
 const cache = new Map<
   string,
-  { svg: string; width: number; height: number; title: string; diagnostics: readonly Diagnostic[] }
+  {
+    svg: string;
+    width: number;
+    height: number;
+    title: string;
+    pages: readonly string[];
+    diagnostics: readonly Diagnostic[];
+  }
 >();
 const cacheMax = 128;
-function policyKey(options: DraftMarkdownOptions, state?: string): string | undefined {
+function policyKey(options: DraftMarkdownOptions, metadata: FenceOptions): string | undefined {
   const render = options.render ?? {};
   if (render.links?.mode === 'safe' && render.links.resolve && !render.links.cacheKey)
     return undefined;
@@ -167,7 +175,8 @@ function policyKey(options: DraftMarkdownOptions, state?: string): string | unde
     includeSource: render.includeSource ?? false,
     links: render.links ?? { mode: 'none' },
     limits: render.limits ?? {},
-    state: state ?? null,
+    state: metadata.state ?? null,
+    page: metadata.page ?? null,
     target: 'image',
     fonts: 'embed',
   });
@@ -260,7 +269,7 @@ export async function prepare(
     Object.assign(error, { noPlaceholder: true });
     throw error;
   }
-  const keyPolicy = policyKey(options, metadata.state);
+  const keyPolicy = policyKey(options, metadata);
   const key =
     keyPolicy === undefined
       ? undefined
@@ -299,6 +308,7 @@ export async function prepare(
         links: options.render?.links ?? { mode: 'none' },
         sourceId,
         state: metadata.state ?? null,
+        page: metadata.page ?? null,
       });
     } catch (error) {
       throw Object.assign(new Error('Draftably renderer failed.'), {
@@ -326,6 +336,7 @@ export async function prepare(
       width: result.value.width,
       height: result.value.height,
       title: result.value.title,
+      pages: result.value.pages,
       diagnostics: result.diagnostics,
     };
     if (key) {
@@ -334,6 +345,16 @@ export async function prepare(
     }
   }
   diagnostics.push(...mapDiagnostics(rendered.diagnostics));
+  // A static image holds one page; an interactive one lets the reader turn to the others.
+  if (rendered.pages.length > 1 && !metadata.page && metadata.mode !== 'interactive')
+    diagnostics.push({
+      ...makeDiagnostic(
+        'DRAFT_PAGES',
+        `This source has ${rendered.pages.length} pages and the image shows the first. Pick one in the fence, such as page="${rendered.pages[1]}".`,
+        location,
+      ),
+      severity: 'warning',
+    });
   throwIfAborted(options.render?.signal);
   const bytes = new TextEncoder().encode(rendered.svg);
   const fileName = `draft-${contentHash(bytes)}.svg`;
@@ -376,12 +397,21 @@ export async function prepare(
     const bridge = options.interactive!;
     if (!/^[A-Za-z0-9._-]{1,64}$/.test(bridge.policyId))
       throw hostFailure(new TypeError('Interactive policyId must be a short ASCII token.'));
-    const viewerKey = `draft-${contentHash(JSON.stringify([actualSource, metadata.state ?? null, metadata.id ?? null, fenceIndex])).slice(0, 24)}`;
+    const viewerKey = `draft-${contentHash(
+      JSON.stringify([
+        actualSource,
+        metadata.state ?? null,
+        metadata.page ?? null,
+        metadata.id ?? null,
+        fenceIndex,
+      ]),
+    ).slice(0, 24)}`;
     const init: DraftViewerInitV1 = {
       version: 1,
       key: viewerKey,
       source: actualSource,
       state: metadata.state ?? null,
+      page: metadata.page ?? null,
       label: alt,
       policyId: bridge.policyId,
     };

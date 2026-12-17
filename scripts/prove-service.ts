@@ -1342,5 +1342,45 @@ assert.equal((await fetch(`${url}?scheme=`)).status, 400);
 console.log(
   'Cache: the second request was a hit. Bad encoding: 400. A bad source names its line and column.',
 );
+
+// A file of slides draws one page, the first unless ?page= names another, and a slide's PNG is at
+// scale 1: at the diagram default of 2 it would pass the pixel limit.
+const deck = `${base}/api/png?code=${encodeURIComponent('slide one "One"\nslide two "Two"\nnode a "A"\n')}`;
+const slidePng = async (query: string) => {
+  const res = await fetch(`${deck}${query}`);
+  assert.equal(res.status, 200, await res.clone().text());
+  return Buffer.from(await res.arrayBuffer());
+};
+const [page1, page2] = [await slidePng(''), await slidePng('&page=two')];
+assert.deepEqual([page1.readUInt32BE(16), page1.readUInt32BE(20)], [1920, 1080]);
+assert.notDeepEqual(page1, page2);
+assert.equal((await fetch(`${deck}&page=three`)).status, 400);
+assert.equal((await fetch(`${deck}&scale=2`)).status, 400);
+// A short link names a page only when the file has it, also once the source is stored.
+for (const [name, status] of [
+  ['two', 200],
+  ['three', 400],
+] as const) {
+  const linked = `${base}/api/link?page=${name}`;
+  const res = await fetch(linked, {
+    method: 'POST',
+    // Its own address: the proof has spent this minute's links from the default one.
+    headers: { 'CF-Connecting-IP': '203.0.113.77' },
+    body: 'slide one "One"\nslide two "Two"\n',
+  });
+  assert.equal(res.status, status, await res.clone().text());
+  // What an accepted link returns draws.
+  if (status === 200) {
+    const { png, svg } = (await (
+      await fetch(`${linked}&format=json`, {
+        method: 'POST',
+        headers: { 'CF-Connecting-IP': '203.0.113.77' },
+        body: 'slide one "One"\nslide two "Two"\n',
+      })
+    ).json()) as { png: string; svg: string };
+    assert.deepEqual([(await fetch(png)).status, (await fetch(svg)).status], [200, 200]);
+  }
+}
+console.log('Pages: a deck draws its first slide, ?page= another, at 1920 × 1080.');
 stop();
 process.exit(tally.failed.length || png.failed.length || mm.failed.length ? 1 : 0);

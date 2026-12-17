@@ -58,7 +58,7 @@ if (
     class DraftDiagram extends HTMLElement implements DraftDiagramElement {
       static runtimeVersion = runtimeVersion;
       static get observedAttributes() {
-        return ['source', 'state', 'label', 'outline'];
+        return ['source', 'state', 'page', 'label', 'outline'];
       }
 
       private _options: ViewerOptions = {};
@@ -179,6 +179,7 @@ if (
             this._schedule();
           }
         } else if (name === 'state') this._update();
+        else if (name === 'page') this._update(this.getAttribute('page'));
         else this._applyLive();
       }
 
@@ -271,7 +272,7 @@ if (
           });
         viewer.on('anchors', ({ anchors }) => this._slotting.setAnchors(anchors));
         viewer.anchor(this._slotting.names() as DraftSlot[]);
-        this._update();
+        this._update(this.getAttribute('page') ?? undefined);
       }
 
       private _mountFailure(error: unknown) {
@@ -282,12 +283,13 @@ if (
         redispatch(this, 'update', result);
       }
 
-      private _update() {
+      /** `page` only when the attribute was set or changed, so a new source keeps a turned page. */
+      private _update(page?: string | null) {
         const viewer = this._viewer;
         if (!viewer || !this.isConnected) return;
         const generation = ++this._generation;
         this._revision++;
-        const complete = viewer.update(this.source, { state: this.getAttribute('state') });
+        const complete = viewer.update(this.source, { state: this.getAttribute('state'), page });
         this._updateComplete = complete.then(result => {
           if (generation !== this._generation || !this.isConnected || viewer !== this._viewer)
             return result;

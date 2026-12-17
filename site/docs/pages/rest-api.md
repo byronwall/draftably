@@ -23,10 +23,14 @@ The body is JSON:
 | Field    | Values                                   | Default  |
 | -------- | ---------------------------------------- | -------- |
 | `code`   | Draftably or Mermaid source, up to 64 KB | required |
-| `format` | `svg`, `png`                             | `svg`    |
+| `format` | `svg`, `png`                             | `png`    |
 | `type`   | `draftably`, `mermaid`                   | guessed  |
 | `scheme` | `light`, `dark`                          | `light`  |
 | `scale`  | `1`, `2`, `3`, `4` (PNG only)            | `2`      |
+| `page`   | a slide or page id                       | first    |
+
+A file of slides or panels draws one page, at PNG scale `1` unless you ask for more. See
+[Hosted render URLs](#hosted-render-urls).
 
 The response is the image. Its headers say more:
 

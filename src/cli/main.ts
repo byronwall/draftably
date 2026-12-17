@@ -15,7 +15,7 @@ import { statusLabel, usedStatuses, withState } from '../model/status';
 import type { Diagram } from '../model/types';
 import { canonicalGeometry, projectScene } from '../dsl/project';
 import { DslError, formatSource, readSource } from '../dsl/syntax';
-import { sceneConflicts } from '../dsl/conflicts';
+import { deckConflicts } from '../dsl/conflicts';
 import { hasSlides, layoutDeck, parseDeck, pickLayout, type SlideLayout } from '../dsl/slides';
 import { viewSummary } from '../dsl/views';
 import { embedSvgSource, isImageName, readImageSource } from '../model/embed';
@@ -134,7 +134,7 @@ Commands:
                             state mentions; a group's members move to its container.
   mv <file> <old> <new>     Rename an id everywhere it is used.
                             set, rm and mv rewrite the file through the formatter, then check it.
-  url <file> [--png]        Print an image URL that draws the file on the hosted render
+  url <file[#page]> [--png] Print an image URL that draws the file on the hosted render
        [--base <url>]       service: SVG, or PNG with --png. The URL holds the source.
                             --base points it at another server, such as a local one.
   extract <image>           Print the .draft source embedded in a PNG, SVG or PDF export.
@@ -521,15 +521,7 @@ async function checkDeck(file: string, source: string, tag: string, quiet: boole
             ? schemeNotes(b.model)
             : []),
       );
-  diagnostics.push(...budgetNotes(deck));
-  // A continued slide's diagram is drawn once, on its first part.
-  const drawn = new Set<string>();
-  for (const l of laid.slides)
-    for (const b of l.blocks)
-      if (b.kind === 'diagram' && !drawn.has(b.id)) {
-        drawn.add(b.id);
-        diagnostics.push(...sceneConflicts(b.scene));
-      }
+  diagnostics.push(...budgetNotes(deck), ...deckConflicts(laid));
   const errors = diagnostics.filter(d => d.level === 'error'),
     warnings = diagnostics.filter(d => d.level === 'warning');
   for (const d of diagnostics) if (!quiet || d.level !== 'info') console.log(tag + describe(d));
@@ -1013,12 +1005,16 @@ export async function main(argv: string[]): Promise<number> {
       }
       case 'url': {
         const { imageUrl, SERVICE_URL } = await import('../lib/render-url');
-        const source = await read(file);
+        const target = slideTarget(file),
+          source = await read(target.path);
+        if (target.slide && !hasSlides(readSource(source)))
+          throw new UsageError(`${target.path} has no slides; give it without #${target.slide}.`);
         console.log(
           await imageUrl(
             source,
             flag('--png') ? 'png' : 'svg',
             option(rest, '--base') ?? SERVICE_URL,
+            target.slide,
           ),
         );
         return 0;

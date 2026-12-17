@@ -46,6 +46,24 @@
   background: var(--dv-bg);
   color: inherit;
 }
+.draft-viewer__pager {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin-right: 0.5rem;
+}
+.draft-viewer__pager[hidden] {
+  display: none;
+}
+/* Fixed figures and width, so turning a page moves no button. */
+.draft-viewer__count {
+  min-width: 4.5em;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.draft-viewer__toolbar button[aria-disabled='true'] {
+  opacity: 0.45;
+}
 .draft-viewer button:focus-visible,
 .draft-viewer__viewport:focus-visible {
   outline: 3px solid var(--dv-focus);

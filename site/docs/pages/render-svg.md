@@ -35,6 +35,7 @@ drawings, which repeat items. The result does not expose the compiled scene.
 | Option          | Effect                                                                                                                                                                  |
 | --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `state`         | Draws a declared [emphasis state](#emphasis-states).                                                                                                                    |
+| `page`          | The slide or page to draw. See [Slides and pages](#slides-and-pages).                                                                                                   |
 | `sourceId`      | Names the source in diagnostics, such as `architecture.draft`.                                                                                                          |
 | `signal`        | Asks to cancel. Compilation runs on the calling thread, so it can finish first.                                                                                         |
 | `title`         | Accessible title text in the SVG.                                                                                                                                       |
@@ -47,6 +48,31 @@ drawings, which repeat items. The result does not expose the compiled scene.
 | `includeSource` | Embeds the `.draft` source in the SVG's metadata.                                                                                                                       |
 | `limits`        | Lower caps on source size, objects, edges, depth and output bytes.                                                                                                      |
 | `colorScheme`   | `'light'` (default) or `'dark'`: the colors of a source in the default theme. `'auto'` writes both as `light-dark()` colors, for a page whose `color-scheme` picks one. |
+
+## Slides and pages
+
+A source with `slide` or `panel` lines is a slide deck, a poster or a document.
+`renderSvg` draws one page of it:
+
+```ts
+import { renderSvg } from '@draftably/runtime';
+
+const source = 'slide one "One"\nslide two "Two"\nnode a "A"\n';
+const second = await renderSvg(source, { page: 'two' });
+if (second.ok) console.log(second.value.page, second.value.pages);
+```
+
+`page` is a slide or panel id. `why@2` is the second build step of `why`, and `why~2` the second
+part of a continued slide. Without `page`, the first page is drawn. `pages` lists every page's name,
+so a script can draw them all. An unknown name returns `DRAFT_PAGE_UNKNOWN`.
+
+A page has no `items` or `geometry`, and takes no `state`. It draws the colors its source names, so
+`colorScheme` does not change it. A file that `src=` names is not read: the page draws a
+placeholder and reports a warning.
+
+`limits` hold each slide's diagram as they hold a diagram file, and `maxRouteWork` is one limit for
+the whole file. On a page, `links.resolve` gets an empty `itemId`, and a box keeps its `↗` mark
+when the policy refuses its link.
 
 ## Validate
 

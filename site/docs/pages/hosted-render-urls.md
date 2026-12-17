@@ -8,6 +8,8 @@ draftably url architecture.draft
 draftably url architecture.draft --png
 ```
 
+For a slide deck, a poster or a document, name the page: `draftably url talk.draft#why`.
+
 The CLI prints a URL like `https://draftably.dev/api/svg/pako:eJw1zE0K…`. Put it anywhere an image
 goes:
 
@@ -58,6 +60,12 @@ which one it is.
 | `?type=`   | `draftably`, `mermaid`        | guessed |
 | `?scheme=` | `light`, `dark`               | `light` |
 | `?scale=`  | `1`, `2`, `3`, `4` (PNG only) | `2`     |
+| `?page=`   | a slide or page id            | first   |
+
+A file with `slide` or `panel` lines draws one page. `?page=why@2` is the second build step of
+`why`. An unknown name returns an error that lists the slides. A page's PNG is at scale `1` unless
+you ask for more, it draws the colors its source names (`?scheme=` does not change it), and a file
+that `src=` names is not read.
 
 A bad source or option comes back as an image that shows the error, so a broken diagram is visible
 where it is used.

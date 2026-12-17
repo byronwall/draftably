@@ -41,7 +41,7 @@ export function parseInitJson(
     throw new Error('Initialization data has an invalid shape.');
   const data = value as Record<string, unknown>;
   const keys = Object.keys(data).sort();
-  if (keys.join(',') !== 'key,label,policyId,source,state,version')
+  if (keys.join(',') !== 'key,label,page,policyId,source,state,version')
     throw new Error('Initialization data has unknown or missing fields.');
   if (data.version !== 1 || data.key !== expectedKey || !/^draft-[0-9a-f]{24}$/.test(expectedKey))
     throw new Error('Initialization identity is invalid.');
@@ -56,5 +56,7 @@ export function parseInitJson(
     throw new Error('Diagram label is invalid.');
   if (data.state !== null && typeof data.state !== 'string')
     throw new Error('Diagram state is invalid.');
+  if (data.page !== null && typeof data.page !== 'string')
+    throw new Error('Diagram page is invalid.');
   return data as unknown as DraftViewerInitV1;
 }

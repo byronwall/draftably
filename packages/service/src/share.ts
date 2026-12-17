@@ -11,7 +11,7 @@
  */
 import { decodeSource, MAX_SEGMENT, SourceError } from '../../../src/lib/render-url';
 import { ApiError, checkDiagram, errorJson, requireKey, type ApiEnv, type Diagnostic } from './api';
-import { drawSvg, maxPngScale, type DrawOptions, type RuntimeNote } from './draw';
+import { defaultScale, drawSvg, maxPngScale, type RuntimeNote } from './draw';
 import { freshness, toDraft } from './mermaid';
 import { MAX_BODY, readBody, readFields, readRequest, refusal, type DrawRequest } from './request';
 
@@ -123,7 +123,12 @@ export async function createShare(
   const draw = async () => {
     const { draft } = await toDraft(source, kind);
     const rendered: RuntimeNote[] = [];
-    const svg = await drawSvg(draft, { type: kind, scheme: 'light', scale: 1 }, rendered);
+    // A named page is drawn, so the links never name one the file does not have.
+    const svg = await drawSvg(
+      draft,
+      { type: kind, scheme: 'light', scale: 1, page: opts.page },
+      rendered,
+    );
     // A drawing whose routing ran out would run out again in the checks: they skip the drawing
     // checks, and the drawing's own warning says why.
     const partial = rendered.some(n => n.code === 'DRAFT_ROUTE_UNFINISHED');
@@ -133,7 +138,7 @@ export async function createShare(
     return { pngScale: await maxPngScale(svg, draft), notes };
   };
   const found = await find();
-  if (found?.notes != null && found.notes_day === today)
+  if (found?.notes != null && found.notes_day === today && !opts.page)
     return { id, pngScale: found.png_scale, notes: JSON.parse(found.notes) };
   await limit();
   if (found) {
@@ -214,11 +219,13 @@ export function codeHint(error: unknown, url: URL) {
 }
 
 /** The short URLs for share `id`, with the drawing options that differ from the defaults. */
-export function links(origin: string, { id, pngScale }: Share, opts: DrawOptions) {
+export function links(origin: string, { id, pngScale }: Share, r: DrawRequest) {
+  const { opts } = r;
   const q = new URLSearchParams();
   if (opts.scheme !== 'light') q.set('scheme', opts.scheme);
+  if (opts.page) q.set('page', opts.page);
   const svgQ = q.size ? `?${q}` : '';
-  if (opts.scale !== 2) q.set('scale', String(opts.scale));
+  if (opts.scale !== defaultScale(r.source, opts.type)) q.set('scale', String(opts.scale));
   const pngQ = q.size ? `?${q}` : '';
   // A PNG over the pixel limit at this scale would only draw an error, so none is offered.
   const fits = opts.scale <= pngScale;
@@ -245,7 +252,7 @@ const plain = (body: string, status = 200) =>
  * that covers the drawing), so the caller can fix them before sharing.
  */
 function answer(origin: string, share: Share, r: DrawRequest, json: boolean) {
-  const l = links(origin, share, r.opts);
+  const l = links(origin, share, r);
   const { notes } = share;
   if (json)
     return Response.json(
@@ -312,6 +319,7 @@ export async function handleShare(req: Request, env: ShareEnv, ctx: ExecutionCon
         type: q.get('type'),
         scheme: q.get('scheme'),
         scale: q.get('scale'),
+        page: q.get('page'),
         format: 'svg',
       });
       const share = await createShare(req, env, r, who?.account ?? null);
@@ -330,6 +338,7 @@ export async function handleShare(req: Request, env: ShareEnv, ctx: ExecutionCon
         type: q.get('type'),
         scheme: q.get('scheme'),
         scale: q.get('scale'),
+        page: q.get('page'),
         format: 'svg',
       });
       const share = await createShare(req, env, r, who?.account ?? null);

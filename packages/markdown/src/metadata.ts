@@ -5,6 +5,8 @@ export interface FenceOptions {
   src?: string;
   mode?: string;
   state?: string;
+  /** A source with slides or panels: the page to draw. */
+  page?: string;
 }
 
 function isControl(character: string): boolean {
@@ -51,7 +53,7 @@ export function parseFenceOptions(info: string): FenceOptions {
       }
     }
     if (!closed) throw new Error(`Unclosed value for ${key}.`);
-    if (!['id', 'alt', 'caption', 'src', 'mode', 'state'].includes(key))
+    if (!['id', 'alt', 'caption', 'src', 'mode', 'state', 'page'].includes(key))
       throw new Error(`Unknown draft option "${key}".`);
     if (Object.hasOwn(result, key)) throw new Error(`Duplicate draft option "${key}".`);
     result[key] = value;

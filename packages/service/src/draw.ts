@@ -43,6 +43,8 @@ export interface DrawOptions {
   scheme: 'light' | 'dark';
   /** PNG only: pixels per SVG unit. */
   scale: number;
+  /** A file of slides or panels only: the page to draw; the first when not given. */
+  page?: string | null;
 }
 
 /**
@@ -71,8 +73,15 @@ export function drawOptions(get: (key: string) => string | null | undefined): Dr
   const type = get('type') || null;
   if (type && type !== 'draftably' && type !== 'mermaid')
     throw new SourceError('type must be draftably or mermaid.');
-  return { type, scheme, scale };
+  return { type, scheme, scale, page: get('page') || null };
 }
+
+/**
+ * The scale when a caller names none: 2 for a diagram, and 1 for a slide or page, which is
+ * already large. The CLI's `inspect --png` uses the same two.
+ */
+export const defaultScale = (source: string, type?: string | null) =>
+  type !== 'mermaid' && isDeck(source) ? 1 : 2;
 
 /** Draw `source` as SVG, or throw a SourceError with the first diagnostic. */
 /** A diagnostic as the runtime gives it. */
@@ -100,6 +109,7 @@ export function drawWithGeometry(source: string, opts: DrawOptions, notes?: Runt
   return span('render.svg', { source_bytes: byteSize(source), scheme: opts.scheme }, async s => {
     const result = await renderSvg(source, {
       colorScheme: opts.scheme,
+      page: opts.page,
       links: webLinks(source),
       limits: { maxSourceBytes: MAX_SOURCE_BYTES, maxRouteWork: ROUTE_WORK },
     });
@@ -168,8 +178,17 @@ function checkPixels(svg: string, scale: number) {
     );
 }
 
-/** `svg` as a PNG at `scale`, with `source` in it when given; refused above MAX_PIXELS. */
-async function png(svg: string, scale: number, source?: string) {
+/** The largest scale whose PNG of `svg` fits MAX_PIXELS. */
+function fitScale(svg: string) {
+  const { w, h } = svgSize(svg);
+  return Math.floor(Math.sqrt(MAX_PIXELS / (w * h)) * 100) / 100;
+}
+
+/**
+ * `svg` as a PNG at `scale`, with `source` in it when given; refused above MAX_PIXELS. `strip`
+ * also writes the source into a band of pixels below the drawing.
+ */
+async function png(svg: string, scale: number, source?: string, strip = true) {
   // Check the size before the strip too: building the strip for a huge drawing costs memory.
   await span('png.pixels', { scale }, () => checkPixels(svg, scale));
   const step: Step = (name, fn) =>
@@ -181,7 +200,7 @@ async function png(svg: string, scale: number, source?: string) {
       else if (typeof out === 'string') checkPixels(out, scale);
       return out;
     });
-  return drawPng(engine, svg, { scale, source, step });
+  return drawPng(engine, svg, { scale, source, strip, step });
 }
 
 /**
@@ -198,7 +217,11 @@ export async function draw(
   const { draft } = await toDraft(source, opts.type);
   const svg = await drawSvg(draft, opts, notes);
   if (format === 'svg') return svg;
-  return png(svg, opts.scale, formatSource(draft));
+  if (!isDeck(draft)) return png(svg, opts.scale, formatSource(draft));
+  // A page keeps its source in the PNG's metadata only, as the CLI writes a slide. A large
+  // poster is past the limit even at its own size, so scale 1 is reduced to fit.
+  const scale = opts.scale === 1 ? Math.min(1, fitScale(svg)) : opts.scale;
+  return png(svg, scale, formatSource(draft), false);
 }
 
 /**
@@ -241,8 +264,7 @@ export async function drawMarked(
   // A function, so `$&` in a mark's text is not read as a replacement pattern.
   const svg = growSvg(drawn, marks).replace(/<\/svg>\s*$/, () => `${overlay(geometry)}</svg>`);
   if (format === 'svg') return svg;
-  const { w, h } = svgSize(svg);
-  return png(svg, Math.min(2, Math.floor(Math.sqrt(MAX_PIXELS / (w * h)) * 100) / 100));
+  return png(svg, Math.min(2, fitScale(svg)));
 }
 
 /**
@@ -250,14 +272,17 @@ export async function drawMarked(
  * measures it: before and after the source strip. 0 when no scale fits.
  */
 export async function maxPngScale(svg: string, draft: string) {
-  const kept = formatSource(draft);
+  const kept = formatSource(draft),
+    pages = isDeck(draft);
   for (const scale of [4, 3, 2, 1]) {
     const { w, h } = svgSize(svg);
     if (w * h * scale * scale > MAX_PIXELS) continue;
+    if (pages) return scale;
     const full = svgSize(await withSourceStrip(svg, kept, scale));
     if (full.w * full.h * scale * scale <= MAX_PIXELS) return scale;
   }
-  return 0;
+  // A page always draws at scale 1, reduced to fit when it must be.
+  return pages ? 1 : 0;
 }
 
 const esc = (s: string) =>
