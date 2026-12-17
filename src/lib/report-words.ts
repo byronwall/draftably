@@ -66,22 +66,28 @@ export const slideIn = (target: string, g: Pick<Garbled, 'mapId'>) => {
 
 /**
  * `source` with its words hidden, and the sender's drawing under the hidden ids. `seen` is the
- * sender's own drawing when they saw it somewhere other than the CLI layout (the editor); without
- * it the CLI layout draws `source`. When hiding changed the layout, `original` is the sender's own
+ * sender's own drawing (from the editor or the Playground); without it the CLI layout draws
+ * `source`. The Playground uses the CLI layout but can pass the exact geometry on screen. When hiding changed the layout, `original` is the sender's own
  * text, to offer in its place. `elsewhere` lists the ids `seen` puts somewhere other than the CLI
  * layout does, in the sender's own names. Throws when `source` does not compile.
  */
 export async function hideWords(
   source: string,
-  opts: { keepIds?: boolean; seen?: DrawnGeometry; slide?: string; images?: ImageFiles } = {},
+  opts: {
+    keepIds?: boolean;
+    seen?: DrawnGeometry;
+    by?: Drawn['by'];
+    slide?: string;
+    images?: ImageFiles;
+  } = {},
 ): Promise<{ hidden: Copy; original?: Copy; elsewhere: string[]; garbled: Garbled }> {
   // A deck's own pictures draw on the sender's side of the layout check; the copy has none.
   const g = await garble(source, { keepIds: opts.keepIds, images: opts.images });
   const cli = await geometryOf(source),
     seen = opts.seen ?? cli,
-    by = opts.seen ? 'editor' : 'cli',
+    by = opts.by ?? (opts.seen ? 'editor' : 'cli'),
     own = (geo: DrawnGeometry, b: Drawn['by']) => drawnOf(geo, b, id => id);
-  const mine = opts.seen && own(opts.seen, 'editor'),
+  const mine = opts.seen && own(opts.seen, by),
     fresh = cli && own(cli, 'cli'),
     elsewhere = mine && fresh ? drawnDiff(mine, fresh) : [];
   const drawn = (seen && sentDrawing(seen, by, g)) ?? undefined,

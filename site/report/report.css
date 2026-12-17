@@ -352,6 +352,10 @@
   gap: 8px;
 }
 
+.report-choices a.tool {
+  text-decoration: none;
+}
+
 .report-choices .tool.quiet {
   margin: 0 auto 0 0;
 }

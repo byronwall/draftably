@@ -25,11 +25,14 @@ is off by default, because an id such as `acme_payroll` can be as private as a l
 
 The report page shows the diagram and its source before you send. That is exactly what we receive.
 
-## Three ways to send
+## Ways to send
 
 **From the editor.** Choose **Help**, then **Report a problem**. The dialog says how the check was
-done, and whether this editor draws something in another place than a fresh draw does. Save your
-changes first: a report is for the diagram as the file holds it.
+done, and whether this editor draws something in another place than a fresh draw does. The report
+uses the current drawn source, including unsaved edits to a file or scratch copy. No save is needed.
+
+**From the Playground.** Paste or edit your source, then choose **Report a problem** once the diagram
+has drawn. Review the hidden copy on the report page before sending it.
 
 **From the report page.** Drop or paste a draftably PNG, SVG or `.draft` file on
 [draftably.dev/report](https://draftably.dev/report). A screenshot does not work, because it does
@@ -103,7 +106,7 @@ The maintainer reads it next to a fresh draw, groups it with reports that fail t
 opens a GitHub issue with their own small example. Your report's source is never copied into the
 issue. See [Privacy](https://draftably.dev/privacy).
 
-The CLI and the editor put the diagram after the `#` of the page's address, which your browser
+The CLI, Playground and editor put the diagram after the `#` of the page's address, which your browser
 never sends to a server. The report page loads no analytics.
 
-Reports can be turned off. Then the editor does not show the entry, and the page and the CLI say so.
+Reports can be turned off. Then the editor and Playground do not show the entry, and the page and the CLI say so.

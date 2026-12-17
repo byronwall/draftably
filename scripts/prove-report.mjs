@@ -14,7 +14,7 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { chromium } from 'playwright-core';
-import { encodeSource } from '../src/lib/source-hash.ts';
+import { decodeSource, encodeSource } from '../src/lib/source-hash.ts';
 import { startService } from './lib/local-service.ts';
 import { createProof, sleep } from './lib/proof.mjs';
 import { serveSite } from './lib/site-server.mjs';
@@ -642,24 +642,124 @@ try {
   check('the editor hands over only garbled text', !leaked(handed).length, handed);
   await tab.close();
 
-  await editor.fill('.title-input', 'Edited title');
+  await editor.fill('.title-input', 'Edited title — 12345678');
   await editor.keyboard.press('Enter');
   await sleep(800);
   await help.click();
   await entry.waitFor();
-  check('the entry is grey after an edit', await entry.isDisabled());
-  await entry.hover({ force: true });
-  const why = 'Save your changes first. Reporting is for the diagram as the file holds it.';
-  check('its tooltip says why', await seen(editor.locator('.tip'), why));
-  const cut = await editor.locator('.tip').evaluate(n => n.scrollWidth - n.clientWidth);
-  check('and shows the whole sentence', cut <= 0, `${cut}px cut`);
-  await shot(editor, 'editor-report-grey.png');
-  await editor.keyboard.press('Escape');
+  check('the entry is enabled after an unsaved scratch edit', await entry.isEnabled());
+  const postCount = posts.length;
+  await entry.click();
+  const editedGo = editor.getByRole('button', { name: /Open report page|Send as is/ });
+  await editedGo.waitFor();
+  // Simulate the browser's popup blocker; the same chosen copy can still be opened.
+  await editor.evaluate(() => {
+    window.originalOpen = window.open;
+    window.open = () => null;
+  });
+  await editedGo.click();
+  await editor.getByText('The report tab was blocked').waitFor();
+  check(
+    'the editor offers a copyable link when a popup is blocked',
+    await editor.getByRole('button', { name: 'Copy report link' }).isVisible(),
+  );
+  await editor.evaluate(() => (window.open = window.originalOpen));
+  const [edited] = await Promise.all([
+    editor.context().waitForEvent('page'),
+    editor.getByRole('button', { name: 'Try again' }).click(),
+  ]);
+  await drawn(edited);
+  const editedSource = await edited.locator('.report-source').textContent();
+  check(
+    'the report contains the edited (hidden) title, not the original',
+    /— \d{8}/.test(editedSource),
+    editedSource,
+  );
+  check('the edited copy still hides private words', !leaked(editedSource).length);
+  check('opening a report does not submit it', posts.length === postCount);
+  await edited.close();
   await editor.keyboard.press('ControlOrMeta+z');
   await sleep(500);
   await help.click();
-  check('it stays grey after Undo', await entry.isDisabled());
+  check('the entry remains enabled after Undo', await entry.isEnabled());
   await editor.context().close();
+
+  // --- Playground: paste a new source, report its current drawn geometry, and cancel safely ------
+  const play = await open(`${site}play`);
+  await play.locator('.cm-content').waitFor();
+  const playEntry = play.getByRole('button', { name: 'Report a problem' });
+  await playEntry.waitFor();
+  const replacePlaySource = async text => {
+    await play.locator('.cm-content').click();
+    await play.keyboard.press('ControlOrMeta+a');
+    await play.keyboard.insertText(text);
+  };
+  await replacePlaySource(
+    SOURCE + 'node payroll "Payroll export"\nsize payroll width=203 height=91\n',
+  );
+  await play.locator('.diagram-stage [data-id="payroll"]').first().waitFor();
+  await playEntry.click();
+  const playGo = play.getByRole('link', { name: /Open report page|Send as is/ });
+  await playGo.waitFor();
+  check(
+    'Playground requires confirmation before opening a report',
+    play.context().pages().length === 1,
+  );
+  await play.getByRole('button', { name: 'Cancel' }).click();
+  check(
+    'cancel leaves the Playground without opening a report',
+    play.context().pages().length === 1,
+  );
+  await playEntry.click();
+  await playGo.waitFor();
+  const [playReport] = await Promise.all([play.context().waitForEvent('page'), playGo.click()]);
+  await drawn(playReport);
+  const playSource = await playReport.locator('.report-source').textContent();
+  const hash = new URL(playReport.url()).hash;
+  const payload = JSON.parse(await decodeSource(`s=${/&d=([\w-]+)/.exec(hash)[1]}`));
+  check(
+    'Playground reports the new pasted source, not the initial example',
+    playSource.includes('width=203 height=91'),
+  );
+  check(
+    'Playground hands over the drawn geometry under hidden IDs',
+    Object.values(payload.drawn.boxes).some(b => b[2] === 203 && b[3] === 91),
+  );
+  check(
+    'Playground hides source and drawing IDs',
+    !leaked(JSON.stringify(payload)).length &&
+      !leaked(playSource).length &&
+      !/payroll/i.test(playSource + JSON.stringify(payload)),
+  );
+  check('Playground labels the report with the site build', payload.app.startsWith('site '));
+  check('Playground uses the CLI drawing path', payload.drawn.by === 'cli');
+  check('neither opening nor cancelling posted a report', posts.length === postCount);
+  await playReport.close();
+  await replacePlaySource('node a "First"\nedge fail a -> missing\n');
+  await play.locator('.play-status.is-error').waitFor();
+  check(
+    'Playground cannot report a stale drawing while source is invalid',
+    await playEntry.isDisabled(),
+  );
+  // The report carries the page that was selected, under the hidden deck's own page name.
+  await replacePlaySource(
+    'deck "Private review"\npage 16:9\nslide early "First topic"\nslide later "Second topic"\n',
+  );
+  const pageSelect = play.getByRole('combobox', { name: 'Page' });
+  await pageSelect.selectOption('later');
+  await playEntry.click();
+  await playGo.waitFor();
+  const [slideReport] = await Promise.all([play.context().waitForEvent('page'), playGo.click()]);
+  await drawn(slideReport);
+  const slideHash = new URL(slideReport.url()).hash;
+  const slideData = JSON.parse(await decodeSource(`s=${/&d=([\w-]+)/.exec(slideHash)[1]}`));
+  const slides = [...(await decodeSource(slideHash)).matchAll(/^slide (\S+)/gm)].map(m => m[1]);
+  check(
+    'Playground reports the selected deck page under its hidden name',
+    slideData.slide === slides[1],
+    slideData.slide,
+  );
+  await play.context().close();
 
   // --- A sender's drawing that differs from a fresh draw -----------------------------------------
   // draftably#833 once made the editor draw a node elsewhere than the CLI layout. It is fixed, so a
@@ -728,6 +828,14 @@ try {
     !(await quiet.locator('.popover .menu-item:has-text("Report a problem")').count()),
   );
   await quiet.context().close();
+
+  const quietPlay = await open(`${site}play`, undefined, off);
+  await quietPlay.locator('.diagram-stage > svg').waitFor();
+  check(
+    'Playground has no report entry when reports are off',
+    !(await quietPlay.getByRole('button', { name: 'Report a problem' }).count()),
+  );
+  await quietPlay.context().close();
 
   // --- A phone -------------------------------------------------------------------------------------
   const phone = await open(link, { width: 390, height: 844 });
