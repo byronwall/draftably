@@ -1107,7 +1107,12 @@ export function pasteFragment(doc: Diagram, part: ClipboardFragment) {
         throw Error(
           'Copy the resource and its occupants with this queue to keep the different marks.',
         );
-      next.units = first ? { ...first, ...n.chart!.style } : (n.chart?.style ?? n.units);
+      // The queue owns its grid. Only the symbol and ink come from the waiting items.
+      next.units = n.chart?.style ?? n.units;
+      if (first && next.units) {
+        const { icon, shape, color, shade } = first;
+        next.units = { icon, shape, color, shade, ...next.units };
+      }
     }
     candidate.graph.nodes.push(next);
     selected.push(next.id);

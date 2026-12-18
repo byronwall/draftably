@@ -138,6 +138,42 @@ show queue`);
   expect(s.doc.graph.nodes.find(n => n.id === 'queue')?.chart?.count).toBe(2);
 });
 
+it('duplicates the visible queue only when its file can accept the copy', async () => {
+  const { createDiagramSession } = await import('../src/state/session');
+  const { toastMessage } = await import('../src/state/toast');
+  const s = createDiagramSession();
+  const source = `node seats "Seats" count=2
+node guests "Guests" on=seats count=4
+units guests icon=user size=32 color=blue
+node q "Waiting" overflow-of=seats
+units q columns=4`;
+  await s.openExampleSession('queue', 'Queue', source);
+  await settle(s);
+  const invalid = source.replace('columns=4', 'columns=0');
+  await s.receiveSource(invalid);
+  await settle(s);
+  expect(s.sourceError()).toBeTruthy();
+  s.setSelection(['q']);
+  s.duplicateSelection();
+  await settle(s);
+  expect(s.currentSource()).toBe(invalid);
+  expect(s.doc.graph.nodes).toHaveLength(3);
+  expect(s.selectedIds()).toEqual(['q']);
+  expect(toastMessage()?.text).not.toBe('Duplicated selection');
+  await s.receiveSource(source);
+  await settle(s);
+  s.setSelection(['q']);
+  s.duplicateSelection();
+  await settle(s);
+  const queues = s.doc.graph.nodes.filter(n => n.title === 'Waiting');
+  expect(queues).toHaveLength(2);
+  const copy = queues.find(n => n.id !== 'q')!;
+  expect(copy.chart?.count).toBe(2);
+  expect(copy.units?.icon).toBe('user');
+  expect(copy.units?.size).toBe(queues.find(n => n.id === 'q')?.units?.size);
+  expect(copy.units?.columns).toBe(4);
+});
+
 const RUN = !!process.env.EDIT_MATRIX;
 const dir = path.join(__dirname, '../examples');
 const examples = readdirSync(dir)

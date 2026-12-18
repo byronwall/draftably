@@ -1067,9 +1067,9 @@ export function createActions(
     // must not remove the previous selection.
     if (s.fileCompiling()) s.clearSelection();
     s.whenDrawn(() => {
+      const blocked = s.fileMode() && s.fileBlocked();
+      if (blocked) return toast(blocked);
       if (part.timelineRow && s.fileMode()) {
-        const blocked = s.fileBlocked();
-        if (blocked) return toast(blocked);
         try {
           const { id, source } = pasteTimelineRow(s.editSource(), part.timelineRow);
           const message = label === 'Duplicate selection' ? 'Duplicated selection' : 'Pasted row';
