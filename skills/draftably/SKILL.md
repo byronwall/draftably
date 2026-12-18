@@ -641,6 +641,10 @@ Add `units jobs columns=5 size=18 gap=6 shape=circle color=blue` to draw a node'
 Use `on=places` for occupants and `overflow-of=places` for the waiting population.
 Keep the host and occupants in one group. Each enabled place has an outline.
 Declare occupants in priority order. Moving a box leaves that priority unchanged.
+Use one combined queue, or name each waiting population
+with `overflow-of=occupant`. Omit counts on queues and on `free-of=places` for unused capacity.
+Use `extent=12 caption=ratio` for a common scale. Only use an icon on items.
+See `examples/units-checkout.draft` and `examples/units-seats.draft`.
 `extent=` reserves space. A dash means `was-count=` exceeded the current count.
 
 ## Guidance

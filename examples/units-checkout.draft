@@ -1,0 +1,28 @@
+diagram "What happens when 30 orders arrive?"
+# Compare 30 orders before a pool change, during the incident and after a proposed revert.
+subtitle "Squares are connections. Dots are orders. Dashes show lost capacity."
+group before "Before PR #212"
+node beforeSlots "connections" in=before count=50
+units beforeSlots color=teal columns=10 extent=50 size=18 gap=6
+node beforeWork "orders started" in=before count=30 on=beforeSlots
+units beforeWork color=blue
+node beforeQueue "waiting" in=before overflow-of=beforeWork
+units beforeQueue color=orange extent=30 size=12 gap=10 columns=10
+layout before cells columns=1
+group after "After PR #212"
+~node afterSlots "connections" in=after count=10 was-count=50
+units afterSlots color=teal columns=10 extent=50 size=18 gap=6
+node afterWork "orders started" in=after count=30 on=afterSlots
+units afterWork color=blue
+node afterQueue "waiting" in=after overflow-of=afterWork
+units afterQueue color=orange extent=30 size=12 gap=10 columns=10
+layout after cells columns=1
+group revert "Proposed revert"
+node revertSlots "connections" in=revert count=50
+units revertSlots color=teal columns=10 extent=50 size=18 gap=6
+node revertWork "orders started" in=revert count=30 on=revertSlots
+units revertWork color=blue
+node revertQueue "waiting" in=revert overflow-of=revertWork
+units revertQueue color=orange extent=30 size=12 gap=10 columns=10
+layout revert cells columns=1
+layout root row gap=20
