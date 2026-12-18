@@ -1,4 +1,5 @@
 diagram "Why did checkout fail?"
+# Show how a connection shortage can cause a checkout timeout.
 subtitle "Each dash marks a connection lost in PR #212."
 group pool "After PR #212"
 ~node db "connections" count=10 was-count=50 in=pool

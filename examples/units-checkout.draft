@@ -1,4 +1,5 @@
 diagram "What happens when 30 orders arrive?"
+# Compare 30 orders before a pool change, during the incident and after a proposed revert.
 subtitle "Squares are connections. Dots are orders. Dashes show lost capacity."
 group before "Before PR #212"
 node beforeSlots "connections" in=before count=50

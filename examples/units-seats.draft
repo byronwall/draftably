@@ -1,4 +1,5 @@
 diagram "Can the next train carry everyone?"
+# Give ticket holders priority and combine waiting passengers in one queue.
 subtitle "Ticket holders board first. Each square represents one seat."
 group train "Boarding priority"
 node seats "seats" count=24 in=train

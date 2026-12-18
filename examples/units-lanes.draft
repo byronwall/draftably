@@ -1,4 +1,5 @@
 diagram "Support and engineering workload"
+# Follow support tickets across teams with counted icons and shapes.
 subtitle "Engineering fixed two of the three escalations."
 group support "Support"
 group eng "Engineering"
