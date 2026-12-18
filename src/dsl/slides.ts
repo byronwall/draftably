@@ -579,7 +579,19 @@ function readSlide(
   }
   slide.parts = { shared, shown: viewLines, own: diagramLines };
   if (viewLines.length || diagramLines.length) {
-    const model = parseModel({ lines: [...shared, ...viewLines, ...diagramLines] }, files);
+    const visible = new Set(slide.view?.shown);
+    const unitView =
+      slide.view && src
+        ? new Map(src.model.objects.filter(o => o.chart && visible.has(o.id)).map(o => [o.id, o]))
+        : undefined;
+    const model = parseModel(
+      { lines: [...shared, ...viewLines, ...diagramLines] },
+      files,
+      unitView,
+    );
+    if (src && unitView?.size)
+      for (const e of src.model.edges)
+        if (e.unitTie && visible.has(e.source) && visible.has(e.target)) model.edges.push({ ...e });
     if (!model.objects.length)
       fail(
         `Slide ${id} has diagram lines but no node or group. Add a node, or remove the lines.`,

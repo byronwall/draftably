@@ -36,7 +36,7 @@ export function resolveUnits(
     if (!o || o.type !== 'node') return fail('Expected a node for units ' + id + '.', s.line);
     o.units = s;
   }
-  const members = m.objects.filter(o => o.units || o.on || o.overflowOf || o.freeOf);
+  const members = m.objects.filter(o => !o.chart && (o.units || o.on || o.overflowOf || o.freeOf));
   if (!members.length) return;
   const hosts = new Map<ModelObject, ModelObject[]>(),
     queues = new Map<string, ModelObject>();

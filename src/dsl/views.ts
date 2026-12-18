@@ -203,15 +203,6 @@ export function viewOf(
     shown.add(o.id);
     for (const m of membersOf(model, o.id)) shown.add(m.id);
   }
-  // A partial allocation would silently change counts. Keep a resource and its
-  // populations together. Unshown queues fall back to inline waiting marks.
-  const resources = new Set<string>();
-  for (const id of shown) {
-    const o = objects.get(id)!;
-    const source = objects.get(o.overflowOf ?? o.freeOf ?? id)!;
-    if (source.chart) resources.add(source.on ?? source.id);
-  }
-  for (const o of model.objects) if (resources.has(o.on ?? o.id)) shown.add(o.id);
   for (const id of show.collapse) {
     const o = known(id, 'collapse=');
     if (o.type !== 'group')

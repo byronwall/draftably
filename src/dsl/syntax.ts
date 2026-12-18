@@ -728,7 +728,11 @@ export const hasSlides = (doc: SourceDoc) =>
  * holds the text of the files `src=` names, read by the host; without it a `src=` node draws a
  * placeholder.
  */
-export function parseModel(source: string | SourceDoc, files?: CodeFiles): Model {
+export function parseModel(
+  source: string | SourceDoc,
+  files?: CodeFiles,
+  unitView?: Map<string, ModelObject>,
+): Model {
   const doc = typeof source === 'string' ? readSource(source) : source;
   const m: Model = {
     title: 'Untitled diagram',
@@ -753,7 +757,7 @@ export function parseModel(source: string | SourceDoc, files?: CodeFiles): Model
     edgeIds = new Set<string>(),
     unique = new Set<string>();
   const unitStyles = new Map<string, UnitStyle>();
-  const unitIds = new Set<string>();
+  const unitIds = new Set<string>(unitView?.keys());
   for (const s of doc.lines) {
     if (s.kind !== 'statement' || !s.args[0]) continue;
     if (s.command === 'units') unitIds.add(s.args[0].value);
@@ -1758,6 +1762,13 @@ export function parseModel(source: string | SourceDoc, files?: CodeFiles): Model
   }
 
   if (m.objects.length > 500) throw new DslError('Limit: 500 nodes and groups.');
+  // A slide filters what readers see. It must not reallocate a subset of the population.
+  if (unitView)
+    for (const o of m.objects) {
+      const full = unitView.get(o.id);
+      if (full)
+        Object.assign(o, { units: full.units, chart: full.chart, beforeChart: full.beforeChart });
+    }
   resolveUnits(m, unitStyles, (msg, line) => {
     throw new DslError(msg, line);
   });
