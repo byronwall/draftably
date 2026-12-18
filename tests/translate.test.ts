@@ -82,6 +82,12 @@ node q "Waiting" overflow-of=people`;
     expect(scene.byId.get('q')?.chart?.count).toBe(2);
     expect(scene.byId.get('seats')?.units?.columns).toBe(4);
     expect(text).toContain('units people icon=user color=blue');
+    const doc = projectScene(scene);
+    const copy = edits.pasteFragment(doc, edits.copyFragment(doc, ['q']));
+    const snapshot = copy.doc.graph.nodes.find(n => n.id === copy.selected[0]);
+    expect(snapshot?.count).toBe(2);
+    expect(snapshot?.units?.icon).toBe('user');
+    expect(snapshot?.overflowOf).toBeUndefined();
   });
   it('saves a drag as a relative preference next to the nearest sibling', () => {
     const { text, scene, result } = edit(checkout, 'Move objects', ['db'], d => {

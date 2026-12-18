@@ -704,12 +704,13 @@ function UnitFields(props: { id: string }) {
     const queued = (id: string) => nodes.some(x => x.id !== props.id && x.overflowOf === id);
     if (
       n().on &&
-      (queued(props.id) ||
-        (!nodes.some(x => x.id !== props.id && x.on === n().on) &&
-          nodes.some(x => x.overflowOf === n().on || x.freeOf === n().on)))
+      !nodes.some(x => x.id !== props.id && x.on === n().on) &&
+      nodes.some(x => x.overflowOf === n().on || x.freeOf === n().on)
     )
       return [[role(), 'On ' + findNode(s.doc, n().on!)?.title] as [string, string]];
 
+    const keepOccupant = queued(props.id);
+    if (keepOccupant) opts.length = 0;
     for (const other of s.doc.graph.nodes) {
       if (
         other.id === props.id ||
@@ -720,9 +721,14 @@ function UnitFields(props: { id: string }) {
         styleOf(s.doc, other.id).shape !== 'box'
       )
         continue;
-      if (!other.on && other.parentId === n().parentId && !other.units?.icon)
+      if (
+        !other.on &&
+        other.parentId === n().parentId &&
+        !other.units?.icon &&
+        (!keepOccupant || !queued(other.id))
+      )
         opts.push(['on:' + other.id, 'On ' + other.title]);
-      if (n().wasCount !== undefined) continue;
+      if (keepOccupant || n().wasCount !== undefined) continue;
       const conflict = other.on
         ? queued(other.on)
         : nodes.some(x => x.on === other.id && queued(x.id));
@@ -733,6 +739,20 @@ function UnitFields(props: { id: string }) {
     return opts;
   };
   const choose = (value: string) => {
+    const target = props.id,
+      previous = role();
+    s.whenDrawn(() => {
+      if (
+        findNode(s.doc, target) !== n() ||
+        !findNode(s.doc, target) ||
+        role() !== previous ||
+        !choices().some(([v]) => v === value)
+      )
+        return toast('The unit source changed. Select it again.');
+      applyRole(value);
+    });
+  };
+  const applyRole = (value: string) => {
     const [kind, id] = value.split(':');
     const { shape, icon, color, shade, size } = u() ?? {};
     const units =

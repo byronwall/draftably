@@ -1092,7 +1092,22 @@ export function pasteFragment(doc: Diagram, part: ClipboardFragment) {
       delete next.overflowOf;
       delete next.freeOf;
       next.count = n.chart?.count ?? 0;
-      next.units = n.chart?.style ?? n.units;
+      const marks = n.chart?.marks;
+      const first = marks?.[0];
+      if (
+        first &&
+        marks?.some(
+          m =>
+            m.icon !== first.icon ||
+            m.shape !== first.shape ||
+            m.color !== first.color ||
+            m.shade !== first.shade,
+        )
+      )
+        throw Error(
+          'Copy the resource and its occupants with this queue to keep the different marks.',
+        );
+      next.units = first ? { ...first, ...n.chart!.style } : (n.chart?.style ?? n.units);
     }
     candidate.graph.nodes.push(next);
     selected.push(next.id);

@@ -1079,7 +1079,13 @@ export function createActions(
         }
         return;
       }
-      const result = edits.pasteFragment(s.doc, part);
+      let result;
+      try {
+        result = edits.pasteFragment(s.doc, part);
+      } catch (error) {
+        toast(error instanceof Error ? error.message : String(error));
+        return;
+      }
       if (!s.transact(label, d => Object.assign(d, result.doc))) return;
       s.setSelection(result.selected);
       // A file announces the action when the save succeeds, or explains why it was refused.
