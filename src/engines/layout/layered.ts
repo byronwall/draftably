@@ -29,7 +29,14 @@ export function sketchCrossings(t: Topology, map: Centres) {
 export const FOLD_ASPECT = 3;
 
 /** Ranks as columns (or rows), ordered by barycentre sweeps, folded into bands when that fits the aspect better. */
-export function layeredTarget(items: Item[], t: Topology, s: Settings, aspect: number): Centres {
+export function layeredTarget(
+  items: Item[],
+  t: Topology,
+  s: Settings,
+  aspect: number,
+  /** Filled with the band (row of a fold) each item is in. */
+  bands?: Map<string, number>,
+): Centres {
   const byId = new Map(items.map(i => [i.id, i])),
     vertical = s.direction === 'DOWN';
   const major = (p: Item) => (vertical ? p.h : p.w),
@@ -88,7 +95,8 @@ export function layeredTarget(items: Item[], t: Topology, s: Settings, aspect: n
     }
   }
   function build(count: number) {
-    const map: Centres = new Map();
+    const map: Centres = new Map(),
+      bandOf = new Map<string, number>();
     let cross = 0;
     for (let start = 0; start < layers.length; start += count) {
       const stop = Math.min(layers.length, start + count),
@@ -101,6 +109,7 @@ export function layeredTarget(items: Item[], t: Topology, s: Settings, aspect: n
             a = along + widths[j] / 2,
             b = y + minor(p) / 2;
           map.set(id, vertical ? { x: b, y: a } : { x: a, y: b });
+          bandOf.set(id, start / count);
           y += minor(p) + s.nodeGap;
         }
         along += widths[j] + s.rankGap;
@@ -118,7 +127,7 @@ export function layeredTarget(items: Item[], t: Topology, s: Settings, aspect: n
       Math.abs(Math.log(b.w / b.h / aspect)) * 1.8 +
       Math.log(b.w * b.h) * 0.17 +
       (Math.ceil(layers.length / count) - 1) * 0.16;
-    return { map, score };
+    return { map, score, bandOf };
   }
   let best = build(layers.length);
   if (s.fold === 'auto')
@@ -126,5 +135,6 @@ export function layeredTarget(items: Item[], t: Topology, s: Settings, aspect: n
       const c = build(count);
       if (c.score < best.score) best = c;
     }
+  if (bands) for (const [id, b] of best.bandOf) bands.set(id, b);
   return best.map;
 }

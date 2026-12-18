@@ -25,6 +25,8 @@ export interface Run {
   warnings: Set<string>;
   /** Containers whose children a rebuild has already placed from a seed. */
   seeded: Set<string | null>;
+  /** Links that change band in a folded grid (`from\0to` by item): not direction constraints. */
+  wrapped: Set<string>;
 }
 
 /**
@@ -82,6 +84,7 @@ export function createScene(input: Diagram, doc: Diagram, s: Settings, opts: Lay
     stops: [],
     warnings: new Set(),
     seeded: new Set(),
+    wrapped: new Set(),
   };
   const aspect =
     s.aspect === 'canvas'
