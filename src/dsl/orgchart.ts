@@ -260,9 +260,8 @@ export function arrangeOrgchart(
           legs.drop,
           (side(e.from).length
             ? 2 * (h + 2 * clearance)
-            : (Math.abs(middle(e.to) - middle(e.from)) < 0.5 ? 2 * bar : bar) +
-              h +
-              2 * clearance) - gaps.rank,
+            : (Math.abs(middle(e.to) - middle(e.from)) < 0.5 ? 2 * bar : bar) + h + 2 * clearance) -
+            gaps.rank,
         );
     }
   for (const hs of runs.values())
