@@ -1,5 +1,5 @@
 /** Automatic layout: bounded passes, previewed rebuilds, and the layout lab's options. */
-import { batch, createEffect, createMemo, createSignal, on } from 'solid-js';
+import { batch, createEffect, createMemo, createSignal, on, untrack } from 'solid-js';
 import { LANES_HOLD } from '../../dsl/layout-edits';
 import {
   LayoutLab,
@@ -57,6 +57,9 @@ const GHOST_LIMIT = 12;
 
 export interface LayoutPreview {
   before: string;
+  /** In a file: the text the preview was made from. Another text ends it, so Keep never saves
+   * over a change made since (on disk, in another tab, by undo). */
+  base?: string;
   mode: 'pass' | 'rebuild';
   /** Objects a bounded pass moved; a rebuild's preview is a new drawing, so it has no count. */
   moved?: number;
@@ -185,6 +188,7 @@ export function createLayout(s: DocumentPart & FileSessionPart & EditorPart & Sc
     }
     s.prepareForEdit();
     const before = s.snapshot(),
+      base = fileText(),
       startRevision = s.revision(),
       thisJob = ++job,
       whole = !s.diagramClipped();
@@ -208,7 +212,8 @@ export function createLayout(s: DocumentPart & FileSessionPart & EditorPart & Sc
       running = startEngineTask({ kind: 'layout', doc: JSON.parse(before), options: opts });
       const result = await running.promise;
       result.report.thread = running.thread();
-      if (job !== thisJob || s.revision() !== startRevision) return { status: 'cancelled' };
+      if (job !== thisJob || s.revision() !== startRevision || fileText() !== base)
+        return { status: 'cancelled' };
       const old = clone(s.doc.layout.nodes);
       // An engine moves boxes freely; a timeline's members keep their dated places, as in a commit.
       const next = normalize(result.document);
@@ -221,6 +226,7 @@ export function createLayout(s: DocumentPart & FileSessionPart & EditorPart & Sc
       if (preview) {
         state.setPreview({
           before,
+          base,
           mode: result.report.mode === 'rebuild' ? 'rebuild' : 'pass',
           moved: result.report.moved,
         });
@@ -299,6 +305,7 @@ export function createLayout(s: DocumentPart & FileSessionPart & EditorPart & Sc
     const held = preview ? state.preview() : null;
     if (!held) s.prepareForEdit();
     const before = held?.before ?? s.snapshot(),
+      base = fileText(),
       startRevision = s.revision(),
       thisJob = ++job,
       whole = !s.diagramClipped();
@@ -313,13 +320,15 @@ export function createLayout(s: DocumentPart & FileSessionPart & EditorPart & Sc
         toast(error.message);
         return { status: 'error', message: error.message };
       }
-      if (job !== thisJob || s.revision() !== startRevision) return { status: 'cancelled' };
+      // `file.source` was written from `base`: saved over a newer text, it would undo that change.
+      if (job !== thisJob || s.revision() !== startRevision || fileText() !== base)
+        return { status: 'cancelled' };
       const old = clone(s.doc.layout.nodes);
       if (preview) {
         batch(() => {
           s.restoreDocument(projected);
           s.resetRoutes();
-          state.setPreview({ before, mode: 'rebuild', file });
+          state.setPreview({ before, base, mode: 'rebuild', file });
         });
       } else if (!(await s.commitSource(file.source, file.label, file.message)))
         return { status: 'cancelled' };
@@ -519,6 +528,7 @@ export function createLayout(s: DocumentPart & FileSessionPart & EditorPart & Sc
   function acceptPreview() {
     const p = state.preview();
     if (!p) return;
+    if (p.base !== fileText()) return dropStalePreview();
     batch(() => {
       state.setPreview(null);
       s.setAnimationGeometry(null);
@@ -581,6 +591,33 @@ export function createLayout(s: DocumentPart & FileSessionPart & EditorPart & Sc
   const [pointedPlacement, setPointedPlacement] = createSignal<string | null>(null);
   /** Set while a release from the canvas bar redraws, so that edit does not end the bar. */
   let releasing = false;
+
+  /**
+   * The text a file preview is made from and checked against: the whole file, so a change to
+   * another slide counts too and a change of slide does not. Undefined outside a file.
+   */
+  function fileText() {
+    return s.fileMode() ? s.liveSource() : undefined;
+  }
+
+  /**
+   * End a preview whose file text changed under it. The newer text is drawn, or on its way, so
+   * the drawing from before the preview is not restored either.
+   */
+  function dropStalePreview() {
+    cancelLayout();
+    batch(() => {
+      state.setPreview(null);
+      s.setAnimationGeometry(null);
+      s.setPersistenceBlocked(false);
+    });
+    toast('The file changed, so the layout preview was closed. Nothing was saved.');
+  }
+
+  createEffect(() => {
+    const p = state.preview();
+    if (p && p.base !== fileText()) untrack(dropStalePreview);
+  });
 
   // Any other edit ends the kept boxes, and so does leaving a preview they were shown on: their
   // ghosts describe the drawing before it.
