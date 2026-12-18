@@ -635,6 +635,13 @@ show platform data like=plat focus=api,orders,db
   error that names the nearest one. `set`, `rm` and `mv` on a model object change every slide;
   `rm` says which slides showed it. `outline` lists what each slide shows.
 
+## Unit charts
+
+Add `units jobs columns=5 size=18 gap=6 shape=circle color=blue` to draw a node's numeric count as marks.
+Use `on=places` for occupants and `overflow-of=places` for the waiting population.
+Keep the host and occupants in one group. Each enabled place has an outline.
+`extent=` reserves space. A dash means `was-count=` exceeded the current count.
+
 ## Guidance
 
 - Prefer structure over coordinates: groups, `layout` recipes, `order` and `align` survive
