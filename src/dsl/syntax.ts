@@ -407,7 +407,9 @@ export interface ModelEdge {
   directed?: false;
   /** `head=`: the mark at the target end, when it isn't the plain arrow. */
   head?: EndMarker;
-  /** Set by `withMindmaps`: a mind-map branch line, drawn with no head. */
+  /** Set by `markTreeLines` in a comparison: the head the older version draws, where it differs. */
+  wasHead?: EndMarker;
+  /** Set by `markTreeLines`: a mind-map branch or a reporting line that places its target. */
   branch?: true;
   /** `tail=`: the mark at the source end, when it has one. */
   tail?: EndMarker;
@@ -1812,16 +1814,67 @@ function addRowEdges(m: Model) {
 export const treeLine = (e: ModelEdge) => !e.styled && !e.message && e.constraint !== false;
 
 /**
- * The lines a mind map or org chart builds its tree from, by source. Labels play no part, so
- * adding or removing one never moves a topic; a second line that must stay out of the tree says
- * so with `kind=` or an end. Both layouts read their tree through this one function.
+ * The tree a mind map or org chart reads from `edges`: its lines by source, followed forward
+ * from `root`, breadth first, so a member hangs off its nearest route. Labels play no part, so
+ * adding or removing one never moves a member; a second line that must stay out of the tree says
+ * so with `kind=` or an end.
  */
-export function treeCandidates(edges: ModelEdge[], inside: (id: string) => boolean) {
+function treeFrom(edges: ModelEdge[], inside: (id: string) => boolean, root: string) {
   const out = new Map<string, ModelEdge[]>();
   for (const e of edges)
     if (treeLine(e) && inside(e.source) && inside(e.target))
       out.set(e.source, [...(out.get(e.source) ?? []), e]);
-  return out;
+  const kids = new Map<string, string[]>(),
+    tree = new Set<ModelEdge>(),
+    seen = new Set([root]);
+  for (const q = [root]; q.length;) {
+    const id = q.shift()!;
+    for (const e of out.get(id) ?? [])
+      if (!seen.has(e.target)) {
+        seen.add(e.target);
+        tree.add(e);
+        kids.set(id, [...(kids.get(id) ?? []), e.target]);
+        q.push(e.target);
+      }
+  }
+  return { kids, tree, seen };
+}
+
+/**
+ * Mark on `edges` how one tree layout's lines draw, and return the tree that places its members.
+ * Mind maps and org charts both mark their lines here, so the two cannot differ.
+ *
+ * A line's role comes from the tree of the version that holds it. Without change marks that is
+ * the one tree. In a comparison the older version has no added lines and the newer one no
+ * removed ones, and each has its own tree. A tree line draws with no head: `head` is the newer
+ * version's (the older one's for a removed line), and `wasHead` is the older version's where the
+ * two differ. `branch` only says which lines place the members of the merged drawing.
+ */
+export function markTreeLines(edges: ModelEdge[], inside: (id: string) => boolean, root: string) {
+  const all = treeFrom(edges, inside, root),
+    version = (hidden: Status) =>
+      treeFrom(
+        edges.filter(e => e.status !== hidden),
+        inside,
+        root,
+      ).tree,
+    before = version('added'),
+    after = version('removed'),
+    pairs = new Set([...all.tree].map(e => `${e.source}\0${e.target}`));
+  for (const e of edges) {
+    if (!inside(e.source) || !inside(e.target)) continue;
+    const now = (e.status === 'removed' ? before : after).has(e),
+      was = e.status === 'added' ? now : before.has(e);
+    // Compare holds a tree line under its old and new ID: the copy places its target too.
+    if (all.tree.has(e) || (now && pairs.has(`${e.source}\0${e.target}`))) e.branch = true;
+    // Any other line between two members draws, but the tree alone places them.
+    else e.constraint = false;
+    // A tree line that moved to another parent is still one: it draws with no head.
+    const own = e.head ?? 'arrow';
+    if (now) e.head = 'none';
+    if (was !== now) e.wasHead = was ? 'none' : own;
+  }
+  return all;
 }
 
 /**

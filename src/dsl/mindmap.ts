@@ -20,14 +20,7 @@ import type { Diagram } from '../model/types';
 
 /** Clear space each side of a branch label, between it and the topics. */
 const LABEL_CLEAR = 12;
-import {
-  layoutParent,
-  treeCandidates,
-  treeLine,
-  type Model,
-  type ModelEdge,
-  type ModelObject,
-} from './syntax';
+import { layoutParent, markTreeLines, type Model, type ModelObject } from './syntax';
 
 /** Branch colors in turn: no red beside green, and no two warm or two cool families in a row. */
 export const BRANCH_FAMILIES = ['blue', 'amber', 'violet', 'teal', 'rose', 'sky', 'orange', 'mint'];
@@ -57,39 +50,11 @@ function markMindmap(
   inside: (id: string) => boolean,
   root: string,
 ) {
-  const out = treeCandidates(m.edges, inside);
-  // Breadth first, so a topic hangs off its nearest route from the root.
-  const kids = new Map<string, string[]>(),
-    tree = new Set<ModelEdge>(),
-    seen = new Set([root]);
-  for (const q = [root]; q.length;) {
-    const id = q.shift()!;
-    for (const e of out.get(id) ?? [])
-      if (!seen.has(e.target)) {
-        seen.add(e.target);
-        tree.add(e);
-        kids.set(id, [...(kids.get(id) ?? []), e.target]);
-        q.push(e.target);
-      }
-  }
-  // In a comparison, an edge that repeats a branch's two ends is a branch too: compare holds the
-  // edge under its old and new ID. Elsewhere a second line between the same two topics is a link.
-  const pairs = new Set([...tree].map(e => `${e.source}\0${e.target}`));
-  for (const e of m.edges) {
-    if (
-      tree.has(e) ||
-      (treeLine(e) &&
-        (e.status === 'added' || e.status === 'removed') &&
-        pairs.has(`${e.source}\0${e.target}`))
-    )
-      e.branch = true;
-    // A cross-link inside the map draws, but the tree alone places the topics.
-    else if (inside(e.source) && inside(e.target)) {
-      e.constraint = false;
-      // The layout still sees a link to a topic off the tree, to set that topic beside its end.
+  const { kids, seen } = markTreeLines(m.edges, inside, root);
+  // The layout still sees a cross-link to a topic off the tree, to set that topic beside its end.
+  for (const e of m.edges)
+    if (!e.branch && inside(e.source) && inside(e.target))
       if (!seen.has(e.source) || !seen.has(e.target)) e.offTree = true;
-    }
-  }
   const first = kids.get(root) ?? [],
     named = new Set<string>(first.map(id => by.get(id)!.color)),
     unused = BRANCH_FAMILIES.filter(f => !named.has(f)),
