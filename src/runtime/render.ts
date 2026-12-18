@@ -382,6 +382,7 @@ export async function renderWithScene(
     activeState: options.state ?? null,
     pages: [],
     page: null,
+    steps: 0,
     provenance: {
       runtimeVersion,
       fontMetricsVersion,

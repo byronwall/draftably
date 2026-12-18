@@ -118,6 +118,8 @@ export interface DiagramSummary {
   pages: readonly string[];
   /** The page drawn, or `null` for a diagram. */
   page: string | null;
+  /** The drawn page's build steps (`page@1` to `page@steps`); 0 for a diagram or a page with none. */
+  steps: number;
 }
 
 export interface RenderedDiagram extends DiagramSummary {

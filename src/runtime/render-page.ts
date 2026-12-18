@@ -236,6 +236,7 @@ export async function renderPage(
       activeState: null,
       pages: laid.slides.map(l => l.name),
       page: step === undefined ? page.name : `${page.name}@${step + 1}`,
+      steps: page.steps.length,
       provenance: {
         runtimeVersion,
         fontMetricsVersion,

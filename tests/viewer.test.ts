@@ -444,6 +444,28 @@ edge deploy deploy -> test "Dependency"`;
     viewer.destroy();
   });
 
+  it('walks the build steps of a slide its host opened at a step, and turns a whole slide whole (#1042)', async () => {
+    const element = host(),
+      viewer = mountViewer(element, { render: { page: 'a@1' } }),
+      title = () => element.querySelector('.draft-viewer__viewport')!.getAttribute('aria-label'),
+      press = (name: string) =>
+        element.querySelector<HTMLElement>(`[aria-label="${name}"]`)!.click();
+    // A step for each bullet: slide a has two build steps.
+    const result = await viewer.update(
+      'slide a "Alpha"\ntext "Points" <<MD\n  - one\n  - two\nMD\nbuild\nslide b "Beta"\n',
+    );
+    expect(result).toMatchObject({ status: 'committed', value: { page: 'a@1', steps: 2 } });
+    expect(title()).toContain('page 1 of 2, step 1 of 2: Alpha');
+    press('Next page');
+    await vi.waitFor(() => expect(title()).toContain('page 1 of 2, step 2 of 2: Alpha'));
+    press('Next page');
+    await vi.waitFor(() => expect(title()).toContain('page 2 of 2: Beta'));
+    // Back from the next slide opens the slide before whole, as a deck with no step does.
+    press('Previous page');
+    await vi.waitFor(() => expect(title()).toMatch(/page 1 of 2: Alpha$/));
+    viewer.destroy();
+  });
+
   it('turns the pages of the drawing on screen, and goes back to the first on page null', async () => {
     const element = host(),
       viewer = mountViewer(element, { render: { page: 'two' } }),
