@@ -1368,7 +1368,7 @@ function paintView(doc: Diagram, view?: View): Diagram {
     graph: {
       ...doc.graph,
       edges: doc.graph.edges.map(e =>
-        stubs.has(e.from) || stubs.has(e.to) ? { ...e, spot: 'dim' as const } : e,
+        stubs.has(e.from) || stubs.has(e.to) ? { ...e, stub: true as const } : e,
       ),
     },
   };

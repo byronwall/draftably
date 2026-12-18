@@ -120,6 +120,18 @@ export function statusPaint(
   return p;
 }
 
+/**
+ * A line's paint: `statusPaint`, and a line to a slide's context stub stays faded. The fade is
+ * its own input, so a state that focuses the line cannot clear it (#979).
+ */
+export function edgePaint(
+  look: ResolvedAppearance,
+  edge: Pick<DiagramEdge, 'status' | 'spot' | 'stub'>,
+): StatusPaint {
+  const p = statusPaint(look, edge.status, edge.spot);
+  return edge.stub ? { ...p, opacity: Math.min(p.opacity, CONTEXT_FADE) } : p;
+}
+
 /** The opacity of what an emphasis state leaves out of focus; slide text fades to it too. */
 export const CONTEXT_FADE = 0.45;
 const VACANT_FADE = 0.7;

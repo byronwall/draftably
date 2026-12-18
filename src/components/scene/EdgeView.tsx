@@ -14,7 +14,7 @@ import {
   tailOf,
   type EndMarker,
 } from '../../model/markers';
-import { isDiff, statusPaint } from '../../model/status';
+import { edgePaint, isDiff, statusPaint } from '../../model/status';
 import { linePaints, routeBacking, type LinePaint } from '../../model/paint';
 import { haloPieces, surfaces } from '../../model/surface';
 import type { Diagram } from '../../model/types';
@@ -113,7 +113,7 @@ function EndMarkerDef(props: {
 export function EdgeView(props: EdgeViewProps) {
   const edge = () => findEdge(props.doc, props.route.id)!;
   const look = () => resolveAppearance(props.doc.appearance);
-  const paint = () => statusPaint(look(), edge().status, edge().spot);
+  const paint = () => edgePaint(look(), edge());
   const stroke = () =>
     props.route.blocked
       ? swatchFor(look(), 'red', 600).fill
