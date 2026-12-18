@@ -248,7 +248,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   } else if (mode === 'preview' && base && head && /^\d+$/.test(number)) {
     const sha = git('rev-parse', '--verify', head + '^{commit}');
     // A lower stack layer may have landed as a squash. Compare what would merge now.
-    const merged = git('merge-tree', '--write-tree', base, sha);
+    const baseSha = git('rev-parse', '--verify', base + '^{commit}');
+    const merged = git('merge-tree', '--write-tree', baseSha, sha);
     const pr = process.env.GITHUB_EVENT_PATH
       ? JSON.parse(read(process.env.GITHUB_EVENT_PATH)).pull_request
       : JSON.parse(
@@ -265,7 +266,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
         mergedAt: '',
         mergeCommit: { oid: merged },
       },
-      base,
+      baseSha,
       dest,
     );
     fs.writeFileSync(path.join(dest, 'entry.md'), entry.replaceAll('](/changelog/', '](') + '\n');

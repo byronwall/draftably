@@ -118,6 +118,21 @@ it('previews the same example as version after the lower PR is squashed', () => 
       expect(entry).toContain('**Before** Payment before');
       expect(entry).toContain('**After** Payment after');
     }
+    // A fetch during the PR lookup must not switch the base of an in-flight preview.
+    git('update-ref', 'refs/remotes/origin/main', base);
+    write(
+      'gh',
+      `#!/bin/sh\ngit update-ref refs/remotes/origin/main ${start}\necho '${JSON.stringify(pr)}'\n`,
+    );
+    const local = { ...env, GITHUB_EVENT_PATH: '' };
+    execFileSync(process.execPath, [cli, 'preview', 'origin/main', head, '1205'], {
+      cwd,
+      env: local,
+    });
+    expect(git('rev-parse', 'origin/main')).toBe(start);
+    expect(fs.readFileSync(path.join(cwd, 'tmp/changelog-preview/entry.md'), 'utf8')).toContain(
+      '**Before** Payment before',
+    );
   } finally {
     fs.rmSync(cwd, { recursive: true, force: true });
   }
