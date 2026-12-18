@@ -711,8 +711,8 @@ function markersFor(
     return d.graph.edges.map(e =>
       blocked.has(e.id)
         ? ([e, blockedInk(look), false] as const)
-        : // A colored line may need a casing where its route runs (`routeBacking`).
-          ([e, paints.get(e.id)!.ink, paints.get(e.id)!.by === 'color'] as const),
+        : // A colored or plain line may need a casing where its route runs (`routeBacking`).
+          ([e, paints.get(e.id)!.ink, ['color', 'theme'].includes(paints.get(e.id)!.by)] as const),
     );
   });
   const inks = [...new Set([look.connection, ...lines.map(([, ink]) => ink)])];

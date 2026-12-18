@@ -316,6 +316,32 @@ legend line solid "Failure path" color=rose
     );
   });
 
+  it('keeps a plain line and its label readable in a dark group (#978)', () => {
+    const src = [
+      'group g "Support agents" color=rose shade=700',
+      'node a "Triage" in=g',
+      'node b "General queue" in=g',
+      'node c "Outside"',
+      'node d "Also outside"',
+      'edge e1 a -> b "other"',
+      'edge e2 c -> d "plain"',
+      '',
+    ].join('\n');
+    const doc = projectScene(checkSource(src)),
+      look = resolveAppearance(doc.appearance),
+      fill = drawnSwatch(doc, look, 'g', 'group').fill,
+      svg = renderSvg(doc);
+    expect(contrast(look.connection, fill)).toBeLessThan(4.5);
+    // The line inside the dark group reads on its casing, and so does its label.
+    expect(contrast(look.connection, casingOf(svg, 'e1'))).toBeGreaterThanOrEqual(4.5);
+    expect(/<rect [^>]*fill="([^"]+)"/.exec(svg.slice(svg.indexOf('data-id="e1"')))?.[1]).toBe(
+      casingOf(svg, 'e1'),
+    );
+    // A plain line on the canvas keeps the theme's own line, with no casing.
+    const at = svg.indexOf('data-id="e2"');
+    expect(svg.slice(at, svg.indexOf('</g>', at))).not.toContain('edge-casing');
+  });
+
   it('keeps a colored line visible where it crosses a dark group between its ends (C5)', () => {
     const src = [
       'group outer "Platform" color=rose shade=700',
