@@ -554,13 +554,16 @@ export function translateEdit(input: EditInput): EditResult {
     if (!old || old.status !== e.status) setMark(s, e.status);
     if (!old || old.was !== e.was)
       setAttr(s, 'was', e.was !== undefined ? quoted(e.was) : undefined);
-    // A new line to a topic that keeps its parent line is a cross-link. Plain, it would be a tree
-    // line too, and the first one in reading order would take the topic from its parent.
+    // A new line, or a line moved onto a topic (#927), to a topic that keeps its parent line is a
+    // cross-link. Plain, it would be a tree line too, and the first one in reading order would
+    // take the topic from its parent.
     const parented =
-      !old &&
+      (!old || old.to !== e.to) &&
       inMap(e) &&
-      after.graph.edges.some(x => x.branch && x.to === e.to && beforeEdges.get(x.id)?.to === e.to);
-    if (!old || old.constraint !== e.constraint)
+      after.graph.edges.some(
+        x => x.id !== e.id && x.branch && x.to === e.to && beforeEdges.get(x.id)?.to === e.to,
+      );
+    if (!old || old.constraint !== e.constraint || parented)
       setAttr(s, 'constraint', e.constraint === false || parented ? bare('false') : undefined);
     // An end on a code range keeps its range name, while that node still has the range.
     const has = (id: string, range: string) =>
@@ -646,6 +649,28 @@ export function translateEdit(input: EditInput): EditResult {
       if (s) writeEdge(e, s, old);
     }
   }
+
+  // An edit that adds a tree line or moves one's end can make a branch longer, and a plain
+  // cross-link into a topic would then win the tree's breadth-first race for it (#928). Each
+  // drawn cross-link the edit left alone is written out as one.
+  const treeEdit = after.graph.edges.some(e => {
+    const old = beforeEdges.get(e.id);
+    return inMap(e) && (!old || old.from !== e.from || old.to !== e.to);
+  });
+  if (treeEdit)
+    for (const x of after.graph.edges) {
+      const old = beforeEdges.get(x.id),
+        kept = old && same(old, x) && !x.branch && inMap(x),
+        line = kept ? edgeStatement(source, x.id) : undefined;
+      if (
+        line &&
+        !getAttr(line, 'constraint') &&
+        !getAttr(line, 'head') &&
+        !getAttr(line, 'directed') &&
+        before.graph.edges.some(y => y.branch && y.to === x.to)
+      )
+        setAttr(line, 'constraint', bare('false'));
+    }
 
   writePhases(source, before, after, sid);
   moveEvents(source, before, after);
