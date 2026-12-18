@@ -371,3 +371,35 @@ it('does not save a legend row edit onto the row that took its index', async () 
   ])
     expect(await race(rows, id, next)).not.toContain('Edited');
 });
+
+it('#1008: a first source with an error draws nothing, and no canvas edit stays', async () => {
+  // Another drawing is on the canvas first, as the built-in sample is when /app opens a file.
+  const s = (await import('../src/state/session')).createDiagramSession();
+  await s.openExampleSession('other', 'Other', 'diagram "Other" version=1\nnode other "Other"\n');
+  expect(s.nodeIds()).toEqual(['other']);
+  const typo = 'diagram "My typo file"\nnode a "A"\nedge e a -> \n';
+  const sent: string[] = [];
+  await s.openSource(typo, source => sent.push(source));
+  expect(s.sourceError()?.line).toBe(3);
+  // Not the sample: nothing of this file was drawn, so nothing is.
+  expect([...s.nodeIds(), ...s.groupIds()]).toEqual([]);
+  expect(s.fileUndrawn()).toBe(true);
+
+  s.quickExtend();
+  expect(s.nodeIds()).toEqual([]);
+  expect(s.inlineEditId()).toBeNull();
+  expect(sent).toEqual([]);
+  expect(s.currentSource()).toBe(typo);
+
+  // The fixed source draws; a later error keeps that drawing, and still takes no edit.
+  await s.receiveSource('diagram "My typo file"\nnode a "A"\n');
+  expect(s.nodeIds()).toEqual(['a']);
+  expect(s.fileUndrawn()).toBe(false);
+  await s.receiveSource(typo);
+  expect(s.sourceError()?.line).toBe(3);
+  expect(s.fileUndrawn()).toBe(false);
+  s.setSelection(['a']);
+  s.quickExtend();
+  expect(s.nodeIds()).toEqual(['a']);
+  expect(sent).toEqual([]);
+});

@@ -144,15 +144,14 @@ it('refuses a draft whose node the file renamed, and says so', async () => {
 
 it('opens no draft from the last drawing while the newly opened file does not draw', async () => {
   const s = await session();
-  const { toastMessage } = await import('../src/state/toast');
   await s.openExampleSession('drafts-shown-a', 'A', BASE);
   await settle(s);
   await s.openExampleSession('drafts-shown-b', 'B', 'node q "Query" shape=code <<SQL\n');
   await settle(s);
-  // A's drawing is still on screen, but the session saves to B: no draft opens.
+  // B has never drawn, so nothing of A's drawing stays to edit (#1008), and no draft opens.
+  expect(s.nodeIds()).toEqual([]);
   s.startInlineEdit('q');
   expect(s.codeEditId()).toBeNull();
-  expect(toastMessage()?.text).toMatch(/Still opening/);
   // B repaired on disk draws, and its own node opens.
   await s.receiveSource(BASE);
   await settle(s);

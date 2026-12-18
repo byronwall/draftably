@@ -328,7 +328,15 @@ export function Canvas(props: CanvasProps) {
         </svg>
       </Show>
 
-      <Show when={empty() && !s.deckPage()}>
+      <Show when={s.fileUndrawn() && s.sourceError()}>
+        {error => (
+          <div class="empty-canvas" role="alert">
+            <h2>This file has an error, so nothing is drawn.</h2>
+            <p>{error().message}</p>
+          </div>
+        )}
+      </Show>
+      <Show when={empty() && !s.deckPage() && !s.fileUndrawn()}>
         <div class="empty-canvas">
           <h2>Draw something.</h2>
           <p>

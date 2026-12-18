@@ -53,7 +53,7 @@ import { runShared } from '../../lib/engine-tasks';
 import { cacheScene, cachedScene } from '../../lib/scene-cache';
 import type { CodeFiles } from '../../model/code-src';
 import { fromWire, type ImageFiles, type WireImages } from '../../model/image-file';
-import { normalize, routingFingerprint } from '../../model/document';
+import { emptyDiagram, normalize, routingFingerprint } from '../../model/document';
 import type { Diagram, LayoutSettings, RoutingSettings } from '../../model/types';
 import { clone } from '../../model/geometry';
 import { adoptTimelines } from '../../model/graph';
@@ -214,6 +214,8 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
    */
   const [shownFile, setShownFile] = createSignal<FileSessionInfo | null>(null);
   const fileMode = () => !!state.info();
+  /** The open file has never drawn: its first source has an error, so nothing of it is shown. */
+  const fileUndrawn = () => !!state.info() && shownFile() !== state.info();
 
   // --- Decks --------------------------------------------------------------------------------------
 
@@ -633,6 +635,8 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
       }
       state.setSourceError({ message: error.message, line: error.line });
       undrawable = false;
+      // Nothing of this file was drawn yet: the canvas must not keep another diagram.
+      if (fileUndrawn()) s.restoreDocument(Object.assign(emptyDiagram(''), viewState()));
       // Waiting edits run now and are refused: the file has an error to fix first.
       if (source === localSource) shownSource = source;
       else if (commands.length) {
@@ -992,7 +996,12 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
     kind: EditKind = 'edit',
     after = JSON.stringify(unwrap(s.doc)),
   ): boolean {
-    if (state.sourceError()) return snapBack('Fix the error in the file before editing here.');
+    if (state.sourceError()) {
+      // The source cannot draw, so a redraw would not undo the edit: put the drawing back.
+      s.restoreDocument(normalize(JSON.parse(before)));
+      toast('Fix the error in the file before editing here.');
+      return false;
+    }
     if (state.proposal()) return snapBack('Keep the file or save your edit before editing again.');
     if (pageLocked()) return snapBack('A print page edits in the source for now.');
     if (state.compiling()) {
@@ -1660,6 +1669,7 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
     sourceDraft,
     fileSession,
     shownFile,
+    fileUndrawn,
     fileMode,
     /**
      * A file or example is open and its source is what it opened with, or what the file holds

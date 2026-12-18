@@ -20,7 +20,9 @@ export function FileBanner() {
             <>
               <span>{error().message}</span>
               <span class="file-banner-note">
-                Showing the last valid drawing. Edits are paused until the source is fixed.
+                {s.fileUndrawn()
+                  ? 'Nothing is drawn until the source is fixed.'
+                  : 'Showing the last valid drawing. Edits are paused until the source is fixed.'}
               </span>
             </>
           )}
