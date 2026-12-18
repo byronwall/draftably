@@ -368,6 +368,13 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
     diskRevision = '';
   /** Selects this file's session on the server: `?file=…`. */
   let fileQuery = '';
+  /**
+   * Names this editor to the server, on its event stream and its saves, so the server sends a
+   * save to every other editor of the file but not back to this one: an echo of an older save,
+   * heard while a newer one is in flight, would put the older text back.
+   */
+  const client = Math.random().toString(36).slice(2);
+  const withClient = (query: string) => `${query}${query ? '&' : '?'}client=${client}`;
   /** What an edit is called once it is kept: saved to disk, or only in the example. */
   const keptLabel = () => (exampleMode() ? `${scratchName()} only` : 'Saved');
   /** The source the viewer shows; it differs from `diskSource` while a save is pending. */
@@ -778,7 +785,7 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
         // The session this save belongs to: its path and revision, read together.
         const session = state.info(),
           sending = localSource;
-        const res = await fetch(`./api/source${fileQuery}`, {
+        const res = await fetch(`./api/source${withClient(fileQuery)}`, {
           method: 'PUT',
           headers: { 'content-type': 'application/json' },
           body: JSON.stringify({ source: sending, base: diskRevision }),
@@ -1583,7 +1590,7 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
   function listen() {
     stopListening();
     const query = fileQuery;
-    const events = new EventSource(`./api/events${query}`);
+    const events = new EventSource(`./api/events${withClient(query)}`);
     fileEvents = events;
     // Cached pages otherwise keep their HTTP/1 streams and exhaust the browser's connection pool.
     window.addEventListener('pagehide', stopListening);
