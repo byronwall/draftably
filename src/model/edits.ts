@@ -707,7 +707,8 @@ export function setObjectField(
   doc: Diagram,
   id: string,
   patch: Partial<
-    Pick<DiagramNode, 'href' | 'count' | 'was'> & Pick<DiagramGroup, 'frame' | 'fold'>
+    Pick<DiagramNode, 'href' | 'count' | 'was' | 'units' | 'on' | 'overflowOf' | 'freeOf'> &
+      Pick<DiagramGroup, 'frame' | 'fold'>
   >,
 ) {
   const o = (findObject(doc, id) ?? findEdge(doc, id)) as Record<string, unknown> | undefined;
@@ -1075,6 +1076,10 @@ export function pasteFragment(doc: Diagram, part: ClipboardFragment) {
   for (const n of part.nodes) {
     const next = { ...clone(n), id: ids.get(n.id)! };
     next.parentId = ids.get(n.parentId!) || (existingGroup(n.parentId) ? n.parentId : undefined);
+    for (const key of ['on', 'overflowOf', 'freeOf'] as const) {
+      const ref = n[key];
+      if (ref) next[key] = ids.get(ref) ?? ref;
+    }
     candidate.graph.nodes.push(next);
     selected.push(next.id);
   }

@@ -146,6 +146,9 @@ const OBJECT_ATTRS: Array<
   ['was-shape', 'node', o => (o.wasShape ? bare(o.wasShape) : undefined)],
   ['was-count', 'node', o => (o.wasCount !== undefined ? bare(o.wasCount) : undefined)],
   ['href', 'both', o => (o.href !== undefined ? quoted(o.href) : undefined)],
+  ['on', 'node', o => (o.on ? bare(o.on) : undefined)],
+  ['overflow-of', 'node', o => (o.overflowOf ? bare(o.overflowOf) : undefined)],
+  ['free-of', 'node', o => (o.freeOf ? bare(o.freeOf) : undefined)],
   ['count', 'node', o => (o.count !== undefined ? bare(o.count) : undefined)],
   ['span', 'node', o => (o.span === 'var' || (o.span && o.span > 1) ? bare(o.span) : undefined)],
   ['frame', 'group', o => (o.frame ? bare(o.frame) : undefined)],
@@ -487,6 +490,41 @@ export function translateEdit(input: EditInput): EditResult {
         setMark(range, r.status);
         addRow(range, s);
       }
+  }
+
+  // All copies now have source IDs, even when a queue precedes its resource.
+  for (const n of after.graph.nodes) {
+    const old = findNode(before, n.id);
+    const id = sid(n.id);
+    if (!old && n.units) {
+      const decl = declaration(source, id)!;
+      for (const key of ['on', 'overflow-of', 'free-of']) {
+        const ref = getAttr(decl, key);
+        if (ref) setAttr(decl, key, bare(sid(ref.value)));
+      }
+    }
+    if (same(old?.units, n.units)) continue;
+    const st = statements(source).find(x => x.command === 'units' && x.args[0]?.value === id);
+    if (!n.units) {
+      removeWhere(source, x => x === st);
+      continue;
+    }
+    const line = st ?? statement('units', [bare(id)]);
+    for (const key of [
+      'shape',
+      'icon',
+      'color',
+      'shade',
+      'size',
+      'gap',
+      'extent',
+      'columns',
+      'caption',
+    ] as const) {
+      const v = n.units[key];
+      setAttr(line, key, v === undefined ? undefined : bare(v));
+    }
+    if (!st) insertAfter(source, line, x => x === declaration(source, id));
   }
 
   // Changed objects.

@@ -198,7 +198,29 @@ export function normalize(input: unknown): Diagram {
       ...(typeof n.icon === 'string' && ICON_NAME.test(n.icon) ? { icon: n.icon } : {}),
       ...(n.iconPos === 'top' ? { iconPos: 'top' as const } : {}),
       ...(normalizeQr(n.qr) ? { qr: normalizeQr(n.qr) } : {}),
-      ...((Number.isInteger(n.count) && n.count > 1) || typeof n.count === 'string'
+      // Keep authored values for paste. Only the DSL compiler can supply computed marks.
+      ...(n.units && typeof n.units === 'object'
+        ? {
+            units: {
+              ...Object.fromEntries(
+                Object.entries(n.units).filter(
+                  ([, v]) =>
+                    typeof v === 'number' ||
+                    (typeof v === 'string' && /^[a-zA-Z0-9_.:-]+$/.test(v)),
+                ),
+              ),
+              line: 0,
+            },
+            ...(validId(n.on) && /^[a-zA-Z0-9_.-]+$/.test(n.on) ? { on: n.on } : {}),
+            ...(validId(n.overflowOf) && /^[a-zA-Z0-9_.-]+$/.test(n.overflowOf)
+              ? { overflowOf: n.overflowOf }
+              : {}),
+            ...(validId(n.freeOf) && /^[a-zA-Z0-9_.-]+$/.test(n.freeOf)
+              ? { freeOf: n.freeOf }
+              : {}),
+          }
+        : {}),
+      ...((Number.isInteger(n.count) && n.count >= (n.units ? 0 : 2)) || typeof n.count === 'string'
         ? { count: n.count }
         : {}),
       ...((Number.isInteger(n.span) && n.span > 0) || n.span === 'var' ? { span: n.span } : {}),

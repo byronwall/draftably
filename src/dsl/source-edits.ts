@@ -132,7 +132,8 @@ export function removeReferences(doc: SourceDoc, id: string) {
   }
   removeWhere(doc, s => {
     if (s.command === 'near') return s.args[0]?.value === id || s.args[1]?.value === id;
-    if (['nudge', 'stay', 'pin', 'size'].includes(s.command)) return s.args[0]?.value === id;
+    if (['nudge', 'stay', 'pin', 'size', 'units'].includes(s.command))
+      return s.args[0]?.value === id;
     if (s.command === 'layout' || s.command === 'order') return s.args[0]?.value === id;
     return false;
   });
