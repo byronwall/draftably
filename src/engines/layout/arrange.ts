@@ -2,7 +2,7 @@ import type { DiagramEdge, Direction } from '../../model/types.ts';
 import { tickForces } from './forces.ts';
 import { alignTarget, gridTarget, seedGrid } from './grid.ts';
 import { hintsOf, hintTargets } from './intent.ts';
-import { FOLD_ASPECT, layeredTarget } from './layered.ts';
+import { FOLD_ASPECT, layeredTarget, sketchCrossings } from './layered.ts';
 import { objective } from './objective.ts';
 import { packIntoFrame } from './packing.ts';
 import type { Scene } from './scene.ts';
@@ -188,10 +188,9 @@ export async function arrange(
   if (s.algorithm === 'radial') target = radialTarget(items, t, local);
   // A grid whose every item is on a directed line takes its cells from the ranks in a rebuild:
   // ID-order cells put a chain's steps in one row and the next, and the direction then pushes
-  // them into a staircase. The ranks are used only while they fit on one line: a run longer than
-  // the viewport and more than FOLD_ASPECT times its depth keeps the cells, as a flow would fold
-  // there, and folded ranks do not hold against the direction. A grid with unlinked items keeps
-  // its cells too.
+  // them into a staircase. The ranks stay on one line while they fit: a run longer than the
+  // viewport and more than FOLD_ASPECT times its depth folds into bands. A grid with unlinked
+  // items keeps its cells.
   if (s.algorithm === 'grid') {
     const linked = new Set(t.forward.flatMap(e => [e.from, e.to]));
     target = gridTarget(items, local, availableAspect);
@@ -209,6 +208,23 @@ export async function arrange(
         along = down ? b.h : b.w,
         room = down ? opts.viewport?.h || 760 : opts.viewport?.w || 1200;
       if (along <= room || along <= FOLD_ASPECT * (down ? b.w : b.h)) target = row;
+      else {
+        // Too long for one line: fold the ranks into bands, as a flow does. A link that changes
+        // band runs back to the start of the next band, so it is no longer a direction
+        // constraint; inside a band the direction holds as before. The fold is kept only when it
+        // has more than one band and its straight-line sketch crosses no more than the cells do.
+        const band = new Map<string, number>(),
+          folded = layeredTarget(items, t, { ...local, fold: 'auto' }, availableAspect, band);
+        if (
+          new Set(band.values()).size > 1 &&
+          sketchCrossings(t, folded) <= sketchCrossings(t, target)
+        ) {
+          target = folded;
+          for (const e of t.forward)
+            if (band.get(e.from) !== band.get(e.to)) run.wrapped.add(e.from + '\0' + e.to);
+          t.forward = t.forward.filter(e => band.get(e.from) === band.get(e.to));
+        }
+      }
     }
   }
   const bilateral =

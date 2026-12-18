@@ -260,6 +260,73 @@ describe('spring layout order', () => {
     expect(aspect(scene)).toBeLessThan(6);
   });
 
+  it('folds a long grid chain into rows that each read left to right (#1106)', async () => {
+    // On main the cells were pushed along the direction: boxes of one row sat at different heights.
+    for (const n of [6, 10, 20]) {
+      const label = (i: number) => `Step ${i} of the long order process`;
+      const steps = Array.from({ length: n }, (_, i) => `node s${i} "${label(i)}"\n`).join('');
+      const links = Array.from({ length: n - 1 }, (_, i) => `edge e${i} s${i} -> s${i + 1}\n`);
+      const scene = await compile(steps + links.join('') + 'layout root engine=grid\n');
+      const mid = (o: { y: number; h: number }) => Math.round(o.y + o.h / 2);
+      const rows = [...new Set(scene.objects.map(mid))].sort((a, b) => a - b);
+      // Each box is on one of a few shared centre lines, and the lines are a full box apart.
+      expect(rows.length, `${n} rows`).toBeGreaterThan(1);
+      expect(rows.length, `${n} rows`).toBeLessThanOrEqual(Math.ceil(n / 2));
+      const depth = Math.max(...scene.objects.map(o => o.h));
+      for (let i = 1; i < rows.length; i++) expect(rows[i] - rows[i - 1]).toBeGreaterThan(depth);
+      // Reading row by row, left to right, visits the chain in order.
+      const read = [...scene.objects].sort((a, b) => mid(a) - mid(b) || a.x - b.x).map(o => o.id);
+      expect(read, `${n} order`).toEqual(Array.from({ length: n }, (_, i) => `s${i}`));
+      // Every row starts at the left edge.
+      const left = Math.min(...scene.objects.map(o => o.x));
+      for (const y of rows)
+        expect(Math.min(...scene.objects.filter(o => mid(o) === y).map(o => o.x))).toBe(left);
+      expect(aspect(scene), `${n} aspect`).toBeLessThan(3);
+      expect(aspect(scene), `${n} aspect`).toBeGreaterThan(1);
+    }
+  });
+
+  it('folds a long downward grid chain into columns (#1106)', async () => {
+    const steps = Array.from({ length: 12 }, (_, i) => `node s${i} "Step ${i}"\n`).join('');
+    const links = Array.from({ length: 11 }, (_, i) => `edge e${i} s${i} -> s${i + 1}\n`).join('');
+    const scene = await compile(steps + links + 'layout root engine=grid direction=down\n');
+    const mid = (o: { x: number; w: number }) => Math.round(o.x + o.w / 2);
+    const read = [...scene.objects].sort((a, b) => mid(a) - mid(b) || a.y - b.y).map(o => o.id);
+    expect(read).toEqual(Array.from({ length: 12 }, (_, i) => `s${i}`));
+    expect(new Set(scene.objects.map(mid)).size).toBeGreaterThan(1);
+    expect(new Set(scene.objects.map(mid)).size).toBeLessThanOrEqual(6);
+  });
+
+  it('keeps a long grid chain with a fork on shared rows (#1106)', async () => {
+    // The example in #1106: a chain of four that forks into two leaves.
+    const scene = await compile(
+      [
+        'node a "Intake form submitted by customer"',
+        'node b "Validate the shipping and billing details"',
+        'node c "Reserve stock across warehouse partners"',
+        'node d "Charge the card on the order"',
+        'node e "Send receipt\\nThe customer gets an email copy of the order"',
+        'node f "Flag for review\\nA person checks the order by hand later on"',
+        'edge ab a -> b',
+        'edge bc b -> c',
+        'edge cd c -> d',
+        'edge de d -> e',
+        'edge df d -> f',
+        'layout root engine=grid aspect=1.6',
+      ].join('\n') + '\n',
+    );
+    const at = (id: string) => scene.objects.find(o => o.id === id)!,
+      mid = (id: string) => at(id).y + at(id).h / 2;
+    // Steps that follow each other to the right share one centre line.
+    for (const [from, to] of ['ab', 'bc', 'cd'].map(k => [k[0], k[1]]))
+      if (at(to).x > at(from).x) expect(Math.abs(mid(to) - mid(from)), from + to).toBeLessThan(4);
+    expect(Math.abs(mid('a') - mid('b'))).toBeLessThan(4);
+    // The two leaves stack in one column to the right of the fork.
+    for (const id of ['e', 'f']) expect(at(id).x).toBeGreaterThan(at('d').x + at('d').w);
+    expect(Math.abs(at('e').x + at('e').w / 2 - (at('f').x + at('f').w / 2))).toBeLessThan(4);
+    expect(Math.abs((mid('e') + mid('f')) / 2 - mid('d'))).toBeLessThan(4);
+  });
+
   it('keeps grid cells when some boxes are on no line', async () => {
     // Ten boxes and one arrow: the rank order would stack the eight loose boxes in one column.
     const boxes = Array.from('abcdefghij', (k, i) => `node ${k} "Box ${i}"\n`).join('');

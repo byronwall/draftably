@@ -1,0 +1,20 @@
+node s00 "Receive the request from the client"
+node s01 "Check the fields and the format"
+node s02 "Look up the account record"
+node s03 "Compute the price for the order"
+node s04 "Hold stock in the nearest store"
+node s05 "Take payment from the saved card"
+node s06 "Write the order to the ledger"
+node s07 "Send the confirmation message"
+node s08 "Print the packing label"
+node s09 "Hand the parcel to the carrier"
+edge e00 s00 -> s01
+edge e01 s01 -> s02
+edge e02 s02 -> s03
+edge e03 s03 -> s04
+edge e04 s04 -> s05
+edge e05 s05 -> s06
+edge e06 s06 -> s07
+edge e07 s07 -> s08
+edge e08 s08 -> s09
+layout root engine=grid

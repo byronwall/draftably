@@ -102,6 +102,12 @@ export function finish(
     const a = pos[e.from],
       b = pos[e.to];
     if (!a || !b) continue;
+    // A link that changes band in a folded grid runs back by design.
+    let wrapped = false;
+    for (let p: string | null | undefined = e.from; p && !wrapped; p = parent(p))
+      for (let q: string | null | undefined = e.to; q && !wrapped; q = parent(q))
+        wrapped = run.wrapped.has(p + '\0' + q);
+    if (wrapped) continue;
     directedEdges++;
     const targetAncestors = new Set();
     for (let p = parent(e.to); p; p = parent(p)) targetAncestors.add(p);

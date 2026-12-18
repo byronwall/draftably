@@ -1618,6 +1618,11 @@ starts from the same ranks. `stress` and `force` start there too, so they keep t
 more space. If a change of engine does nothing, try another `direction`, `fold` on `layered`, or
 `aspect` on `grid` or `compound-spring`.
 
+Under `grid`, when every object is on an arrow, the objects take their ranks: a chain that fits
+on one line draws on one line. A longer chain folds into rows (or columns, for `direction=down`)
+the way `layered` folds, each reading left to right, unless the fold would cross more lines than
+the grid's own cells. `fold=never` has no effect on `grid`.
+
 This file has three groups. `compound-flow` packs them, and the lines from Auth and Jobs cross:
 
 ```draft
