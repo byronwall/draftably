@@ -2,6 +2,7 @@
  * A standalone SVG of a projected diagram for terminal and agent inspection. It draws with the
  * same appearance, shapes and title wrapping as the canvas and embeds the fonts it uses.
  */
+import { unitMarkup } from '../model/unit-chart';
 import { qrAccent, qrInks, qrMarkup } from '../model/qr';
 import {
   bandSwatch,
@@ -593,7 +594,7 @@ function sceneMarkup(
       detail = `font-size="${look.detail.size}" font-weight="${look.detail.weight}" fill="${inside ? detailInk(look, c) : look.muted}"`,
       accent = participantAccent(doc, look, n.id),
       paint = `class="shape" fill="${c.fill}" stroke="${c.stroke}" stroke-width="${thick(look, p.width ?? (accent ? 1.5 : 1.2))}"${p.dash ? ` stroke-dasharray="${p.dash}"` : ''}`;
-    const badge = n.count ? countText(n.count) : '',
+    const badge = !n.chart && n.count ? countText(n.count) : '',
       bw = measureText(badge, look.annotation) + 12,
       bh = look.annotation.lineHeight + 4;
     const mark = n.href ? linkMark(style.shape, r.w, r.h, badge ? bw : 0) : undefined;
@@ -602,7 +603,7 @@ function sceneMarkup(
         n.href,
         [
           `<g data-id="${esc(n.id)}"${fade(p)}>`,
-          ...(n.count && style.shape !== 'text'
+          ...(!n.chart && n.count && style.shape !== 'text'
             ? STACK_OFFSETS.map(d =>
                 outline(style.shape, { ...r, x: r.x + d, y: r.y + d }, radius, paint),
               )
@@ -614,18 +615,20 @@ function sceneMarkup(
           accent && style.shape === 'box'
             ? `<path d="${accentPath(r, radius)}" fill="${accent}"/>`
             : '',
-          n.code
-            ? codeMarkup(n, full, look, c, p, radius)
-            : isTableRow(doc, n.id) && n.row
-              ? rowMarkup(n.title, n.row, r, look, c.ink, detailInk(look, c), p)
-              : `<text x="${r.x + label.x}" y="${r.y + label.y}" text-anchor="middle" dominant-baseline="central" ${font(look.title)} fill="${ink}"${strikeAttr(p)}>` +
-                label.lines
-                  .map(
-                    (line, i) =>
-                      `<tspan x="${r.x + label.x}" y="${r.y + label.y + label.offsets[i]}"${line.detail ? ` ${detail}` : ''}>${esc(line.text)}</tspan>`,
-                  )
-                  .join('') +
-                '</text>',
+          n.chart
+            ? unitMarkup(n.chart, n.title, r, look, ink, doc.icons, (opts.idPrefix ?? '') + n.id)
+            : n.code
+              ? codeMarkup(n, full, look, c, p, radius)
+              : isTableRow(doc, n.id) && n.row
+                ? rowMarkup(n.title, n.row, r, look, c.ink, detailInk(look, c), p)
+                : `<text x="${r.x + label.x}" y="${r.y + label.y}" text-anchor="middle" dominant-baseline="central" ${font(look.title)} fill="${ink}"${strikeAttr(p)}>` +
+                  label.lines
+                    .map(
+                      (line, i) =>
+                        `<tspan x="${r.x + label.x}" y="${r.y + label.y + label.offsets[i]}"${line.detail ? ` ${detail}` : ''}>${esc(line.text)}</tspan>`,
+                    )
+                    .join('') +
+                  '</text>',
           n.qr && label.qr
             ? qrMarkup(
                 n.qr,

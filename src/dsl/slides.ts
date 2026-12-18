@@ -579,7 +579,19 @@ function readSlide(
   }
   slide.parts = { shared, shown: viewLines, own: diagramLines };
   if (viewLines.length || diagramLines.length) {
-    const model = parseModel({ lines: [...shared, ...viewLines, ...diagramLines] }, files);
+    const visible = new Set(slide.view?.shown);
+    const unitView =
+      slide.view && src
+        ? new Map(src.model.objects.filter(o => o.chart && visible.has(o.id)).map(o => [o.id, o]))
+        : undefined;
+    const model = parseModel(
+      { lines: [...shared, ...viewLines, ...diagramLines] },
+      files,
+      unitView,
+    );
+    if (src && unitView?.size)
+      for (const e of src.model.edges)
+        if (e.unitTie && visible.has(e.source) && visible.has(e.target)) model.edges.push({ ...e });
     if (!model.objects.length)
       fail(
         `Slide ${id} has diagram lines but no node or group. Add a node, or remove the lines.`,
@@ -3239,7 +3251,9 @@ function modelNotes(deck: Deck): Diagnostic[] {
   const views = deck.slides.flatMap(x => (x.view ? [x.view] : [])),
     shown = new Set(views.flatMap(v => v.shown.filter(id => !v.collapsed.has(id)))),
     drawn = new Set(views.flatMap(v => [...v.edges])),
-    cut = model.edges.filter(e => shown.has(e.source) && shown.has(e.target) && !drawn.has(e.id));
+    cut = model.edges.filter(
+      e => !e.unitTie && shown.has(e.source) && shown.has(e.target) && !drawn.has(e.id),
+    );
   if (cut.length)
     out.push({
       level: 'warning',

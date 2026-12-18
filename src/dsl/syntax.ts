@@ -37,6 +37,7 @@ import { drawTable, readTable } from '../model/code-table';
 import { langOf, parseSrc, srcBody, type CodeFiles } from '../model/code-src';
 import { NOTE_SIDES, NOTE_WIDTH } from '../model/note';
 import { ICON_NAME } from '../model/iconify';
+import { resolveUnits, type UnitStyle, type UnitChart } from './units';
 import { QR_ATTRS, readQr, type QrSpec } from '../model/qr';
 import type { TableRow } from '../model/table';
 import { readBodyRows } from './table-rows';
@@ -359,6 +360,12 @@ export interface ModelObject {
   iconPos?: IconPos;
   /** Nodes only: `qr="text"` draws a QR code of the text over the label; `qr-ecc=` sets its error correction. */
   qr?: QrSpec;
+  units?: UnitStyle;
+  on?: string;
+  overflowOf?: string;
+  freeOf?: string;
+  chart?: UnitChart;
+  beforeChart?: UnitChart;
   /**
    * Nodes only: how many things this one box stands for, drawn as a stack with a badge. A short
    * symbol such as `N` or `many` stands for an unknown number.
@@ -426,6 +433,7 @@ export interface ModelEdge {
   toRange?: string;
   /** Drawn from a body row's `-> table.column`, not written as an `edge` line. */
   inferred?: true;
+  unitTie?: true;
   /** `color=` and `shade=`: the family the line, its ends and its label draw in. */
   color?: string;
   shade?: Shade;
@@ -720,7 +728,11 @@ export const hasSlides = (doc: SourceDoc) =>
  * holds the text of the files `src=` names, read by the host; without it a `src=` node draws a
  * placeholder.
  */
-export function parseModel(source: string | SourceDoc, files?: CodeFiles): Model {
+export function parseModel(
+  source: string | SourceDoc,
+  files?: CodeFiles,
+  unitView?: Map<string, ModelObject>,
+): Model {
   const doc = typeof source === 'string' ? readSource(source) : source;
   const m: Model = {
     title: 'Untitled diagram',
@@ -744,6 +756,19 @@ export function parseModel(source: string | SourceDoc, files?: CodeFiles): Model
   const objectIds = new Set<string>(),
     edgeIds = new Set<string>(),
     unique = new Set<string>();
+  const unitStyles = new Map<string, UnitStyle>();
+  const unitIds = new Set<string>(unitView?.keys());
+  for (const s of doc.lines) {
+    if (s.kind !== 'statement' || !s.args[0]) continue;
+    if (s.command === 'units') unitIds.add(s.args[0].value);
+    if (s.command === 'node') {
+      const host = s.attrs.find(([key]) => key === 'on')?.[1];
+      if (host) {
+        unitIds.add(s.args[0].value);
+        unitIds.add(host.value);
+      }
+    }
+  }
   let diagramLine = 0;
 
   for (const s of doc.lines) {
@@ -914,7 +939,9 @@ export function parseModel(source: string | SourceDoc, files?: CodeFiles): Model
         ...(attrs.has('was-shape')
           ? { wasShape: choice('was-shape', 'box', PAST_SHAPES) as DslShape }
           : {}),
-        ...(attrs.has('was-count') ? { wasCount: countOf('was-count', 1) } : {}),
+        ...(attrs.has('was-count')
+          ? { wasCount: countOf('was-count', unitIds.has(args[0]?.value) ? 0 : 1) }
+          : {}),
       };
     };
     const readParams = <K extends string>(table: Record<string, Param<K>>) => {
@@ -1054,6 +1081,9 @@ export function parseModel(source: string | SourceDoc, files?: CodeFiles): Model
                 'was-count',
                 'href',
                 'count',
+                'on',
+                'overflow-of',
+                'free-of',
                 'span',
                 'icon',
                 'icon-pos',
@@ -1135,7 +1165,10 @@ export function parseModel(source: string | SourceDoc, files?: CodeFiles): Model
           ...(attrs.has('href') ? { href: text(attrs.get('href')) } : {}),
           ...iconOf(command === 'node' ? (attrs.get('shape')?.value ?? 'box') : 'group'),
           ...(command === 'node' ? qrOf() : {}),
-          ...(attrs.has('count') ? { count: countOf('count', 2) } : {}),
+          ...(attrs.has('count') ? { count: countOf('count', unitIds.has(oid) ? 0 : 2) } : {}),
+          ...(attrs.has('on') ? { on: id(attrs.get('on')) } : {}),
+          ...(attrs.has('overflow-of') ? { overflowOf: id(attrs.get('overflow-of')) } : {}),
+          ...(attrs.has('free-of') ? { freeOf: id(attrs.get('free-of')) } : {}),
           ...(attrs.has('role')
             ? { role: choice('role', 'vacant', ['assistant', 'vacant'] as const) }
             : {}),
@@ -1690,6 +1723,34 @@ export function parseModel(source: string | SourceDoc, files?: CodeFiles): Model
         }
         break;
       }
+      case 'units': {
+        count(1);
+        const target = id(args[0]);
+        once('units:' + target);
+        allow(['columns', 'extent', 'size', 'gap', 'color', 'shade', 'shape', 'icon', 'caption']);
+        assert(!attrs.has('shape') || !attrs.has('icon'), 'Choose a unit shape or an icon.');
+        const integer = (key: string, min: number, max: number) => {
+          const v = num(key, min, min, max);
+          assert(Number.isInteger(v), key + ' must be an integer.');
+          return v;
+        };
+        unitStyles.set(target, {
+          line,
+          ...lineColor(),
+          ...iconOf(),
+          ...(attrs.has('columns') ? { columns: integer('columns', 1, 100) } : {}),
+          ...(attrs.has('extent') ? { extent: integer('extent', 0, 5000) } : {}),
+          ...(attrs.has('size') ? { size: integer('size', 8, 80) } : {}),
+          ...(attrs.has('gap') ? { gap: integer('gap', 2, 40) } : {}),
+          ...(attrs.has('shape')
+            ? { shape: choice('shape', 'circle', ['circle', 'box', 'diamond'] as const) }
+            : {}),
+          ...(attrs.has('caption')
+            ? { caption: choice('caption', 'count', ['count', 'ratio'] as const) }
+            : {}),
+        });
+        break;
+      }
       case 'view':
       case 'snapshot':
       case 'box':
@@ -1701,6 +1762,16 @@ export function parseModel(source: string | SourceDoc, files?: CodeFiles): Model
   }
 
   if (m.objects.length > 500) throw new DslError('Limit: 500 nodes and groups.');
+  // A slide filters what readers see. It must not reallocate a subset of the population.
+  if (unitView)
+    for (const o of m.objects) {
+      const full = unitView.get(o.id);
+      if (full)
+        Object.assign(o, { units: full.units, chart: full.chart, beforeChart: full.beforeChart });
+    }
+  resolveUnits(m, unitStyles, (msg, line) => {
+    throw new DslError(msg, line);
+  });
   addRowEdges(m);
   if (m.edges.length > 1200) throw new DslError('Limit: 1,200 edges.');
   // A timeline's bands draw as headings in its gutter, not as frames, so they are never scopes.
@@ -2012,6 +2083,7 @@ function validateReferences(m: Model) {
   );
   for (const e of m.edges) known(e.color, e.shade, NODE_SHADE, e.line);
   for (const o of m.objects) {
+    if (o.units) known(o.units.color, o.units.shade, 600, o.units.line);
     known(
       o.color,
       o.shade,

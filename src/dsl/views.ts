@@ -366,6 +366,7 @@ export function viewOf(
         // Positions belong to the whole model's drawing; a view lays out its part afresh.
         if (whole) out.push(s);
         break;
+      case 'units':
       case 'size':
         if (drawn.has(id) && !collapsed.has(id)) out.push(s);
         break;
