@@ -312,6 +312,18 @@ describe('draftably report', () => {
     for (const name of names) expect(deckPages(handout)).toContain(deckPageName(handout, name));
   });
 
+  it('names the hidden page and its step in --dry --json (#966)', async () => {
+    const deck = fs.readFileSync('examples/slides/deck.draft', 'utf8');
+    let out = '';
+    vi.spyOn(console, 'log').mockImplementation((...parts) => void (out += parts.join(' ') + '\n'));
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    expect(await main(['report', 'examples/slides/deck.draft#why@2', '--dry', '--json'])).toBe(0);
+    const { garbled } = await hideWords(deck, { slide: 'why@2' });
+    // A dry run prints the hidden copy, so its page is the hidden name, with the step kept.
+    expect(JSON.parse(out).slide).toBe(slideIn('why@2', garbled));
+    expect(JSON.parse(out).slide).not.toBe('why@2');
+  });
+
   it("gives the editor's layout check the CLI's answer on a deck with a picture", async () => {
     const file = path.resolve('examples/slides/card.draft'),
       source = fs.readFileSync(file, 'utf8');

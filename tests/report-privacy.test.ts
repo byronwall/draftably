@@ -7,8 +7,9 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { readPastedText } from '../site/reopen';
 import { sendReport, stopAnalytics } from '../site/report/report';
 import { STOPWORDS } from '../src/dsl/garble-words';
-import { readReportLink } from '../src/lib/report-link';
-import { hideWords, type Copy } from '../src/lib/report-words';
+import { readReportLink, reportLink } from '../src/lib/report-link';
+import { hideWords, slideIn, type Copy } from '../src/lib/report-words';
+import { readFileSync } from 'node:fs';
 import { askReports, canReport, reportProblem } from '../src/state/report-problem';
 import { prepareReport } from '../src/lib/report-handoff';
 import type { ConfirmRequest } from '../src/state/session';
@@ -36,6 +37,9 @@ const editor = vi.hoisted(() => ({
   source: '',
   blocked: null as string | null,
   asked: undefined as ConfirmRequest | undefined,
+  /** The deck page on screen and its build step, or none for a diagram. */
+  page: null as { name: string } | null,
+  step: 0,
   /** What the editor drew: the CLI's drawing, with `ledger` where an editor-only bug put it. */
   drawn: undefined as unknown,
 }));
@@ -57,9 +61,8 @@ vi.mock('../src/state/active-session', () => ({
     doc: { editor: true },
     sceneRects: () => new Map(),
     routes: () => [],
-    // A diagram: no deck page on screen.
-    deckPage: () => null,
-    slideStep: () => 0,
+    deckPage: () => editor.page,
+    slideStep: () => editor.step,
     imageFiles: () => undefined,
   }),
 }));
@@ -99,6 +102,8 @@ afterEach(() => {
   editor.source = SOURCE;
   editor.blocked = null;
   editor.asked = undefined;
+  editor.page = null;
+  editor.step = 0;
   vi.unstubAllGlobals();
 });
 
@@ -213,6 +218,36 @@ describe('a report from a browser', () => {
     expect(writeText).toHaveBeenCalledTimes(1);
     const copy = await readReportLink(new URL(writeText.mock.calls[0][0]).hash);
     expect(leaked(JSON.stringify(copy))).toEqual([]);
+  });
+
+  it('keeps a slide in the link when the copy holds nothing else extra (#966)', async () => {
+    // No marks, no drawing, no app: the page alone must still write the extra data.
+    const url = await reportLink('https://site.test/report', {
+      source: 'node a "A"',
+      layout: 'same',
+      app: '',
+      slide: 'why@2',
+    });
+    expect(url).toContain('&d=');
+    expect(await readReportLink(new URL(url).hash)).toMatchObject({ slide: 'why@2' });
+  });
+
+  it('names the deck page and its step on the hidden copy and on the original (#966)', async () => {
+    const deck = readFileSync('examples/slides/deck.draft', 'utf8');
+    editor.source = deck;
+    editor.page = { name: 'why' };
+    editor.step = 2;
+    editor.changed = true;
+    // The hidden copy names the page by its hidden id and keeps the step; the original names it
+    // as the sender does. Both come back from the link the page opens.
+    const { garbled } = await hideWords(deck, { slide: 'why@2' });
+    expect((await handoff('main')).slide).toBe(slideIn('why@2', garbled));
+    expect(slideIn('why@2', garbled)).not.toBe('why@2');
+    expect((await handoff('other')).slide).toBe('why@2');
+    // At step 0 the page draws whole, and no copy names a step.
+    editor.step = 0;
+    expect((await handoff('main')).slide).toBe(slideIn('why', garbled));
+    expect((await handoff('other')).slide).toBe('why');
   });
 
   it('prepares the Playground handoff with hidden IDs, geometry, and site attribution', async () => {

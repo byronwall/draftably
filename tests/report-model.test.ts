@@ -30,6 +30,15 @@ describe('checkReport', () => {
     expect(check(full)).toEqual({ ...report, ...full });
   });
 
+  it('takes a slide that names one page, and refuses any other (#966)', () => {
+    for (const slide of ['why', 'why~2', 'why@2', 'runbook~3@12'])
+      expect(check({ slide }), slide).toEqual({ ...report, slide });
+    for (const slide of ['why now', 'why@', 'a#b', 's'.repeat(201), 'why@12345', 2])
+      expect(check({ slide }), String(slide)).toBe(
+        'slide must name one page of the deck: why, why~2 or why@2.',
+      );
+  });
+
   it('refuses a report one past a limit, or with a bad shape', () => {
     const bad: object[] = [
       { note: 'n'.repeat(2001) },
