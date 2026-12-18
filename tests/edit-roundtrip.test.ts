@@ -122,6 +122,22 @@ function targets(d: Diagram): [Kind, string][] {
  */
 const KNOWN: Record<string, string> = {};
 
+it('saves a box on a slide that shows a queue without its resource', async () => {
+  const { createDiagramSession } = await import('../src/state/session');
+  const s = createDiagramSession();
+  await s.openSource(`deck "Boarding"
+node seats "Seats" count=2
+node guests "Guests" count=4 on=seats
+node queue "Waiting" overflow-of=guests
+slide waiting "Next departure"
+show queue`);
+  await s.showSlide('waiting');
+  s.addNode({ title: 'Gate closes at noon' }, { x: 500, y: 420 });
+  await settle(s);
+  expect(s.currentSource()).toContain('Gate closes at noon');
+  expect(s.doc.graph.nodes.find(n => n.id === 'queue')?.chart?.count).toBe(2);
+});
+
 const RUN = !!process.env.EDIT_MATRIX;
 const dir = path.join(__dirname, '../examples');
 const examples = readdirSync(dir)
