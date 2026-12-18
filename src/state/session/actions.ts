@@ -961,6 +961,12 @@ export function createActions(
       toast('Copy some objects first, or import JSON.');
       return;
     }
+    // An invalid source keeps the last drawing. Do not put a temporary copy into it.
+    const blocked = s.fileMode() && s.fileBlocked();
+    if (blocked) {
+      toast(blocked);
+      return false;
+    }
     let result;
     try {
       result = edits.pasteFragment(s.doc, part);
@@ -968,7 +974,7 @@ export function createActions(
       toast(error instanceof Error ? error.message : String(error));
       return false;
     }
-    s.transact('Paste objects', d => Object.assign(d, result.doc));
+    if (!s.transact('Paste objects', d => Object.assign(d, result.doc))) return false;
     s.setSelection(result.selected);
     return true;
   }
