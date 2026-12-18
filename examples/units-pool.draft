@@ -1,0 +1,13 @@
+diagram "Why did checkout fail?"
+subtitle "Each dash marks a connection lost in PR #212."
+group pool "After PR #212"
+~node db "connections" count=10 was-count=50 in=pool
+units db color=teal columns=10 extent=50 size=20 gap=5
+node orders "orders started" count=30 in=pool on=db
+units orders color=blue
+layout pool cells columns=1
+node late "waiting for a connection" overflow-of=orders
+units late columns=10 extent=20 shape=circle color=orange size=13 gap=6
+node timeout "Checkout returns 5xx" icon=clock
+edge fail late -> timeout "if the wait exceeds the deadline"
+layout root engine=layered direction=right
