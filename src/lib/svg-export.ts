@@ -33,6 +33,8 @@ const EDITOR_ONLY =
 export function materializeSvg<T extends SVGElement>(
   original: T,
   href: (href: string) => string = h => h,
+  /** More elements to leave out of the copy, as a selector. */
+  drop?: string,
 ): T {
   const copy = original.cloneNode(true) as T,
     sources = [original, ...original.querySelectorAll('*')],
@@ -51,7 +53,9 @@ export function materializeSvg<T extends SVGElement>(
       )
         dest.removeAttribute(attr.name);
   });
-  original.querySelectorAll(EDITOR_ONLY).forEach(el => copies[sources.indexOf(el)]?.remove());
+  original
+    .querySelectorAll(drop ? `${EDITOR_ONLY},${drop}` : EDITOR_ONLY)
+    .forEach(el => copies[sources.indexOf(el)]?.remove());
   original.querySelectorAll('[data-href]').forEach(el => {
     const dest = copies[sources.indexOf(el)],
       link = createSvgElement('a', { href: href(el.getAttribute('data-href')!) });
