@@ -1257,13 +1257,32 @@ function labelRoom(a: string, b: string, label: string, look: ResolvedAppearance
   return { a, b, w: size.w + 2 * LABEL_RUN, h: size.h + 2 * LABEL_RUN };
 }
 
-/** Gap between two siblings: `gap`, or more when a labelled edge between them needs it. */
-function roomBetween(rooms: LabelRoom[], a: string, b: string, gap: number, across: boolean) {
-  let room = gap;
+/**
+ * Gap between two siblings: `gap`, the room `tints` (`softRoom`) for the soft tints that end or
+ * start between them, or more when a labelled edge between them needs it (`besideTints`).
+ */
+function roomBetween(
+  rooms: LabelRoom[],
+  a: string,
+  b: string,
+  gap: number,
+  across: boolean,
+  tints = 0,
+) {
+  let room = Math.max(gap, tints);
   for (const r of rooms)
     if ((r.a === a && r.b === b) || (r.a === b && r.b === a))
-      room = Math.max(room, across ? r.w : r.h);
+      room = Math.max(room, across ? r.w : besideTints(r.h, tints));
   return room;
+}
+
+/**
+ * Room a label needs down a gap where soft tints (`softRoom`) also end or start: it sits between
+ * them, under the lower tint's title. Across a gap the line's run beside a wide label already
+ * keeps it off the tints, so there the larger of the two serves.
+ */
+function besideTints(label: number, tints: number) {
+  return tints ? label + tints - SOFT_GAP : label;
 }
 
 export function layoutFor(m: Model, scope: string): ModelLayout {
@@ -2219,8 +2238,12 @@ function packed(
     return right ? p.y + by.get(id)!.h / 2 : p.x + by.get(id)!.w / 2;
   };
   const between = (a: string, b: string) =>
-    Math.max(
-      roomBetween(rooms, a, b, group(a) || group(b) ? gaps.group : gaps.node, !right),
+    roomBetween(
+      rooms,
+      a,
+      b,
+      group(a) || group(b) ? gaps.group : gaps.node,
+      !right,
       softRoom(by.get(a)!.soft, by.get(b)!.soft, right),
     );
   const extent = (layer: string[]) =>
@@ -2311,12 +2334,14 @@ function packed(
       busy[i],
       rankRoom(layer, next, id => by.get(id)!.soft, !right),
     );
-    for (const r of rooms)
-      if (
-        Math.min(rank.get(r.a)!, rank.get(r.b)!) === i &&
-        Math.abs(rank.get(r.a)! - rank.get(r.b)!) === 1
-      )
-        after = Math.max(after, right ? r.w : r.h);
+    for (const r of rooms) {
+      const [up, down] = rank.get(r.a)! < rank.get(r.b)! ? [r.a, r.b] : [r.b, r.a];
+      if (rank.get(up) === i && rank.get(down) === i + 1)
+        after = Math.max(
+          after,
+          right ? r.w : besideTints(r.h, softRoom(by.get(up)!.soft, by.get(down)!.soft, true)),
+        );
+    }
     at += Math.max(...layer.map(major)) + after;
   }
   return { positions: out, axis, followed };
@@ -2563,9 +2588,8 @@ function baseLayout(
       cursor +=
         (row ? n.w : n.h) +
         Math.max(
-          roomBetween(rooms, n.id, next, gap, row),
+          roomBetween(rooms, n.id, next, gap, row, softRoom(n.soft, items[i + 1]?.soft, !row)),
           busy[i] ?? 0,
-          softRoom(n.soft, items[i + 1]?.soft, !row),
         );
     }
   } else {
@@ -2616,8 +2640,12 @@ function baseLayout(
             across,
             start.get(last)! +
               minor(last) +
-              Math.max(
-                roomBetween(rooms, last, id, gap, axis !== 'right'),
+              roomBetween(
+                rooms,
+                last,
+                id,
+                gap,
+                axis !== 'right',
                 softRoom(chainOf(last), chainOf(id), axis === 'right'),
               ),
           );
@@ -2658,12 +2686,14 @@ function baseLayout(
       }
       if (layers[i + 1])
         after = Math.max(after, rankRoom(layer, layers[i + 1], chainOf, axis === 'down'));
-      for (const r of rooms)
-        if (
-          Math.min(rank.get(r.a)!, rank.get(r.b)!) === i &&
-          Math.abs(rank.get(r.a)! - rank.get(r.b)!) === 1
-        )
-          after = Math.max(after, axis === 'right' ? r.w : r.h);
+      for (const r of rooms) {
+        const [up, down] = rank.get(r.a)! < rank.get(r.b)! ? [r.a, r.b] : [r.b, r.a];
+        if (rank.get(up) === i && rank.get(down) === i + 1)
+          after = Math.max(
+            after,
+            axis === 'right' ? r.w : besideTints(r.h, softRoom(chainOf(up), chainOf(down), true)),
+          );
+      }
       at += Math.max(...layer.map(major)) + after;
     }
     if (kept)
