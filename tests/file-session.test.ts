@@ -362,12 +362,18 @@ it('does not save a legend row edit onto the row that took its index', async () 
   expect(await race('note "First"\nnote "Second"\n', '@note:0', 'note "First"\n')).toContain(
     'note "Edited"',
   );
-  // A row added above, the edited row or its twin removed, or a twin copied next to it: refused.
+  // A row added above, the edited row or its twin removed, a twin copied next to it, or a copy
+  // pasted above it with another row between (#926): refused.
   for (const [rows, id, next] of [
     ['note "First"\nnote "Second"\n', '@note:1', 'note "Zero"\nnote "First"\nnote "Second"\n'],
     ['footnote "A"\nfootnote "B"\n', '@footnote:0', 'footnote "A"\nfootnote "A"\nfootnote "B"\n'],
     ['note "Same"\nnote "Same"\n', '@note:0', 'note "Same"\n'],
     ['note "Check"\nnote "Later"\n', '@note:0', 'note "Check"\nnote "Check"\nnote "Later"\n'],
+    [
+      'note "Check"\nnote "Later"\n',
+      '@note:0',
+      'note "Check"\nnote "Other"\nnote "Check"\nnote "Later"\n',
+    ],
   ])
     expect(await race(rows, id, next)).not.toContain('Edited');
 });
