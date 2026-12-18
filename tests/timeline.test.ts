@@ -134,6 +134,29 @@ edge e a -> b "then"`),
     const only = checkSource('layout root timeline\nmilestone m "v1" at=2025-01-01');
     const rule = only.timelines![0].under.find(m => m.k === 'line' && m.dash);
     expect(rule && rule.k === 'line' && rule.y2 > rule.y1).toBe(true);
+    // Close milestones with long tags: each tag starts at its rule and a pole joins them, and no
+    // tag covers another's pole (#1032).
+    const close = checkSource(`layout root timeline
+node a "A" from=2025-01-01 to=2025-01-20
+milestone m1 "First change ships to every customer" at=2025-01-02
+milestone m2 "Second change rolls back" at=2025-01-04
+milestone m3 "Third" at=2025-01-12`).timelines![0];
+    const tags = close.over.flatMap(m => (m.k === 'text' && m.font === 'caps' ? [m] : []));
+    const poles = close.under.flatMap(m => (m.k === 'line' && !m.dash && m.x1 === m.x2 ? [m] : []));
+    for (const id of ['m1', 'm2', 'm3']) {
+      const t = close.titles![id],
+        pole = poles.find(
+          p => Math.abs(p.x1 - (t.x - 6)) < 0.5 || Math.abs(p.x1 - (t.x + t.w + 6)) < 0.5,
+        );
+      expect(pole, id).toBeDefined();
+      expect(pole!.y1).toBeLessThan(t.y);
+      for (const other of ['m1', 'm2', 'm3'].filter(o => o !== id)) {
+        const o = close.titles![other],
+          crosses = pole!.x1 > o.x - 2 && pole!.x1 < o.x + o.w + 2 && o.y > pole!.y1;
+        expect(crosses, `${id} pole through ${other}`).toBe(false);
+      }
+    }
+    expect(tags.length).toBeGreaterThanOrEqual(3);
   });
 
   it('states the magnification the two panels really have', () => {

@@ -1,5 +1,5 @@
 import { resolveAppearance, type ResolvedAppearance } from './appearance';
-import { GROUP_TITLE_CHROME } from '../dsl/frame';
+import { CELLS_TITLE_CHROME, GROUP_TITLE_CHROME } from '../dsl/frame';
 import { measureText, truncateText, wrapLines, type TypeProfile } from './fonts';
 import { rectUnion } from './geometry';
 import type { Diagram, LabelMode, Rect, ShapeKind } from './types';
@@ -150,6 +150,11 @@ export function groupTitleLines(title: string, w: number, r: ResolvedAppearance,
   const kept = all.slice(0, lines);
   kept[lines - 1] = truncateText(all.slice(lines - 1).join(' '), width, r.groupTitle);
   return kept;
+}
+
+/** A `cells` group's title as drawn in its band: wrapped like a group title, with less chrome. */
+export function cellsTitleLines(title: string, w: number, r: ResolvedAppearance, lines = 1) {
+  return groupTitleLines(title, w + GROUP_TITLE_CHROME - CELLS_TITLE_CHROME, r, lines);
 }
 
 export interface NodeLabel {

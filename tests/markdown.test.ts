@@ -4,6 +4,8 @@ import { mkdtemp, mkdir, realpath, rm, symlink, writeFile } from 'node:fs/promis
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { resolveSource } from '../packages/markdown/src/source.js';
+import remarkDraft from '../packages/markdown/src/remark.js';
+import { createMarkdownItDraft } from '../packages/markdown/src/markdown-it.js';
 
 describe('canonical draft fence metadata', () => {
   it('accepts the documented quoted form and escaped characters', () => {
@@ -75,5 +77,30 @@ describe('local source resolution', () => {
     } finally {
       await rm(base, { recursive: true, force: true });
     }
+  });
+});
+
+describe('diagram errors name the file, line and reason', () => {
+  const emitAsset = async (a: { fileName: string }) => ({ url: `https://x.test/${a.fileName}` });
+  const body = 'diagram "T"\nnode a "A"\nedge e a -> ';
+  const expected = 'docs/page.md:6: Wrong number of arguments for edge.';
+
+  it('fails the remark plugin with file, line and reason', async () => {
+    const tree = {
+      type: 'root',
+      children: [{ type: 'code', lang: 'draft', value: body, position: { start: { line: 3 } } }],
+    };
+    await expect(
+      remarkDraft({ emitAsset })(tree as never, { path: 'docs/page.md' }),
+    ).rejects.toMatchObject({ message: expected, diagnostics: [{ message: expect.any(String) }] });
+  });
+
+  it('fails the markdown-it plugin with file, line and reason', async () => {
+    const tokens = [{ type: 'fence', info: 'draft', content: body, map: [2, 6] }];
+    await expect(
+      createMarkdownItDraft({ emitAsset }).prepare(tokens, {
+        draftably: { documentPath: 'docs/page.md' },
+      }),
+    ).rejects.toMatchObject({ message: expected, diagnostics: [{ message: expect.any(String) }] });
   });
 });

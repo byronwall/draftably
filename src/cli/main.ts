@@ -84,7 +84,8 @@ Commands:
                             for a poster or document, each page's panels.
   inspect <file> --clipboard [--scale 2]
                             Put the drawing on the macOS clipboard: a PNG with its source, and
-                            the SVG as text. --no-source-strip as for --png.
+                            the SVG as text. --no-source-strip as for --png. On a deck it
+                            copies one slide or page, at its size as --png draws it.
   pdf <file|folder>… -o <out.pdf>
                             Save the diagrams as one vector PDF, one per page, each with its
        [--order <how>]      heading and key; a deck prints a page per slide at its page size,
@@ -102,6 +103,7 @@ Commands:
                             titles and text as text boxes, each diagram, stat, quote, table and
                             image as a picture at twice the page size, say lines as notes.
   compare <before> <after>  Print one file holding both versions, with + - ~ change marks.
+                            Diagrams only: not slide, deck or page files.
        [--write <file>]     Save it instead of printing it.
        [--svg]              Print it as an SVG drawing instead.
        [--png <out.png>]    Save it as a PNG instead; --scale as for inspect.
@@ -111,6 +113,7 @@ Commands:
        [--json]             prints a table; --json prints variants.json instead. Keeps the
                             best 4 that differ unless --limit is given (1 to 12). The
                             warnings column counts what check --metrics prints, with --fit.
+                            Diagrams only: not slide, deck or page files.
        [--try key=a,b]      Try exactly these values, in order; a second --try makes a grid
                             (12 at most). --try key alone uses the viewer Compare's steps.
                             Keys: engine, direction, layout engine and routing settings.
@@ -422,6 +425,25 @@ async function maybePng(
 ) {
   const out = option(args, '--png');
   if (!out) return false;
+  const drawing = await svg(),
+    scale = pngScale(args, drawing, slide, print);
+  const { writePng } = await import('./png');
+  const strip = !slide && !args.includes('--no-source-strip');
+  const { w, h } = await writePng(drawing, out, scale, source, strip);
+  console.log(`Wrote ${out} (${w}×${h}).`);
+  return true;
+}
+
+/**
+ * The PNG scale `args` ask for: `--scale` (2, or 1 on a slide), or `--dpi` on a print page,
+ * lowered so the image is at most `--max-width` pixels wide.
+ */
+function pngScale(
+  args: string[],
+  drawing: string,
+  slide: boolean,
+  print?: { w: number; h: number },
+) {
   const dpi = option(args, '--dpi');
   if (dpi !== undefined && !print)
     throw new UsageError(
@@ -434,13 +456,16 @@ async function maybePng(
   const maxWidth = option(args, '--max-width');
   if (maxWidth !== undefined && !(Number(maxWidth) >= 1))
     throw new UsageError('--max-width must be a number of pixels.');
-  const drawing = await svg();
   if (maxWidth !== undefined) scale = Math.min(scale, Number(maxWidth) / svgSize(drawing).w);
-  const { writePng } = await import('./png');
-  const strip = !slide && !args.includes('--no-source-strip');
-  const { w, h } = await writePng(drawing, out, scale, source, strip);
-  console.log(`Wrote ${out} (${w}×${h}).`);
-  return true;
+  return scale;
+}
+
+/** Refuse a slide, deck or page file for a command that reads one diagram. */
+function diagramOnly(command: string, file: string, source: string) {
+  if (hasSlides(readSource(source)))
+    throw new UsageError(
+      `${command} reads diagram files, and ${file} has slides or pages. Draw a slide with draftably inspect ${file}#<slide> --png.`,
+    );
 }
 
 /** Most pixels a print page's PNG may hold: an A0 poster at 150 dpi is 35 million. */
@@ -781,6 +806,20 @@ export async function main(argv: string[]): Promise<number> {
             ),
             draw = () => renderSlideSvg(layout, step, href);
           if (await maybePng(draw, rest, embed(source), true, deck.page.print)) return 0;
+          if (flag('--clipboard')) {
+            const svg = draw(),
+              { copyToClipboard } = await import('./png'),
+              scale = pngScale(rest, svg, true, deck.page.print),
+              { w, h } = await copyToClipboard(
+                svg,
+                withSource(svg, source),
+                scale,
+                embed(source),
+                false,
+              );
+            console.log(`Copied ${layout.name} as a PNG (${w}×${h}) and SVG text.`);
+            return 0;
+          }
           if (flag('--svg')) process.stdout.write(withSource(draw(), source));
           else console.log(JSON.stringify(slideGeometry(layout), null, flag('--json') ? 0 : 2));
           return 0;
@@ -843,8 +882,11 @@ export async function main(argv: string[]): Promise<number> {
         return 0;
       }
       case 'compare': {
-        const first = await read(file);
-        const { merged, moved, reordered, unshown } = compareDetailed(first, await read(rest[0]));
+        const first = await read(file),
+          second = await read(rest[0]);
+        diagramOnly('compare', file!, first);
+        diagramOnly('compare', rest[0], second);
+        const { merged, moved, reordered, unshown } = compareDetailed(first, second);
         // The merged source holds the second file's lines, which may come from a PDF or an image
         // and name any path. Only the files the first file's own source names are read into the
         // output, and only when it is a .draft on disk.
@@ -882,6 +924,7 @@ export async function main(argv: string[]): Promise<number> {
         const source = await read(file),
           out = option(rest, '--out'),
           pick = option(rest, '--apply');
+        diagramOnly('vary', file!, source);
         const { applyVariant, runVary, savedVariant } = await import('./vary');
         const { FITS, parseTry } = await import('./variants');
         if (pick) {

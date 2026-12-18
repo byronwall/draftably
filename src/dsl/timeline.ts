@@ -210,6 +210,8 @@ const ROW = 34,
   BAND_GAP = 22,
   AXIS_ROW = 22,
   RAIL = 20,
+  /** Gap between a milestone's rule and the start of its flag. */
+  FLAG = 6,
   LEAD = 34,
   GUTTER_GAP = 28,
   NAME_MAX = 300,
@@ -581,8 +583,10 @@ export function layoutTimeline(
       y += 22;
     }
 
-    // Milestone tags on rails above the axis; a tag that would touch the one before it moves up
-    // a rail. Milestones inside the zoom window are drawn in the detail panel only.
+    // Milestone tags on rails above the axis. A rule's tag is a flag on a pole: it starts at its
+    // rule and a leader joins them, so each tag reads as its rule's. A tag that would touch
+    // another, or cover another's leader, moves up a rail. Milestones inside the zoom window are
+    // drawn in the detail panel only.
     const startOf = (o: ModelObject) => o.when!.at ?? o.when!.from!,
       endOf = (o: ModelObject) => o.when!.at ?? (o.when!.to as number);
     const shown = milestones.filter(
@@ -601,20 +605,40 @@ export function layoutTimeline(
           mid = (x0 + x1) / 2;
         // A period's tag stays over the chart, even when the period runs off one end.
         const x = period ? Math.min(Math.max(mid, chartX + lw / 2), chartR - lw / 2) : mid;
+        // A rule's flag points right, or left where it would run past the chart.
+        const flip = !period && x + FLAG + lw > chartR + 30,
+          left = period ? x - lw / 2 : flip ? x - FLAG - lw : x - 2,
+          right = period ? x + lw / 2 : flip ? x + 2 : x + FLAG + lw;
         // A period across the zoom boundary names itself once, in the first panel it shows in.
         const caption = !(period && captioned.has(o.id));
-        return { o, x, x0, x1, w: lw, period, caption };
+        return { o, x, x0, x1, w: lw, period, caption, flip, left, right };
       })
       .sort((a, b) => a.x - b.x);
-    const rails: number[] = [];
-    const tagRail = tags.map(t => {
-      if (!t.caption) return -1;
+    // Rails fill from the latest tag back, so an earlier flag that reaches over a later one
+    // climbs above it and its leader passes left of the later one's text.
+    const placed: Array<{ level: number; left: number; right: number; pole?: number }> = [];
+    const tagRail = tags.map(() => -1);
+    for (let i = tags.length - 1; i >= 0; i--) {
+      const t = tags[i];
+      if (!t.caption) continue;
+      const pole = t.period ? undefined : t.x,
+        blocked = (level: number) =>
+          placed.some(
+            p =>
+              (p.level === level && p.left < t.right + 14 && p.right > t.left - 14) ||
+              // Its leader would cross a lower tag, or a higher tag's leader crosses it.
+              (pole !== undefined && p.level < level && p.left < pole + 4 && p.right > pole - 4) ||
+              (p.pole !== undefined &&
+                p.level > level &&
+                t.left < p.pole + 4 &&
+                t.right > p.pole - 4),
+          );
       let level = 0;
-      while ((rails[level] ?? -Infinity) > t.x - t.w / 2 - 14) level++;
-      rails[level] = t.x + t.w / 2;
-      return level;
-    });
-    const railRows = rails.length;
+      while (blocked(level)) level++;
+      tagRail[i] = level;
+      placed.push({ level, left: t.left, right: t.right, ...(pole !== undefined ? { pole } : {}) });
+    }
+    const railRows = placed.length ? Math.max(...placed.map(p => p.level)) + 1 : 0;
     const todayShown = today !== undefined && inPanel(today);
     y += railRows * RAIL;
 
@@ -669,16 +693,28 @@ export function layoutTimeline(
       if (options.headers[1] && tagW)
         text(tagX, y + 8, options.headers[1], 'muted', 'caps', 'start', tagW);
     }
-    for (const t of tags) if (t.caption) right = Math.max(right, t.x + t.w / 2 + 4);
+    for (const t of tags) if (t.caption) right = Math.max(right, t.right + 4);
     tags.forEach((t, i) => {
       if (!t.caption) return;
-      const ty = axisY - AXIS_ROW - (tagRail[i] + 1) * RAIL + 9;
-      text(t.x, ty, t.o.label, 'text', 'caps', 'middle');
-      titles[t.o.id] = { x: t.x - t.w / 2, y: ty, w: t.w, font: 'caps' };
+      const ty = axisY - AXIS_ROW - (tagRail[i] + 1) * RAIL + 9,
+        tx = t.period ? t.x - t.w / 2 : t.flip ? t.x - FLAG - t.w : t.x + FLAG;
+      text(tx, ty, t.o.label, 'text', 'caps', 'start');
+      // The pole: from the top of its tag down to the axis row, over its rule.
+      if (!t.period)
+        under.push({
+          k: 'line',
+          x1: t.x,
+          y1: ty - 6,
+          x2: t.x,
+          y2: axisY - AXIS_ROW + 2,
+          ink: 'rule',
+          w: 1,
+        });
+      titles[t.o.id] = { x: tx, y: ty, w: t.w, font: 'caps' };
       // A milestone's box is its tag, so it can be selected, and it is never smaller than the
       // least box a document holds (24 by 20).
       const bw = Math.max(24, t.w + 8);
-      rects.set(t.o.id, { x: t.x - bw / 2, y: ty - 10, w: bw, h: 20 });
+      rects.set(t.o.id, { x: tx + t.w / 2 - bw / 2, y: ty - 10, w: bw, h: 20 });
       if (t.period) captioned.add(t.o.id);
     });
     under.push({ k: 'line', x1: chartX, y1: axisY, x2: chartR, y2: axisY, ink: 'rule', w: 1 });

@@ -421,3 +421,68 @@ it('#764: "Save my edit over it" pressed during that read never loses the edit',
   expect(s.currentSource()).toBe(src('A four'));
   expect(fs.disk['a.draft'].revision).toBe('a4');
 });
+
+it('#967: Keep on a layout preview never saves over a change made on disk meanwhile', async () => {
+  const fs = server(async () => Response.json({ revision: 'a9' }));
+  fs.disk['a.draft'] = {
+    source: 'diagram "Probe" version=1\nnode a "A"\nnode b "B"\nedge ab a -> b\n',
+    revision: 'a1',
+  };
+  const s = await session();
+  (document as { hidden?: boolean }).hidden = true;
+  await s.openFileSession('a.draft');
+  await settle(s);
+  s.setSelection([]);
+  await s.previewShape({ direction: 'down' });
+  expect(s.layoutPreview()?.file?.source).toContain('layout root');
+  const changed =
+    'diagram "Probe" version=1\nnode a "A changed elsewhere"\nnode b "B"\nedge ab a -> b\n';
+  fs.push(changed, 'a2');
+  await settle(s);
+  // The preview was made from the older text: it ends, and Keep has nothing to save.
+  expect(s.layoutPreview()).toBeNull();
+  s.acceptPreview();
+  await s.settleSave();
+  await settle(s);
+  expect(fs.puts).toEqual([]);
+  expect(s.currentSource()).toBe(changed);
+});
+
+it('#968: Keep exact position never writes into another file opened after the drop', async () => {
+  const fs = server(async (url, body) => {
+    const file = url.includes('a.draft') ? 'a.draft' : 'b.draft';
+    fs.disk[file] = { source: body.source, revision: `${file}-${fs.puts.length}` };
+    return Response.json({ revision: fs.disk[file].revision });
+  });
+  const three = (label: string) =>
+    `diagram "${label}" version=1\nnode a "A"\nnode b "B"\nnode c "C"\nedge ab a -> b\nedge bc b -> c\n`;
+  fs.disk['a.draft'] = { source: three('Deck'), revision: 'a1' };
+  fs.disk['b.draft'] = { source: three('Copy'), revision: 'b1' };
+  const { toastMessage } = await import('../src/state/toast');
+  const s = await session();
+  await s.openFileSession('a.draft');
+  await settle(s);
+  const before = JSON.stringify(s.doc);
+  s.setSelection(['c']);
+  const { a, c } = s.doc.layout.nodes;
+  s.setDoc('layout', 'nodes', 'c', { ...c, x: a.x + 3, y: a.y + a.h + 41 });
+  s.commit(before, 'Move');
+  await settle(s);
+  await s.settleSave();
+  await settle(s);
+  const action = toastMessage()?.action;
+  expect(action?.label).toBe('Keep exact position');
+  // In the file it was made in, the action saves the exact point.
+  action!.run();
+  await s.settleSave();
+  await settle(s);
+  expect(fs.disk['a.draft'].source).toMatch(/^stay c x=/m);
+  await s.openFileSession('b.draft');
+  await settle(s);
+  const puts = fs.puts.length;
+  action!.run();
+  await s.settleSave();
+  await settle(s);
+  expect(fs.puts.slice(puts)).toEqual([]);
+  expect(fs.disk['b.draft'].source).toBe(three('Copy'));
+});
