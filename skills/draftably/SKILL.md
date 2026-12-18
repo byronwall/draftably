@@ -548,8 +548,8 @@ a script or event attribute is refused. `check` warns `image-alt`, `image-dpi` a
 `image-contrast` (a `fit=bleed` title under 4.5:1). A missing file is an error and draws a
 placeholder.
 `page`, `deck`, `text`, `show`, `stat`, `quote`, `image` or `table` in a file with no `slide` or
-`panel` line is an error. The viewer shows a
-deck read-only. Ids written in a slide are local to it: `set`, `rm` and `mv` change one slide,
+`panel` line is an error. The Editor (`open`) draws
+and edits a deck; a print page is edited in its source. Ids written in a slide are local to it: `set`, `rm` and `mv` change one slide,
 and an id two slides share is named with its slide (`retry.e1`).
 
 #### Posters and documents
