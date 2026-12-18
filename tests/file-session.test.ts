@@ -258,6 +258,35 @@ it('draws one line when Connect writes over a table row line', async () => {
   expect(between()).toBe(1);
 });
 
+it('adds a legend row at the shade the nodes in the note draw (#982)', async () => {
+  const s = await session();
+  const settled = async () => {
+    for (let i = 0; i < 100 && s.fileCompiling(); i++)
+      await new Promise(resolve => setTimeout(resolve, 0));
+    return s.currentSource();
+  };
+  // The file defines basil at 600 only, so a row with no shade (500) is refused.
+  await s.openExampleSession(
+    'legend-shade',
+    'Legend shade',
+    [
+      'diagram "Legend shade" version=1',
+      'theme-color basil shade=600 fill="#405D48" stroke="#244431" ink="#FFFFFF"',
+      'node a "A" color=basil shade=600',
+      'node b "B" color=amber',
+      'node c "C" color=basil shade=600',
+      'edge e1 a -> b color=basil shade=600',
+      'legend amber "Waits"',
+      '',
+    ].join('\n'),
+  );
+  await settled();
+  const note = () => s.fileDiagnostics().find(d => d.code === 'legend-missing');
+  s.addLegendFamilies(note()!.ids!);
+  expect(await settled()).toContain('legend basil "Meaning" shade=600');
+  expect(s.fileDiagnostics().filter(d => d.level !== 'info')).toEqual([]);
+});
+
 it('does not save a legend row edit onto the row that took its index', async () => {
   const s = await session();
   const settled = async () => {
