@@ -13,7 +13,8 @@ import {
   HEX_COLOR,
   isBuiltInFamily,
   LEGEND_LINES,
-  isRasterData,
+  isLegendImage,
+  ICON_KEY_SHADE,
   OVERRIDE_LIMITS,
   SHADES,
   THEME_IDS,
@@ -1517,8 +1518,8 @@ export function parseModel(
             assert(ICON_NAME.test(value), 'Expected legend icon database "Data store".');
           else
             assert(
-              args[1].quoted && isRasterData(value),
-              'Use a quoted embedded PNG, JPEG, GIF or WebP data URL for a legend image.',
+              args[1].quoted && isLegendImage(value),
+              'Use a quoted PNG or JPEG data URL. The editor can convert GIF and WebP.',
             );
           const paint = lineColor();
           once(['legend', kind, value, paint.color, paint.shade].join(':'));
@@ -2101,7 +2102,12 @@ function validateReferences(m: Model) {
     );
   };
   (m.appearance.legend ?? []).forEach((e, i) =>
-    known(e.family ?? e.color, e.shade, NODE_SHADE, m.legendLines[i]),
+    known(
+      e.family ?? e.color,
+      e.shade,
+      e.icon && !e.family ? ICON_KEY_SHADE : NODE_SHADE,
+      m.legendLines[i],
+    ),
   );
   for (const e of m.edges) known(e.color, e.shade, NODE_SHADE, e.line);
   for (const o of m.objects) {

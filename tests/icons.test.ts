@@ -30,7 +30,26 @@ legend image "${image}" "Review & retry"
     expect(svg.match(/<g class="icon"/g)).toHaveLength(5);
     expect(svg).toContain('href="' + image + '"');
     expect(svg).toContain('Review &amp; retry');
-    for (const bad of ['https://example.com/x.png', 'data:image/svg+xml;base64,AAAA']) {
+    const hidden = await (await import('../src/dsl/garble')).garble(source);
+    expect(hidden.source).not.toContain('data:image');
+    expect(parseModel(hidden.source).appearance.legend?.map(e => e.icon)).toEqual([
+      'database',
+      'user',
+    ]);
+    expect(hidden.source).not.toContain('Ticket holder');
+    const brand =
+      await compile(`theme-color brand shade=600 fill="#006600" stroke="#004400" ink="#FFFFFF"
+node a "Passed" count=2
+units a icon=check color=brand
+legend icon check "Pass" color=brand
+`);
+    expect(renderSvg(projectScene(brand)).split('#006600').length).toBeGreaterThan(3);
+    for (const bad of [
+      'https://example.com/x.png',
+      'data:image/svg+xml;base64,AAAA',
+      'data:image/webp;base64,AAAA',
+      'data:image/gif;base64,AAAA',
+    ]) {
       expect(() => parseModel(`legend image "${bad}" "Invalid"`)).toThrow(DslError);
       expect(() => normalizeAppearance({ legend: [{ image: bad, label: 'Invalid' }] })).toThrow();
     }

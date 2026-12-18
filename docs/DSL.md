@@ -1631,7 +1631,8 @@ legend image "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAYAAADED76L
 
 - `legend icon name "meaning"` uses the same icon names as nodes. Match a unit with the same
   `color=` and `shade=`. A color alone uses shade 600. Omit both to use the text color.
-- `legend image "data:…" "meaning"` fits a small PNG, JPEG, GIF or WebP inside the key.
+- `legend image "data:…" "meaning"` fits a small PNG or JPEG inside the key.
+  The editor converts GIF and WebP to PNG. Reports with hidden words omit picture rows.
   Embed the image as a base64 data URL. File paths and web addresses do not work.
 - Use `legend violet "Storage" icon=database` to keep both the swatch and the icon.
   Leave out the row if the diagram already explains the symbol.
