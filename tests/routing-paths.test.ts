@@ -16,6 +16,24 @@ async function route(issue: string) {
 }
 
 describe('route paths', () => {
+  // A detour on a compact drawing saves less than half the default crossing cost, because the
+  // gap between its boxes is short; the shortcut still replaces it (#970). A raised crossing
+  // cost then leaves the line no more than 1.3 times the route the default cost draws.
+  it('takes a clear shortcut on a compact drawing at a raised crossing cost (#970)', async () => {
+    const plain = fs.readFileSync('examples/hexagonal-billing.draft', 'utf8');
+    const p2 = async (source: string) => {
+      const doc = projectScene(await compile(source)),
+        { vg, rects } = visibleRects(doc),
+        { result } = computeRoutes(doc, vg, rects, { previous: [] }),
+        points = result.routes.find(r => r.id === 'p2')!.points;
+      return points
+        .slice(1)
+        .reduce((n, p, i) => n + Math.abs(p.x - points[i].x) + Math.abs(p.y - points[i].y), 0);
+    };
+    const raised = `${plain.replace(/^routing .*$/m, '')}\nrouting crossing-penalty=900\n`;
+    expect(await p2(raised)).toBeLessThanOrEqual(1.3 * (await p2(plain)));
+  });
+
   it('runs a lone line down the middle of the gap between two groups (#595)', async () => {
     const { rect, line } = await route('i595-gap-center');
     const left = rect('left'),
