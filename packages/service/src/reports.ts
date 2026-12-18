@@ -287,8 +287,9 @@ export async function drawReport(
         const here = geometry && drawnOf(geometry, 'cli', id => id);
         if (report.drawn && here) differs = drawnDiff(report.drawn, here);
         return (
-          (report.drawn && differs?.length ? drawnSvg(report.drawn, differs) : '') +
-          marksSvg(report.marks)
+          (report.drawn && differs?.length
+            ? drawnSvg(report.drawn, differs, here ?? undefined)
+            : '') + marksSvg(report.marks)
         );
       },
       format,

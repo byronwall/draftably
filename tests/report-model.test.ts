@@ -3,6 +3,7 @@ import {
   canvasBox,
   checkReport,
   drawnDiff,
+  drawnSvg,
   growSvg,
   marksSvg,
   type Drawn,
@@ -158,5 +159,12 @@ describe('drawnDiff', () => {
     // A label that moved names its line, though the line stayed.
     const moved = { ...a, labels: { e: [1, 30, 4, 2] } };
     expect(drawnDiff(moved, { ...a, by: 'cli' })).toEqual(['e']);
+    // The overlay paints only the label that moved, not the line that stayed (#986).
+    const svg = drawnSvg(moved, ['e'], { ...a, by: 'cli' });
+    expect(svg.match(/<rect /g)).toHaveLength(1);
+    expect(svg).toContain('y="30"');
+    expect(svg).not.toContain('<polyline');
+    // With no fresh drawing to compare, every part is painted, as before.
+    expect(drawnSvg(moved, ['e'])).toContain('<polyline');
   });
 });
