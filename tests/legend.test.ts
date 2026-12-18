@@ -246,6 +246,23 @@ legend line solid "Failure path" color=rose
       return src.replace(from, to);
     };
 
+  it('keeps symbol keys in shared slide views without treating them as color keys', async () => {
+    const src = `node a "Data" icon=database color=blue
+legend icon database "Storage key"
+legend image "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAYAAADED76LAAAAL0lEQVR4nGNgQALdViz/QZgBGwBJ/F8vC8YYipAlMRRhk0RRRFABQSuIciQ+bwIAN09fcfBZr5EAAAAASUVORK5CYII=" "Review marker"
+`;
+    const svg = await slideOf(
+      `deck "Keys"
+${src}slide first "One"
+show all
+`,
+      'first',
+    );
+    expect.soft(svg.includes('Storage key')).toBe(true);
+    expect.soft(svg.includes('Review marker')).toBe(true);
+    expect.soft(checkSource(src).diagnostics.map(d => d.code)).not.toContain('legend-missing');
+  });
+
   it('keeps a colored timeline link visible on a group of the same color (X12)', () => {
     const src = paintLine(
       example('roadmap').replace(/^(group plan .*)$/m, '$1 color=rose shade=700'),
