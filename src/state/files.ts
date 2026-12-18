@@ -98,11 +98,25 @@ export async function openImageSource(file: File) {
     (await readImageSource(new Uint8Array(await file.arrayBuffer()))) ??
     (/svg/.test(file.type) || /\.svg$/i.test(file.name) ? null : await readStripSource(file));
   if (source === null) return false;
+  await openDraftSource(
+    source,
+    file.name,
+    'Opened the diagram in ' + (file.name || 'the pasted image'),
+  );
+  return true;
+}
+
+/**
+ * Open `.draft` source (a file, a paste, or an image's embedded copy) as a new scratch diagram,
+ * which the example bar offers to save as a file.
+ */
+export async function openDraftSource(source: string, fileName: string, message: string) {
   await activeSession().settleSave();
-  // The image opens in place of the file, so a held or failed edit must be resolved first.
-  if (activeSession().leaveBlocked()) return true;
-  // Named after the diagram's title, since a pasted image is just "image.png".
-  const title = /^diagram\s+"([^"]*)"/m.exec(source)?.[1] ?? file.name.replace(/\.[^.]+$/, ''),
+  // The source opens in place of the file, so a held or failed edit must be resolved first.
+  if (activeSession().leaveBlocked()) return;
+  // Named after the diagram's or deck's title, since a pasted image is just "image.png".
+  const title =
+      /^(?:diagram|deck)\s+"([^"]*)"/m.exec(source)?.[1] ?? fileName.replace(/\.[^.]+$/, ''),
     name =
       title
         .toLowerCase()
@@ -113,8 +127,7 @@ export async function openImageSource(file: File) {
   activeSession().setDoc('collapsed', []);
   await activeSession().openExampleSession(name, title || name, source);
   activeSession().fitView();
-  toast('Opened the diagram in ' + (file.name || 'the pasted image'));
-  return true;
+  toast(message);
 }
 
 /** The `<g>` that holds the active session's drawn diagram. */
@@ -144,7 +157,7 @@ export async function importText(text: string, name = '') {
       throw Error('Use an SVG exported by draftably. Other SVGs are not editable diagrams.');
     data = JSON.parse(metadata.textContent || '');
   } else if (trimmed.startsWith('{')) data = JSON.parse(trimmed);
-  else throw Error('Open a saved JSON diagram or an exported, editable SVG.');
+  else throw Error('Open a .draft file, a saved JSON diagram or an exported, editable SVG.');
   if (data.kind === 'diagram-studio-journey') return activeSession().importTimeline(data);
   const legacy = isLegacyDiagram(data),
     needsLayout =
@@ -220,6 +233,8 @@ export async function openFile(file: File | undefined, replaceImageId: string | 
   if (file.size > 24 * 1024 * 1024) throw Error('Use a diagram smaller than 24 MB.');
   const text = await file.text();
   const detected = detectSource(text, { filename: file.name });
+  if (detected.status === 'detected' && detected.format === 'native')
+    return openDraftSource(text, file.name, 'Opened ' + file.name);
   if (detected.status === 'detected' && ['dot', 'mermaid', 'd2'].includes(detected.format)) {
     await importForeignText(text, file.name);
     return;

@@ -228,7 +228,7 @@ export default function App() {
         ref={diagramInput}
         type="file"
         hidden
-        accept=".json,.svg,.dot,.gv,.mmd,.mermaid,.d2,image/png,image/jpeg,image/webp,image/gif"
+        accept=".draft,.json,.svg,.dot,.gv,.mmd,.mermaid,.d2,image/png,image/jpeg,image/webp,image/gif"
         onChange={onFiles}
       />
       <input

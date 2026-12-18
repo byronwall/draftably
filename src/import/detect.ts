@@ -104,7 +104,16 @@ function signature(source: string): KnownFormat | undefined {
   if (afterFrontmatter(source) !== mermaidText(source))
     return mermaidAfterFrontmatter(source) ? 'mermaid' : undefined;
   const head = skipComments(source);
-  if (/^diagram\s+"/.test(head)) return 'native';
+  // A diagram or a deck opens with its title, after any `#` comments; a deck may open with its
+  // `page` size instead.
+  const draft = head.replace(/^(?:#[^\n]*(?:\n|$)\s*)*/, '');
+  if (/^(?:diagram|deck)\s+"/.test(draft)) return 'native';
+  if (
+    /^page\s+(?:\d+:\d+|\d+(?:\.\d+)?x\d+(?:\.\d+)?(?:mm|cm|in|pt)?|a[0-5]|letter|legal|tabloid)\b/i.test(
+      draft,
+    )
+  )
+    return 'native';
   if (
     /^(?:strict\s+)?(?:di)?graph(?:\s+(?:"(?:\\.|[^"\\])*"|[A-Za-z_\u0080-\uFFFF][\w\u0080-\uFFFF]*|-?(?:\.\d+|\d+(?:\.\d*)?)))?\s*\{/.test(
       head,

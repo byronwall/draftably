@@ -4,7 +4,7 @@ import { setStartOpen, startOpen } from './launch';
 import { isClipboardFragment } from '../model/edits';
 import { commandEnabled, runCommand, type CommandId } from './commands';
 import { comparison } from './comparison';
-import { importForeignText, importText, insertImage } from './files';
+import { importForeignText, importText, insertImage, openDraftSource } from './files';
 import { detectSource } from '../import/detect';
 import { shortcutKey } from './keys';
 import { toast } from './toast';
@@ -90,6 +90,11 @@ export async function handlePaste(e: ClipboardEvent) {
     }
     const text = e.clipboardData.getData('text/plain').trim();
     const detected = detectSource(text);
+    if (detected.status === 'detected' && detected.format === 'native') {
+      e.preventDefault();
+      await openDraftSource(text, '', 'Opened the pasted source');
+      return;
+    }
     if (detected.status === 'detected' && ['dot', 'mermaid', 'd2'].includes(detected.format)) {
       e.preventDefault();
       await importForeignText(text);
