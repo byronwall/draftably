@@ -52,11 +52,18 @@ describe('docs links', () => {
   });
 
   it('never sends a reader to the repository for guidance or source examples', () => {
-    const bad = links.filter(
-      ({ href }) =>
+    const bad = links.filter(({ page, href }) => {
+      // Changelog citations link to the merge that produced each drawing.
+      if (
+        page === 'changelog' &&
+        /^https:\/\/github\.com\/byronwall\/draftably\/pull\/\d+$/.test(href)
+      )
+        return false;
+      return (
         /(?:github\.com|raw\.githubusercontent\.com)\/byronwall\/draftably(?:\/|$)/.test(href) ||
-        !/^([a-z]+:|#|\/)/.test(href),
-    );
+        !/^([a-z]+:|#|\/)/.test(href)
+      );
+    });
     expect(bad).toEqual([]);
   });
 
@@ -79,6 +86,15 @@ describe('docs links', () => {
       return url.pathname === '/play' && id !== null && !findExample(id);
     });
     expect(bad).toEqual([]);
+  });
+
+  it('serves every changelog drawing with a text description', () => {
+    const page = findPage('changelog')!;
+    new Marked().walkTokens(page.tokens, t => {
+      if (t.type !== 'image') return;
+      expect(t.text.trim()).not.toBe('');
+      expect(fs.existsSync(path.join(root, 'site/public', t.href)), t.href).toBe(true);
+    });
   });
 
   it('serves every linked evaluation source from the public site', () => {

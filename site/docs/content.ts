@@ -33,7 +33,7 @@ export interface Page {
 
 /** Sidebar groups, in order. A DSL section missing here goes at the end of Language. */
 const GROUPS: [string, string[]][] = [
-  ['Start', ['start', 'get-started', 'recipes', 'saving']],
+  ['Start', ['start', 'get-started', 'recipes', 'saving', 'changelog']],
   [
     'Use Draftably',
     [
@@ -317,7 +317,10 @@ const md = new Marked({
     },
     image(t) {
       const href = t.href.startsWith('/') ? BASE + t.href.slice(1) : t.href;
-      return `<img src="${esc(href)}" alt="${esc(t.text)}" loading="lazy" style="max-width:100%;height:auto" />`;
+      const image = `<img src="${esc(href)}" alt="${esc(t.text)}" loading="lazy" />`;
+      return t.href.startsWith('/changelog/')
+        ? `<a class="change-image" href="${esc(href)}" target="_blank" rel="noreferrer">${image}</a>`
+        : image;
     },
     code(t) {
       const lang = t.lang ?? '';
