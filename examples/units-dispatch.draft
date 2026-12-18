@@ -1,4 +1,5 @@
 diagram "Two crews share eight trucks"
+# Allocate trucks to two crews and calculate unused capacity and overflow.
 subtitle "Local jobs take the first six trucks."
 group yard "Dispatch"
 node fleet "trucks" in=yard count=8

@@ -1,4 +1,5 @@
 diagram "Which release checks still need work?"
+# Count successful checks against a shared target on three platforms.
 subtitle "Each platform runs the same six checks."
 group matrix "Test results"
 node web "passed on Web" in=matrix count=6
