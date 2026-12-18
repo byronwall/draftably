@@ -1,0 +1,15 @@
+diagram "Which release checks still need work?"
+subtitle "Each platform runs the same six checks."
+group matrix "Test results"
+node web "passed on Web" in=matrix count=6
+node ios "passed on iOS" in=matrix count=5
+node android "passed on Android" in=matrix count=3
+layout matrix cells columns=1
+units web columns=6 extent=6 caption=ratio size=22 gap=6 icon=check color=teal
+units ios columns=6 extent=6 caption=ratio size=22 gap=6 icon=check color=teal
+units android columns=6 extent=6 caption=ratio size=22 gap=6 icon=check color=teal
+node bug "Review remaining checks" icon=bug
+node fix "Inspect logs" icon=file-text
+edge issues matrix -> bug
+edge handle bug -> fix
+layout root engine=layered direction=right

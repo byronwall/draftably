@@ -1,0 +1,17 @@
+diagram "Can the next train carry everyone?"
+subtitle "Ticket holders board first. Each square represents one seat."
+group train "Boarding priority"
+node seats "seats" count=24 in=train
+units seats color=teal shade=600 columns=8 size=40 gap=6
+node booked "ticket holders" count=18 in=train on=seats
+units booked icon=user color=blue shade=700
+node walk "standby passengers" count=10 in=train on=seats
+units walk icon=person-standing color=violet shade=600
+layout train cells columns=1
+node left "passengers waiting" overflow-of=seats
+units left columns=4 size=24 gap=10
+node next "Next departure" icon=train-front
+edge board left -> next
+layout root flow
+legend line dashed "Calculated count"
+legend line solid "Next step"

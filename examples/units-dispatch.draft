@@ -1,0 +1,19 @@
+diagram "Two crews share eight trucks"
+subtitle "Local jobs take the first six trucks."
+group yard "Dispatch"
+node fleet "trucks" in=yard count=8
+units fleet color=teal columns=4 extent=12 size=38 gap=8
+node local "local jobs" in=yard count=6 on=fleet
+units local shape=circle color=blue
+node long "long trips" in=yard count=6 on=fleet
+units long shape=diamond color=violet
+layout yard cells columns=1
+node spare "trucks available" free-of=fleet
+units spare extent=4 shape=box columns=4 color=teal size=20
+node queue "long trips waiting" overflow-of=long
+units queue columns=4 extent=6 size=22 gap=10
+node call "Call a carrier" icon=phone
+edge hire queue -> call "if still waiting at noon"
+layout root engine=layered direction=right
+legend line dashed "Calculated count"
+legend line solid "Next step"

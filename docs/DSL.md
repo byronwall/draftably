@@ -202,6 +202,66 @@ says the box stands for 42 things: it draws as a stack with a `×42` badge, so a
 hundreds of places is one box rather than hundreds. When there is no real number to show, give a
 letter or short word instead: `count=N` draws `×N`, and `count=many` draws `×many`.
 
+### Unit charts
+
+Use `units` when you want readers to count individual items. A square outline is a place.
+A dot inside it is an item using that place. An empty square is still available.
+A dot outside the grid is waiting.
+
+```draft
+group checkout "Checkout"
+node pool "connections" count=10 in=checkout
+units pool columns=5 color=teal size=24
+node orders "orders started" count=13 on=pool in=checkout
+units orders color=blue
+layout checkout cells columns=1
+node queue "orders waiting" overflow-of=orders
+units queue color=orange columns=5
+node retry "Retry later"
+edge deadline queue -> retry "if the wait exceeds the deadline"
+layout root flow
+```
+
+Ten orders start and three wait. Change `count=10` to `count=15` on the pool.
+All 13 orders start. Two squares remain empty, and the queue still shows its label and zero.
+The arrow describes a possible next step. It does not count failures.
+
+In the file editor, select a box and open **Properties → Units**. Pick **Unit grid** to
+replace a count badge. Choose **On** and the resource name for items that use it.
+Use **Overflow of** for waiting items or **Free on** for unused places. These two counts
+update when you edit the resource or its occupants. Set priority in the source.
+
+| Write                              | Meaning                                                                                         |
+| ---------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `units id`                         | Show the node's count as marks. The default count is one. A numeric zero keeps the label.       |
+| `columns=5`                        | Set 1–100 columns. The default wraps at ten.                                                    |
+| `extent=20`                        | Reserve positions for comparable grids, including the prior count. Blank space adds no places.  |
+| `caption=ratio`                    | Print the count out of the explicit extent. The default is `count`.                             |
+| `shape=box`, `circle` or `diamond` | Choose a mark. Places default to boxes and items to circles.                                    |
+| `icon=user`                        | Replace an item shape with an icon. A place needs an outline.                                   |
+| `color=blue shade=600`             | Color repeated marks. Color on the node still controls the box.                                 |
+| `size=24 gap=6`                    | Set the mark size (8–80) and spacing (2–40) before diagram scaling. Items shrink to fit places. |
+
+Keep a resource and its occupants in the same group or at the root.
+Use `on=pool` on each population. The resource sets the grid for occupied places.
+Inline waiting marks wrap at ten. Declaration order sets priority. Moving cells leaves priority unchanged.
+
+Use `overflow-of=pool` to collect all waiting populations with their own marks.
+Alternatively, name an occupant to collect its overflow alone. Each source has at most one queue.
+Uncollected items wait beside their own label. Use `free-of=pool` for the number of unused places.
+A dashed line without an arrow links an external result to its source unless you draw an edge from that source to the result.
+A derived node can take ordinary edges, links and layout instructions.
+
+Use `~node` with `was-count=` on a resource to show lost places as dashes.
+Use `compare` for two allocation snapshots. Grid positions show packing order, not fixed seat IDs.
+Each chart needs a single-line box. Use flow, lanes or ordinary cells.
+Keep the diagram within the 5,000 unit budget, including reserved space and derived grids.
+Without unit relationships or a `units` statement, the usual count badge rules apply.
+
+Try the six files in `examples/` with `pnpm draftably open examples/units-checkout.draft`.
+Checkout compares capacity. Pool shows a timeout route. Seats illustrates
+boarding priority. Dispatch calculates how many trucks remain available. Checks and lanes use independent counts.
+
 ### Icons
 
 `icon=database` puts an icon in a box. A bare name is a [Lucide](https://lucide.dev/icons) icon,
