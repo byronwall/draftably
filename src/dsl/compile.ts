@@ -32,6 +32,7 @@ import {
   iconLift,
   iconRoom,
 } from '../model/labels';
+import { unitSize } from '../model/unit-chart';
 import { qrSide } from '../model/qr';
 import {
   loadAllIconSets,
@@ -236,6 +237,7 @@ export async function completeIcons(scene: Scene): Promise<Scene> {
 const iconUses = (m: Model) => [
   ...m.objects.flatMap(o => [
     ...(o.icon ? [{ name: o.icon, line: o.line, ids: [o.id] }] : []),
+    ...(o.units?.icon ? [{ name: o.units.icon, line: o.units.line, ids: [o.id] }] : []),
     ...(o.qr?.icon ? [{ name: o.qr.icon, line: o.line, ids: [o.id] }] : []),
   ]),
   ...(m.appearance.legend ?? []).flatMap((e, i) =>
@@ -1316,6 +1318,17 @@ export function leafSize(
   size: { width: number; height?: number; minHeight?: number } | undefined,
   look: ResolvedAppearance,
 ) {
+  if (o.chart) {
+    const a = unitSize(o.chart, o.label, look);
+    const b = o.beforeChart ? unitSize(o.beforeChart, o.was ?? o.label, look) : a;
+    const w = Math.max(a.w, b.w),
+      h = Math.max(a.h, b.h);
+    return {
+      w: Math.max(w, size?.width ?? 0),
+      h: Math.max(h, size?.height ?? size?.minHeight ?? 0),
+      overflow: false,
+    };
+  }
   // A code node fits its listing: no growth cap, and a given size wraps and clips it.
   if (o.code) {
     const c = codeLayout(o.code, o.label, look, {
@@ -4691,8 +4704,18 @@ function layoutPass(
       sizeOf = (id: string) => m.hints.find(h => h.type === 'size' && h.id === id),
       out = layoutCells(
         kids.map(o => {
-          const hint = sizeOf(o.id),
-            // A table's row is sized from its glyph, name and type, unless a `size` line says.
+          const hint = sizeOf(o.id);
+          if (o.chart) {
+            const size = leafSize(o, hint?.type === 'size' ? hint : undefined, look);
+            return {
+              id: o.id,
+              label: o.label,
+              span: typeof o.span === 'number' ? o.span : undefined,
+              marker: false,
+              size: { width: size.w, height: size.h },
+            };
+          }
+          const // A table's row is sized from its glyph, name and type, unless a `size` line says.
             row =
               layout.table && o.row && hint?.type !== 'size'
                 ? rowSize(o.label, o.row, look)

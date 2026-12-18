@@ -48,6 +48,7 @@ export function oldDoc(doc: Diagram): Diagram {
       nodes: doc.graph.nodes.map(n => ({
         ...n,
         title: n.was ?? n.title,
+        ...(n.beforeChart ? { chart: n.beforeChart } : {}),
         ...(n.wasCount !== undefined ? { count: n.wasCount === 1 ? undefined : n.wasCount } : {}),
         ...(n.lifeline ? { lifeline: n.lifeline + grow } : {}),
       })),
