@@ -7,6 +7,7 @@ import { unwrap } from 'solid-js/store';
 import {
   groupShadeFor,
   isBuiltInFamily,
+  legendFamily,
   NODE_SHADE,
   resolveAppearance,
   shadesOf,
@@ -814,7 +815,7 @@ export function createActions(
    */
   function addLegendFamilies(ids: string[]) {
     const legend = s.doc.appearance.legend ?? [],
-      named = (f: string) => legend.some(e => (e.family ?? e.color) === f),
+      named = (f: string) => legend.some(e => legendFamily(e) === f),
       families = [...new Set(ids.map(id => s.doc.styles[id]?.color))].filter(
         (f): f is string => !!f && f !== 'auto' && !named(f),
       ),

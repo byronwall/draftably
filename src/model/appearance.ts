@@ -163,6 +163,8 @@ export interface LegendEntry {
   label: string;
 }
 
+export const legendFamily = (e: LegendEntry) => e.family ?? (e.line ? e.color : undefined);
+
 export const defaultAppearance = (): DiagramAppearance => ({
   theme: DEFAULT_THEME,
   overrides: {},
