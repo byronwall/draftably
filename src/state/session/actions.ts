@@ -9,6 +9,7 @@ import {
   groupShadeFor,
   isBuiltInFamily,
   legendFamily,
+  ICON_KEY_SHADE,
   NODE_SHADE,
   resolveAppearance,
   shadesOf,
@@ -838,14 +839,14 @@ export function createActions(
     const icon = u?.icon ?? node?.icon ?? findGroup(s.doc, id)?.icon;
     if (!icon) return;
     const color = u?.icon ? (u.color ?? 'blue') : undefined;
-    const shade = color ? (u?.shade ?? 600) : undefined;
+    const shade = color ? (u?.shade ?? ICON_KEY_SHADE) : undefined;
     if (
       s.doc.appearance.legend?.some(
         e =>
           !e.family &&
           e.icon === icon &&
           e.color === color &&
-          (!color || (e.shade ?? 600) === shade),
+          (!color || (e.shade ?? ICON_KEY_SHADE) === shade),
       )
     )
       return;

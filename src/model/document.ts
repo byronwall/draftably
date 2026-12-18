@@ -16,6 +16,7 @@ import {
   isShade,
   LEGEND_LINES,
   isRasterData,
+  isLegendImage,
   OVERRIDE_LIMITS,
   THEME_IDS,
   type AppearanceOverrides,
@@ -611,8 +612,8 @@ export function normalizeAppearance(input: Raw): DiagramAppearance {
   const legend: LegendEntry[] = [];
   for (const e of Array.isArray(input.legend) ? input.legend : []) {
     if (e?.image !== undefined) {
-      if (!isRasterData(e.image) || typeof e.label !== 'string' || !e.label.trim())
-        throw Error('Legend images need embedded raster data and a label.');
+      if (!isLegendImage(e.image) || typeof e.label !== 'string' || !e.label.trim())
+        throw Error('Legend images need a PNG or JPEG and a label.');
       legend.push({ image: e.image, label: e.label });
       continue;
     }

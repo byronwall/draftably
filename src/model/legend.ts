@@ -2,6 +2,7 @@
 import {
   lineInk,
   NODE_SHADE,
+  ICON_KEY_SHADE,
   swatchFor,
   type LegendEntry,
   type ResolvedAppearance,
@@ -193,7 +194,9 @@ export function legendMarkup(
           left + swatchW(e.legend, k) - LEGEND_ICON * k,
           mid - (LEGEND_ICON * k) / 2,
           LEGEND_ICON * k,
-          e.legend.color ? swatchFor(look, e.legend.color, e.legend.shade ?? 600).fill : look.text,
+          e.legend.color
+            ? swatchFor(look, e.legend.color, e.legend.shade ?? ICON_KEY_SHADE).fill
+            : look.text,
           `legend-icon-${e.x}-${e.y}`,
         );
       return (

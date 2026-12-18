@@ -138,6 +138,12 @@ export const isRasterData = (value: unknown): value is string =>
   typeof value === 'string' &&
   /^data:image\/(png|jpeg|webp|gif);base64,[a-z0-9+/=\s]+$/i.test(value);
 
+// Keep legend pictures portable across the browser, CLI PNG and PDF renderers.
+export const isLegendImage = (value: unknown): value is string =>
+  isRasterData(value) && /^data:image\/(png|jpeg);/i.test(value);
+
+export const ICON_KEY_SHADE = 600;
+
 /**
  * One row of the key: a color swatch (`family`), a short connection (`line`), or the mark of a
  * kind of sequence message (`message`), which the drawing adds for each kind it uses.

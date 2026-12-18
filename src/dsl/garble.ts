@@ -176,10 +176,7 @@ const RULES: Record<string, (s: Statement) => Rule> = {
   edge: () => one([decl, id, keep, id, text()], { answers: id, was: text() }),
   action: () => one([decl, id, text()]),
   layout: () => one([id, keep], { root: id, headers: text('title') }),
-  legend: s =>
-    s.args[0]?.value === 'line' && !s.args[0].quoted
-      ? one([keep, keep, text()])
-      : one([keep, text()]),
+  legend: s => (s.args.length === 3 ? one([keep, keep, text()]) : one([keep, text()])),
   range: () => one([decl, text()], { match: { kind: 'regex' } }),
   note: () => one([text()], { near: id }),
   footnote: s => one(s.args.length > 1 ? [keep, text()] : [text()]),
@@ -270,7 +267,7 @@ function renameFamilies(doc: SourceDoc) {
   const rename = (w: Word): Word =>
     !w.quoted && names.has(w.value) ? { ...w, value: names.get(w.value)! } : w;
   for (const s of statements) {
-    if (s.command === 'theme-color' || (s.command === 'legend' && s.args[0]?.value !== 'line'))
+    if (s.command === 'theme-color' || (s.command === 'legend' && s.args.length === 2))
       s.args = s.args.map((w, i) => (i === 0 ? rename(w) : w));
     s.attrs = s.attrs.map(([k, w]) => [k, k === 'color' || s.command === 'theme' ? rename(w) : w]);
   }
@@ -829,6 +826,16 @@ function rewrite(source: string, found: Found, pool: Pool, faces: Faces, keepIds
   const mapId = (value: string) => value.split(ID_PARTS).map(part).join('');
   const ids: Record<string, string> = {};
   const doc = readSource(source);
+  // An embedded picture can contain private text. Omit the row from the hidden copy.
+  doc.lines = doc.lines.filter(
+    s =>
+      !(
+        s.kind === 'statement' &&
+        s.command === 'legend' &&
+        s.args.length === 3 &&
+        s.args[0].value === 'image'
+      ),
+  );
   walk(doc, {
     text: (value, role, grammar, owner) =>
       value
