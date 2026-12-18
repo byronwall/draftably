@@ -421,3 +421,29 @@ it('#764: "Save my edit over it" pressed during that read never loses the edit',
   expect(s.currentSource()).toBe(src('A four'));
   expect(fs.disk['a.draft'].revision).toBe('a4');
 });
+
+it('#967: Keep on a layout preview never saves over a change made on disk meanwhile', async () => {
+  const fs = server(async () => Response.json({ revision: 'a9' }));
+  fs.disk['a.draft'] = {
+    source: 'diagram "Probe" version=1\nnode a "A"\nnode b "B"\nedge ab a -> b\n',
+    revision: 'a1',
+  };
+  const s = await session();
+  (document as { hidden?: boolean }).hidden = true;
+  await s.openFileSession('a.draft');
+  await settle(s);
+  s.setSelection([]);
+  await s.previewShape({ direction: 'down' });
+  expect(s.layoutPreview()?.file?.source).toContain('layout root');
+  const changed =
+    'diagram "Probe" version=1\nnode a "A changed elsewhere"\nnode b "B"\nedge ab a -> b\n';
+  fs.push(changed, 'a2');
+  await settle(s);
+  // The preview was made from the older text: it ends, and Keep has nothing to save.
+  expect(s.layoutPreview()).toBeNull();
+  s.acceptPreview();
+  await s.settleSave();
+  await settle(s);
+  expect(fs.puts).toEqual([]);
+  expect(s.currentSource()).toBe(changed);
+});

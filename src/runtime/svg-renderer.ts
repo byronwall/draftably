@@ -52,6 +52,7 @@ import { iconAt } from '../model/iconify';
 import {
   edgeLabelLines,
   edgeLabelType,
+  cellsTitleLines,
   groupTitleLines,
   nodeLabel,
   PHASE_TAB,
@@ -417,11 +418,14 @@ function sceneMarkup(
       p = statusPaint(look, styleOf(doc, g.id).status, styleOf(doc, g.id).spot),
       // A `cells` group is a title band over cells drawn edge to edge, with no group glyph.
       cells = cellsBandOf(doc, g.id),
-      band = cells ? cells / 2 : look.groupHeader / 2 - 7,
       tx = cells ? 12 : 33,
       title = cells
-        ? [truncateText(g.title, Math.max(40, r.w - tx - 12), look.groupTitle)]
-        : groupTitleLines(g.title, r.w, look, g.titleLines);
+        ? cellsTitleLines(g.title, r.w, look, g.titleLines)
+        : groupTitleLines(g.title, r.w, look, g.titleLines),
+      // A cells band centres its lines; a frame's title starts at the header's first line.
+      band = cells
+        ? (cells - (title.length - 1) * look.groupTitle.lineHeight) / 2
+        : look.groupHeader / 2 - 7;
     if (g.frame === 'none') continue;
     if (g.frame === 'soft') {
       const hull = g.hull?.length ? g.hull : [{ x: 0, y: 0, w: r.w, h: r.h }];

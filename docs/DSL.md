@@ -2210,8 +2210,9 @@ PowerPoint file that Keynote and PowerPoint open and edit: the title, subtitle a
 text boxes with their bullets, bold, italic, links and colors; each diagram, stat, quote, table and
 image is a picture at twice the page size; `say` lines are the speaker notes. Text is set in Inter,
 which a machine without it replaces. A poster or document prints as a PDF only. `draftably outline
-deck.draft` prints each slide's title, subtitle, step count, what its `show` lines draw and its `say` lines. `open` shows a deck as read-only: the
-start page shows its first slide, and the Editor says that it cannot draw or edit a deck yet.
+deck.draft` prints each slide's title, subtitle, step count, what its `show` lines draw and its `say` lines. `open` draws a deck and edits it: a
+change in Properties or on the canvas is saved to the file. A print page draws there too, and is
+edited in the Source panel.
 
 ### Posters and documents
 
