@@ -2,14 +2,15 @@
 
 Start with a complete diagram, then change it to explain your system. Each recipe answers one question and includes an edit to try.
 
-| Your question                        | Start with                                                                   |
-| ------------------------------------ | ---------------------------------------------------------------------------- |
-| Which services handle a request?     | [A request through a system](/docs/recipes#request-through-a-system)         |
-| Who owns each step?                  | [A process with handoffs](/docs/recipes#process-with-handoffs)               |
-| Which message happens next?          | [An exchange between services](/docs/recipes#exchange-between-services)      |
-| What does this change add or remove? | [A proposed architecture change](/docs/recipes#proposed-architecture-change) |
-| Which lines of code cause this?      | [Code behind a step](/docs/recipes#code-behind-a-step)                       |
-| What did this query return?          | [A query and its result](/docs/recipes#query-and-its-result)                 |
+| Your question                        | Start with                                                                                         |
+| ------------------------------------ | -------------------------------------------------------------------------------------------------- |
+| Why do orders wait?                  | [Compare capacity before and after a fix](/docs/unit-charts#compare-an-outage-with-a-proposed-fix) |
+| Which services handle a request?     | [A request through a system](/docs/recipes#request-through-a-system)                               |
+| Who owns each step?                  | [A process with handoffs](/docs/recipes#process-with-handoffs)                                     |
+| Which message happens next?          | [An exchange between services](/docs/recipes#exchange-between-services)                            |
+| What does this change add or remove? | [A proposed architecture change](/docs/recipes#proposed-architecture-change)                       |
+| Which lines of code cause this?      | [Code behind a step](/docs/recipes#code-behind-a-step)                                             |
+| What did this query return?          | [A query and its result](/docs/recipes#query-and-its-result)                                       |
 
 Edit the source beside each drawing. Select **Playground** to keep working, or copy the source into a `.draft` file.
 Edits made on this docs page are temporary. [Save, share and reopen](#saving) explains how to keep them.
