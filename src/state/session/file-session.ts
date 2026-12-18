@@ -1078,16 +1078,22 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
       drawn => drawn && checkDrops(drawn, next, drops),
     );
     savedMessage = `${keptLabel()} · ${result.notes.length ? result.notes.join(' · ') : label}`;
-    const on = deckPage(),
-      page = on && pageKey(on);
+    const shownPage = () => {
+        const on = deckPage();
+        return on ? pageKey(on) : null;
+      },
+      page = shownPage(),
+      file = state.info();
     savedAction = drops.length
       ? {
           label: 'Keep exact position',
-          // The drop belongs to the slide it was made on.
+          // The drop belongs to the file and slide it was made on.
           run: () =>
-            (deckPage() ? pageKey(deckPage()!) : undefined) === page
-              ? void keepExact(drops)
-              : toast('That box is on another slide now. Go back to it to keep its position.'),
+            state.info() !== file
+              ? toast('Another file is open now, so that position was not kept.')
+              : shownPage() === page
+                ? void keepExact(drops)
+                : toast('That box is on another slide now. Go back to it to keep its position.'),
         }
       : undefined;
     void save();
