@@ -1,4 +1,5 @@
 import { createEffect, createSignal, For, Match, on, Show, Switch, type JSX } from 'solid-js';
+import { toast } from '../state/toast';
 import * as edits from '../model/edits';
 import {
   ancestors,
@@ -670,7 +671,17 @@ function UnitFields(props: { id: string }) {
   type Style = import('../dsl/units').UnitStyle;
   const patch = (values: Parameters<typeof edits.setObjectField>[2]) =>
     s.transact('Edit units', d => edits.setObjectField(d, props.id, values));
-  const update = (values: Partial<Style>) => patch({ units: { line: 0, ...u(), ...values } });
+  const update = (values: Partial<Style>) => {
+    const id = props.id,
+      base = { ...u() },
+      keys = Object.keys(values) as (keyof Style)[];
+    s.whenDrawn(() => {
+      const now = findNode(s.doc, id)?.units;
+      if (!now || keys.some(k => now[k] !== base[k]))
+        return toast('These units changed. Check the current values and try again.');
+      s.transact('Edit units', d => edits.setObjectField(d, id, { units: { ...now, ...values } }));
+    });
+  };
   const derived = () => n().overflowOf || n().freeOf;
   const role = () =>
     !u()
@@ -729,8 +740,15 @@ function UnitFields(props: { id: string }) {
         ? undefined
         : kind === 'on'
           ? { line: 0, shape, icon, color, shade, size }
-          : kind === 'overflow'
-            ? { line: 0 }
+          : kind === 'overflow' && findNode(s.doc, id)?.chart?.resource
+            ? {
+                line: 0,
+                columns: u()?.columns,
+                extent: u()?.extent,
+                gap: u()?.gap,
+                size,
+                caption: u()?.caption,
+              }
             : (u() ?? { line: 0 });
     patch({
       units,

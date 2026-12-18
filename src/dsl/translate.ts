@@ -672,6 +672,7 @@ export function translateEdit(input: EditInput): EditResult {
     ports(after.layout.edges[e.id], s);
   };
   for (const e of after.graph.edges) {
+    if (e.unitTie) continue;
     const old = beforeEdges.get(e.id);
     if (!old) {
       const id =

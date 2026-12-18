@@ -495,6 +495,10 @@ function removeObjects(doc: Diagram, ids: Set<string>) {
     e => !ids.has(e.id) && !ids.has(e.from) && !ids.has(e.to),
   );
   doc.graph.nodes = doc.graph.nodes.filter(n => !ids.has(n.id));
+  // Releasing a group can put a queue beside its source, removing the automatic link.
+  doc.graph.edges = doc.graph.edges.filter(
+    e => !e.unitTie || findNode(doc, e.from)?.parentId !== findNode(doc, e.to)?.parentId,
+  );
   doc.graph.groups = doc.graph.groups.filter(g => !ids.has(g.id));
   const kept = new Set(
     [...doc.graph.nodes, ...doc.graph.groups, ...doc.graph.edges].map(n => n.id),
@@ -1029,7 +1033,9 @@ export interface ClipboardFragment {
 export function copyFragment(doc: Diagram, selected: Iterable<string>): ClipboardFragment {
   const ids = new Set(selected);
   for (const id of [...ids]) if (isGroup(doc, id)) descendants(doc, id).forEach(n => ids.add(n));
-  const edges = doc.graph.edges.filter(e => ids.has(e.id) || (ids.has(e.from) && ids.has(e.to)));
+  const edges = doc.graph.edges.filter(
+    e => !e.unitTie && (ids.has(e.id) || (ids.has(e.from) && ids.has(e.to))),
+  );
   edges.forEach(e => ids.add(e.id));
   const pick = <T>(record: Record<string, T>) =>
     Object.fromEntries(
@@ -1080,6 +1086,14 @@ export function pasteFragment(doc: Diagram, part: ClipboardFragment) {
       const ref = n[key];
       if (ref) next[key] = ids.get(ref) ?? ref;
     }
+    // A result copied alone is a snapshot. A complete copy keeps its live references.
+    const source = n.overflowOf ?? n.freeOf;
+    if (source && !ids.has(source)) {
+      delete next.overflowOf;
+      delete next.freeOf;
+      next.count = n.chart?.count ?? 0;
+      next.units = n.chart?.style ?? n.units;
+    }
     candidate.graph.nodes.push(next);
     selected.push(next.id);
   }
@@ -1106,6 +1120,28 @@ export function pasteFragment(doc: Diagram, part: ClipboardFragment) {
   // Clipboard JSON uses ordinary objects, so a missing ID can name an inherited property.
   const own = <T>(record: Record<string, T> | undefined, id: string) =>
     record && Object.hasOwn(record, id) ? record[id] : undefined;
+  for (const node of candidate.graph.nodes) {
+    if (!selected.includes(node.id)) continue;
+    const ref = node.overflowOf ?? node.freeOf;
+    const source = ref && findNode(candidate, ref);
+    if (
+      !source ||
+      source.parentId === node.parentId ||
+      candidate.graph.edges.some(e => e.from === ref && e.to === node.id)
+    )
+      continue;
+    candidate.graph.edges.push({
+      id: 'units.' + node.id,
+      unitTie: true,
+      from: source.id,
+      to: node.id,
+      label: '',
+      directed: true,
+      head: 'none',
+      dashed: true,
+      emphasis: false,
+    });
+  }
   const offset = 32;
   for (const [oldId, newId] of ids) {
     for (const key of ['nodes', 'edges', 'labels', 'containers'] as const) {
