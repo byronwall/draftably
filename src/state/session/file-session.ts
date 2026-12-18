@@ -610,8 +610,14 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
    */
   function checkEdit(file: string, source = file): Scene | null {
     if (!isDeckSource(file)) return checkSource(file, codeFiles);
-    parseDeck(file, codeFiles, imageFiles);
-    return source === file ? null : checkSource(source, codeFiles);
+    const deck = parseDeck(file, codeFiles, imageFiles);
+    if (source === file) return null;
+    // A view can show a calculated queue without its source. Validate its resolved
+    // model, as the exported slide does, instead of parsing the selection again.
+    const page = deckPage();
+    const id = page?.panel ?? page?.name.split('~')[0];
+    const block = deck.slides.find(p => p.id === id)?.blocks.find(b => b.kind === 'diagram');
+    return checkSource(block?.kind === 'diagram' ? block.model : source, codeFiles);
   }
 
   /** A deck, laid out as the CLI lays it out. Its diagrams are small, so this runs here. */
