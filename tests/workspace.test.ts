@@ -74,6 +74,40 @@ describe('workspace server', () => {
     expect((await fetch(`${base}/api/session?file=missing.draft`)).status).toBe(404);
   });
 
+  it('#971: sends a save to every other editor of the file, and not back to the saver', async () => {
+    fs.writeFileSync(path.join(root, 'docs/tabs.draft'), 'diagram "Tabs" version=1\nnode a "A"\n');
+    const q = '?file=docs/tabs.draft';
+    // Two editor tabs on one file, each on its own event stream.
+    const heard: Record<string, string> = { a: '', b: '' };
+    const streams = await Promise.all(
+      ['a', 'b'].map(
+        id =>
+          new Promise<http.ClientRequest>(resolve => {
+            const req = http.get(`${base}/api/events${q}&client=${id}`, res => {
+              res.setEncoding('utf8');
+              res.on('data', chunk => (heard[id] += chunk));
+              resolve(req);
+            });
+          }),
+      ),
+    );
+    const { revision } = await (await fetch(`${base}/api/session${q}`)).json();
+    const source = 'diagram "Tabs" version=1\nnode a "Saved in tab a"\n';
+    const put = await fetch(`${base}/api/source${q}&client=a`, {
+      method: 'PUT',
+      body: JSON.stringify({ source, base: revision }),
+    });
+    expect(put.status).toBe(200);
+    const saved = (await put.json()).revision;
+    // Longer than the file watcher's 40 ms, so a late watcher event would show too.
+    await new Promise(r => setTimeout(r, 300));
+    for (const s of streams) s.destroy();
+    const events = (id: string) =>
+      [...heard[id].matchAll(/event: source\ndata: (.*)\n/g)].map(m => JSON.parse(m[1]));
+    expect(events('b').map(e => [e.revision, e.source])).toEqual([[saved, source]]);
+    expect(events('a')).toEqual([]);
+  });
+
   it('creates new files and refuses to overwrite or leave the folder', async () => {
     const source = 'diagram "New" version=1\nnode start "Start"\n';
     const made = await create({ path: 'new/one.draft', source });

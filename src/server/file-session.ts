@@ -63,15 +63,18 @@ export function createFileSession(file: string, served?: string): FileSession {
     files: CodeFiles = {},
     images: WireImages = {},
     filesKey = '';
-  const clients = new Set<ServerResponse>();
-  const send = (event: string, body: unknown) => {
+  /** Each open event stream, with the editor's `client` id from its URL. */
+  const clients = new Map<ServerResponse, string | null>();
+  /** Send an event to every stream but the one of the editor `skip`. */
+  const send = (event: string, body: unknown, skip: string | null = null) => {
     const data = JSON.stringify(body);
-    for (const res of clients) res.write(`event: ${event}\ndata: ${data}\n\n`);
+    for (const [res, id] of clients)
+      if (!skip || id !== skip) res.write(`event: ${event}\ndata: ${data}\n\n`);
   };
 
-  const broadcast = () => {
+  const broadcast = (skip: string | null = null) => {
     readFiles();
-    send('source', { source, revision, files, images });
+    send('source', { source, revision, files, images }, skip);
   };
 
   // The folders of the code and image files `src=` names are watched too, so editing one redraws
@@ -142,7 +145,7 @@ export function createFileSession(file: string, served?: string): FileSession {
     timer = setTimeout(check, 40);
   });
   const heartbeat = setInterval(() => {
-    for (const res of clients) res.write(': keep-alive\n\n');
+    for (const res of clients.keys()) res.write(': keep-alive\n\n');
   }, 20_000);
 
   const json = (res: ServerResponse, status: number, body: unknown) => {
@@ -150,7 +153,8 @@ export function createFileSession(file: string, served?: string): FileSession {
     res.end(JSON.stringify(body));
   };
 
-  const save = (body: string, res: ServerResponse) => {
+  /** Write a save from the editor `client`, and send it to every other editor of the file. */
+  const save = (body: string, res: ServerResponse, client: string | null) => {
     let request: { source?: unknown; base?: unknown };
     try {
       request = JSON.parse(body);
@@ -181,14 +185,15 @@ export function createFileSession(file: string, served?: string): FileSession {
       revision = revisionOf(source);
       return json(res, 500, { error: `Could not write ${name}: ${(error as Error).message}` });
     }
-    readFiles();
+    broadcast(client);
     json(res, 200, { revision, files, images });
   };
 
   return {
     file,
     handle(req, res) {
-      const url = (req.url ?? '').split('?')[0];
+      const [url, query] = (req.url ?? '').split('?'),
+        client = new URLSearchParams(query).get('client');
       if (url === '/api/session' && req.method === 'GET') {
         check();
         checkFiles();
@@ -205,7 +210,7 @@ export function createFileSession(file: string, served?: string): FileSession {
         let body = '';
         req.setEncoding('utf8');
         req.on('data', chunk => (body += chunk));
-        req.on('end', () => save(body, res));
+        req.on('end', () => save(body, res, client));
       } else if (url === '/api/events' && req.method === 'GET') {
         res.writeHead(200, {
           'content-type': 'text/event-stream',
@@ -213,7 +218,7 @@ export function createFileSession(file: string, served?: string): FileSession {
           connection: 'keep-alive',
         });
         res.write(': connected\n\n');
-        clients.add(res);
+        clients.set(res, client);
         req.on('close', () => clients.delete(res));
       } else return false;
       return true;
@@ -224,7 +229,7 @@ export function createFileSession(file: string, served?: string): FileSession {
       clearInterval(heartbeat);
       clearTimeout(timer);
       clearTimeout(codeTimer);
-      for (const res of clients) res.end();
+      for (const res of clients.keys()) res.end();
       clients.clear();
     },
   };

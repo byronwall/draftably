@@ -216,7 +216,7 @@ it('saves a draft to its own file while the next file is still opening', async (
   const paused = new Promise<void>(resolve => (release = resolve));
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     if (init?.method === 'PUT') {
-      puts.push(url);
+      puts.push(url.split('&')[0]); // the file, without the editor's client id
       return Response.json({ revision: `r${puts.length}` });
     }
     if (url.includes('file=b.draft')) await paused;
@@ -328,7 +328,7 @@ function serveCopies(hold = false, source = BASE) {
   const asked = new Promise<void>(resolve => (opened = resolve));
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     if (init?.method === 'PUT') {
-      puts.push([url, JSON.parse(init.body as string).source]);
+      puts.push([url.split('&')[0], JSON.parse(init.body as string).source]);
       if (hold && url.includes('a.draft')) await held;
       return Response.json({ revision: `r${puts.length}` });
     }
