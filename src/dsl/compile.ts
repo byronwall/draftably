@@ -1216,12 +1216,17 @@ const GROUP_TITLE_STRETCH = 1.25;
  * widens only as far as it takes to keep the title to `GROUP_TITLE_LINES` lines. The header grows
  * a line for each extra line instead.
  */
-function titleFit(title: string, inner: number, look: ResolvedAppearance) {
-  const full = Math.ceil(measureText(title, look.groupTitle)) + GROUP_TITLE_CHROME,
-    piece = Math.ceil(widestPiece(title, look.groupTitle)) + GROUP_TITLE_CHROME;
+function titleFit(
+  title: string,
+  inner: number,
+  look: ResolvedAppearance,
+  chrome = GROUP_TITLE_CHROME,
+) {
+  const full = Math.ceil(measureText(title, look.groupTitle)) + chrome,
+    piece = Math.ceil(widestPiece(title, look.groupTitle)) + chrome;
   let w = Math.max(inner, Math.min(GROUP_TITLE_WIDTH, piece));
   if (full <= w * GROUP_TITLE_STRETCH) return { w: full, lines: 1 };
-  const lines = () => wrapLines(title, w - GROUP_TITLE_CHROME, look.groupTitle, true).length;
+  const lines = () => wrapLines(title, w - chrome, look.groupTitle, true).length;
   while (lines() > GROUP_TITLE_LINES && w < full) w += 8;
   return { w: Math.min(w, full), lines: Math.min(lines(), GROUP_TITLE_LINES) };
 }
@@ -4686,41 +4691,47 @@ function layoutPass(
    */
   function arrangeCells(scope: string, kids: ModelObject[], layout: ModelLayout) {
     if (layout.unit) return arrangeUnits(scope, kids, layout);
-    const title =
-        Math.ceil(measureText(byId.get(scope)!.label, look.groupTitle)) + CELLS_TITLE_CHROME,
-      sizeOf = (id: string) => m.hints.find(h => h.type === 'size' && h.id === id),
-      out = layoutCells(
-        kids.map(o => {
-          const hint = sizeOf(o.id),
-            // A table's row is sized from its glyph, name and type, unless a `size` line says.
-            row =
-              layout.table && o.row && hint?.type !== 'size'
-                ? rowSize(o.label, o.row, look)
-                : undefined;
-          return {
-            id: o.id,
-            label: o.label,
-            marker: o.shape === 'marker',
-            ...(typeof o.span === 'number' ? { span: o.span } : {}),
-            ...(hint?.type === 'size'
-              ? { size: { width: hint.width, height: hint.height, minHeight: hint.minHeight } }
-              : row
-                ? { size: { width: row.w, height: row.h } }
-                : {}),
-          };
-        }),
-        {
-          direction: layout.direction === 'down' ? 'down' : 'right',
-          ...(layout.columns ? { columns: layout.columns } : {}),
-        },
+    const sizeOf = (id: string) => m.hints.find(h => h.type === 'size' && h.id === id),
+      cells = kids.map(o => {
+        const hint = sizeOf(o.id),
+          // A table's row is sized from its glyph, name and type, unless a `size` line says.
+          row =
+            layout.table && o.row && hint?.type !== 'size'
+              ? rowSize(o.label, o.row, look)
+              : undefined;
+        return {
+          id: o.id,
+          label: o.label,
+          marker: o.shape === 'marker',
+          ...(typeof o.span === 'number' ? { span: o.span } : {}),
+          ...(hint?.type === 'size'
+            ? { size: { width: hint.width, height: hint.height, minHeight: hint.minHeight } }
+            : row
+              ? { size: { width: row.w, height: row.h } }
+              : {}),
+        };
+      }),
+      shape = {
+        direction: layout.direction === 'down' ? ('down' as const) : ('right' as const),
+        ...(layout.columns ? { columns: layout.columns } : {}),
+      },
+      // A table's rows reach across `min-width=`, so its frame and rows share one width.
+      floor = layout.table ? layout.minWidth : 0,
+      // The title wraps to the cells' own width, as a group title does, so a long one does not
+      // widen every cell; the band grows a line for each extra line.
+      title = titleFit(
+        byId.get(scope)!.label,
+        layoutCells(cells, shape, look, floor).w,
         look,
-        // A table's rows reach across `min-width=`, so its frame and rows share one width.
-        layout.table ? Math.max(title, layout.minWidth) : title,
-      );
+        CELLS_TITLE_CHROME,
+      ),
+      band = cellsBandFor(look.groupTitle.lineHeight, title.lines),
+      out = layoutCells(cells, shape, look, Math.max(floor, title.w), band);
     placeCells(scope, kids, out.boxes);
-    cellBands.set(scope, cellsBandFor(look.groupTitle.lineHeight));
+    cellBands.set(scope, band);
+    if (title.lines > 1) titleLines.set(scope, title.lines);
     // A marker's tail is drawn past the frame; the frame holds only the cells.
-    return { w: Math.max(out.w, title), h: out.h };
+    return { w: Math.max(out.w, title.w), h: out.h };
   }
   /**
    * A timeline scope: every member a row placed by date (`layoutTimeline`), its frameless

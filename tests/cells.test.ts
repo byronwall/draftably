@@ -52,6 +52,25 @@ describe('cells', () => {
     expect(scene.diagnostics.map(d => d.code)).toContain('cell-position');
   });
 
+  it('wraps a long title to the cells, and grows the band a line for each extra line', () => {
+    const src = (title: string) =>
+      `group g "${title}"\nlayout g cells direction=down\nnode a "Plan" in=g\nnode b "Build" in=g`;
+    const short = checkSource(src('Steps')),
+      long = checkSource(
+        src('Release train · ABC-1234 · items 100 to 140 · from team north · ships in 5 days'),
+      ),
+      g = long.byId.get('g')!,
+      a = long.byId.get('a')!;
+    expect(g.titleLines).toBeGreaterThan(1);
+    expect(g.w).toBeLessThan(400);
+    // The cells start one line lower for each extra title line, and the projection agrees.
+    const line = long.look.groupTitle.lineHeight;
+    expect(a.y - g.y).toBe(
+      short.byId.get('a')!.y - short.byId.get('g')!.y + (g.titleLines! - 1) * line,
+    );
+    expect(projectScene(long).layout.containers.g.cellsBand).toBe(a.y - g.y);
+  });
+
   it('stacks cells in a column with direction=down', () => {
     const scene = checkSource(
       'group g "Table"\nlayout g cells direction=down\nnode a "id" in=g\nnode b "organisation" in=g',

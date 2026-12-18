@@ -16,8 +16,8 @@ const CELL_PAD_Y = 10;
 const MIN_CELL = 64,
   MAX_CELL = 240;
 
-/** Height of a cells group's title band for a title type of this line height. */
-export const cellsBandFor = (lineHeight: number) => Math.round(lineHeight + 14);
+/** Height of a cells group's title band for a title type of this line height, `lines` lines tall. */
+export const cellsBandFor = (lineHeight: number, lines = 1) => Math.round(lineHeight * lines + 14);
 
 export interface CellInput {
   id: string;
@@ -69,6 +69,7 @@ export function layoutCells(
   shape: { direction: 'right' | 'down'; columns?: number },
   look: ResolvedAppearance,
   minWidth = 0,
+  band = cellsBandFor(look.groupTitle.lineHeight),
 ): { boxes: Map<string, CellBox>; w: number; h: number } {
   const parts = cells.filter(c => !c.marker),
     sizes = new Map(parts.map(c => [c.id, cellSize(c, look)])),
@@ -115,8 +116,7 @@ export function layoutCells(
     const { row, col, span } = slots.get(c.id)!;
     boxes.set(c.id, { x: xs[col], y: ys[row], w: xs[col + span] - xs[col], h: heights[row] });
   }
-  const band = cellsBandFor(look.groupTitle.lineHeight),
-    across = cols > 1 || shape.direction === 'right';
+  const across = cols > 1 || shape.direction === 'right';
   cells.forEach((c, i) => {
     if (!c.marker) return;
     const next = cells.slice(i + 1).find(n => !n.marker),

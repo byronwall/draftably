@@ -46,7 +46,6 @@ export function projectScene(scene: Scene, view: ViewState = {}): Diagram {
   doc.appearance = clone(scene.model.appearance);
   const cells = new Set(scene.model.layouts.filter(l => l.algorithm === 'cells').map(l => l.scope)),
     tables = new Set(scene.model.layouts.filter(l => l.table).map(l => l.scope)),
-    band = cellsBandFor(scene.look.groupTitle.lineHeight),
     lanes = scene.model.layouts.some(
       l => l.scope === 'root' && l.algorithm === 'lanes' && !l.engine,
     );
@@ -80,7 +79,9 @@ export function projectScene(scene: Scene, view: ViewState = {}): Diagram {
         direction: 'inherit',
         padding: GROUP_INSET,
         manualSize: true,
-        ...(cells.has(o.id) ? { cellsBand: band } : {}),
+        ...(cells.has(o.id)
+          ? { cellsBand: cellsBandFor(scene.look.groupTitle.lineHeight, o.titleLines) }
+          : {}),
         ...(tables.has(o.id) ? { table: true as const } : {}),
         ...(lanes && o.parent === 'root' ? { lane: true as const } : {}),
         ...(scene.cells.has(o.id) ? { cellsChrome: clone(scene.cells.get(o.id)!) } : {}),
