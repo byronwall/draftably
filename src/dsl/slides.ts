@@ -3239,7 +3239,9 @@ function modelNotes(deck: Deck): Diagnostic[] {
   const views = deck.slides.flatMap(x => (x.view ? [x.view] : [])),
     shown = new Set(views.flatMap(v => v.shown.filter(id => !v.collapsed.has(id)))),
     drawn = new Set(views.flatMap(v => [...v.edges])),
-    cut = model.edges.filter(e => shown.has(e.source) && shown.has(e.target) && !drawn.has(e.id));
+    cut = model.edges.filter(
+      e => !e.unitTie && shown.has(e.source) && shown.has(e.target) && !drawn.has(e.id),
+    );
   if (cut.length)
     out.push({
       level: 'warning',

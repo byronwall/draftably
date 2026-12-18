@@ -433,6 +433,7 @@ export interface ModelEdge {
   toRange?: string;
   /** Drawn from a body row's `-> table.column`, not written as an `edge` line. */
   inferred?: true;
+  unitTie?: true;
   /** `color=` and `shade=`: the family the line, its ends and its label draw in. */
   color?: string;
   shade?: Shade;
