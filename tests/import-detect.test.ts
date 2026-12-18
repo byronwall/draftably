@@ -1,7 +1,22 @@
+import { globSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { detectSource } from '../src/import/detect';
 
 describe('diagram import detection', () => {
+  it('#1007: reads every example as draftably source, by name or as pasted text, and a list as not', () => {
+    const files = globSync('examples/**/*.draft');
+    expect(files.length).toBeGreaterThan(50);
+    const missed = files.filter(file => {
+      const text = readFileSync(file, 'utf8').trim();
+      return [detectSource(text), detectSource(text, { filename: file })].some(
+        d => d.status !== 'detected' || d.format !== 'native',
+      );
+    });
+    expect(missed).toEqual([]);
+    for (const list of ['Plan\n  Build\n  Ship', 'page one\npage two', 'deck the halls\nsing'])
+      expect(detectSource(list).status).toBe('unknown');
+  });
+
   it('uses the explicit format, then file extension, then a confident signature', () => {
     expect(detectSource('a -> b').status).toBe('unknown');
     expect(detectSource('flowchart LR\nA-->B', { filename: 'x.dot' })).toMatchObject({
