@@ -229,8 +229,12 @@ export function withState(doc: Diagram, id: string): Diagram {
     const spot = spotOf(o.id);
     if (spot) styles[o.id] = { ...styleOf(doc, o.id), spot };
   }
-  const edges = doc.graph.edges.map(e => {
-    const spot = focus.has(e.id) || (focus.has(e.from) && focus.has(e.to)) ? on : rest;
+  const edges = doc.graph.edges.map(edge => {
+    const spot = focus.has(edge.id) || (focus.has(edge.from) && focus.has(edge.to)) ? on : rest;
+    // Focus on a context stub itself lifts the fade of its line (X13); focus on the line alone
+    // keeps it (#979).
+    const { stub, ...lifted } = edge,
+      e = stub && focus.has(stub) ? lifted : edge;
     return spot ? { ...e, spot } : e;
   });
   const nodes = doc.graph.nodes.map(n => {
