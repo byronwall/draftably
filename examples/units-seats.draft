@@ -14,5 +14,7 @@ units left columns=4 size=24 gap=10
 node next "Next departure" icon=train-front
 edge board left -> next
 layout root flow
+legend icon user "Reserved seat" color=blue shade=700
+legend icon person-standing "Standby" color=violet
 legend line dashed "Calculated count"
 legend line solid "Next step"

@@ -637,6 +637,9 @@ show platform data like=plat focus=api,orders,db
 
 ## Unit charts
 
+Use `legend icon user "Ticket holder" color=blue shade=700` to explain an icon without a swatch.
+Use `legend image "data:…" "meaning"` for an embedded base64 PNG, JPEG, GIF or WebP.
+
 Add `units jobs columns=5 size=18 gap=6 shape=circle color=blue` to draw a node's numeric count as marks.
 Use `on=places` for occupants and `overflow-of=places` for the waiting population.
 Keep the host and occupants in one group. Each enabled place has an outline.

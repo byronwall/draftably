@@ -255,10 +255,10 @@ export function usedStatuses(doc: Diagram): StatusCount[] {
     .filter(c => c.count || c.lines);
 }
 
-/** The color key's rows: a diff draws no family colors, so it lists only its statuses. */
+/** The color key's rows: in a diff retain standalone symbols beside the automatic status key. */
 export const drawnLegend = (doc: Diagram): LegendEntry[] =>
   isDiff(doc)
-    ? []
+    ? (doc.appearance.legend ?? []).filter(e => e.image || (e.icon && !e.family))
     : [
         ...(doc.appearance.legend ?? []),
         ...messageKey(doc),

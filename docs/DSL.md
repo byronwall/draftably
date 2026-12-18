@@ -1610,6 +1610,32 @@ count with node colors toward `many-colors`.
 
 ### Legend
 
+Use a picture as the key when the symbol carries the meaning. Add one row per symbol you want to explain.
+Put the explanation in quotes. Double-click that text in the viewer to edit it.
+
+In the file editor, select a box with an icon. Choose **Edit → Explain icon in legend** and type its meaning.
+For a custom picture, clear the selection. Under **Add to diagram**, choose **Legend image**.
+The editor embeds a copy up to 64 pixels wide or tall. You can move the file without losing the picture.
+Standalone symbols stay visible beside the automatic change key.
+
+```draft
+diagram "Release gate"
+node jobs "checks passed" count=4
+units jobs icon=check color=teal extent=6 columns=6 size=24
+node logs "Inspect logs" icon=file-text
+edge inspect jobs -> logs "2 checks left"
+legend icon check "One passing check" color=teal
+legend icon file-text "Evidence for review"
+legend image "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAYAAADED76LAAAAL0lEQVR4nGNgQALdViz/QZgBGwBJ/F8vC8YYipAlMRRhk0RRRFABQSuIciQ+bwIAN09fcfBZr5EAAAAASUVORK5CYII=" "Manual review required"
+```
+
+- `legend icon name "meaning"` uses the same icon names as nodes. Match a unit with the same
+  `color=` and `shade=`. A color alone uses shade 600. Omit both to use the text color.
+- `legend image "data:…" "meaning"` fits a small PNG, JPEG, GIF or WebP inside the key.
+  Embed the image as a base64 data URL. File paths and web addresses do not work.
+- Use `legend violet "Storage" icon=database` to keep both the swatch and the icon.
+  Leave out the row if the diagram already explains the symbol.
+
 `legend family "meaning"` adds an entry to the diagram's key, in file order: a swatch of that
 family (`shade=` picks one) and its meaning. With no `shade=`, the swatch draws what the
 family's nodes draw: 500 when a node names the family, or the member card's 50 (950 in

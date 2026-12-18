@@ -724,7 +724,7 @@ export function createActions(
   /** Add a text row to the file and open it for typing on the canvas. */
   function addText(label: string, make: (d: Diagram) => string) {
     let id = '';
-    s.transact(label, d => void (id = make(d)));
+    if (!s.transact(label, d => void (id = make(d)))) return;
     // The file refused it, so the row is gone again.
     if (textValue(s.doc, id) === undefined) return;
     s.selectText(id);
@@ -760,6 +760,37 @@ export function createActions(
     const row = legendRowFor();
     return typeof row === 'string' ? row : null;
   };
+
+  function selectedIcon() {
+    const [id] = s.selectedIds();
+    if (!id || s.selectedIds().length !== 1) return;
+    const node = findNode(s.doc, id);
+    const u = node?.chart?.style;
+    const icon = u?.icon ?? node?.icon ?? findGroup(s.doc, id)?.icon;
+    if (!icon) return;
+    const color = u?.icon ? (u.color ?? 'blue') : undefined;
+    const shade = color ? (u?.shade ?? 600) : undefined;
+    if (
+      s.doc.appearance.legend?.some(
+        e =>
+          !e.family &&
+          e.icon === icon &&
+          e.color === color &&
+          (!color || (e.shade ?? 600) === shade),
+      )
+    )
+      return;
+    return { icon, color, shade };
+  }
+  function addIconKey() {
+    const key = selectedIcon();
+    if (key) addText('Explain icon', d => pushLegendRow(d, key));
+  }
+  function addImageKey(image: string) {
+    if (s.doc.appearance.legend?.some(e => e.image === image))
+      return toast('That image is already in the legend.');
+    addText('Explain image', d => pushLegendRow(d, { image }));
+  }
 
   function addLegendRowForSelection() {
     const row = legendRowFor();
@@ -1072,6 +1103,9 @@ export function createActions(
     noteAnchor,
     addNote,
     addFootnote: addFootnoteRow,
+    selectedIcon,
+    addIconKey,
+    addImageKey,
     legendRowBlocked,
     addLegendRow: addLegendRowForSelection,
     addLegendLines,

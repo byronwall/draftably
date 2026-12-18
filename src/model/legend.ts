@@ -41,7 +41,9 @@ const swatchW = (e: LegendEntry | undefined, k = 1) =>
       ? 44
       : e?.message && e.message !== 'action'
         ? 28
-        : 16 * k + (e?.icon ? (LEGEND_ICON + 6) * k : 0);
+        : e?.image || (e?.icon && !e.family)
+          ? LEGEND_ICON * k
+          : 16 * k + (e?.icon ? (LEGEND_ICON + 6) * k : 0);
 
 /** Width of one entry: its swatch, the gap after it, and its label. */
 const entryW = (look: ResolvedAppearance, label: string, e?: LegendEntry) =>
@@ -111,7 +113,7 @@ export function legendSize(
       x = 0;
       y += row;
     }
-    const at = { ...e, x, y };
+    const at = { ...e, x, y, width: ew };
     w = Math.max(w, x + ew);
     x += ew + GAP * k;
     return at;
@@ -153,6 +155,22 @@ export function legendMarkup(
       else if (e.legend?.line) {
         // A line row draws a short connection in the style it explains.
         swatch = `<line x1="${left}" y1="${mid}" x2="${left + 16 * k}" y2="${mid}" stroke="${rowInk(look, e.legend)}" stroke-width="${1.4 * k}"${e.legend.line === 'dashed' ? ` stroke-dasharray="${5 * k} ${5 * k}"` : ''}/>`;
+      } else if (e.legend?.image) {
+        const d = LEGEND_ICON * k;
+        swatch =
+          '<image x="' +
+          left +
+          '" y="' +
+          (mid - d / 2) +
+          '" width="' +
+          d +
+          '" height="' +
+          d +
+          '" preserveAspectRatio="xMidYMid meet" href="' +
+          esc(e.legend.image) +
+          '"/>';
+      } else if (e.legend?.icon && !e.legend.family) {
+        swatch = '';
       } else if (e.legend) {
         const c = swatchFor(look, e.legend.family!, e.legend.shade ?? NODE_SHADE, 'node');
         swatch = box(left, top, row, `fill="${c.fill}" stroke="${c.stroke}"`, k);
@@ -177,7 +195,7 @@ export function legendMarkup(
           left + swatchW(e.legend, k) - LEGEND_ICON * k,
           mid - (LEGEND_ICON * k) / 2,
           LEGEND_ICON * k,
-          look.text,
+          e.legend.color ? swatchFor(look, e.legend.color, e.legend.shade ?? 600).fill : look.text,
           `legend-icon-${e.x}-${e.y}`,
         );
       return (

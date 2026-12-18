@@ -13,6 +13,7 @@ import {
   HEX_COLOR,
   isBuiltInFamily,
   LEGEND_LINES,
+  isRasterData,
   OVERRIDE_LIMITS,
   SHADES,
   THEME_IDS,
@@ -1506,6 +1507,27 @@ export function parseModel(
         break;
       }
       case 'legend': {
+        const kind = args[0]?.value;
+        if (args.length === 3 && !args[0].quoted && (kind === 'icon' || kind === 'image')) {
+          allow(kind === 'icon' ? ['color', 'shade'] : []);
+          const value = args[1].value;
+          const label = text(args[2]);
+          assert(args[2].quoted && label.trim(), 'A legend entry needs its meaning in quotes.');
+          if (kind === 'icon')
+            assert(ICON_NAME.test(value), 'Expected legend icon database "Data store".');
+          else
+            assert(
+              args[1].quoted && isRasterData(value),
+              'Use a quoted embedded PNG, JPEG, GIF or WebP data URL for a legend image.',
+            );
+          const paint = lineColor();
+          once(['legend', kind, value, paint.color, paint.shade].join(':'));
+          (m.appearance.legend ??= []).push(
+            kind === 'icon' ? { icon: value, label, ...paint } : { image: value, label },
+          );
+          m.legendLines.push(line);
+          break;
+        }
         if (args[0]?.value === 'line' && !args[0].quoted) {
           // `legend line dashed "meaning"`: a short connection in that style, then its meaning.
           count(3);

@@ -134,13 +134,18 @@ export interface Heading {
 export const LEGEND_LINES = ['dashed', 'solid'] as const;
 export type LegendLine = (typeof LEGEND_LINES)[number];
 
+export const isRasterData = (value: unknown): value is string =>
+  typeof value === 'string' &&
+  /^data:image\/(png|jpeg|webp|gif);base64,[a-z0-9+/=\s]+$/i.test(value);
+
 /**
  * One row of the key: a color swatch (`family`), a short connection (`line`), or the mark of a
  * kind of sequence message (`message`), which the drawing adds for each kind it uses.
  */
 export interface LegendEntry {
   family?: string;
-  /** An icon drawn after the swatch, by Iconify name. */
+  image?: string;
+  /** An icon drawn alone or after the swatch, by Iconify name. */
   icon?: string;
   line?: LegendLine;
   /** With `line`: the marks at its ends, as `head=` and `tail=` draw them on an edge. */

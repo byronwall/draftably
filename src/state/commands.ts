@@ -150,6 +150,7 @@ export const commands = {
   },
   'add-note': canvasCommands['add-note'],
   'add-footnote': canvasCommands['add-footnote'],
+  'explain-icon': canvasCommands['explain-icon'],
   'add-legend-row': canvasCommands['add-legend-row'],
   duplicate: canvasCommands.duplicate,
   group: canvasCommands.group,

@@ -67,15 +67,17 @@ export function textBoxes(doc: Diagram, frame: DiagramFrame): TextBox[] {
       links: linkBoxes(item.lines, foot.x + foot.gutter, top, lh),
     });
   });
-  const legend = doc.appearance.legend?.length ?? 0;
-  frame.key.items.forEach((item, i) => {
-    if (!item.legend || i >= legend) return;
+  const legend = doc.appearance.legend ?? [];
+  frame.key.items.forEach(item => {
+    if (!item.legend) return;
+    const i = legend.indexOf(item.legend);
+    if (i < 0) return;
     out.push({
       id: textId('legend', i),
       rect: {
         x: frame.legend.x + item.x,
-        y: frame.legend.y + 12 + item.y,
-        w: 24 + measureText(item.label, type),
+        y: frame.legend.y + 12 * look.scale + item.y,
+        w: item.width,
         h: frame.key.row,
       },
       type,
