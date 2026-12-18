@@ -84,7 +84,8 @@ Commands:
                             for a poster or document, each page's panels.
   inspect <file> --clipboard [--scale 2]
                             Put the drawing on the macOS clipboard: a PNG with its source, and
-                            the SVG as text. --no-source-strip as for --png.
+                            the SVG as text. --no-source-strip as for --png. On a deck it
+                            copies one slide or page, at its size as --png draws it.
   pdf <file|folder>… -o <out.pdf>
                             Save the diagrams as one vector PDF, one per page, each with its
        [--order <how>]      heading and key; a deck prints a page per slide at its page size,
@@ -424,6 +425,25 @@ async function maybePng(
 ) {
   const out = option(args, '--png');
   if (!out) return false;
+  const drawing = await svg(),
+    scale = pngScale(args, drawing, slide, print);
+  const { writePng } = await import('./png');
+  const strip = !slide && !args.includes('--no-source-strip');
+  const { w, h } = await writePng(drawing, out, scale, source, strip);
+  console.log(`Wrote ${out} (${w}×${h}).`);
+  return true;
+}
+
+/**
+ * The PNG scale `args` ask for: `--scale` (2, or 1 on a slide), or `--dpi` on a print page,
+ * lowered so the image is at most `--max-width` pixels wide.
+ */
+function pngScale(
+  args: string[],
+  drawing: string,
+  slide: boolean,
+  print?: { w: number; h: number },
+) {
   const dpi = option(args, '--dpi');
   if (dpi !== undefined && !print)
     throw new UsageError(
@@ -436,13 +456,8 @@ async function maybePng(
   const maxWidth = option(args, '--max-width');
   if (maxWidth !== undefined && !(Number(maxWidth) >= 1))
     throw new UsageError('--max-width must be a number of pixels.');
-  const drawing = await svg();
   if (maxWidth !== undefined) scale = Math.min(scale, Number(maxWidth) / svgSize(drawing).w);
-  const { writePng } = await import('./png');
-  const strip = !slide && !args.includes('--no-source-strip');
-  const { w, h } = await writePng(drawing, out, scale, source, strip);
-  console.log(`Wrote ${out} (${w}×${h}).`);
-  return true;
+  return scale;
 }
 
 /** Refuse a slide, deck or page file for a command that reads one diagram. */
@@ -791,6 +806,20 @@ export async function main(argv: string[]): Promise<number> {
             ),
             draw = () => renderSlideSvg(layout, step, href);
           if (await maybePng(draw, rest, embed(source), true, deck.page.print)) return 0;
+          if (flag('--clipboard')) {
+            const svg = draw(),
+              { copyToClipboard } = await import('./png'),
+              scale = pngScale(rest, svg, true, deck.page.print),
+              { w, h } = await copyToClipboard(
+                svg,
+                withSource(svg, source),
+                scale,
+                embed(source),
+                false,
+              );
+            console.log(`Copied ${layout.name} as a PNG (${w}×${h}) and SVG text.`);
+            return 0;
+          }
           if (flag('--svg')) process.stdout.write(withSource(draw(), source));
           else console.log(JSON.stringify(slideGeometry(layout), null, flag('--json') ? 0 : 2));
           return 0;
