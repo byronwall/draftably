@@ -830,6 +830,31 @@ describe('views of a model', () => {
     ]);
   });
 
+  it('keeps a stub line faded on a build step whose state focuses it (#979)', async () => {
+    const deck = parseDeck(
+        [
+          'deck "X6"',
+          'page 16:9',
+          'node a "Alpha"',
+          'node b "Beta"',
+          'node c "Gamma"',
+          'edge e1 a -> b',
+          'edge failure b -> c "fails" color=rose',
+          '',
+          'slide normal "A context stub"',
+          'show a b context=1',
+          'state path "Trace the failure" failure',
+        ].join('\n'),
+      ),
+      l = (await layoutDeck(deck)).slides[0],
+      line = (svg: string) => svg.match(/<g data-id="failure"[^>]*>\s*(?:<path[^>]*>\s*)+/)![0];
+    const ink = (svg: string) => line(svg).match(/class="edge-stroke"[^>]* stroke="([^"]+)"/)![1];
+    for (const svg of [slideSvg(l), slideSvg(l, '', 0)])
+      expect(line(svg)).toContain('<g data-id="failure" opacity="0.45">');
+    // The step keeps the fade's quiet ink too: the line does not turn rose.
+    expect(ink(slideSvg(l, '', 0))).toBe(ink(slideSvg(l)));
+  });
+
   it('adds exactly the objects one edge away as stubs with context=1', async () => {
     const deck = parseDeck(tour),
       plat = deck.slides.find(x => x.id === 'plat')!;

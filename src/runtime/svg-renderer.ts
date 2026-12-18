@@ -77,6 +77,7 @@ import {
   HALO_GAP,
   haloInk,
   MARKER,
+  edgePaint,
   statusPaint,
   usedStatuses,
   withState,
@@ -536,7 +537,7 @@ function sceneMarkup(
   const under = surfaces(doc, look);
   for (const route of routes) {
     const edge = doc.graph.edges.find(e => e.id === route.id)!,
-      p = statusPaint(look, edge.status, edge.spot),
+      p = edgePaint(look, edge),
       ink = route.blocked ? blockedInk(look) : paints.get(edge.id)!.ink,
       backing = route.blocked
         ? undefined
@@ -878,7 +879,8 @@ export function sequenceBackdrop(doc: Diagram, look: ResolvedAppearance) {
     // Activation bars go over the lifelines and under the messages, which end on their sides.
     bars: (seq.activations ?? []).map(b => {
       // A bar fades with its call when an emphasis state leaves the call out.
-      const dim = doc.graph.edges.find(e => e.id === b.call)?.spot === 'dim';
+      const call = doc.graph.edges.find(e => e.id === b.call),
+        dim = call?.stub || call?.spot === 'dim';
       return `<rect class="sequence-activation" data-call="${esc(b.call)}" x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" rx="1.5" fill="${look.canvas}" stroke="${look.connection}" stroke-width="1.2"${dim ? fade(statusPaint(look, undefined, 'dim')) : ''}/>`;
     }),
     // Alternate phases are tinted, so neighbours read apart even without their divider.
