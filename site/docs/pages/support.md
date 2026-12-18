@@ -17,6 +17,21 @@ Choose a package by where the diagram runs:
 | `@draftably/mermaid`          | Draw your Mermaid flowcharts, sequences and gantt charts    | [Switch from Mermaid](#from-mermaid)                 |
 
 Every package draws with the same compiler and renderer, so a diagram looks the same in each.
+
+A file with `slide` or `panel` lines draws one page at a time. This table shows where each kind of
+file draws, and how to pick the page:
+
+| Entry point                                      | Diagram | Slide                     | Print page (poster, document) |
+| ------------------------------------------------ | ------- | ------------------------- | ----------------------------- |
+| `draftably inspect`, `pdf`, `url`                | Yes     | Yes: `file.draft#why`     | Yes: `file.draft#p2`, `--dpi` |
+| `draftably pptx`                                 | No      | Yes: every slide          | No                            |
+| `draftably compare`, `vary`                      | Yes     | No                        | No                            |
+| The Editor (`draftably open`, editor components) | Yes     | Draws and edits           | Draws; edit it in Source      |
+| Viewer components                                | Yes     | `page`, Previous and Next | `page`, Previous and Next     |
+| `renderSvg`                                      | Yes     | `page` option             | `page` option                 |
+| `@draftably/markdown`, the GitHub Action         | Yes     | `page="why"` on the fence | `page="p2"` on the fence      |
+| Hosted render URLs, REST, MCP                    | Yes     | `page=`                   | `page=`                       |
+
 For Markdown that a host renders without your JavaScript, use the CLI or the
 [GitHub Action](#github-action) to commit SVGs. For a site build you control, use
 `@draftably/markdown` to generate image assets. Use `@draftably/mermaid` when an app already calls

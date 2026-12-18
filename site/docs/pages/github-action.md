@@ -76,6 +76,9 @@ The [fence options](#fence-options) change this:
   does not rename the images below.
 - `alt="..."` sets the alt text.
 - `state="..."` draws one emphasis state.
+- `page="why"` draws one slide or page of a file with `slide` or `panel` lines: `why`, the build
+  step `why@2`, or the print page `p2`. Without it the image is the first page, and the action
+  warns when the fence has more than one. Use one fence per page to draw each.
 
 For example, ` ```draft {id="checkout-flow" alt="Cart, payment, then receipt."} `.
 

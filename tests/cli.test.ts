@@ -5,6 +5,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { main } from '../src/cli/main';
 import { embedSvgSource, readImageSource, readSvgSource } from '../src/model/embed';
 
+const copied = vi.fn(async (..._args: unknown[]) => ({ w: 1, h: 1 }));
+vi.mock('../src/cli/png', async original => ({
+  ...(await original<typeof import('../src/cli/png')>()),
+  copyToClipboard: (...args: unknown[]) => copied(...args),
+}));
+
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'draftably-cli-'));
 afterEach(() => vi.restoreAllMocks());
 
@@ -31,6 +37,36 @@ const good = write(
   bad = write('set/bad.draft', 'diagram "Bad" version=1\nnode a "A"\nedge e a -> zz\n');
 
 describe('cli', () => {
+  it('refuses a deck in compare and vary, and copies a deck page with --clipboard', async () => {
+    const deck = write(
+      'deck/deck.draft',
+      'deck "D"\nslide one "One"\nnode a "A"\nslide two "Two"\n',
+    );
+    for (const argv of [
+      ['compare', deck, deck],
+      ['vary', deck],
+    ])
+      expect(await run(...argv)).toMatchObject({
+        code: 1,
+        out: expect.stringContaining(`${argv[0]} reads diagram files`),
+      });
+    // Before, the deck branch printed its geometry and exited 0 with nothing copied.
+    for (const [target, name] of [
+      [deck, 'one'],
+      [`${deck}#two`, 'two'],
+    ]) {
+      copied.mockClear();
+      const { code, out } = await run('inspect', target, '--clipboard');
+      expect({ code, out: out.trim() }).toEqual({
+        code: 0,
+        out: `Copied ${name} as a PNG (1×1) and SVG text.`,
+      });
+      // A slide copies at 1×, with its source in the SVG text.
+      expect(copied.mock.calls[0][2]).toBe(1);
+      expect(copied.mock.calls[0][1]).toContain('draftably');
+    }
+  });
+
   it('compare reads a src= file only for the first file, never for the second source', async () => {
     write('cmp/private/secret.env', 'TOKEN=hunter2-secret\n');
     write('cmp/mine-notes.txt', 'MINE=ok\n');
