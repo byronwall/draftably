@@ -389,10 +389,29 @@ export function mountViewer(host: HTMLElement, options: ViewerOptions = {}): Vie
   };
   const pageIndex = (name: string | null | undefined) =>
     drawing?.pages.indexOf(name?.split('@')[0] ?? '') ?? -1;
+  /** The build step `name` shows, 0 for a whole slide, and how many steps its slide has. */
+  const stepOf = (name: string | null | undefined): [number, number] => {
+    const [slide, at] = (name ?? '').split('@');
+    // Only the drawn page's step count is known; a page turned to and not drawn yet is whole.
+    const steps = slide === drawing?.page?.split('@')[0] ? drawing.steps : 0;
+    return [at ? Number(at) : 0, steps];
+  };
+  /**
+   * The page one turn `by` away. A slide opened at a build step (`name@1`) walks its steps first;
+   * a whole slide turns to the next slide, so a deck opened with no step reads as before.
+   */
+  const turnTo = (from: string | null | undefined, by: number) => {
+    const at = pageIndex(from),
+      [k, steps] = stepOf(from);
+    if (at < 0) return undefined;
+    const slide = drawing!.pages[at];
+    if (by > 0 && k > 0 && k < steps) return `${slide}@${k + 1}`;
+    if (by < 0 && k > 1) return `${slide}@${k - 1}`;
+    return drawing!.pages[at + by];
+  };
   const turn = (by: number) => {
     // A turn not drawn yet counts, so two quick presses move two pages.
-    const at = pageIndex(turned ? page : drawing?.page);
-    const name = at < 0 ? undefined : drawing!.pages[at + by];
+    const name = turnTo(turned ? page : drawing?.page, by);
     if (name === undefined) return;
     page = name;
     turned = true;
@@ -402,17 +421,18 @@ export function mountViewer(host: HTMLElement, options: ViewerOptions = {}): Vie
   /** Show the controls for `drawing`, and name the page for a screen reader. */
   const tellPage = () => {
     const pages = drawing!.pages,
-      at = pageIndex(drawing!.page);
-    pager.hidden = pages.length < 2;
+      at = pageIndex(drawing!.page),
+      [k, steps] = stepOf(drawing!.page);
+    pager.hidden = pages.length < 2 && !(k > 0 && steps > 1);
     count.textContent = pager.hidden ? '' : `${at + 1} / ${pages.length}`;
     // `aria-disabled` keeps the focus on the button at the first and last page.
-    previous.setAttribute('aria-disabled', String(at <= 0));
-    next.setAttribute('aria-disabled', String(at >= pages.length - 1));
+    previous.setAttribute('aria-disabled', String(turnTo(drawing!.page, -1) === undefined));
+    next.setAttribute('aria-disabled', String(turnTo(drawing!.page, 1) === undefined));
     viewport.setAttribute(
       'aria-label',
       pager.hidden
         ? (options.label ?? 'Diagram')
-        : `${options.label ?? 'Diagram'}, page ${at + 1} of ${pages.length}: ${drawing!.title}`,
+        : `${options.label ?? 'Diagram'}, page ${at + 1} of ${pages.length}${k > 0 ? `, step ${k} of ${steps}` : ''}: ${drawing!.title}`,
     );
   };
   const applyCamera = () => {

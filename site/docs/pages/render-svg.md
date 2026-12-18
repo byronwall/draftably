@@ -64,7 +64,13 @@ if (second.ok) console.log(second.value.page, second.value.pages);
 
 `page` is a slide or panel id. `why@2` is the second build step of `why`, and `why~2` the second
 part of a continued slide. Without `page`, the first page is drawn. `pages` lists every page's name,
-so a script can draw them all. An unknown name returns `DRAFT_PAGE_UNKNOWN`.
+so a script can draw them all. `steps` is the number of build steps of the page drawn (0 when it has
+none), so `why@1` to `why@3` draws a slide with `steps: 3` one step at a time. An unknown name
+returns `DRAFT_PAGE_UNKNOWN`.
+
+A viewer's Previous and Next buttons turn whole slides. To let a reader walk a slide's build steps,
+open it at its first step, `page: 'why@1'`: Next then shows each step before it turns to the next
+slide, which opens whole.
 
 A page has no `items` or `geometry`, and takes no `state`. It draws the colors its source names, so
 `colorScheme` does not change it. A file that `src=` names is not read: the page draws a
