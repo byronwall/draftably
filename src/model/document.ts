@@ -300,6 +300,7 @@ export function normalize(input: unknown): Diagram {
       ...(e.message === 'reply' && typeof e.replyTo === 'string' ? { replyTo: e.replyTo } : {}),
       ...(STATUSES.includes(e.status) && e.status !== 'same' ? { status: e.status } : {}),
       ...(e.constraint === false ? { constraint: false as const } : {}),
+      ...(e.unitTie === true ? { unitTie: true as const } : {}),
       ...(e.inferred === true ? { inferred: true as const } : {}),
       ...(typeof e.color === 'string' && FAMILY_NAME.test(e.color) && e.color !== 'auto'
         ? { color: e.color }
