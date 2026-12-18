@@ -79,7 +79,7 @@ function server({
   const held: Held[] = [];
   let saves = 0;
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
-    const file = decodeURIComponent(url.split('file=')[1] ?? '');
+    const file = decodeURIComponent(url.split('file=')[1]?.split('&')[0] ?? '');
     if (init?.method === 'PUT') {
       const body = JSON.parse(String(init.body));
       if (onPut) return onPut(url, body);
@@ -476,7 +476,7 @@ it('follows the disk when the same file is clicked again while it is still drawi
   await settle(s);
   // Exactly one stream stays open, and it follows the file on screen.
   const live = fs.streams.filter(stream => !stream.closed);
-  expect(live.map(stream => stream.url)).toEqual(['./api/events?file=b.draft']);
+  expect(live.map(stream => stream.url.split('&')[0])).toEqual(['./api/events?file=b.draft']);
   fs.push(src('B from outside'), 'b2');
   await settle(s);
   expect(s.currentSource()).toBe(src('B from outside'));

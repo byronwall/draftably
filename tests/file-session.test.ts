@@ -89,7 +89,7 @@ it('releases cached-page streams and catches up when the file page returns', asy
   await s.openFileSession('one.draft');
   await s.openFileSession('two.draft');
   expect(streams[0].close).toHaveBeenCalledOnce();
-  expect(streams[1].url).toBe('./api/events?file=two.draft');
+  expect(streams[1].url).toMatch(/^\.\/api\/events\?file=two\.draft&client=\w+$/);
 
   page.dispatchEvent(new Event('pagehide'));
   expect(streams[1].close).toHaveBeenCalledOnce();
