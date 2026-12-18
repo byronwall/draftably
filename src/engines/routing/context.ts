@@ -212,7 +212,14 @@ export function createContext(input: RouteInput, rawOptions: RoutingOptions) {
         const title = Math.max(1, Math.min(g.w - 6, g.titleWidth ?? Infinity)),
           band = { y: g.y + (crossed ? 0 : 2), h: (g.titleHeight ?? 28) + s.clearance },
           lip = Math.max(s.clearance, s.standoff);
-        obstacles.push({ id: id + ':header', x: g.x + 3, w: title, ...band });
+        // It reaches out past the frame: a slit between the two would let a line through the band
+        // hugging the border.
+        obstacles.push({
+          id: id + ':header',
+          x: g.x - s.clearance,
+          w: title + 3 + s.clearance,
+          ...band,
+        });
         if (titleBands)
           // The whole band, from a clearance above the border, is crossed only by a line
           // straight into or out of a member's top: never run along or through.
