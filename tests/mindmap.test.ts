@@ -229,6 +229,70 @@ describe('layout … mindmap', () => {
     }
   });
 
+  it('keeps a topic on its branch when Reconnect or Quick extend meets a plain cross-link', async () => {
+    for (const layout of ['mindmap', 'orgchart']) {
+      const edit = async (lines: string[], change: (d: Diagram) => void) => {
+        const source = [...lines, `layout root ${layout} root=r`].join('\n'),
+          scene = await compile(source),
+          before = normalize(structuredClone(projectScene(scene))),
+          after = structuredClone(before);
+        change(after);
+        const next = printSource(
+          translateEdit({
+            source: readSource(source),
+            scene,
+            before,
+            after: normalize(after),
+            label: 'Edit',
+            selection: [],
+          }).source,
+        );
+        const drawn = await compile(next);
+        return {
+          next,
+          parents: Object.fromEntries(
+            drawn.edges.filter(e => e.branch).map(e => [e.target, e.source]),
+          ),
+        };
+      };
+      // #927: drag the D end of R -> D onto C, which hangs off B. C stays under B.
+      const moved = await edit(
+        [
+          'node r "R"',
+          'node a "A"',
+          'node b "B"',
+          'node c "C"',
+          'node d "D"',
+          'edge e0 r -> a',
+          'edge e1 a -> b',
+          'edge e2 b -> c',
+          'edge e3 r -> d',
+        ],
+        d => edits.reconnectEdge(d, 'e3', 'to', 'c'),
+      );
+      expect(moved.next, layout).toContain('edge e3 r -> c constraint=false');
+      expect(moved.parents.c, layout).toBe('b');
+      // #928: Quick extend on A -> B, with an older plain C -> B cross-link. B stays on A's
+      // branch, under the new step, and the new step is in the tree.
+      const split = await edit(
+        [
+          'node r "R"',
+          'node a "A"',
+          'node b "B"',
+          'node c "C"',
+          'edge e0 r -> a',
+          'edge e1 r -> c',
+          'edge e2 a -> b',
+          'edge e3 c -> b',
+        ],
+        d => edits.insertStep(d, 'e2', undefined, { x: 0, y: 0 }),
+      );
+      expect(split.next, layout).toContain('edge e3 c -> b constraint=false');
+      expect(split.parents.b, layout).not.toBe('c');
+      expect(split.parents[split.parents.b], layout).toBe('a');
+    }
+  });
+
   it("takes only the scope's own members as topics", async () => {
     const scene = await compile(
       [
