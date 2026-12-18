@@ -52,7 +52,11 @@ export function oldDoc(doc: Diagram): Diagram {
         ...(n.lifeline ? { lifeline: n.lifeline + grow } : {}),
       })),
       groups: doc.graph.groups.map(g => ({ ...g, title: g.was ?? g.title })),
-      edges: doc.graph.edges.map(e => ({ ...e, label: e.was ?? e.label })),
+      edges: doc.graph.edges.map(e => ({
+        ...e,
+        label: e.was ?? e.label,
+        ...(e.wasHead ? { head: e.wasHead } : {}),
+      })),
     },
   };
 }

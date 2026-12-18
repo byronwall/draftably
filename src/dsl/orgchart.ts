@@ -14,7 +14,7 @@
  *   rows until the drawing is wider than `fit=` asks for (2:1 without it), then stacks the widest
  *   rows first.
  */
-import { FITS, layoutParent, treeCandidates, type Fit, type Model, type OrgLeaves } from './syntax';
+import { FITS, layoutParent, markTreeLines, type Fit, type Model, type OrgLeaves } from './syntax';
 import type { Planned } from './corridors';
 import { resolveAppearance } from '../model/appearance';
 import { edgeLabelSize } from '../model/labels';
@@ -71,31 +71,8 @@ export function withOrgcharts(m: Model): Model {
     edges: m.edges.map(e => ({ ...e })),
   };
   const by = new Map(out.objects.map(o => [o.id, o]));
-  for (const l of charts) {
-    const inside = (id: string) => layoutParent(by, id) === l.scope;
-    const root = l.orgchart!.root,
-      { tree } = reportingTree(out, inside, root);
-    // In a comparison, a line reports as the newer version's own tree says, or the older one's
-    // for a removed line: the older version has no added lines, the newer one no removed ones.
-    // Without marks both are the tree.
-    const version = (hidden: string) =>
-        reportingTree({ ...out, edges: out.edges.filter(e => e.status !== hidden) }, inside, root)
-          .tree,
-      before = version('added'),
-      after = version('removed'),
-      reports = (e: Model['edges'][number]) => (e.status === 'removed' ? before : after).has(e);
-    const pairs = new Set([...tree].map(e => `${e.source}\0${e.target}`));
-    for (const e of out.edges) {
-      // Compare holds a reporting line under its old and new ID: the copy draws as one too.
-      if (tree.has(e) || (reports(e) && pairs.has(`${e.source}\0${e.target}`))) e.branch = true;
-      else if (inside(e.source) && inside(e.target)) {
-        // A reporting line that moved to another manager is still one: it draws with no head,
-        // though only the tree places people.
-        if (reports(e)) e.head = 'none';
-        e.constraint = false;
-      }
-    }
-  }
+  for (const l of charts)
+    markTreeLines(out.edges, id => layoutParent(by, id) === l.scope, l.orgchart!.root);
   return out;
 }
 
@@ -112,25 +89,6 @@ export function chartEdges(m: Model): Set<string> {
       })
       .map(e => e.id),
   );
-}
-
-/** The reporting lines reached from `root`, breadth first, and each manager's reports in order. */
-function reportingTree(m: Model, inside: (id: string) => boolean, root: string) {
-  const out = treeCandidates(m.edges, inside);
-  const kids = new Map<string, string[]>(),
-    tree = new Set<Model['edges'][number]>(),
-    seen = new Set([root]);
-  for (const q = [root]; q.length;) {
-    const id = q.shift()!;
-    for (const e of out.get(id) ?? [])
-      if (!seen.has(e.target)) {
-        seen.add(e.target);
-        tree.add(e);
-        kids.set(id, [...(kids.get(id) ?? []), e.target]);
-        q.push(e.target);
-      }
-  }
-  return { kids, tree, seen };
 }
 
 type Box = { id: string; x: number; y: number; w: number; h: number };

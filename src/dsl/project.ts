@@ -30,8 +30,10 @@ function resolveColor(scene: Scene, o: SceneObject): ColorKey {
  * line), as the compile decided from the whole file. An edit in the browser takes these from the
  * checked source, so it draws what the saved file draws.
  */
-export const edgeEnds = (e: Scene['edges'][number]) =>
-  e.branch ? { head: 'none' as const, branch: true } : e.head ? { head: e.head } : {};
+export const edgeEnds = (e: Scene['edges'][number]) => ({
+  ...(e.branch ? { head: 'none' as const, branch: true } : e.head ? { head: e.head } : {}),
+  ...(e.wasHead ? { wasHead: e.wasHead } : {}),
+});
 
 export function projectScene(scene: Scene, view: ViewState = {}): Diagram {
   const doc = emptyDiagram(scene.title);

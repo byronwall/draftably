@@ -93,6 +93,8 @@ export interface DiagramEdge {
   head?: EndMarker;
   /** A mind-map branch line: drawn with no head, which the source does not say. */
   branch?: boolean;
+  /** The head the older version draws, in a comparison, where a tree line's role changed. */
+  wasHead?: EndMarker;
   /** The mark at the source end, when it has one; see `tailOf`. */
   tail?: EndMarker;
   emphasis: boolean;

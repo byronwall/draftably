@@ -8,6 +8,7 @@ import { projectScene } from '../src/dsl/project';
 import { formatSource } from '../src/dsl/syntax';
 import { resolveAppearance } from '../src/model/appearance';
 import { panelDoc } from '../src/model/panels';
+import { headOf } from '../src/model/markers';
 
 const BEFORE = `diagram "Checkout" version=1
 node api "API"
@@ -117,6 +118,28 @@ layout root flow gap=48
     expect(counts(before)).toEqual([2, 'N', undefined]);
     expect(counts(after)).toEqual([3, undefined, 4]);
     expect(before.layout.nodes).toEqual(after.layout.nodes);
+  });
+
+  // A line whose tree role changes between versions draws in each panel as its own file draws
+  // it: one helper reads both tree layouts' roles from the version that holds the line.
+  it.each([
+    ['orgchart', 'edge e5 r -> b'],
+    ['mindmap', 'edge e5 r -> a "mentors"'],
+  ])("draws each panel's heads as that version draws them (%s)", (kind, added) => {
+    const old = [
+        ...['r', 'a', 'b', 'c'].map(id => `node ${id} "${id.toUpperCase()}"`),
+        'edge e1 r -> a',
+        'edge e2 a -> b',
+        'edge e3 r -> c',
+        `layout root ${kind} root=r`,
+      ].join('\n'),
+      next = `${old}\n${added}`;
+    const doc = projectScene(checkSource(compareSources(old, next))),
+      heads = (d: typeof doc) =>
+        Object.fromEntries(d.graph.edges.map(e => [e.id, headOf(e)] as const)),
+      alone = (src: string) => heads(projectScene(checkSource(src)));
+    expect(heads(panelDoc(doc, 'before'))).toEqual(alone(old));
+    expect(heads(panelDoc(doc, 'after'))).toEqual(alone(next));
   });
 
   it('keeps reporting a changed line end, which has no old version', () => {
