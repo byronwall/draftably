@@ -102,6 +102,7 @@ Commands:
                             titles and text as text boxes, each diagram, stat, quote, table and
                             image as a picture at twice the page size, say lines as notes.
   compare <before> <after>  Print one file holding both versions, with + - ~ change marks.
+                            Diagrams only: not slide, deck or page files.
        [--write <file>]     Save it instead of printing it.
        [--svg]              Print it as an SVG drawing instead.
        [--png <out.png>]    Save it as a PNG instead; --scale as for inspect.
@@ -111,6 +112,7 @@ Commands:
        [--json]             prints a table; --json prints variants.json instead. Keeps the
                             best 4 that differ unless --limit is given (1 to 12). The
                             warnings column counts what check --metrics prints, with --fit.
+                            Diagrams only: not slide, deck or page files.
        [--try key=a,b]      Try exactly these values, in order; a second --try makes a grid
                             (12 at most). --try key alone uses the viewer Compare's steps.
                             Keys: engine, direction, layout engine and routing settings.
@@ -441,6 +443,14 @@ async function maybePng(
   const { w, h } = await writePng(drawing, out, scale, source, strip);
   console.log(`Wrote ${out} (${w}×${h}).`);
   return true;
+}
+
+/** Refuse a slide, deck or page file for a command that reads one diagram. */
+function diagramOnly(command: string, file: string, source: string) {
+  if (hasSlides(readSource(source)))
+    throw new UsageError(
+      `${command} reads diagram files, and ${file} has slides or pages. Draw a slide with draftably inspect ${file}#<slide> --png.`,
+    );
 }
 
 /** Most pixels a print page's PNG may hold: an A0 poster at 150 dpi is 35 million. */
@@ -843,8 +853,11 @@ export async function main(argv: string[]): Promise<number> {
         return 0;
       }
       case 'compare': {
-        const first = await read(file);
-        const { merged, moved, reordered, unshown } = compareDetailed(first, await read(rest[0]));
+        const first = await read(file),
+          second = await read(rest[0]);
+        diagramOnly('compare', file!, first);
+        diagramOnly('compare', rest[0], second);
+        const { merged, moved, reordered, unshown } = compareDetailed(first, second);
         // The merged source holds the second file's lines, which may come from a PDF or an image
         // and name any path. Only the files the first file's own source names are read into the
         // output, and only when it is a .draft on disk.
@@ -882,6 +895,7 @@ export async function main(argv: string[]): Promise<number> {
         const source = await read(file),
           out = option(rest, '--out'),
           pick = option(rest, '--apply');
+        diagramOnly('vary', file!, source);
         const { applyVariant, runVary, savedVariant } = await import('./vary');
         const { FITS, parseTry } = await import('./variants');
         if (pick) {
