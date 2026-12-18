@@ -169,14 +169,14 @@ it.each(Object.keys(passes) as Pass[])(
             if (ref && !exportRoot.querySelector(`marker[id="${ref}"]`))
               differ.push(`${name} ${e.id}: ${end} ${ref} is not defined`);
           }
-        // A line with no color keeps the theme's own line, with no casing.
-        if (paints.get(e.id)!.by !== 'color') {
+        // A change mark, a ring or a fade keeps its own line, with no casing.
+        if (!['color', 'theme'].includes(paints.get(e.id)!.by)) {
           if (exportRoot.querySelector(`[data-id="${e.id}"] .edge-casing`))
             differ.push(`${name} ${e.id}: a ${paints.get(e.id)!.by} line has a casing`);
           continue;
         }
-        // A colored line reads on the drawn fill of each group its ends sit in, or on a casing
-        // both renderers draw.
+        // A colored or plain line reads on the drawn fill of each group its ends sit in, or on a
+        // casing both renderers draw (#978).
         // A routed line's casing is the canvas (`routeBacking`).
         const backing = look.canvas,
           hidden = [e.from, e.to].some(end => {

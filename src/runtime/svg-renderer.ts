@@ -709,15 +709,12 @@ function markersFor(
   const lines = docs.flatMap(d => {
     const paints = linePaints(d, look);
     return d.graph.edges.map(e =>
-      blocked.has(e.id)
-        ? ([e, blockedInk(look), false] as const)
-        : // A colored line may need a casing where its route runs (`routeBacking`).
-          ([e, paints.get(e.id)!.ink, paints.get(e.id)!.by === 'color'] as const),
+      blocked.has(e.id) ? ([e, blockedInk(look)] as const) : ([e, paints.get(e.id)!.ink] as const),
     );
   });
   const inks = [...new Set([look.connection, ...lines.map(([, ink]) => ink)])];
   // A casing's ends are all in the canvas, so they need no ink in their id.
-  const marker: MarkerRef = (kind, ink, tail = false, cased = false) => {
+  const idOf: MarkerRef = (kind, ink, tail = false, cased = false) => {
     const i = inks.indexOf(ink);
     return `${prefix}${kind}${cased ? '-case' : i ? `-${i}` : ''}${tail ? '-tail' : ''}`;
   };
@@ -725,7 +722,7 @@ function markersFor(
   const add = (kind: EndMarker, ink: string, tail = false, cased = false) => {
     if (kind === 'none') return;
     const box = (cased ? caseBox : markerBox)(kind, tail),
-      id = marker(kind, ink, tail, cased),
+      id = idOf(kind, ink, tail, cased),
       shape = MARKER_SHAPES[kind],
       path = cased
         ? `<path transform="translate(${CASE_PAD} ${CASE_PAD})" d="${shape.d}" fill="${shape.fill === 'none' ? 'none' : ink}" stroke="${ink}" stroke-width="${MARKER_STROKE + 2 * CASE_PAD}" stroke-linecap="round" stroke-linejoin="round"/>`
@@ -742,15 +739,17 @@ function markersFor(
     );
   };
   for (const ink of inks) add('arrow', ink);
-  for (const [e, ink, cased] of lines) {
+  for (const [e, ink] of lines) {
     add(headOf(e), ink);
     add(tailOf(e), ink, true);
-    if (cased) {
-      add(headOf(e), look.canvas, false, true);
-      add(tailOf(e), look.canvas, true, true);
-    }
   }
-  return { defs: [...defs.values()].join(''), marker };
+  // A casing's ends are defined as a drawn casing asks for them (`routeBacking`), so a file whose
+  // lines need no casing defines none.
+  const marker: MarkerRef = (kind, ink, tail = false, cased = false) => {
+    if (cased) add(kind, ink, tail, true);
+    return idOf(kind, ink, tail, cased);
+  };
+  return { defs: () => [...defs.values()].join(''), marker };
 }
 
 /** A line the router could not clear of other shapes draws red and dashed, as in the editor. */
@@ -831,7 +830,7 @@ function statesSvg(doc: Diagram, look: ResolvedAppearance, opts: SvgOptions): st
       .reduce((a, c) =>
         Math.abs(Math.log(c.w / c.h / target)) < Math.abs(Math.log(a.w / a.h / target)) ? c : a,
       ),
-    out = openSvg(doc, look, defs, frame, opts);
+    out = openSvg(doc, look, defs(), frame, opts);
   scenes.forEach((scene, i) => {
     const col = i % cols,
       row = Math.floor(i / cols),
@@ -976,7 +975,7 @@ export function renderSvg(doc: Diagram, opts: SvgOptions = {}): string {
       ? [arrange(compare.direction === 'down')]
       : [arrange(true), arrange(false)],
     { stacked, spans, starts, areaH, frame } = options.reduce((a, b) => (fit(b) < fit(a) ? b : a));
-  const out = openSvg(doc, look, defs, frame, opts);
+  const out = openSvg(doc, look, defs(), frame, opts);
   // One panel draws at the world origin, so its boxes are the drawing's own coordinates.
   if (!compare) opts.onDrawn?.({ rects: scenes[0].rects, routes: scenes[0].routes });
   scenes.forEach((scene, i) => {

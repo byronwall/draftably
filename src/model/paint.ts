@@ -64,9 +64,10 @@ export function linePaints(doc: Diagram, look: ResolvedAppearance): Map<string, 
 }
 
 /**
- * A routed line's casing: the canvas, where a fill its route passes over would hide its colored
- * ink (under 4.5:1). The export and the viewer each ask with the line's route and the surfaces
- * they draw, so both case the same lines. A plain line keeps the theme's own line, as before.
+ * A routed line's casing: the canvas, where a fill its route passes over would hide its ink
+ * (under 4.5:1). The export and the viewer each ask with the line's route and the surfaces they
+ * draw, so both case the same lines. A colored line and a plain one get it (#978); a change mark,
+ * a ring or a fade keeps its own ink.
  */
 export function routeBacking(
   paint: LinePaint,
@@ -74,7 +75,7 @@ export function routeBacking(
   under: (p: Point) => Surface,
   canvas: string,
 ): string | undefined {
-  if (paint.by !== 'color') return undefined;
+  if (paint.by !== 'color' && paint.by !== 'theme') return undefined;
   for (let i = 1; i < points.length; i++) {
     const a = points[i - 1],
       b = points[i],
