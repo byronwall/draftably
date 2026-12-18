@@ -319,7 +319,10 @@ export async function prepare(
     if (!result.ok) {
       const mapped = mapDiagnostics(result.diagnostics);
       diagnostics.push(...mapped);
-      const failure = Object.assign(new Error('Draftably could not render this diagram.'), {
+      const at = mapped[0]?.location ?? location;
+      const where = [at?.sourceId ?? document.path, at?.line].filter(Boolean).join(':');
+      const reason = mapped[0]?.message ?? 'Draftably could not render this diagram.';
+      const failure = Object.assign(new Error(where ? `${where}: ${reason}` : reason), {
         diagnostics: mapped,
       });
       if ((options.errors ?? 'fail') === 'fail' || !['input', 'limit'].includes(result.reason)) {

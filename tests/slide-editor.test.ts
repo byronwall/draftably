@@ -331,6 +331,7 @@ describe('slide inspector', () => {
 });
 
 describe('slide export in the editor', () => {
+  // It draws every page of every example deck: about 5 s on a CI runner, past the default.
   it('draws every page of every example as draftably inspect --svg does, images included', async () => {
     let pages = 0;
     for (const file of decks) {
@@ -353,5 +354,5 @@ describe('slide export in the editor', () => {
       }
     }
     expect(pages).toBe(40);
-  });
+  }, 20_000);
 });

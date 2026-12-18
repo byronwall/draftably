@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { checkSource, compile } from '../src/dsl/compile';
+import { edgeLabelSize } from '../src/model/labels';
 
 /** Issue #125: a group whose members span several ranks, fed from outside at its middle. */
 const repro = (frame: string) =>
@@ -68,6 +69,24 @@ describe('soft groups', () => {
       expect(n.x + n.w).toBeLessThan(g.x + g.w);
       expect(n.y + n.h).toBeLessThan(g.y + g.h);
     }
+  });
+
+  it('leave room for a label on a line between two stacked groups, clear of both tints', () => {
+    const scene = checkSource(
+      [
+        'group a "Intake" frame=soft',
+        'node form "Order form" in=a',
+        'group b "Review desk" frame=soft',
+        'node check "Check stock" in=b',
+        'edge e form -> check "send order"',
+        'layout root flow direction=down',
+        '',
+      ].join('\n'),
+    );
+    const a = scene.byId.get('a')!,
+      b = scene.byId.get('b')!;
+    // The label box, with line showing above and below it, fits between the two tints.
+    expect(b.y - (a.y + a.h)).toBeGreaterThanOrEqual(edgeLabelSize('send order').h + 8);
   });
 
   it('draw round an object between their members in pieces, and say so', () => {

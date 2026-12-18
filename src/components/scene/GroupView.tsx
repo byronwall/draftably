@@ -4,7 +4,7 @@ import { resolveAppearance, type ResolvedAppearance } from '../../model/appearan
 import { drawnSwatch } from '../../model/colors';
 import { HALO_GAP, haloInk, MARKER, statusPaint } from '../../model/status';
 import { truncateText } from '../../model/fonts';
-import { groupTitleLines } from '../../model/labels';
+import { cellsTitleLines, groupTitleLines } from '../../model/labels';
 import { groupLinkMark } from '../../model/link';
 import type { Diagram, NodeLayout } from '../../model/types';
 import { DiagramIcon, SceneGlyph } from '../Icon';
@@ -55,7 +55,7 @@ export function GroupView(props: GroupViewProps) {
   // and the last line are shortened to fit.
   const lines = () =>
     cells()
-      ? [truncateText(group().title, Math.max(40, props.rect.w - titleX() - 36), look().groupTitle)]
+      ? cellsTitleLines(group().title, props.rect.w, look(), group().titleLines)
       : groupTitleLines(group().title, props.rect.w, look(), group().titleLines);
   const title = () => lines()[lines().length - 1];
   const lineHeight = () => look().groupTitle.lineHeight;
@@ -63,8 +63,9 @@ export function GroupView(props: GroupViewProps) {
   const lastBand = () => band() + (lines().length - 1) * lineHeight();
   const chrome = () => (cells() ? props.doc.layout.containers[props.id]?.cellsChrome : undefined);
   const w = () => props.rect.w;
-  /** Middle of the title band at the top of the frame, the same open or collapsed. */
-  const band = () => (cells() ? cells()! / 2 : look().groupHeader / 2 - 7);
+  /** Middle of the title's first line at the top of the frame, the same open or collapsed. */
+  const band = () =>
+    cells() ? (cells()! - (lines().length - 1) * lineHeight()) / 2 : look().groupHeader / 2 - 7;
 
   // A frameless group draws nothing; a soft group is a tint with a small label and no controls.
   const hull = () =>
