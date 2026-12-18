@@ -3,6 +3,7 @@ import { renderSvg } from '../src/cli/svg';
 import { compile } from '../src/dsl/compile';
 import { projectScene } from '../src/dsl/project';
 import { DslError, formatSource, parseModel } from '../src/dsl/syntax';
+import { normalizeAppearance } from '../src/model/document';
 import { THEME_IDS } from '../src/model/appearance';
 import { nodeLabel, ICON_TILE_ROOM } from '../src/model/labels';
 
@@ -14,6 +15,45 @@ legend violet "Data stores" icon=database
 `;
 
 describe('icons', () => {
+  it('keeps standalone keys through formatting, document reload and SVG export', async () => {
+    const image =
+      'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAYAAADED76LAAAAL0lEQVR4nGNgQALdViz/QZgBGwBJ/F8vC8YYipAlMRRhk0RRRFABQSuIciQ+bwIAN09fcfBZr5EAAAAASUVORK5CYII=';
+    const source =
+      FILE +
+      `legend icon user "Ticket holder" color=blue shade=700
+legend image "${image}" "Review & retry"
+`;
+    const doc = projectScene(await compile(formatSource(source)));
+    const saved = normalizeAppearance(doc.appearance);
+    expect(saved.legend).toEqual(doc.appearance.legend);
+    const svg = renderSvg({ ...doc, appearance: saved });
+    expect(svg.match(/<g class="icon"/g)).toHaveLength(5);
+    expect(svg).toContain('href="' + image + '"');
+    expect(svg).toContain('Review &amp; retry');
+    const hidden = await (await import('../src/dsl/garble')).garble(source);
+    expect(hidden.source).not.toContain('data:image');
+    expect(parseModel(hidden.source).appearance.legend?.map(e => e.icon)).toEqual([
+      'database',
+      'user',
+    ]);
+    expect(hidden.source).not.toContain('Ticket holder');
+    const brand =
+      await compile(`theme-color brand shade=600 fill="#006600" stroke="#004400" ink="#FFFFFF"
+node a "Passed" count=2
+units a icon=check color=brand
+legend icon check "Pass" color=brand
+`);
+    expect(renderSvg(projectScene(brand)).split('#006600').length).toBeGreaterThan(3);
+    for (const bad of [
+      'https://example.com/x.png',
+      'data:image/svg+xml;base64,AAAA',
+      'data:image/webp;base64,AAAA',
+      'data:image/gif;base64,AAAA',
+    ]) {
+      expect(() => parseModel(`legend image "${bad}" "Invalid"`)).toThrow(DslError);
+      expect(() => normalizeAppearance({ legend: [{ image: bad, label: 'Invalid' }] })).toThrow();
+    }
+  });
   it('reads icon= on nodes, groups and legend rows, and prints prefixed names bare', () => {
     const m = parseModel(FILE);
     expect(m.objects.map(o => [o.id, o.icon, o.iconPos])).toEqual([

@@ -5,6 +5,7 @@
  */
 import {
   isBuiltInFamily,
+  legendFamily,
   memberShadeFor,
   NODE_SHADE,
   PRESETS,
@@ -70,9 +71,9 @@ function gapNotes(m: Model): Diagnostic[] {
   }
   const legend = m.appearance.legend ?? [],
     out: Diagnostic[] = [];
-  if (legend.length) {
+  if (legend.some(e => e.family || e.line)) {
     // A swatch names its family, and a colored line row names its color.
-    const named = new Set(legend.map(e => e.family ?? e.color)),
+    const named = new Set(legend.map(legendFamily)),
       // A mind-map topic's color marks its branch, which the branch topic itself names.
       unnamed = [
         ...m.objects.filter(o => o.color !== 'auto' && !o.branch),

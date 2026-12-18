@@ -15,6 +15,8 @@ import {
   isBuiltInFamily,
   isShade,
   LEGEND_LINES,
+  isRasterData,
+  isLegendImage,
   OVERRIDE_LIMITS,
   THEME_IDS,
   type AppearanceOverrides,
@@ -188,7 +190,7 @@ export function normalize(input: unknown): Diagram {
   if (validId(data.id)) out.id = data.id;
   for (const n of data.graph.nodes) {
     check(n, 'Shape');
-    if (n.image && !/^data:image\/(png|jpeg|webp|gif);base64,[a-z0-9+/=\s]+$/i.test(n.image))
+    if (n.image && !isRasterData(n.image))
       throw Error(n.id + ': image must be embedded raster data.');
     out.graph.nodes.push({
       id: n.id,
@@ -610,13 +612,22 @@ export function normalizeAppearance(input: Raw): DiagramAppearance {
   }
   const legend: LegendEntry[] = [];
   for (const e of Array.isArray(input.legend) ? input.legend : []) {
-    if (e && LEGEND_LINES.includes(e.line)) {
+    if (e?.image !== undefined) {
+      if (!isLegendImage(e.image) || typeof e.label !== 'string' || !e.label.trim())
+        throw Error('Legend images need a PNG or JPEG and a label.');
+      legend.push({ image: e.image, label: e.label });
+      continue;
+    }
+    if (e?.icon !== undefined && (typeof e.icon !== 'string' || !ICON_NAME.test(e.icon)))
+      throw Error('Invalid legend icon.');
+    const single = e?.icon && e.family === undefined && !e.line;
+    if (e && (LEGEND_LINES.includes(e.line) || single)) {
       if (typeof e.label !== 'string') throw Error(`Legend line ${e.line}: a label is required.`);
       legend.push({
-        line: e.line,
+        ...(single ? { icon: e.icon } : { line: e.line }),
         label: e.label,
-        ...(MARKERS.includes(e.head) && e.head !== 'none' ? { head: e.head } : {}),
-        ...(MARKERS.includes(e.tail) && e.tail !== 'none' ? { tail: e.tail } : {}),
+        ...(!single && MARKERS.includes(e.head) && e.head !== 'none' ? { head: e.head } : {}),
+        ...(!single && MARKERS.includes(e.tail) && e.tail !== 'none' ? { tail: e.tail } : {}),
         ...(typeof e.color === 'string' && FAMILY_NAME.test(e.color) && e.color !== 'auto'
           ? { color: e.color }
           : {}),
@@ -631,6 +642,7 @@ export function normalizeAppearance(input: Raw): DiagramAppearance {
       throw Error(`Legend ${e.family}: unknown shade ${e.shade}.`);
     legend.push({
       family: e.family,
+      ...(e.icon ? { icon: e.icon } : {}),
       label: e.label,
       ...(e.shade !== undefined ? { shade: e.shade } : {}),
     });

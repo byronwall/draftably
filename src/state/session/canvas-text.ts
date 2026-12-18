@@ -129,7 +129,11 @@ export function addFootnote(d: Diagram) {
 /** Add a legend row for a color family or a line style, and return its text id. */
 export function addLegendRow(
   d: Diagram,
-  row: { family: string } | { line: LegendLine; color?: string; shade?: Shade },
+  row:
+    | { family: string }
+    | { line: LegendLine; color?: string; shade?: Shade }
+    | { icon: string; color?: string; shade?: Shade }
+    | { image: string },
 ) {
   const legend = (d.appearance.legend ??= []);
   legend.push({ ...row, label: 'Meaning' });

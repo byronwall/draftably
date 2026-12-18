@@ -469,6 +469,7 @@ function EditMenu() {
       <MenuItem command="add-note" />
       <MenuItem command="add-footnote" />
       <MenuItem command="add-legend-row" />
+      <MenuItem command="explain-icon" />
       <MenuItem command="group-phase" />
       <hr />
       <MenuItem command="duplicate" />
