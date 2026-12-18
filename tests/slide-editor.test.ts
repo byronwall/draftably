@@ -14,7 +14,7 @@ import {
 } from '../src/dsl/slide-edits';
 import { formatSource, parseModel, type Statement } from '../src/dsl/syntax';
 import { UnsupportedEdit } from '../src/dsl/translate';
-import { layoutDeckView, pageOf, titleBand } from '../src/state/session/deck';
+import { hidesDiagram, layoutDeckView, pageOf, titleBand } from '../src/state/session/deck';
 import { renderSlideSvg } from '../src/cli/svg';
 import { exportHref, imagesOf } from '../src/cli/slide-images';
 import { readCodeFiles, readImageFiles } from '../src/server/code-files';
@@ -52,6 +52,23 @@ describe('slide geometry in the editor', () => {
         }
       }
     expect(checked).toBeGreaterThan(40);
+  });
+
+  it('hides the diagram at each build step where the CLI draws none of it (#962)', async () => {
+    let hidden = 0;
+    for (const file of decks)
+      for (const page of (await layoutDeckView(readFileSync(file, 'utf8'))).pages) {
+        if (!page.diagram) continue;
+        const ids = page.diagram.scene.objects.filter(o => o.type === 'node').map(o => o.id);
+        for (let step = 1; step <= page.layout.steps.length; step++) {
+          // The CLI's page at `<slide>@<step>` is the source of truth.
+          const svg = slideSvg(page.layout, '', step - 1),
+            drawn = ids.some(id => svg.includes(`data-id="${id}"`));
+          expect(hidesDiagram(page, step), `${file} ${page.name}@${step}`).toBe(!drawn);
+          if (!drawn) hidden++;
+        }
+      }
+    expect(hidden).toBeGreaterThan(0);
   });
 
   it('draws the page under the diagram and the badges over it, and together the whole', async () => {

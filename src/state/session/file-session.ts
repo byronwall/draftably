@@ -61,7 +61,15 @@ import { type EditKind } from './document';
 import { toast, type ToastAction } from '../toast';
 import type { DocumentPart } from './document';
 import type { CanvasTextPart } from './canvas-text';
-import { isDeckSource, layoutDeckView, pageKey, pageOf, sceneOf, type DeckView } from './deck';
+import {
+  hidesDiagram,
+  isDeckSource,
+  layoutDeckView,
+  pageKey,
+  pageOf,
+  sceneOf,
+  type DeckView,
+} from './deck';
 
 /**
  * Read icon sets the local server has installed (`/api/icons`), so a served file draws the
@@ -223,6 +231,11 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
     const page = deckPage(),
       k = slide().step;
     return page && k <= page.layout.steps.length ? k : 0;
+  };
+  /** The shown build step hides the page's diagram block, as `slideSvg` at that step does. */
+  const diagramHidden = () => {
+    const page = deckPage();
+    return !!page && hidesDiagram(page, slideStep());
   };
 
   /**
@@ -1708,6 +1721,7 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
     deckView,
     deckPage,
     slideStep,
+    diagramHidden,
     /** A deck's pictures as the server last sent them, for a report's layout check. */
     imageFiles: () => imageFiles,
     editFile,
