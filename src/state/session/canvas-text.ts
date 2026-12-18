@@ -42,8 +42,8 @@ export function textValue(d: Diagram, id: string): string | undefined {
 
 /**
  * Where a note, footnote or legend row stands in its list: the rows above it, the row, the count,
- * and whether the next row is the same in every field. The id is an index, so a save checks with
- * `rowMoved` that it still names this row.
+ * and whether another row of the list is the same in every field. The id is an index, so a save
+ * checks with `rowMoved` that it still names this row.
  */
 export function textRows(d: Diagram, id: string): string | undefined {
   const t = parseTextId(id);
@@ -61,21 +61,21 @@ export function textRows(d: Diagram, id: string): string | undefined {
     above: JSON.stringify(list.slice(0, i)),
     row: JSON.stringify(rest),
     count: list.length,
-    twin: i + 1 < list.length && JSON.stringify(list[i + 1]) === JSON.stringify(list[i]),
+    dup: list.some((r, j) => j !== i && JSON.stringify(r) === JSON.stringify(list[i])),
   });
 }
 
 /**
  * Whether the row a text id named at `opened` may be another row now: a row above it or the row
- * itself changed, or the count changed while the next row was its exact twin, then or now (a row
- * removed or copied next to its twin reads the same as its twin).
+ * itself changed, or the count changed while another row was its exact copy, then or now. A copy
+ * pasted above the row, or removed, reads the same as the row (#926).
  */
 export function rowMoved(opened: string | undefined, now: string | undefined) {
   if (opened === now) return false;
   if (!opened || !now) return true;
   const a = JSON.parse(opened),
     b = JSON.parse(now);
-  return a.above !== b.above || a.row !== b.row || (a.count !== b.count && (a.twin || b.twin));
+  return a.above !== b.above || a.row !== b.row || (a.count !== b.count && (a.dup || b.dup));
 }
 
 /**
