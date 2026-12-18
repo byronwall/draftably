@@ -32,8 +32,13 @@ const gapsFor = (clearance: number) => ({
   indent: Math.max(20, clearance + 8),
   // A line into a stacked leaf runs at its middle, at least `clearance` past its neighbours.
   stack: Math.max(12, clearance),
+  // Extra space above a row for the labels on its drops; assistants keep their place.
+  drop: 0,
 });
 type Gaps = ReturnType<typeof gapsFor>;
+
+/** How far below a manager (or its assistants) the bar over a row runs: half the plain gap. */
+const barDrop = (clearance: number) => gapsFor(clearance).rank / 2;
 
 /** The detail line a vacant role draws when its label has none. */
 export const OPEN_ROLE = 'Open role';
@@ -231,26 +236,42 @@ export function arrangeOrgchart(
   }
   // A labeled reporting line draws its label on its own leg. A run off the stem, to an
   // assistant or a stacked leaf, leaves room for the widest such label, and a manager's labeled
-  // runs sit a label's height apart, so two labels never read as one. A drop straight down into
-  // a row leaves room for the tallest label; one off the bar has the bar for its label. The leaf
-  // modes are chosen with the plain gaps, so a label never changes which rows stack.
+  // runs sit a label's height apart, so two labels never read as one; one label clears the runs
+  // beside it. A drop into a row leaves room for the tallest label below the bar, which sits
+  // `barDrop` under the manager (`orgPlans`); a straight drop beside a bar keeps its label's
+  // middle that far again below it, so the bar misses the text. Under assistants the bar stays
+  // midway, so the room doubles and the assistants' labels keep clear of it too. The leaf modes
+  // are chosen with the plain gaps, so a label never changes which rows stack.
   const legs = { ...gaps },
     shortest = Math.min(...items.map(p => p.h)),
     runs = new Map<string, number[]>(),
-    middle = (id: string) => at.get(id)!.x + at.get(id)!.w / 2;
+    middle = (id: string) => at.get(id)!.x + at.get(id)!.w / 2,
+    bar = barDrop(clearance);
   for (const e of doc.graph.edges)
     if (e.branch && e.label && at.has(e.from) && at.has(e.to)) {
-      const { w, h } = edgeLabelSize(e.label, look);
+      const { w, h } = edgeLabelSize(e.label, look),
+        alone = below(e.from).length < 2;
       legs.indent = Math.max(legs.indent, w + 2 * clearance);
       if ((modes.get(e.from) ?? 'row') !== 'row' || aside(e.to))
         runs.set(e.from, [...(runs.get(e.from) ?? []), h]);
-      else if (Math.abs(middle(e.to) - middle(e.from)) < 0.5)
-        legs.rank = Math.max(legs.rank, h + 2 * clearance);
+      else if (alone) legs.rank = Math.max(legs.rank, h + 2 * clearance);
+      else
+        legs.drop = Math.max(
+          legs.drop,
+          (side(e.from).length
+            ? 2 * (h + 2 * clearance)
+            : (Math.abs(middle(e.to) - middle(e.from)) < 0.5 ? 2 * bar : bar) +
+              h +
+              2 * clearance) - gaps.rank,
+        );
     }
   for (const hs of runs.values())
-    if (hs.length > 1) legs.stack = Math.max(legs.stack, 2 * Math.max(...hs) - shortest);
+    legs.stack = Math.max(
+      legs.stack,
+      hs.length > 1 ? 2 * Math.max(...hs) - shortest : hs[0] / 2 + clearance - shortest,
+    );
   // Every label widens the indent, so this places the chart again whenever a label needs room.
-  if (legs.indent !== gaps.indent) at = whole(modes, legs);
+  if (legs.indent !== gaps.indent || legs.drop) at = whole(modes, legs);
   // Move each member's slot onto its drawn box's center, and everything inside a group with it.
   const owner = (id: string | undefined): string | undefined =>
     id === undefined || by.has(id) ? id : owner(parent.get(id));
@@ -282,7 +303,7 @@ function place(
   below: (id: string) => string[],
   side: (id: string) => string[],
   modes: Map<string, Mode>,
-  { rank, indent, stack }: Gaps,
+  { rank, indent, stack, drop }: Gaps,
 ): Map<string, Box> {
   const mode = (id: string) => modes.get(id) ?? 'row';
   // Depth of each person placed in a row, and the room each depth needs.
@@ -301,7 +322,7 @@ function place(
   walk(root, 0);
   const tops = [0];
   for (let d = 1; d < tall.length; d++)
-    tops[d] = tops[d - 1] + tall[d - 1] + rank + (aides[d - 1] ?? 0);
+    tops[d] = tops[d - 1] + tall[d - 1] + rank + drop + (aides[d - 1] ?? 0);
   // Centers across, relative to each manager's center, and each block's extent.
   const rel = new Map<string, { x: number; y: number }>();
   function block(id: string): { lo: number; hi: number } {
@@ -409,7 +430,10 @@ export function orgPlans(m: Model, boxes: Box[], stacked: Set<string> = new Set(
         ),
         rows = kids.filter(e => !aides.includes(e)),
         over = Math.max(foot, ...aides.map(e => box(e).y + box(e).h)),
-        bar = (over + Math.min(...rows.map(e => box(e).y))) / 2;
+        midway = (over + Math.min(...rows.map(e => box(e).y))) / 2,
+        // Under a manager's own box the bar keeps its plain drop, so a gap grown for labels
+        // gives them the drops below it; under assistants it stays midway, clear of their labels.
+        bar = aides.length ? midway : Math.min(midway, over + barDrop(m.routing.clearance ?? 10));
       for (const e of kids) {
         const r = at.get(e.target)!,
           mid = r.x + r.w / 2;

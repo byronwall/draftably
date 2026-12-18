@@ -158,23 +158,75 @@ describe('layout … orgchart', () => {
         ),
       )
       .concat('layout root orgchart root=m leaves=stack');
-    for (const lines of [source, stacked, single, row, lone].map(l =>
-      Array.isArray(l) ? l.join('\n') : l,
-    ))
-      for (const r of (await routed(lines)).routes.filter(r => r.label)) {
+    // #952: one tall label of two row drops; one in a compact stack; assistants with tall labels
+    // over a labeled row; a row of three all labeled, whose middle drop runs straight.
+    const tall = '"Interim\\nUntil May\\nWorks remotely\\nReports weekly\\nContract role"',
+      three = '"Interim\\nChief of Staff\\nUntil May"',
+      drops = [
+        'node m "CEO"',
+        'node a "Finance"',
+        'node b "Operations"',
+        `edge fin m -> a ${tall}`,
+        'edge ops m -> b',
+        'layout root orgchart root=m leaves=row',
+      ],
+      compact = [
+        'theme fieldnotes padding-y=4',
+        'node m "CEO"',
+        'node a "Finance"',
+        'node b "Operations"',
+        'node c "Marketing"',
+        'edge ra m -> a',
+        `edge rb m -> b ${tall}`,
+        'edge rc m -> c',
+        'layout root orgchart root=m leaves=stack',
+      ],
+      aides = [
+        'node m "Manager"',
+        'node x "Exec assistant" role=assistant',
+        'node y "Chief of staff" role=assistant',
+        'node z "Scheduler" role=assistant',
+        'node a "Ana"',
+        'node b "Ben"',
+        `edge r0 m -> x ${five}`,
+        `edge r1 m -> y ${three}`,
+        `edge r2 m -> z ${three}`,
+        'edge r3 m -> a',
+        `edge r4 m -> b ${three}`,
+        'layout root orgchart root=m',
+      ],
+      labeledRow = ['node m "Manager"', 'node a "Ana"', 'node b "Ben"', 'node c "Cy"']
+        .concat(['a', 'b', 'c'].map(k => `edge to${k} m -> ${k} ${three}`))
+        .concat('layout root orgchart root=m leaves=row');
+    type Pt = { x: number; y: number };
+    const segments = (ps: Pt[]) => ps.slice(1).map((q, k) => [ps[k], q] as const),
+      touches = ([p, q]: readonly [Pt, Pt], box: { x: number; y: number; w: number; h: number }) =>
+        Math.max(p.x, q.x) >= box.x - box.w / 2 &&
+        Math.min(p.x, q.x) <= box.x + box.w / 2 &&
+        Math.max(p.y, q.y) >= box.y - box.h / 2 &&
+        Math.min(p.y, q.y) <= box.y + box.h / 2;
+    for (const lines of [source, stacked, single, row, lone, drops, compact, aides, labeledRow].map(
+      l => (Array.isArray(l) ? l.join('\n') : l),
+    )) {
+      const { routes } = await routed(lines);
+      for (const r of routes.filter(r => r.label)) {
         const box = r.label!,
-          meets = r.points.some((p, k) => {
-            const q = r.points[k + 1];
-            return (
-              !!q &&
-              Math.max(p.x, q.x) >= box.x - box.w / 2 &&
-              Math.min(p.x, q.x) <= box.x + box.w / 2 &&
-              Math.max(p.y, q.y) >= box.y - box.h / 2 &&
-              Math.min(p.y, q.y) <= box.y + box.h / 2
-            );
-          });
-        expect(meets, r.id).toBe(true);
+          own = segments(r.points);
+        expect(
+          own.some(s => touches(s, box)),
+          r.id,
+        ).toBe(true);
+        // No other line runs through the label, except along a run its own line shares (a bus).
+        const shared = ([p, q]: readonly [Pt, Pt]) =>
+          own.some(([a, b]) =>
+            p.x === q.x ? a.x === b.x && a.x === p.x : a.y === b.y && a.y === p.y,
+          );
+        const through = routes
+          .filter(o => o.id !== r.id)
+          .flatMap(o => segments(o.points).filter(s => touches(s, box) && !shared(s)));
+        expect(through, r.id).toEqual([]);
       }
+    }
   });
 
   it('draws each line in a comparison as the version that holds it does', async () => {
