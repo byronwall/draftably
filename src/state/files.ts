@@ -388,7 +388,14 @@ export function exportSvg(look = exportLook(), onlySelection = false): string {
     svg.append(title, meta, defs);
     if (!look.transparent)
       svg.append(createSvgElement('rect', { x, y, width: w, height: h, fill: theme.canvas }));
-    svg.appendChild(materializeSvg(world, href => exportHref(activeSession(), href)));
+    // A selection on a deck page, Transparent, leaves out the page under the boxes too (#972).
+    svg.appendChild(
+      materializeSvg(
+        world,
+        href => exportHref(activeSession(), href),
+        page && picked.size && look.transparent ? '.slide-page' : undefined,
+      ),
+    );
     // The key from the file's legend lines goes under the drawing, as in `inspect --svg`.
     const markup =
       picked.size || !look.heading
