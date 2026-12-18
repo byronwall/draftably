@@ -173,7 +173,18 @@ export function unitMarkup(
     const item = c.marks?.[i];
     if (c.resource) {
       mark(c.style, x, y, g.d, true);
-      if (item) mark(item, x, y, Math.min(g.d * 0.65, (item.size ?? g.d) * look.scale));
+      if (item) {
+        const square = item.shape === 'box' || item.icon;
+        const inset =
+          c.style.shape === 'diamond'
+            ? square
+              ? 0.38
+              : 0.48
+            : c.style.shape === 'circle' && square
+              ? 0.52
+              : 0.65;
+        mark(item, x, y, Math.min(g.d * inset, (item.size ?? g.d) * look.scale));
+      }
     } else mark(item ?? c.style, x, y, g.d);
   }
   return out.join('');

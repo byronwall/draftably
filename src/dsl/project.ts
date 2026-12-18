@@ -138,6 +138,7 @@ export function projectScene(scene: Scene, view: ViewState = {}): Diagram {
       ...(e.constraint === false ? { constraint: false as const } : {}),
       ...(e.fromRange ? { fromRange: e.fromRange } : {}),
       ...(e.toRange ? { toRange: e.toRange } : {}),
+      ...(e.unitTie ? { unitTie: true as const } : {}),
       ...(e.inferred ? { inferred: true as const } : {}),
       ...(e.color ? { color: e.color } : {}),
       ...(e.shade ? { shade: e.shade } : {}),

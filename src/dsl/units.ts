@@ -74,11 +74,7 @@ export function resolveUnits(
     if (host.units.icon) fail('A place needs an outline. Put the icon on its occupant.', host.line);
     if (queues.has(host.id) && kids.some(k => queues.has(k.id)))
       fail('Choose a resource queue or separate occupant queues.', host.line);
-    const order = m.hints.find(h => h.type === 'order' && h.scope === host.parent);
-    if (order?.type === 'order') {
-      const rank = (id: string) => (order.ids.includes(id) ? order.ids.indexOf(id) : Infinity);
-      kids.sort((a, b) => rank(a.id) - rank(b.id));
-    }
+    // Layout order can change during a drag. Only source declarations set priority.
   }
   let budget = 5000;
   for (const o of members) {
@@ -112,6 +108,7 @@ export function resolveUnits(
           fail('Another object already uses the derived connection ID ' + id + '.', o.line);
         m.edges.push({
           id,
+          unitTie: true,
           source: p.id,
           target: o.id,
           label: '',
@@ -132,10 +129,16 @@ export function resolveUnits(
   }
   function allocate(before: boolean) {
     const charts = new Map<ModelObject, UnitChart>();
+    const present = (o: ModelObject) =>
+      !m.appearance.compare || o.status !== (before ? 'added' : 'removed');
+    const queueFor = (id: string) => {
+      const q = queues.get(id);
+      return q && present(q) ? q : undefined;
+    };
     for (const o of members) {
-      const missing = m.appearance.compare && o.status === (before ? 'added' : 'removed');
+      const missing = !present(o);
       const count = missing ? 0 : Number((before ? o.wasCount : undefined) ?? o.count ?? 1);
-      const prior = before ? 0 : Number(o.wasCount ?? 0);
+      const prior = before || o.on ? 0 : Number(o.wasCount ?? 0);
       charts.set(o, { style: o.units!, count, prior, extent: 0 });
     }
     for (const [host, kids] of hosts) {
@@ -151,18 +154,18 @@ export function resolveUnits(
         c.seated = placed;
         c.waiting = 0;
         for (let i = 0; i < placed; i++) marks.push(c.style);
-        const queue = queues.get(kid.id);
+        const queue = queueFor(kid.id);
         if (queue) {
           const q = charts.get(queue)!;
           q.count = left;
           q.style = { ...c.style, ...q.style };
           if (queue.units?.shape) delete q.style.icon;
           if (queue.units?.icon) delete q.style.shape;
-        } else if (queues.has(host.id)) {
+        } else if (queueFor(host.id)) {
           for (let i = 0; i < left; i++) waiting.push(c.style);
         } else c.waiting = left;
       }
-      const queue = queues.get(host.id);
+      const queue = queueFor(host.id);
       if (queue) Object.assign(charts.get(queue)!, { count: waiting.length, marks: waiting });
       for (const o of members)
         if (o.freeOf === host.id) charts.get(o)!.count = h.count - marks.length;

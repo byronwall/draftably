@@ -640,6 +640,7 @@ show platform data like=plat focus=api,orders,db
 Add `units jobs columns=5 size=18 gap=6 shape=circle color=blue` to draw a node's numeric count as marks.
 Use `on=places` for occupants and `overflow-of=places` for the waiting population.
 Keep the host and occupants in one group. Each enabled place has an outline.
+Declare occupants in priority order. Moving a box leaves that priority unchanged.
 `extent=` reserves space. A dash means `was-count=` exceeded the current count.
 
 ## Guidance

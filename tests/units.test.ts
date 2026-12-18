@@ -14,6 +14,10 @@ it('draws each passenger once, including both kinds of waiting passenger', async
   expect(svg.match(/data-unit="item"/g)).toHaveLength(11);
   expect(svg.match(/data-unit="place"/g)).toHaveLength(5);
   expect(svg).toContain('6 Waiting');
+  const both = await renderSvg('compare "Before" "After"\n' + train.replace('node q ', '+node q '));
+  if (!both.ok) throw Error(JSON.stringify(both.diagnostics));
+  expect(both.value.svg.match(/data-unit="item"/g)).toHaveLength(22);
+  expect(parseModel(train + '\norder root b a seats q').objects[1].chart?.seated).toBe(5);
   expect(svg).toContain('5 of 7');
   expect(svg).toContain('0 of 4');
   expect(() => parseModel(train + '\nunits q extent=5')).toThrow(/6 positions/);
