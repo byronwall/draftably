@@ -24,6 +24,7 @@ import {
   styleOf,
 } from './graph';
 import { nodeLabel, visualBounds } from './labels';
+import type { ColorDefinition } from './appearance';
 import { defaultShapeSize } from './styles';
 import type { MessageKind } from './markers';
 import type { Status } from './status';
@@ -999,6 +1000,8 @@ export interface ClipboardFragment {
   edges: DiagramEdge[];
   layout: Partial<Record<'nodes' | 'edges' | 'labels' | 'containers', Record<string, unknown>>>;
   styles: Record<string, NodeStyle>;
+  /** The file's color definitions the copied objects use, so another file can draw them (#981). */
+  colors?: ColorDefinition[];
 }
 
 /** Copy the selection, including container contents and connections between copied shapes. */
@@ -1025,6 +1028,13 @@ export function copyFragment(doc: Diagram, selected: Iterable<string>): Clipboar
       containers: pick(doc.layout.containers),
     },
     styles: pick(doc.styles),
+    colors: clone(
+      doc.appearance.colors.filter(
+        c =>
+          [...ids].some(id => doc.styles[id]?.color === c.family) ||
+          edges.some(e => e.color === c.family),
+      ),
+    ),
   };
 }
 
@@ -1085,6 +1095,10 @@ export function pasteFragment(doc: Diagram, part: ClipboardFragment) {
     }
     if (part.styles?.[oldId]) candidate.styles[newId] = clone(part.styles[oldId]);
   }
+  // A color the destination does not define comes with the paste; its own definition wins.
+  const colors = candidate.appearance.colors;
+  for (const c of part.colors ?? [])
+    if (!colors.some(d => d.family === c.family && d.shade === c.shade)) colors.push(clone(c));
   return { doc: normalize(candidate), selected: selected.length ? selected : pastedEdges };
 }
 

@@ -287,6 +287,41 @@ it('adds a legend row at the shade the nodes in the note draw (#982)', async () 
   expect(s.fileDiagnostics().filter(d => d.level !== 'info')).toEqual([]);
 });
 
+it('pastes a file-defined color into a file that does not define it, in one undo step (#981)', async () => {
+  const s = await session();
+  const settled = async () => {
+    for (let i = 0; i < 100 && s.fileCompiling(); i++)
+      await new Promise(resolve => setTimeout(resolve, 0));
+    return s.currentSource();
+  };
+  await s.openExampleSession(
+    'paste-from',
+    'Paste from',
+    [
+      'diagram "Paste from" version=1',
+      'theme-color basil shade=600 fill="#405D48" stroke="#244431" ink="#FFFFFF"',
+      'node a "Charge" color=basil shade=600',
+      'node b "Retry" color=basil shade=600',
+      'edge e1 a -> b color=basil shade=600',
+      '',
+    ].join('\n'),
+  );
+  await settled();
+  s.setSelection(['a', 'b']);
+  s.copySelection();
+  const target = 'diagram "Paste to" version=1\nnode x "Other"\n';
+  await s.openExampleSession('paste-to', 'Paste to', target);
+  await settled();
+  s.pasteFragment();
+  const saved = await settled();
+  expect(saved).toContain('theme-color basil shade=600');
+  expect(saved).toContain('"Charge" color=basil shade=600');
+  expect(saved).toContain('"Retry" color=basil shade=600');
+  expect(saved).toMatch(/-> \S+ color=basil shade=600/);
+  s.undo();
+  expect((await settled()).trim()).toBe(target.trim());
+});
+
 it('does not save a legend row edit onto the row that took its index', async () => {
   const s = await session();
   const settled = async () => {
