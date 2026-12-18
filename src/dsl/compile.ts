@@ -1013,7 +1013,7 @@ function paletteNotes(m: Model): Diagnostic[] {
 }
 
 /** The reading direction a scope's layout asks for, resolved against the render context. */
-function axisOf(layout: ModelLayout): 'right' | 'down' {
+export function axisOf(layout: ModelLayout): 'right' | 'down' {
   if (layout.direction !== 'auto') return layout.direction;
   const { width, height } = RENDER_CONTEXT;
   return width >= 700 && width / height > 1.12 ? 'right' : 'down';
@@ -3916,9 +3916,7 @@ function layoutPass(
       }
       // A line between a diamond and an earlier lane needs the diamond's track tip when the
       // lane's own input holds the tip it would slide round to. A skip there takes the far tip
-      // instead, while no line to a later lane needs that one (#826). With direction=auto the
-      // router has no reading direction and takes the freed tip from above the lanes, so the skip
-      // keeps its track then.
+      // instead, while no line to a later lane needs that one (#826).
       const along = right ? 'left' : 'top';
       for (const s of spans) {
         const e = m.edges.find(x => x.id === s.id)!,
@@ -3952,7 +3950,6 @@ function layoutPass(
               rank.get(owner(x.source)!)! < rank.get(d)!,
           );
         if (
-          layout.direction === 'auto' ||
           !fed ||
           ends.length > 1 ||
           !lanes.includes(false) ||

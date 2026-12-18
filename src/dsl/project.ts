@@ -10,7 +10,7 @@ import { computeRoutes } from '../model/routes';
 import { drawnRect } from '../model/ranges';
 import { resolveAppearance } from '../model/appearance';
 import type { ColorKey, Diagram, Rect } from '../model/types';
-import type { Scene, SceneObject } from './compile';
+import { axisOf, type Scene, type SceneObject } from './compile';
 import { cellsBandFor } from './cells';
 import { GROUP_INSET } from './frame';
 
@@ -180,6 +180,11 @@ function readingDirections(scene: Scene) {
   const layouts = scene.model.layouts,
     root = layouts.find(l => l.scope === 'root');
   const direction = root && root.direction !== 'auto' ? root.direction : undefined;
+  // Auto lanes still read along their axis at a decision: a line between lanes into or out of
+  // a diamond takes the tip the lanes' layout left it (#889), as with a stated direction.
+  const lanes =
+    !direction && root?.algorithm === 'lanes' && !root.engine ? axisOf(root) : undefined;
+  const diamond = (id: string) => scene.byId.get(id)?.shape === 'diamond';
   const chain = (id: string) => {
     const list: string[] = [];
     for (let p = scene.byId.get(id)?.parent; p && p !== 'root'; p = scene.byId.get(p)?.parent)
@@ -188,9 +193,10 @@ function readingDirections(scene: Scene) {
   };
   return (a: string, b: string, e?: Scene['edges'][number]) => {
     // In a root org chart only a reporting line reads down: a dotted line runs where it fits.
-    if (!direction || (root?.orgchart && e && !e.branch)) return undefined;
     const above = new Set(chain(b));
     const common = chain(a).find(p => above.has(p));
+    if (lanes) return !common && (diamond(a) || diamond(b)) ? lanes : undefined;
+    if (!direction || (root?.orgchart && e && !e.branch)) return undefined;
     if (!common) return direction;
     const own = layouts.some(l => l.scope === common) || !root?.engine;
     return own ? undefined : direction;

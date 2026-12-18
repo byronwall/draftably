@@ -314,7 +314,6 @@ describe('a swimlane skip past another card', () => {
         ...['d', 'e'].map(id => `node ${id} "${id}" in=ext`),
         ...['ab', 'ac', 'sm', 'mc', 'cd', 'de'].map(id => `edge ${id} ${id[0]} -> ${id[1]}`),
         skip,
-        // With direction=auto the router gets no reading direction and leaves Receive by its top.
         'layout root lanes direction=right',
       ].join('\n'),
     );
@@ -329,38 +328,45 @@ describe('a swimlane skip past another card', () => {
     expect(feeder.points.at(-1)).toEqual({ x: c.x + c.w / 2, y: c.y });
   });
 
-  // With direction=auto the router has no reading direction, so the skip keeps its track and
-  // the feeder its route inside the lanes (#826).
-  it('keeps a labelled feeder inside the lanes with direction=auto', async () => {
-    const out = await renderSvg(
-      [
-        'diagram "Submission" version=1',
-        'group u "Intake"',
-        'group v "External service review and approval desk"',
-        'group w "Archive"',
-        'node a "Customer" in=u',
-        'node b "Triage" in=u',
-        ...['c Clarify', 'd Escalate', 'f Resolve', 'g Record'].map(s => {
-          const [id, name] = s.split(' ');
-          return `node ${id} "${name}" in=v`;
-        }),
-        'node e "Approve?" in=v shape=diamond',
-        'node h "Archive record" in=w',
-        ...['ab', 'cd', 'de', 'ef', 'fg', 'eg', 'gh'].map(id => `edge ${id} ${id[0]} -> ${id[1]}`),
-        'edge ae a -> e "Confirm approval before sending the record"',
-        'layout root lanes',
-      ].join('\n'),
-    );
-    expect(out.ok).toBe(true);
-    const g = out.ok ? out.value.geometry! : undefined;
-    const lanes = Object.values(g?.groups ?? {});
-    for (const p of g!.edges.ae.points) {
-      expect(p.x).toBeGreaterThanOrEqual(Math.min(...lanes.map(l => l.x)));
-      expect(p.x).toBeLessThanOrEqual(Math.max(...lanes.map(l => l.x + l.width)));
-      expect(p.y).toBeGreaterThanOrEqual(Math.min(...lanes.map(l => l.y)));
-      expect(p.y).toBeLessThanOrEqual(Math.max(...lanes.map(l => l.y + l.height)));
-    }
-  });
+  // With direction=auto the feeder still reads along the lanes into the diamond's track tip
+  // (#826, #889).
+  it.each(['Review', 'External service review and approval desk'])(
+    'keeps a labelled feeder inside the lanes with direction=auto (%s)',
+    async title => {
+      const out = await renderSvg(
+        [
+          'diagram "Submission" version=1',
+          'group u "Intake"',
+          `group v "${title}"`,
+          'group w "Archive"',
+          'node a "Customer" in=u',
+          'node b "Triage" in=u',
+          ...['c Clarify', 'd Escalate', 'f Resolve', 'g Record'].map(s => {
+            const [id, name] = s.split(' ');
+            return `node ${id} "${name}" in=v`;
+          }),
+          'node e "Approve?" in=v shape=diamond',
+          'node h "Archive record" in=w',
+          ...['ab', 'cd', 'de', 'ef', 'fg', 'eg', 'gh'].map(
+            id => `edge ${id} ${id[0]} -> ${id[1]}`,
+          ),
+          'edge ae a -> e "Confirm approval before sending the record"',
+          'layout root lanes',
+        ].join('\n'),
+      );
+      expect(out.ok).toBe(true);
+      const g = out.ok ? out.value.geometry! : undefined;
+      const lanes = Object.values(g?.groups ?? {});
+      for (const p of g!.edges.ae.points) {
+        expect(p.x).toBeGreaterThanOrEqual(Math.min(...lanes.map(l => l.x)));
+        expect(p.x).toBeLessThanOrEqual(Math.max(...lanes.map(l => l.x + l.width)));
+        expect(p.y).toBeGreaterThanOrEqual(Math.min(...lanes.map(l => l.y)));
+        expect(p.y).toBeLessThanOrEqual(Math.max(...lanes.map(l => l.y + l.height)));
+      }
+      const e = g!.nodes.e;
+      expect(g!.edges.ae.points.at(-1)).toEqual({ x: e.x + e.width / 2, y: e.y });
+    },
+  );
 
   // A chain that starts at a decision handing up keeps every line inside the lanes when the card it
   // hands up to is wider (#825). At width 330 the leg leaves the lanes on main too.
