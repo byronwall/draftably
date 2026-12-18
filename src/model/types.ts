@@ -12,7 +12,7 @@ import type { Spot, Status } from './status';
 import type { PlacedTimeline } from './timeline';
 import type { IconData } from './iconify';
 import type { TableRow } from './table';
-import type { UnitChart } from '../dsl/units';
+import type { UnitChart, UnitStyle } from '../dsl/units';
 import type { QrSpec } from './qr';
 
 export type ShapeKind =
@@ -48,6 +48,10 @@ export interface DiagramNode {
   iconPos?: 'left' | 'top';
   /** A QR code of this text, from `qr=`, drawn as a square over the title. */
   qr?: QrSpec;
+  units?: UnitStyle;
+  on?: string;
+  overflowOf?: string;
+  freeOf?: string;
   chart?: UnitChart;
   beforeChart?: UnitChart;
   /** How many things this box stands for, or a symbol such as `N`; drawn as a stack with a badge. */

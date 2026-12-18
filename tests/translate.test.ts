@@ -69,6 +69,19 @@ function edit(source: string, label: string, selection: string[], fn: (d: Diagra
 }
 
 describe('translating editor edits', () => {
+  it('recomputes the queue from edited capacity and preserves authored mark styles', () => {
+    const source = `node seats "Places" count=3
+units seats columns=3
+node people "Passengers" count=3 on=seats
+units people icon=user color=blue
+node q "Waiting" overflow-of=people`;
+    const { text, scene } = edit(source, 'Edit units', ['seats'], d => {
+      edits.setObjectField(d, 'seats', { count: 1, units: { line: 0, columns: 4, size: 18 } });
+    });
+    expect(scene.byId.get('q')?.chart?.count).toBe(2);
+    expect(scene.byId.get('seats')?.units?.columns).toBe(4);
+    expect(text).toContain('units people icon=user color=blue');
+  });
   it('saves a drag as a relative preference next to the nearest sibling', () => {
     const { text, scene, result } = edit(checkout, 'Move objects', ['db'], d => {
       const api = d.layout.nodes.platform;

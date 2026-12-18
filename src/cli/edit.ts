@@ -333,7 +333,7 @@ export function renameId(source: string, target: string, to: string) {
             : w,
     );
     if (!slide) {
-      for (const key of ['in', 'root', 'answers', 'near'])
+      for (const key of ['in', 'root', 'answers', 'near', 'on', 'overflow-of', 'free-of'])
         if (getAttr(s, key)?.value === from) setAttr(s, key, bare(to));
       // A view's lists of model ids.
       for (const key of ['collapse', 'focus']) {
