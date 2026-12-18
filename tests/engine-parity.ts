@@ -64,8 +64,8 @@ const clean = (value: unknown) => {
   };
   return visit(plain);
 };
-// The soft standoff band, the tidy and detour passes, facing-side fans, gated title bands and the
-// search window postdate v7, so routing parity runs with them off. Their own behaviour is covered in
+// The soft standoff band, the tidy and detour passes, facing-side fans, gated title bands (with
+// the header box that reaches past the frame, #1079) and the search window postdate v7, so routing parity runs with them off. Their own behaviour is covered in
 // tests/routing-clearance.test.ts, tests/routing-order.test.ts, tests/routing-fans.test.ts and
 // tests/routing-reports.test.ts.
 const LEGACY_ROUTING = {

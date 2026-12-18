@@ -34,4 +34,15 @@ jobs:
           pnpm skill:check "$BASE_SHA"
       - run: pnpm check:source
       - run: pnpm test:unit
+      # Engine parity runs nightly too, but a routing or layout change can break it unseen until
+      # then (#1089). It takes about 17 s, so run it here when an engine or its reference changes.
+      - name: Engine parity, when an engine or the v7 reference changes
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if git diff --quiet "$BASE_SHA" HEAD -- src/engines reference/v7; then
+            echo "No engine change: engine parity skipped."
+          else
+            pnpm test:engines
+          fi
       - run: pnpm eval:diagrams:test
