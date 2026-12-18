@@ -220,12 +220,13 @@ export function drawnOf(
 export function drawnDiff(sent: Drawn, here: Drawn): string[] {
   const out = new Set<string>();
   for (const key of KEYS)
-    for (const [id, x] of Object.entries(sent[key])) {
-      const y = here[key][id];
-      if (!y || x.length !== y.length || x.some((v, i) => Math.abs(v - y[i]) >= 1)) out.add(id);
-    }
+    for (const [id, x] of Object.entries(sent[key])) if (partMoved(x, here[key][id])) out.add(id);
   return [...out].sort();
 }
+
+/** Whether a box, label or line the sender drew (`x`) is not where `y` draws it, or is missing. */
+const partMoved = (x: number[], y: number[] | undefined) =>
+  !y || x.length !== y.length || x.some((v, i) => Math.abs(v - y[i]) >= 1);
 
 /** A rect mark around `box`, `margin` units clear of it on every side. */
 export const markAround = (
@@ -243,18 +244,23 @@ const SENT = '#2563eb';
 
 /**
  * Where the sender's side drew the `ids` that a fresh draw puts elsewhere: dashed blue outlines
- * and lines, to put after the drawing and before the marks.
+ * and lines, to put after the drawing and before the marks. With `here`, the fresh draw, only
+ * the parts that moved are drawn: a moved label alone paints no line (#986).
  */
-export function drawnSvg(drawn: Drawn, ids: string[]) {
+export function drawnSvg(drawn: Drawn, ids: string[], here?: Drawn) {
   const parts: string[] = [];
+  const moved = (key: (typeof KEYS)[number], id: string) =>
+    !here || partMoved(drawn[key][id], here[key][id]);
   for (const id of ids) {
-    for (const b of [drawn.boxes[id], drawn.labels[id]])
-      if (b)
+    for (const key of ['boxes', 'labels'] as const) {
+      const b = drawn[key][id];
+      if (b && moved(key, id))
         parts.push(
           `<rect x="${num(b[0])}" y="${num(b[1])}" width="${num(b[2])}" height="${num(b[3])}" fill="none" stroke="${SENT}" stroke-width="2" stroke-dasharray="6 4"/>`,
         );
+    }
     const l = drawn.lines[id];
-    if (l)
+    if (l && moved('lines', id))
       parts.push(
         `<polyline points="${l.map(num).join(' ')}" fill="none" stroke="${SENT}" stroke-width="2" stroke-dasharray="6 4"/>`,
       );
