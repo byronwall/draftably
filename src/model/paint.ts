@@ -1,8 +1,8 @@
 /**
  * The paint of every drawn line, decided once (#751). The SVG export, the viewer, the timeline's
  * dependency marks and a slide's key all read this result, so a line and the key that explains
- * it can never disagree. It reads the drawn document: after the view, the stub fade and the
- * emphasis state have set each edge's `spot`. It needs no routes; a routed line's casing, which
+ * it can never disagree. It reads the drawn document: after the view has set each stub line's
+ * `stub` and the emphasis state each edge's `spot`. It needs no routes; a routed line's casing, which
  * depends on where its route runs, comes from `routeBacking`.
  */
 import { contrast, lineInk, type ResolvedAppearance } from './appearance';
@@ -15,7 +15,7 @@ import type { Diagram, Point } from './types';
 export interface LinePaint {
   /** The stroke, the arrowhead and the label ink. */
   ink: string;
-  /** The rule that won, highest first: a change mark, a ring, a fade or diff, `color=`, the theme. */
+  /** The rule that won, highest first: a change mark, a stub fade, a ring, a fade or diff, `color=`, the theme. */
   by: 'status' | 'ring' | 'muted' | 'color' | 'theme';
   /** The `color=` family: set only when `by` is `color`. */
   family?: string;
@@ -44,17 +44,19 @@ export function linePaints(doc: Diagram, look: ResolvedAppearance): Map<string, 
       status = statusPaint(look, e.status).stroke;
     const paint: LinePaint = status
       ? { ink: status, by: 'status' }
-      : e.spot === 'ring'
-        ? { ink: haloInk(look), by: 'ring' }
-        : diff || e.spot === 'dim'
-          ? { ink: quiet(look.muted), by: 'muted' }
-          : e.color
-            ? {
-                ink: lineInk(look, e.color, e.shade),
-                by: 'color',
-                family: e.color,
-              }
-            : { ink: quiet(look.connection), by: 'theme' };
+      : e.stub
+        ? { ink: quiet(look.muted), by: 'muted' }
+        : e.spot === 'ring'
+          ? { ink: haloInk(look), by: 'ring' }
+          : diff || e.spot === 'dim'
+            ? { ink: quiet(look.muted), by: 'muted' }
+            : e.color
+              ? {
+                  ink: lineInk(look, e.color, e.shade),
+                  by: 'color',
+                  family: e.color,
+                }
+              : { ink: quiet(look.connection), by: 'theme' };
     if (fill !== undefined && contrast(paint.ink, fill) < 4.5) paint.backing = look.canvas;
     out.set(e.id, paint);
   }

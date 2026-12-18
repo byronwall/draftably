@@ -735,17 +735,35 @@ export function createActions(
   const addFootnoteRow = () => addText('Add footnote', addFootnote);
 
   /**
+   * A swatch row for a family, at the shade most of the given nodes of that family draw (the
+   * lowest on a tie), so the row draws what they draw. With no node of a built-in family, and at
+   * the node default, it sets no shade and the file settles one.
+   */
+  function swatchFor(family: string, ids: string[]): { family: string; shade?: Shade } {
+    const used = ids.filter(id => s.doc.styles[id]?.color === family),
+      nodes = used.filter(id => findNode(s.doc, id));
+    if (!nodes.length && isBuiltInFamily(family)) return { family };
+    const counts = new Map<Shade, number>();
+    for (const id of nodes.length ? nodes : used) {
+      const shade = s.doc.styles[id].shade ?? NODE_SHADE;
+      counts.set(shade, (counts.get(shade) ?? 0) + 1);
+    }
+    const [shade] = [...counts].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0];
+    return shade === NODE_SHADE ? { family } : { family, shade };
+  }
+
+  /**
    * The legend row to add for the selection: its color when one colored shape is selected, else
    * a line style, a dashed one first when a dashed connection is selected. A string says why not.
    */
-  function legendRowFor(): { family: string } | { line: LegendLine } | string {
+  function legendRowFor(): { family: string; shade?: Shade } | { line: LegendLine } | string {
     const legend = s.doc.appearance.legend ?? [],
       [id] = s.selectedIds(),
       color = s.selectedIds().length === 1 ? s.doc.styles[id]?.color : undefined;
     if (color && color !== 'auto') {
       return legend.some(e => e.family === color)
         ? `The legend already has a row for ${color}.`
-        : { family: color };
+        : swatchFor(color, [id]);
     }
     const dashed = s.doc.graph.edges.some(e => e.id === id && e.dashed),
       free = (dashed ? ['dashed', 'solid'] : ['solid', 'dashed']).filter(
@@ -798,7 +816,7 @@ export function createActions(
     if (!families.length && !lines.length) return;
     addText('Add legend rows', d => {
       const rows = [
-        ...families.map(family => pushLegendRow(d, { family })),
+        ...families.map(family => pushLegendRow(d, swatchFor(family, ids))),
         ...lines.map(e =>
           pushLegendRow(d, {
             line: e.dashed ? 'dashed' : 'solid',

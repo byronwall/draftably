@@ -110,6 +110,11 @@ export interface DiagramEdge {
   constraint?: false;
   /** How the drawn emphasis state treats it; see `withState`. */
   spot?: Spot;
+  /**
+   * The context stub a slide draws it to. The line stays faded unless a state puts that stub
+   * itself in focus (#979).
+   */
+  stub?: string;
   /** A code node's range the line leaves from or ends at (`edge e1 a -> sql.copy2`). */
   fromRange?: string;
   toRange?: string;

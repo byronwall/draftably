@@ -33,11 +33,26 @@ function options(info) {
   return result;
 }
 
-function render(source, state) {
+const run = args => execFileSync(bin, args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+
+/** Draw the fence: one page of a deck (`page`, as `why` or `why@2`), or the diagram. */
+function render(source, { state, page }) {
   const file = join(temp, 'fence.draft');
   writeFileSync(file, source);
-  const args = ['inspect', file, '--svg', ...(state ? ['--state', state] : [])];
-  return execFileSync(bin, args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+  return run([
+    'inspect',
+    page ? `${file}#${page}` : file,
+    '--svg',
+    ...(state ? ['--state', state] : []),
+  ]);
+}
+
+/** How many pages a deck fence draws (slides, continued slides, print pages); 1 for a diagram. */
+function pageCount(source) {
+  if (!/^\s*(slide|panel)\b/m.test(source)) return 1;
+  const head = run(['outline', join(temp, 'fence.draft')]).split('\n')[0];
+  // `Checkout · 15 slides, 20 pages`, `Deck · 2 slides`, `Handout · 3 pages, 6 panels`.
+  return Number((/(\d+) pages?\b/.exec(head) ?? /(\d+) slides?\b/.exec(head))?.[1] ?? 1);
 }
 
 function renderFile(path) {
@@ -65,7 +80,12 @@ function renderFile(path) {
     const name = `${opts.id ?? `${stem}-${count}`}.svg`;
     let svg;
     try {
-      svg = render(`${body.join('\n')}\n`, opts.state);
+      svg = render(`${body.join('\n')}\n`, opts);
+      const pages = opts.page ? 1 : pageCount(`${body.join('\n')}\n`);
+      if (pages > 1)
+        console.error(
+          `::warning file=${path},line=${i + 1}::This fence has ${pages} slides or pages; the image draws only the first. Add page="<id>" to the fence to pick one (why, why@2, p2), and one fence per page to draw each.`,
+        );
     } catch (error) {
       console.error(`::error file=${path},line=${close + 1}::${error.stderr || error.message}`);
       failed++;

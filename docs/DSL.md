@@ -991,9 +991,10 @@ row2` the rows in one band.
 ### Milestones and periods
 
 - `milestone id "v2.0.0" at=DATE in=<timeline>` draws a dashed rule through every band, with its
-  tag above the axis.
+  tag above the axis. The tag starts at its rule and a thin pole joins them, like a flag; near
+  the right end of the axis, the flag points left.
 - `milestone id "Code freeze" from=DATE to=DATE in=<timeline>` shades a period through every band.
-- Tags that would touch move up a rail. A milestone takes no row, so a line cannot end on one. To
+- Tags that would touch, or cover another tag's pole, move up a rail. A milestone takes no row, so a line cannot end on one. To
   connect a release, write it as a point row (`at=`) in a band of its own.
 - `today=DATE` draws Today's rule and ends `to=open` spans. Give a fixed date, so the drawing is
   the same every time it renders.
@@ -2210,8 +2211,9 @@ PowerPoint file that Keynote and PowerPoint open and edit: the title, subtitle a
 text boxes with their bullets, bold, italic, links and colors; each diagram, stat, quote, table and
 image is a picture at twice the page size; `say` lines are the speaker notes. Text is set in Inter,
 which a machine without it replaces. A poster or document prints as a PDF only. `draftably outline
-deck.draft` prints each slide's title, subtitle, step count, what its `show` lines draw and its `say` lines. `open` shows a deck as read-only: the
-start page shows its first slide, and the Editor says that it cannot draw or edit a deck yet.
+deck.draft` prints each slide's title, subtitle, step count, what its `show` lines draw and its `say` lines. `open` draws a deck and edits it: a
+change in Properties or on the canvas is saved to the file. A print page draws there too, and is
+edited in the Source panel.
 
 ### Posters and documents
 
