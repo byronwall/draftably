@@ -193,96 +193,107 @@ export function Canvas(props: CanvasProps) {
           transform={`translate(${camera().x},${camera().y}) scale(${camera().k})`}
         >
           <SlidePage part="under" />
-          <Show when={!empty()}>
-            <Frame />
-          </Show>
-          <SequenceBackdrop doc={shown()} part="panel" />
-          <g>
-            <For each={s.groupIds()}>
-              {id => (
-                <GroupView
-                  doc={shown()}
-                  id={id}
-                  rect={s.sceneRects().get(id)!}
-                  selected={isSelected(id)}
-                  dropTarget={s.drag()?.dropTargetId === id}
-                  shift={shifts()?.[id]}
-                  lifted={lifted().has(id)}
-                  editing={s.inlineEditId() === id}
-                  interactive
-                  zoom={camera().k}
-                />
+          {/* A build step that hides the page's diagram hides all of it, hit targets too (#962). */}
+          <Show when={!s.diagramHidden()}>
+            <Show when={!empty()}>
+              <Frame />
+            </Show>
+            <SequenceBackdrop doc={shown()} part="panel" />
+            <g>
+              <For each={s.groupIds()}>
+                {id => (
+                  <GroupView
+                    doc={shown()}
+                    id={id}
+                    rect={s.sceneRects().get(id)!}
+                    selected={isSelected(id)}
+                    dropTarget={s.drag()?.dropTargetId === id}
+                    shift={shifts()?.[id]}
+                    lifted={lifted().has(id)}
+                    editing={s.inlineEditId() === id}
+                    interactive
+                    zoom={camera().k}
+                  />
+                )}
+              </For>
+            </g>
+            <TimelineViews
+              doc={shown()}
+              rect={id => s.sceneRects().get(id)}
+              selected={isSelected}
+            />
+            <SequenceBackdrop doc={shown()} part="phases" />
+            <Lifelines doc={s.doc} ids={s.nodeIds()} rect={id => s.sceneRects().get(id)} />
+            <SequenceBackdrop doc={shown()} part="bars" />
+            <For each={pairedBars()}>
+              {b => (
+                <rect class="activation-paired" x={b.x} y={b.y} width={b.w} height={b.h} rx="1.5" />
               )}
             </For>
-          </g>
-          <TimelineViews doc={shown()} rect={id => s.sceneRects().get(id)} selected={isSelected} />
-          <SequenceBackdrop doc={shown()} part="phases" />
-          <Lifelines doc={s.doc} ids={s.nodeIds()} rect={id => s.sceneRects().get(id)} />
-          <SequenceBackdrop doc={shown()} part="bars" />
-          <For each={pairedBars()}>
-            {b => (
-              <rect class="activation-paired" x={b.x} y={b.y} width={b.w} height={b.h} rx="1.5" />
-            )}
-          </For>
-          <g>
-            <For each={s.routeIds()}>
+            <g>
+              <For each={s.routeIds()}>
+                {id => (
+                  <Show when={s.routesById().get(id)}>
+                    {route => (
+                      <EdgeView
+                        doc={shown()}
+                        route={route()}
+                        selected={isSelected(id)}
+                        paired={!isSelected(id) && paired().has(id)}
+                        editing={s.inlineEditId() === id}
+                        interactive
+                      />
+                    )}
+                  </Show>
+                )}
+              </For>
+            </g>
+            <g>
+              <For each={s.nodeIds().filter(id => !onTimeline().has(id))}>
+                {id => (
+                  <NodeView
+                    doc={shown()}
+                    id={id}
+                    rect={s.geometry(id)}
+                    selected={isSelected(id)}
+                    editing={s.inlineEditId() === id}
+                    dropTarget={s.drag()?.dropTargetId === id}
+                    shift={shifts()?.[id]}
+                    lifted={lifted().has(id)}
+                    interactive
+                    zoom={camera().k}
+                    body={props.bodies?.().has(id)}
+                  />
+                )}
+              </For>
+            </g>
+          </Show>
+          <SlidePage part="over" />
+          <Show when={!s.diagramHidden()}>
+            <For each={s.routeIds().filter(id => s.canReconnect(id))}>
               {id => (
                 <Show when={s.routesById().get(id)}>
-                  {route => (
-                    <EdgeView
-                      doc={shown()}
-                      route={route()}
-                      selected={isSelected(id)}
-                      paired={!isSelected(id) && paired().has(id)}
-                      editing={s.inlineEditId() === id}
-                      interactive
-                    />
-                  )}
+                  {route => <ReconnectHandles route={route()} zoom={camera().k} />}
                 </Show>
               )}
             </For>
-          </g>
-          <g>
-            <For each={s.nodeIds().filter(id => !onTimeline().has(id))}>
-              {id => (
-                <NodeView
-                  doc={shown()}
-                  id={id}
-                  rect={s.geometry(id)}
-                  selected={isSelected(id)}
-                  editing={s.inlineEditId() === id}
-                  dropTarget={s.drag()?.dropTargetId === id}
-                  shift={shifts()?.[id]}
-                  lifted={lifted().has(id)}
-                  interactive
-                  zoom={camera().k}
-                  body={props.bodies?.().has(id)}
-                />
-              )}
-            </For>
-          </g>
-          <SlidePage part="over" />
-          <For each={s.routeIds().filter(id => s.canReconnect(id))}>
-            {id => (
-              <Show when={s.routesById().get(id)}>
-                {route => <ReconnectHandles route={route()} zoom={camera().k} />}
-              </Show>
-            )}
-          </For>
-          <g>
-            <For each={s.edgeIds()}>
-              {id => (
-                <Show when={s.routesById().get(id)?.cross && s.routesById().get(id)}>
-                  {route => <CrossingView doc={s.doc} route={route()} selected={isSelected(id)} />}
-                </Show>
-              )}
-            </For>
-          </g>
-          <Show when={s.doc.appearance.notes?.length}>
-            <Notes />
-          </Show>
-          <Show when={!empty()}>
-            <TextHits />
+            <g>
+              <For each={s.edgeIds()}>
+                {id => (
+                  <Show when={s.routesById().get(id)?.cross && s.routesById().get(id)}>
+                    {route => (
+                      <CrossingView doc={s.doc} route={route()} selected={isSelected(id)} />
+                    )}
+                  </Show>
+                )}
+              </For>
+            </g>
+            <Show when={s.doc.appearance.notes?.length}>
+              <Notes />
+            </Show>
+            <Show when={!empty()}>
+              <TextHits />
+            </Show>
           </Show>
           <Overlay />
         </g>

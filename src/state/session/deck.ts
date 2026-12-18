@@ -93,6 +93,10 @@ export function pageOf(view: DeckView, name: string | null | undefined): DeckPag
 /** The name that shows `page` again: its live panel's, or its own. */
 export const pageKey = (page: DeckPage) => page.panel ?? page.name;
 
+/** Build step `step` (from 1; 0 draws the page whole) hides the page's diagram block (#962). */
+export const hidesDiagram = (page: DeckPage, step: number) =>
+  step > 0 && !!page.layout.steps[step - 1]?.hiddenBlocks.has(`${page.layout.slide.id}.diagram`);
+
 /** The scene the canvas draws and edits for a page: its diagram's, or an empty one. */
 export const sceneOf = (view: DeckView, page: DeckPage) => page.diagram?.scene ?? view.empty;
 
