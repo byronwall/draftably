@@ -1,5 +1,6 @@
 import { it, expect } from 'vitest';
 import { renderSvg } from '../src/runtime';
+import { parseDeck } from '../src/dsl/slides';
 import { parseModel } from '../src/dsl/syntax';
 const train = `node seats "Seats" count=5
 units seats columns=5
@@ -22,6 +23,12 @@ it('draws each passenger once, including both kinds of waiting passenger', async
   expect(svg).toContain('0 of 4');
   expect(() => parseModel(train + '\nunits q extent=5')).toThrow(/6 positions/);
   expect(() => parseModel(train + '\nnode duplicate "Duplicate" overflow-of=b')).toThrow(/Choose/);
+});
+it('shows a waiting queue alone without reallocating the passengers', () => {
+  const deck = parseDeck('deck "Train"\n' + train + '\nslide wait "Waiting"\nshow q');
+  const block = deck.slides[0].blocks.find(b => b.kind === 'diagram');
+  if (block?.kind !== 'diagram') throw Error('Missing diagram');
+  expect(block.model.objects.map(o => [o.id, o.chart?.count])).toEqual([['q', 6]]);
 });
 it('changes priority and capacity without stale queue counts', () => {
   for (let n = 0; n <= 50; n++) {
