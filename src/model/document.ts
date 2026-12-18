@@ -205,8 +205,7 @@ export function normalize(input: unknown): Diagram {
               ...Object.fromEntries(
                 Object.entries(n.units).filter(
                   ([, v]) =>
-                    typeof v === 'number' ||
-                    (typeof v === 'string' && /^[a-zA-Z0-9_.:-]+$/.test(v)),
+                    Number.isFinite(v) || (typeof v === 'string' && /^[a-zA-Z0-9_.:-]+$/.test(v)),
                 ),
               ),
               line: 0,

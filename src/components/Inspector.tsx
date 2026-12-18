@@ -687,7 +687,18 @@ function UnitFields(props: { id: string }) {
       ['badge', 'Count badge'],
       ['grid', 'Unit grid'],
     ];
+    const nodes = s.doc.graph.nodes;
     if (n().chart?.resource) return opts.slice(1);
+    if (typeof n().count === 'string') return opts.slice(0, 1);
+    const queued = (id: string) => nodes.some(x => x.id !== props.id && x.overflowOf === id);
+    if (
+      n().on &&
+      (queued(props.id) ||
+        (!nodes.some(x => x.id !== props.id && x.on === n().on) &&
+          nodes.some(x => x.overflowOf === n().on || x.freeOf === n().on)))
+    )
+      return [[role(), 'On ' + findNode(s.doc, n().on!)?.title] as [string, string]];
+
     for (const other of s.doc.graph.nodes) {
       if (
         other.id === props.id ||
@@ -700,7 +711,11 @@ function UnitFields(props: { id: string }) {
         continue;
       if (!other.on && other.parentId === n().parentId && !other.units?.icon)
         opts.push(['on:' + other.id, 'On ' + other.title]);
-      if (other.chart?.resource || other.on)
+      if (n().wasCount !== undefined) continue;
+      const conflict = other.on
+        ? queued(other.on)
+        : nodes.some(x => x.on === other.id && queued(x.id));
+      if ((other.chart?.resource || other.on) && !queued(other.id) && !conflict)
         opts.push(['overflow:' + other.id, 'Overflow of ' + other.title]);
       if (other.chart?.resource) opts.push(['free:' + other.id, 'Free on ' + other.title]);
     }
@@ -738,6 +753,9 @@ function UnitFields(props: { id: string }) {
     >
       <SelectField label="Display" value={role()} options={choices()} onChange={choose} />
       <Show when={u()}>
+        <Show when={n().chart?.resource}>
+          <p>Each outline holds one item. Extra items wait.</p>
+        </Show>
         <Show when={!derived()} fallback={<p>Calculated count · {n().chart?.count}</p>}>
           <CountField id={props.id} />
         </Show>
@@ -787,16 +805,24 @@ function UnitFields(props: { id: string }) {
             )}
           >
             {key => (
-              <TextField
-                label={key[0].toUpperCase() + key.slice(1)}
-                value={String(u()?.[key] ?? '')}
-                onCommit={v =>
-                  update({
-                    [key]: v.trim() ? Number(v) : undefined,
-                    ...(key === 'extent' && !v.trim() ? { caption: undefined } : {}),
-                  })
-                }
-              />
+              <Field label={key[0].toUpperCase() + key.slice(1)}>
+                <input
+                  inputmode="numeric"
+                  value={u()?.[key] ?? ''}
+                  onKeyDown={fieldKeys(() => u()?.[key])}
+                  onChange={e => {
+                    const v = e.currentTarget.value.trim();
+                    if (v && !/^\d+$/.test(v)) {
+                      e.currentTarget.value = String(u()?.[key] ?? '');
+                      return;
+                    }
+                    update({
+                      [key]: v ? Number(v) : undefined,
+                      ...(key === 'extent' && !v ? { caption: undefined } : {}),
+                    });
+                  }}
+                />
+              </Field>
             )}
           </For>
         </div>
@@ -830,7 +856,7 @@ function CountField(props: { id: string }) {
             raw &&
             !(typeof count === 'number'
               ? count >= (findNode(s.doc, props.id)?.units ? 0 : 2)
-              : /^[A-Za-z]{1,8}$/.test(count))
+              : !findNode(s.doc, props.id)?.units && /^[A-Za-z]{1,8}$/.test(count))
           ) {
             e.currentTarget.value = String(value() ?? '');
             return;
