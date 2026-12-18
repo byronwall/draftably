@@ -150,6 +150,14 @@ export const canvasCommands = {
     run: () => activeSession().addFootnote(),
     blocked: textFileOnly,
   },
+  'explain-icon': {
+    label: 'Explain icon in legend',
+    hint: 'Add the selected icon to the legend and type its meaning.',
+    run: () => activeSession().addIconKey(),
+    blocked: () =>
+      textFileOnly() ??
+      (activeSession().selectedIcon() ? null : 'Select one icon that has no legend entry.'),
+  },
   'add-legend-row': {
     hint: "Add a legend row for the selected shape's color, or for a line style, and start typing it.",
     label: 'Add legend row',

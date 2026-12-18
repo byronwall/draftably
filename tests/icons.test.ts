@@ -3,6 +3,7 @@ import { renderSvg } from '../src/cli/svg';
 import { compile } from '../src/dsl/compile';
 import { projectScene } from '../src/dsl/project';
 import { DslError, formatSource, parseModel } from '../src/dsl/syntax';
+import { normalizeAppearance } from '../src/model/document';
 import { THEME_IDS } from '../src/model/appearance';
 import { nodeLabel, ICON_TILE_ROOM } from '../src/model/labels';
 
@@ -14,6 +15,26 @@ legend violet "Data stores" icon=database
 `;
 
 describe('icons', () => {
+  it('keeps standalone keys through formatting, document reload and SVG export', async () => {
+    const image =
+      'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAYAAADED76LAAAAL0lEQVR4nGNgQALdViz/QZgBGwBJ/F8vC8YYipAlMRRhk0RRRFABQSuIciQ+bwIAN09fcfBZr5EAAAAASUVORK5CYII=';
+    const source =
+      FILE +
+      `legend icon user "Ticket holder" color=blue shade=700
+legend image "${image}" "Review & retry"
+`;
+    const doc = projectScene(await compile(formatSource(source)));
+    const saved = normalizeAppearance(doc.appearance);
+    expect(saved.legend).toEqual(doc.appearance.legend);
+    const svg = renderSvg({ ...doc, appearance: saved });
+    expect(svg.match(/<g class="icon"/g)).toHaveLength(5);
+    expect(svg).toContain('href="' + image + '"');
+    expect(svg).toContain('Review &amp; retry');
+    for (const bad of ['https://example.com/x.png', 'data:image/svg+xml;base64,AAAA']) {
+      expect(() => parseModel(`legend image "${bad}" "Invalid"`)).toThrow(DslError);
+      expect(() => normalizeAppearance({ legend: [{ image: bad, label: 'Invalid' }] })).toThrow();
+    }
+  });
   it('reads icon= on nodes, groups and legend rows, and prints prefixed names bare', () => {
     const m = parseModel(FILE);
     expect(m.objects.map(o => [o.id, o.icon, o.iconPos])).toEqual([

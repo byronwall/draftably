@@ -302,6 +302,54 @@ const DIAGRAM_TEXTS = [
   ['@subtitle', 'Subtitle'],
 ] as const;
 
+function LegendPicture() {
+  const s = useDiagramSession();
+  let input!: HTMLInputElement;
+  let fileSession: ReturnType<typeof s.fileSession>;
+  async function insert(file: File) {
+    const current = fileSession;
+    try {
+      const { readPicture } = await import('../state/files');
+      const { data } = await readPicture(file, 64);
+      if (
+        !s.fileMode() ||
+        current !== s.fileSession() ||
+        current !== s.shownFile() ||
+        s.fileBlocked()
+      )
+        return toast('Check the open file before adding an image.');
+      s.addImageKey(data);
+    } catch (e) {
+      toast(e instanceof Error ? e.message : 'Could not read image.');
+    }
+  }
+  return (
+    <>
+      <input
+        hidden
+        type="file"
+        accept="image/png,image/jpeg,image/gif,image/webp"
+        ref={input}
+        onChange={e => {
+          const file = e.currentTarget.files?.[0];
+          e.currentTarget.value = '';
+          if (file) void insert(file);
+        }}
+      />
+      <button
+        class="button"
+        type="button"
+        onClick={() => {
+          fileSession = s.fileSession();
+          input.click();
+        }}
+      >
+        Legend image
+      </button>
+    </>
+  );
+}
+
 function NothingSelected() {
   const s = useDiagramSession();
   return (
@@ -373,6 +421,7 @@ function NothingSelected() {
                 </button>
               )}
             </For>
+            <LegendPicture />
           </div>
         </Section>
       </Show>

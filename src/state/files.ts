@@ -191,17 +191,8 @@ export async function importText(text: string, name = '') {
   );
 }
 
-/** Embed an image as a new shape, or replace the image in an existing one. */
-export async function insertImage(
-  file: File,
-  replaceId: string | null = null,
-  /** The caller already looked for draftably source in the image. */
-  probed = false,
-) {
-  // A draftably export opens as the diagram it was drawn from.
-  if (!replaceId && !probed && (await openImageSource(file))) return;
-  if (activeSession().fileMode())
-    throw Error('Images are not available while editing a diagram file. It cannot store them.');
+/** Decode a raster once and fit it inside the requested pixel budget. */
+export async function readPicture(file: File, limit: number) {
   if (!IMAGE_TYPES.test(file.type))
     throw Error(
       'Use a PNG, JPEG, WebP, or GIF image. SVG files are imported only as editable diagrams.',
@@ -217,12 +208,27 @@ export async function insertImage(
   image.src = url;
   await image.decode();
   // Large images are downscaled so the diagram stays small enough to save in the browser.
-  const scale = Math.min(1, 2048 / Math.max(image.naturalWidth, image.naturalHeight));
+  const scale = Math.min(1, limit / Math.max(image.naturalWidth, image.naturalHeight));
   const canvas = document.createElement('canvas');
   canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
   canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
   canvas.getContext('2d')!.drawImage(image, 0, 0, canvas.width, canvas.height);
-  const data = canvas.toDataURL(file.type === 'image/jpeg' ? 'image/jpeg' : 'image/png', 0.92),
+  const data = canvas.toDataURL(file.type === 'image/jpeg' ? 'image/jpeg' : 'image/png', 0.92);
+  return { data, canvas };
+}
+
+/** Embed an image as a new shape, or replace the image in an existing one. */
+export async function insertImage(
+  file: File,
+  replaceId: string | null = null,
+  /** The caller already looked for draftably source in the image. */
+  probed = false,
+) {
+  // A draftably export opens as the diagram it was drawn from.
+  if (!replaceId && !probed && (await openImageSource(file))) return;
+  if (activeSession().fileMode())
+    throw Error('Images are not available while editing a diagram file. It cannot store them.');
+  const { data, canvas } = await readPicture(file, 2048),
     w = Math.min(300, canvas.width),
     h = clamp((w * canvas.height) / canvas.width, 32, 400);
   if (replaceId && findNode(activeSession().doc, replaceId)) {
