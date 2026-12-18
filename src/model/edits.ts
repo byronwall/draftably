@@ -479,6 +479,10 @@ function removeObjects(doc: Diagram, ids: Set<string>) {
     e => !ids.has(e.id) && !ids.has(e.from) && !ids.has(e.to),
   );
   doc.graph.nodes = doc.graph.nodes.filter(n => !ids.has(n.id));
+  // Releasing a group can put a queue beside its source, removing the automatic link.
+  doc.graph.edges = doc.graph.edges.filter(
+    e => !e.unitTie || findNode(doc, e.from)?.parentId !== findNode(doc, e.to)?.parentId,
+  );
   doc.graph.groups = doc.graph.groups.filter(g => !ids.has(g.id));
   const kept = new Set(
     [...doc.graph.nodes, ...doc.graph.groups, ...doc.graph.edges].map(n => n.id),
@@ -691,7 +695,8 @@ export function setObjectField(
   doc: Diagram,
   id: string,
   patch: Partial<
-    Pick<DiagramNode, 'href' | 'count' | 'was'> & Pick<DiagramGroup, 'frame' | 'fold'>
+    Pick<DiagramNode, 'href' | 'count' | 'was' | 'units' | 'on' | 'overflowOf' | 'freeOf'> &
+      Pick<DiagramGroup, 'frame' | 'fold'>
   >,
 ) {
   const o = (findObject(doc, id) ?? findEdge(doc, id)) as Record<string, unknown> | undefined;
@@ -1005,7 +1010,9 @@ export interface ClipboardFragment {
 export function copyFragment(doc: Diagram, selected: Iterable<string>): ClipboardFragment {
   const ids = new Set(selected);
   for (const id of [...ids]) if (isGroup(doc, id)) descendants(doc, id).forEach(n => ids.add(n));
-  const edges = doc.graph.edges.filter(e => ids.has(e.id) || (ids.has(e.from) && ids.has(e.to)));
+  const edges = doc.graph.edges.filter(
+    e => !e.unitTie && (ids.has(e.id) || (ids.has(e.from) && ids.has(e.to))),
+  );
   edges.forEach(e => ids.add(e.id));
   const pick = <T>(record: Record<string, T>) =>
     Object.fromEntries(
@@ -1046,6 +1053,38 @@ export function pasteFragment(doc: Diagram, part: ClipboardFragment) {
   for (const n of part.nodes) {
     const next = { ...clone(n), id: ids.get(n.id)! };
     next.parentId = ids.get(n.parentId!) || (existingGroup(n.parentId) ? n.parentId : undefined);
+    for (const key of ['on', 'overflowOf', 'freeOf'] as const) {
+      const ref = n[key];
+      if (ref) next[key] = ids.get(ref) ?? ref;
+    }
+    // A result copied alone is a snapshot. A complete copy keeps its live references.
+    const source = n.overflowOf ?? n.freeOf;
+    if (source && !ids.has(source)) {
+      delete next.overflowOf;
+      delete next.freeOf;
+      next.count = n.chart?.count ?? 0;
+      const marks = n.chart?.marks;
+      const first = marks?.[0];
+      if (
+        first &&
+        marks?.some(
+          m =>
+            m.icon !== first.icon ||
+            m.shape !== first.shape ||
+            m.color !== first.color ||
+            m.shade !== first.shade,
+        )
+      )
+        throw Error(
+          'Copy the resource and its occupants with this queue to keep the different marks.',
+        );
+      // The queue owns its grid. Only the symbol and ink come from the waiting items.
+      next.units = n.chart?.style ?? n.units;
+      if (first && next.units) {
+        const { icon, shape, color, shade } = first;
+        next.units = { icon, shape, color, shade, ...next.units };
+      }
+    }
     candidate.graph.nodes.push(next);
     selected.push(next.id);
   }
@@ -1066,6 +1105,28 @@ export function pasteFragment(doc: Diagram, part: ClipboardFragment) {
       continue;
     candidate.graph.edges.push({ ...clone(e), id: ids.get(e.id)!, from, to });
     pastedEdges.push(ids.get(e.id)!);
+  }
+  for (const node of candidate.graph.nodes) {
+    if (!selected.includes(node.id)) continue;
+    const ref = node.overflowOf ?? node.freeOf;
+    const source = ref && findNode(candidate, ref);
+    if (
+      !source ||
+      source.parentId === node.parentId ||
+      candidate.graph.edges.some(e => e.from === ref && e.to === node.id)
+    )
+      continue;
+    candidate.graph.edges.push({
+      id: 'units.' + node.id,
+      unitTie: true,
+      from: source.id,
+      to: node.id,
+      label: '',
+      directed: true,
+      head: 'none',
+      dashed: true,
+      emphasis: false,
+    });
   }
   const offset = 32;
   for (const [oldId, newId] of ids) {

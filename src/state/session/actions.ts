@@ -961,15 +961,27 @@ export function createActions(
       toast('Copy some objects first, or import JSON.');
       return;
     }
-    const result = edits.pasteFragment(s.doc, part);
-    s.transact('Paste objects', d => Object.assign(d, result.doc));
+    // An invalid source keeps the last drawing. Do not put a temporary copy into it.
+    const blocked = s.fileMode() && s.fileBlocked();
+    if (blocked) {
+      toast(blocked);
+      return false;
+    }
+    let result;
+    try {
+      result = edits.pasteFragment(s.doc, part);
+    } catch (error) {
+      toast(error instanceof Error ? error.message : String(error));
+      return false;
+    }
+    if (!s.transact('Paste objects', d => Object.assign(d, result.doc))) return false;
     s.setSelection(result.selected);
+    return true;
   }
 
   function duplicateSelection() {
     if (!s.selection().size) return;
-    pasteFragment(edits.copyFragment(s.doc, s.selection()));
-    toast('Duplicated selection');
+    if (pasteFragment(edits.copyFragment(s.doc, s.selection()))) toast('Duplicated selection');
   }
 
   // --- Whole documents -------------------------------------------------------------------------
