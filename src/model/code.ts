@@ -69,6 +69,9 @@ export interface CodeRange {
   /** First and last body line, as indexes into `CodeBlock.lines`. */
   from: number;
   to: number;
+  /** A copy must follow the same pattern when its body changes. */
+  match?: string;
+  span?: number;
   /** Color family of the band and bar. */
   color: string;
   label?: string;

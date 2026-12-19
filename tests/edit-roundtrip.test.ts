@@ -344,19 +344,28 @@ layout clients column
 it('keeps both named ends when copying a callout with its listings', async () => {
   const s = await openExample('code-review.draft');
   s.setSelection(['sql', 'fix']);
-  s.copySelection();
-  s.pasteFragment();
+  s.pasteFragment(JSON.parse(JSON.stringify(s.copySelection())));
   await settle(s);
   const edge = s.doc.graph.edges.find(e => s.selection().has(e.from) && s.selection().has(e.to));
   expect(edge).toMatchObject({ fromRange: 'scan2', toRange: 'one' });
+  const ranges = (id: string) => s.doc.graph.nodes.find(n => n.id === id)?.code?.ranges;
   for (const [copy, original] of [
     [edge!.from, 'sql'],
     [edge!.to, 'fix'],
   ]) {
-    const ranges = (id: string) => s.doc.graph.nodes.find(n => n.id === id)?.code?.ranges;
     expect(copy).not.toBe(original);
     expect(ranges(copy)).toEqual(ranges(original));
   }
+  // Only the pattern follows the query when a new line shifts the copy's body.
+  const copy = edge!.from;
+  s.startCodeEdit(copy);
+  const { token, open } = s.codeDraft()!;
+  s.finishCodeEdit(token, { ...open, body: ['  -- comment', ...open.body] });
+  await settle(s);
+  expect(ranges(copy)).toMatchObject([
+    { name: 'scan1', from: 2, to: 4 },
+    { name: 'scan2', from: 6, to: 8 },
+  ]);
 });
 
 it('duplicates a sequence band with the reply attached to the new call', async () => {

@@ -1986,6 +1986,7 @@ function resolveRanges(
       name: r.name,
       from,
       to,
+      ...(r.match ? { match: r.match, span: r.span } : {}),
       color: r.color,
       ...(r.label ? { label: r.label } : {}),
       ...(r.status ? { status: r.status } : {}),

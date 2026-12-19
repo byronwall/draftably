@@ -475,7 +475,11 @@ export function translateEdit(input: EditInput): EditResult {
       for (const r of code.ranges ?? []) {
         const range = statement('range', [bare(`${id}.${r.name}`)]);
         if (r.label) range.args.push(quoted(r.label));
-        setAttr(range, 'lines', bare(`${code.start + r.from}-${code.start + r.to}`));
+        // An unreadable src= copies as one placeholder line with no code to match.
+        if (r.match && !code.src?.placeholder) {
+          setAttr(range, 'match', quoted(r.match));
+          if (r.span && r.span > 1) setAttr(range, 'span', bare(r.span));
+        } else setAttr(range, 'lines', bare(`${code.start + r.from}-${code.start + r.to}`));
         setAttr(range, 'color', bare(r.color));
         setMark(range, r.status);
         addRow(range, s);
