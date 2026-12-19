@@ -211,7 +211,10 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
    */
   const [shownFile, setShownFile] = createSignal<FileSessionInfo | null>(null);
   const fileMode = () => !!state.info();
-  /** The open file has never drawn: its first source has an error, so nothing of it is shown. */
+  /**
+   * The open file has not drawn yet: it is opening and the last file's drawing is still on screen,
+   * or its first source has an error and nothing of it is shown.
+   */
   const fileUndrawn = () => !!state.info() && shownFile() !== state.info();
 
   // --- Decks --------------------------------------------------------------------------------------
@@ -1010,6 +1013,13 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
       toast('Fix the error in the file before editing here.');
       return false;
     }
+    if (fileUndrawn()) {
+      // The drawing on screen is the last file's while this one draws: an edit of it names that
+      // file's objects, and the same id in this file is another object.
+      s.restoreDocument(normalize(JSON.parse(before)));
+      toast('Another file is opening, so your edit was not saved.');
+      return false;
+    }
     if (conflictHeld()) return snapBack('Keep the file or save your edit before editing again.');
     if (pageLocked()) return snapBack('A print page edits in the source for now.');
     if (state.compiling()) {
@@ -1242,6 +1252,7 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
   /** Why the file cannot take a layout change right now, or null when it can. */
   function fileBlocked(): string | null {
     if (state.sourceError()) return 'Fix the error in the file first.';
+    if (fileUndrawn()) return 'Another file is opening. Try again in a moment.';
     if (conflictHeld()) return 'Keep the file or save your edit first.';
     if (state.compiling()) return 'Still laying out the file. Try again in a moment.';
     if (!state.scene()) return 'The file has no valid drawing yet.';

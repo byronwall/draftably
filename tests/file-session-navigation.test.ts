@@ -533,3 +533,22 @@ it('never reloads the page for a removed file when a newer navigation came durin
   expect(page.assign).not.toHaveBeenCalled();
   expect(launchView()).toBe('start');
 });
+
+it('#1036: a delete on the last canvas while the next file draws is not saved to the next file', async () => {
+  const fs = server();
+  const s = await session();
+  await s.openFileSession('a.draft');
+  await settle(s);
+  const opening = s.openFileSession('b.draft');
+  // Wait until b is the open file and its drawing is on its way, with a's still on screen.
+  for (let i = 0; i < 100000 && s.fileSession()?.file !== 'b.draft'; i++) await Promise.resolve();
+  expect(s.fileSession()?.file).toBe('b.draft');
+  expect(s.fileCompiling()).toBe(true);
+  s.setSelection(['a']); // the box a of a.draft, still drawn
+  s.deleteSelection();
+  await opening;
+  await settle(s);
+  await s.settleSave();
+  expect(fs.disk['b.draft'].source).toBe(src('B on disk'));
+  expect(s.currentSource()).toBe(src('B on disk'));
+});
