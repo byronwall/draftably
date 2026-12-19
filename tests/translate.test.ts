@@ -384,7 +384,7 @@ node b "B" in=g
       edit(lanes, 'Move objects', ['link'], d => void (d.layout.nodes.link.x += 60)),
     ).toThrow(UnsupportedEdit);
     expect(() =>
-      edit(lanes, 'Move objects', ['link'], d => {
+      edit(lanes + '\npin link x=416 y=28\n', 'Move objects', ['link'], d => {
         const link = d.layout.nodes.link;
         link.y = -link.h;
         d.graph.nodes.find(n => n.id === 'link')!.parentId = edits.dropTarget(d, 'link', link)?.id;
