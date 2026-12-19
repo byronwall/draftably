@@ -296,21 +296,17 @@ function compileModel(m: Model) {
   );
 }
 
-/** Rounds of measured label room: each lays the drawing out and routes it once more. */
-const ROOM_ROUNDS = 2;
-
 /**
- * Label room measured on the routed drawing (#973, #976). The layout sizes each gap for its label
- * before any line is routed, so it cannot see a run that splits the gap or labels that share it.
- * So: lay out, route, and list the labels that lack room (`lackingLabels`: another line through
- * the label, or the label off its own line). Each one's gap then holds the label on either side
- * of a line through its middle, and the drawing is laid out and routed again. A round is kept
- * only when fewer labels lack room, so a drawing where every label has room never changes, and a
- * round that does not help costs nothing in the result. Needs only grow, to one fixed size per
- * label, and there are at most `ROOM_ROUNDS` rounds.
+ * Label room measured on the routed drawing (#973, #890). The layout sizes each gap for its label
+ * before any line is routed, so it cannot see a run that splits the gap. So: lay out, route, and
+ * list the labels that lack room (`lackingLabels`: another line through the label, or the label
+ * off its own line). Each one's gap then holds the label on either side of a line through its
+ * middle (`ROOM_BESIDE`), and the drawing is laid out and routed once more. The second drawing is
+ * kept only when fewer labels lack room and no more of them have a line through them. So a
+ * drawing where every label has room never changes, and one extra layout is the most this costs.
  */
 function withMeasuredRoom(m: Model, build: (needs?: Record<string, Size>) => Scene): Scene {
-  let scene = build();
+  const scene = build();
   if (
     !m.edges.some(e => e.label) ||
     m.layouts.some(l => l.scope === 'root' && !['flow', 'lanes'].includes(l.algorithm))
@@ -321,26 +317,20 @@ function withMeasuredRoom(m: Model, build: (needs?: Record<string, Size>) => Sce
       const doc = projectScene(s),
         { vg, rects } = visibleRects(doc);
       return lackingLabels(computeRoutes(doc, vg, rects, { previous: [] }).routes);
-    };
-  const crossed = (l: Array<{ crossed: boolean }>) => l.filter(x => x.crossed).length;
-  let lacking = measure(scene),
+    },
+    crossed = (l: Array<{ crossed: boolean }>) => l.filter(x => x.crossed).length;
+  const lacking = measure(scene),
     needs: Record<string, Size> = {};
-  for (let round = 0; round < ROOM_ROUNDS && lacking.length; round++) {
-    const next = { ...needs };
-    for (const { id } of lacking) {
-      const label = m.edges.find(e => e.id === id)?.label;
-      if (!label || next[id]) continue;
-      const { w, h } = edgeLabelSize(label, look);
-      next[id] = { w: 2 * (w + ROOM_BESIDE), h: 2 * (h + ROOM_BESIDE) };
-    }
-    if (Object.keys(next).length === Object.keys(needs).length) break;
-    const grown = build(next),
-      left = measure(grown);
-    // Fewer labels lack room, and no more of them have a line through them.
-    if (left.length >= lacking.length || crossed(left) > crossed(lacking)) break;
-    [scene, lacking, needs] = [grown, left, next];
+  for (const { id } of lacking) {
+    const label = m.edges.find(e => e.id === id)?.label;
+    if (!label) continue;
+    const { w, h } = edgeLabelSize(label, look);
+    needs[id] = { w: 2 * (w + ROOM_BESIDE), h: 2 * (h + ROOM_BESIDE) };
   }
-  return scene;
+  if (!Object.keys(needs).length) return scene;
+  const grown = build(needs),
+    left = measure(grown);
+  return left.length < lacking.length && crossed(left) <= crossed(lacking) ? grown : scene;
 }
 
 /** Room a label needs beside a line through its gap: 4 from the box, 8 from the line. */
