@@ -457,18 +457,18 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
   const currentSource = () => localSource;
   let slideCache: { file: string; id: string; src: SlideSource | null } | undefined;
   /** On a deck, the shown slide's diagram as a source of its own; null on a print page. */
-  function slideText(): SlideSource | null {
+  function slideText(file = localSource): SlideSource | null {
     const page = deckPage();
     if (!page || (page.layout.panels && !page.panel)) return null;
     const id = page.panel ?? page.name.split('~')[0];
-    if (slideCache?.file !== localSource || slideCache.id !== id) {
+    if (slideCache?.file !== file || slideCache.id !== id) {
       let src: SlideSource | null = null;
       try {
-        src = slideSource(localSource, id, codeFiles);
+        src = slideSource(file, id, codeFiles);
       } catch (error) {
         if (!(error instanceof DslError)) throw error;
       }
-      slideCache = { file: localSource, id, src };
+      slideCache = { file, id, src };
     }
     return slideCache.src;
   }
@@ -477,6 +477,8 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
    * `toFile` turns an edited one back into the file.
    */
   const editSource = () => slideText()?.text ?? localSource;
+  /** Copy reads the drawing on screen even while a newer revision is being laid out. */
+  const drawnSource = () => slideText(shownSource)?.text ?? shownSource;
   const toFile = (source: string) => slideText()?.splice(source) ?? source;
   /** A line of `editSource()` as the file writes it: on a slide, its root is `<slide>.diagram`. */
   const asWritten = (line: string) => {
@@ -1713,6 +1715,7 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
     exampleRestored,
     currentSource,
     editSource,
+    drawnSource,
     asWritten,
     toFile,
     placeFile,

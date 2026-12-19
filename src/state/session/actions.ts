@@ -968,7 +968,8 @@ export function createActions(
     const part = edits.copyFragment(s.doc, s.selection());
     if (s.fileMode() && s.selection().size === 1 && part.nodes.length === 1) {
       const id = part.nodes[0].id;
-      if (onTimeline(s.doc, id)) part.timelineRow = copyTimelineRow(s.editSource(), id);
+      if (onTimeline(s.doc, id) && !s.sourceError())
+        part.timelineRow = copyTimelineRow(s.drawnSource(), id);
     }
     return part;
   }
