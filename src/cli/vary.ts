@@ -25,6 +25,9 @@ import { writePng } from './png';
 
 const hash = (source: string) => createHash('sha256').update(source).digest('hex').slice(0, 16);
 
+/** Names the folder of the latest run when that run used `--out`; absent when it used the default. */
+const lastRunFile = (file: string) => path.join(outDir(file), 'last-out');
+
 /** Where a file's variants go unless `--out` names a folder: `<name>.vary/` beside the file. */
 export const outDir = (file: string, out?: string) =>
   path.resolve(out ?? file.replace(/\.\w+$/, '') + '.vary');
@@ -215,6 +218,13 @@ export async function runVary(file: string, source: string, opts: RunOptions) {
     variants: result.variants.map(v => ({ ...v, png: path.join(dir, `${v.id}.png`) })),
   };
   fs.writeFileSync(path.join(dir, 'variants.json'), JSON.stringify(saved, null, 2) + '\n');
+  // `--apply` with no `--out` reads the folder of the latest run, wherever that run wrote.
+  const last = lastRunFile(file);
+  if (path.resolve(dir) === path.resolve(outDir(file))) fs.rmSync(last, { force: true });
+  else {
+    fs.mkdirSync(path.dirname(last), { recursive: true });
+    fs.writeFileSync(last, dir + '\n');
+  }
   console.log(opts.json ? JSON.stringify(saved, null, 2) : table(result, file, dir, opts));
 }
 
@@ -223,6 +233,14 @@ export async function runVary(file: string, source: string, opts: RunOptions) {
  * run, since the variant's numbers no longer describe it.
  */
 export function savedVariant(file: string, source: string, id: string, out?: string) {
+  // An older `<name>.vary/` run is not the one meant when a later run wrote elsewhere.
+  const last = lastRunFile(file);
+  if (!out && fs.existsSync(last) && fs.existsSync(path.join(outDir(file), 'variants.json'))) {
+    const there = fs.readFileSync(last, 'utf8').trim();
+    throw Error(
+      `The latest run of ${word(file)} wrote to ${word(there)}/, not to the default folder. Pass --out ${word(there)} to apply from it.`,
+    );
+  }
   const at = path.join(outDir(file, out), 'variants.json');
   if (!fs.existsSync(at)) {
     const folder = (out ?? file.replace(/\.\w+$/, '') + '.vary').replace(/\/+$/, '');
