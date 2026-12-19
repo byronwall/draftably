@@ -24,6 +24,7 @@ export function StaticScene(props: {
             id={g.id}
             rect={props.scene.rects.get(g.id)!}
             focused={g.id === props.focusId}
+            idPrefix={props.idPrefix}
           />
         )}
       </For>

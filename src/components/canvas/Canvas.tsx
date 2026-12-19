@@ -1,4 +1,13 @@
-import { createMemo, createSignal, For, onCleanup, onMount, Show, type JSX } from 'solid-js';
+import {
+  createMemo,
+  createSignal,
+  createUniqueId,
+  For,
+  onCleanup,
+  onMount,
+  Show,
+  type JSX,
+} from 'solid-js';
 import { setActiveSession } from '../../state/active-session';
 import { BrushDock } from '../sculpt/BrushDock';
 import { TimelineDeck } from '../sculpt/TimelineDeck';
@@ -49,6 +58,9 @@ const FIELD = '[data-draft-input], input, textarea, select, [contenteditable]';
  */
 export function Canvas(props: CanvasProps) {
   const s = useDiagramSession();
+  // SVG ids are page-wide: each canvas prefixes its own, so a second canvas on the page draws
+  // its own dots and arrowheads, not the first one's.
+  const idPrefix = `${createUniqueId()}-`;
   let stage!: HTMLElement;
   let svg!: SVGSVGElement;
   let world!: SVGGElement;
@@ -173,7 +185,7 @@ export function Canvas(props: CanvasProps) {
       >
         <defs>
           <pattern
-            id="canvas-dots"
+            id={`${idPrefix}canvas-dots`}
             width="24"
             height="24"
             patternUnits="userSpaceOnUse"
@@ -182,7 +194,7 @@ export function Canvas(props: CanvasProps) {
             <circle cx="1" cy="1" r=".7" fill="var(--dot)" />
           </pattern>
         </defs>
-        <rect width="100%" height="100%" fill="url(#canvas-dots)" />
+        <rect width="100%" height="100%" fill={`url(#${idPrefix}canvas-dots)`} />
         <g
           ref={world}
           class="scene"
@@ -213,6 +225,7 @@ export function Canvas(props: CanvasProps) {
                     editing={s.inlineEditId() === id}
                     interactive
                     zoom={camera().k}
+                    idPrefix={idPrefix}
                   />
                 )}
               </For>
@@ -242,6 +255,7 @@ export function Canvas(props: CanvasProps) {
                         paired={!isSelected(id) && paired().has(id)}
                         editing={s.inlineEditId() === id}
                         interactive
+                        idPrefix={idPrefix}
                       />
                     )}
                   </Show>
@@ -263,6 +277,7 @@ export function Canvas(props: CanvasProps) {
                     interactive
                     zoom={camera().k}
                     body={props.bodies?.().has(id)}
+                    idPrefix={idPrefix}
                   />
                 )}
               </For>

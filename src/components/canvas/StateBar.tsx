@@ -1,4 +1,4 @@
-import { createEffect, createMemo, For, Show } from 'solid-js';
+import { createEffect, createMemo, createUniqueId, For, Show } from 'solid-js';
 import { unwrap } from 'solid-js/store';
 import { renderSvg } from '../../cli/svg';
 import { tip } from '../controls';
@@ -60,7 +60,11 @@ const SVG_NS = 'http://www.w3.org/2000/svg';
  */
 function StateGrid() {
   const s = useDiagramSession();
-  const markup = createMemo(() => renderSvg(structuredClone(unwrap(s.doc)), { states: true }));
+  // The panels' SVG ids are page-wide; a second editor's grid must not reach this one's.
+  const idPrefix = `s${createUniqueId()}`;
+  const markup = createMemo(() =>
+    renderSvg(structuredClone(unwrap(s.doc)), { states: true, idPrefix }),
+  );
   let host!: HTMLDivElement;
   let views: SVGGElement[] = [];
   // The same view in every panel: a scale and an offset, in panel units.
@@ -80,7 +84,7 @@ function StateGrid() {
         clip = document.createElementNS(SVG_NS, 'clipPath'),
         rect = document.createElementNS(SVG_NS, 'rect'),
         inner = document.createElementNS(SVG_NS, 'g');
-      clip.id = `state-panel-${i}`;
+      clip.id = `${idPrefix}-state-panel-${i}`;
       for (const [k, v] of Object.entries({
         x: box.x,
         y: box.y,
