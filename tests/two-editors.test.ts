@@ -114,3 +114,10 @@ it('a shortcut command acts on the active editor only', async () => {
   editors[0].destroy();
   expect(() => activeSession()).toThrow();
 });
+
+it('two editors on one page draw no element id twice', async () => {
+  await pair();
+  const ids = [...document.querySelectorAll('[id]')].map(e => e.id);
+  expect(ids.length).toBeGreaterThan(2);
+  expect(ids.filter((id, i) => ids.indexOf(id) !== i)).toEqual([]);
+});
