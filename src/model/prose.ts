@@ -53,8 +53,10 @@ function dedent(lines: string[]) {
 /** Read a body into items. A line that is not a marker continues the item above it. */
 export function readProse(body: string[]): ProseItem[] {
   const items: ProseItem[] = [];
-  let open: ProseItem | undefined;
+  let open: ProseItem | undefined,
+    fenced = false;
   dedent(body).forEach((raw, i) => {
+    if (raw.trim().startsWith('```')) fenced = !fenced;
     if (!raw.trim()) {
       open = undefined;
       return;
@@ -62,7 +64,8 @@ export function readProse(body: string[]): ProseItem[] {
     const indent = raw.length - raw.trimStart().length,
       level = Math.floor(indent / 2);
     let text = raw.trim();
-    const anchor = ANCHOR.exec(text)?.[1];
+    // A line inside a fenced sample is sample text: a `{#k}` there is not an anchor.
+    const anchor = fenced ? undefined : ANCHOR.exec(text)?.[1];
     if (anchor) text = text.replace(ANCHOR, '');
     const bullet = BULLET.exec(text),
       number = NUMBER.exec(text),
