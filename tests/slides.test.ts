@@ -1161,8 +1161,9 @@ describe('other blocks', () => {
     expect(await notes(page)).toContainEqual(
       expect.stringMatching(/^error .*a PNG of slide \S+ decodes past 200 megapixels/),
     );
-    // Three PDFs: the default 5 s runs out on a loaded machine.
-  }, 20_000);
+    // Six PDFs and a poster's layout: the default 5 s runs out on a loaded machine, and CI took
+    // over 20 s.
+  }, 60_000);
 
   it('never splits a quote: a continued slide draws it whole, once', async () => {
     const points = Array.from({ length: 16 }, (_, i) => `  - Point ${i + 1} with a few words`);
