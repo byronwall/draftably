@@ -471,6 +471,25 @@ it("#1072: a save's answer that arrives after a newer picture event keeps the ne
   );
 });
 
+it('#1073: a picture event during a save leaves the report the pictures on screen', async () => {
+  const open: { s?: DiagramSession } = {};
+  let reported: unknown = 'unread';
+  const fs = server(async () => {
+    // A newer file with a picture arrives while the save is in flight: it waits for the answer,
+    // so the drawing on screen, laid out with no picture, stays until then.
+    fs.send('source', { source: src('B'), revision: 'b2', images: { 'pic.png': 'bmV3' } });
+    expect(open.s!.reportBlocked()).toBeNull();
+    reported = open.s!.imageFiles();
+    return Response.json({ revision: 'a2' });
+  });
+  const s = (open.s = await session());
+  await s.openFileSession('a.draft');
+  await settle(s);
+  await s.typeSource(src('My edit'), 1);
+  await s.settleSave();
+  expect(reported).toBeUndefined();
+});
+
 it('#967: Keep on a layout preview never saves over a change made on disk meanwhile', async () => {
   const fs = server(async () => Response.json({ revision: 'a9' }));
   fs.disk['a.draft'] = {

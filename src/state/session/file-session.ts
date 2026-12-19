@@ -550,6 +550,12 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
   let codeFilesKey = '';
   /** A deck's `image src=` files, as the CLI reads them; the static app has none. */
   let imageFiles: ImageFiles | undefined;
+  /**
+   * The pictures the drawing on screen was laid out with. A picture event can change
+   * `imageFiles` with no redraw (the file it names is held, or not drawn yet), and a report's
+   * layout check must use what the sender sees.
+   */
+  let drawnImages: ImageFiles | undefined;
   /** The `seq` of the server report the files were last taken from. */
   let filesSeq = 0;
   /**
@@ -651,6 +657,8 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
     mapId: (id: string) => string = id => id,
   ): Promise<Scene | null> {
     const ticket = ++showing;
+    // Read before the compile below reads them: this drawing is laid out with these.
+    const images = imageFiles;
     state.setCompiling(true);
     let scene: Scene, routes: Compiled['routes'], deck: DeckView | undefined;
     try {
@@ -708,6 +716,7 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
       s.restoreDocument(projectScene(scene, viewState()), { keepCamera: true });
       timelineFile = source;
       shownSource = source;
+      drawnImages = images;
       undrawable = false;
       // The drawing on screen is now this file's, in the same batch as its projection.
       setShownFile(state.info());
@@ -1760,8 +1769,8 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
     deckPage,
     slideStep,
     diagramHidden,
-    /** A deck's pictures as the server last sent them, for a report's layout check. */
-    imageFiles: () => imageFiles,
+    /** A deck's pictures as the drawing on screen used them, for a report's layout check. */
+    imageFiles: () => drawnImages,
     editFile,
     pageLocked,
     showSlide,
