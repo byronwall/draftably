@@ -33,7 +33,7 @@ export function SlidePage(props: { part: Exclude<SlidePart, 'whole'> }) {
         <g
           class="slide-page"
           data-slide-part={props.part}
-          transform={`translate(${page().origin.x},${page().origin.y})`}
+          transform={`translate(${page().origin.x},${page().origin.y}) scale(${page().unit})`}
           pointer-events="none"
         >
           <Show when={props.part === 'under'}>
