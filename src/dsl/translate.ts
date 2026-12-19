@@ -1256,7 +1256,8 @@ function placeSelection(
       continue;
     }
     // A refused step drop must leave its pin or stay intact, even in a mixed selection.
-    const step = swim && sid(parentOf(id)) !== 'root';
+    // Only a top-level lane places its steps. An ordinary container inside it does not.
+    const step = swim && scene.byId.get(sid(parentOf(id)))?.parent === 'root';
     if (moved && step && !parentChanged) {
       keptStep = true;
       continue;
