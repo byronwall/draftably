@@ -25,6 +25,8 @@ import type {
 import { contentOrigin, layoutView, type Scene } from './compile';
 import {
   addRefinement,
+  diagramLine,
+  setFrameWidth,
   bare,
   clearPosition,
   declaration,
@@ -398,23 +400,14 @@ export function translateEdit(input: EditInput): EditResult {
   const head = before.appearance.heading ?? {},
     next = after.appearance.heading ?? {};
   // A file without a `diagram` line has no title, whatever name the editor shows for it.
-  const diagramLine = () => {
-    let s = statements(source).find(x => x.command === 'diagram');
-    if (!s) {
-      s = statement('diagram', [quoted(head.title ?? '')], [['version', bare(1)]]);
-      source.lines.unshift(s, { kind: 'blank' });
-    }
-    return s;
-  };
-  if (after.title !== before.title) diagramLine().args[0] = quoted(after.title);
-  if (next.width !== head.width)
-    setAttr(diagramLine(), 'width', next.width ? bare(Math.round(next.width)) : undefined);
+  if (after.title !== before.title) diagramLine(source).args[0] = quoted(after.title);
+  if (next.width !== head.width) setFrameWidth(source, next.width);
   if (next.subtitle !== head.subtitle) {
     const s = statements(source).find(x => x.command === 'subtitle');
     if (!next.subtitle) removeWhere(source, x => x === s);
     else if (s) s.args[0] = quoted(next.subtitle);
     else {
-      const d = diagramLine();
+      const d = diagramLine(source, head.title);
       insertAfter(source, statement('subtitle', [quoted(next.subtitle)]), x => x === d);
     }
   }

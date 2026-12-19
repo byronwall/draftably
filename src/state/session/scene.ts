@@ -273,6 +273,11 @@ export function createScene(s: DocumentPart & FileSessionPart) {
   const [dragWidth, setDragWidth] = createSignal<number>();
   const frame = createMemo(() => drawingFrame(s.doc, visibleScene(), sceneRects(), routes()));
   const viewerFrame = createMemo(() => frame()(dragWidth()));
+  // At the natural width the saved drawing follows its content again.
+  const resizedWidth = () => {
+    const width = dragWidth();
+    return width !== undefined && width > viewerFrame().natural ? Math.round(width) : undefined;
+  };
   return {
     sculptGeometry,
     setSculptGeometry,
@@ -299,6 +304,7 @@ export function createScene(s: DocumentPart & FileSessionPart) {
     blockedRouteIds,
     sceneBounds,
     dragWidth,
+    resizedWidth,
     setDragWidth,
     viewerFrame,
   };

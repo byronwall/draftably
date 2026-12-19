@@ -24,6 +24,8 @@ import {
 import { withSourceStrip } from '../model/strip';
 import { embedPngSource, readImageSource, embedSvgSource } from '../model/embed';
 import { inlineSources } from '../dsl/inline-sources';
+import { setFrameWidth } from '../dsl/source-edits';
+import { printSource, readSource } from '../dsl/syntax';
 import { exportHref } from './links';
 import { drawingBounds } from '../model/bounds';
 import { FRAME_PAD } from '../model/frame';
@@ -78,12 +80,27 @@ export function setExportLook(patch: Partial<ExportLook>) {
   }
 }
 
-/** The `.draft` source to put in an export, or undefined when there is none to carry. */
 /** The source an export carries, with each `src=` code node's file inlined. */
-const exportSource = (look = exportLook()) =>
-  activeSession().fileMode() && look.source
-    ? inlineSources(activeSession().currentSource(), activeSession().codeFiles())
-    : undefined;
+function exportSource(look = exportLook()) {
+  const s = activeSession();
+  if (!s.fileMode() || !look.source) return;
+  const source = inlineSources(s.currentSource(), s.codeFiles());
+  if (s.dragWidth() === undefined) return source;
+  const doc = readSource(source);
+  setFrameWidth(doc, s.resizedWidth());
+  return printSource(doc);
+}
+
+/** Copying an image during a resize must capture the visible frame without editing the file. */
+function exportDocument() {
+  const s = activeSession();
+  if (s.dragWidth() === undefined) return s.doc;
+  const appearance = s.doc.appearance;
+  return {
+    ...s.doc,
+    appearance: { ...appearance, heading: { ...appearance.heading, width: s.resizedWidth() } },
+  };
+}
 
 /** Space round the selected objects when only they are exported. */
 const SELECTION_MARGIN = 24;
@@ -321,7 +338,7 @@ export function exportSvg(look = exportLook(), onlySelection = false): string {
     );
   }
   if (activeSession().doc.appearance.compare) {
-    const svg = renderSvg(activeSession().doc);
+    const svg = renderSvg(exportDocument());
     return (
       '<?xml version="1.0" encoding="UTF-8"?>\n' +
       carry(look.transparent ? svg.replace(/(<\/defs>)\s*<rect[^>]*\/>/, '$1') : svg)
@@ -375,7 +392,10 @@ export function exportSvg(look = exportLook(), onlySelection = false): string {
     const title = createSvgElement('title');
     title.textContent = activeSession().doc.title;
     const meta = createSvgElement('metadata', { id: 'diagram-studio-data' });
-    meta.textContent = activeSession().snapshot();
+    meta.textContent =
+      activeSession().dragWidth() === undefined
+        ? activeSession().snapshot()
+        : JSON.stringify(exportDocument());
     // The drawing's own canvas and fonts, so the file renders the same without the app.
     const defs = createSvgElement('defs'),
       style = createSvgElement('style');

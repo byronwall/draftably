@@ -81,16 +81,16 @@ export function Frame() {
   const onEdgeMove = (e: PointerEvent) => {
     if (s.dragWidth() === undefined) return;
     e.stopPropagation();
-    const right = s.screenToWorld(e.clientX, 0).x - start;
-    s.setDragWidth(Math.max(frame().natural, MIN_FRAME_WIDTH, Math.round(right - frame().x)));
+    const right = s.screenToWorld(e.clientX, 0).x - start,
+      next = Math.max(MIN_FRAME_WIDTH, Math.round(right - frame().x));
+    // Preview the same snap to the drawing's own width that release will save.
+    s.setDragWidth(next - frame().natural < 4 ? frame().natural : next);
   };
   const onEdgeUp = (e: PointerEvent) => {
-    const next = s.dragWidth();
-    if (next === undefined) return;
+    if (s.dragWidth() === undefined) return;
     e.stopPropagation();
+    const width = s.resizedWidth();
     s.setDragWidth(undefined);
-    // Back at the content's own width, the frame follows the content again.
-    const width = next - frame().natural < 4 ? undefined : Math.round(next);
     if (width === s.doc.appearance.heading?.width) return;
     s.transact('Resize frame', d => {
       const heading = (d.appearance.heading ??= {});

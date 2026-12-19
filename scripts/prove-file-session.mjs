@@ -401,6 +401,47 @@ try {
     return [nodes.map(n => n.id), routes.map(e => e.id)];
   });
   check('removing the rule hides its explanation and preserves all IDs', same(ids, after));
+
+  // A comparison exports panels, while the editor shows one merged drawing.
+  for (const direction of ['', 'right', 'down']) {
+    const name = `heading-${direction || 'single'}.draft`;
+    fs.writeFileSync(
+      path.join(dir, name),
+      `diagram "Orders now persist before payment so a retry never charges the card twice" version=1
+${direction ? 'compare direction=' + direction : ''}
+node a "Orders"
+node b "Database"
+edge e a -> b
+`,
+    );
+    await page.goto(`${new URL(server.url).origin}/?file=${name}`);
+    await waitFor(page, () => window.diagramStudio?.fileState().status === 'saved', name);
+    const title = async (stage, count) => {
+      const [canvas, svg] = await page.evaluate(async () => {
+        await window.diagramStudio.ready();
+        const image = new DOMParser().parseFromString(
+          await window.diagramStudio.exportSvg(),
+          'image/svg+xml',
+        );
+        const lines = root =>
+          [...root.querySelectorAll('text[font-size="20"]')].map(t => t.textContent);
+        return [lines(document.querySelector('.diagram-frame')), lines(image)];
+      });
+      check(`${name} title matches export ${stage}`, canvas.length === count && same(canvas, svg));
+    };
+    await title('before resizing', 2);
+    for (const cancel of [true, false]) {
+      const edge = page.locator('[data-frame-edge]');
+      const [x, y] = center(await edge.boundingBox());
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x + 400, y);
+      await title('during resize', 1);
+      if (cancel) await edge.dispatchEvent('pointercancel');
+      await page.mouse.up();
+      await title(cancel ? 'after cancel' : 'after release', cancel ? 2 : 1);
+    }
+  }
 } catch (error) {
   check('proof ran to completion', false, error.message);
 } finally {
