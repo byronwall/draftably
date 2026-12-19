@@ -122,6 +122,19 @@ describe('route row ports', () => {
     }
   });
 
+  it('runs the U midway when a card in front leaves a clearance but not a stub (#1054)', () => {
+    // A card 22px from job's right side: room for the 19px clearance, not the 22px stub.
+    const nodes = [card('job', 0, 0, 2), { id: 'next', x: 222, y: -40, width: 200, height: 200 }];
+    for (const quality of ['quick', 'full'] as const) {
+      const { edges } = routed(nodes, [side('self', 'job', 'job', 'right', 59, 23)], {
+        quality,
+        avoidNodes: 'strict',
+        clearance: 19,
+      });
+      expect(edges.self.points.map(p => p.x)).toEqual([200, 211, 211, 200]);
+    }
+  });
+
   it('joins two rows on the same side of cards in adjacent columns', () => {
     const nodes = [card('jobs', 0, 0, 4), card('runs', 300, 60, 3), card('x', 300, 260, 2)];
     const { edges } = routed(nodes, [
