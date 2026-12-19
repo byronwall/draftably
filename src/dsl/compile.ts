@@ -2167,14 +2167,19 @@ function splitRooms(
     if (b[along] <= a[along] + size(a, along) || Math.abs(mid(a) - mid(b)) >= 1) return r;
     const inRank = (o: Size & Pos, rank: Size & Pos) =>
       o[along] < rank[along] + size(rank, along) && o[along] + size(o, along) > rank[along];
-    const split = pairs.some(([s, t]) => {
-      const other = s === near ? t : t === near ? s : s === far ? t : t === far ? s : undefined,
-        end = other && (s === near || t === near ? b : a),
-        o = other && boxes.get(other);
-      if (!o || !end || other === near || other === far) return false;
-      return inRank(o, end) && Math.abs(mid(o) - mid(end)) >= 1;
-    });
-    if (!split) return r;
+    // Which side of the straight line each turning line of the fan lies on. With the fan on one
+    // side only, the label slides to the other side of its line and needs no more room.
+    const sides = new Set(
+      pairs.flatMap(([s, t]) => {
+        const other = s === near ? t : t === near ? s : s === far ? t : t === far ? s : undefined,
+          end = other && (s === near || t === near ? b : a),
+          o = other && boxes.get(other);
+        if (!o || !end || other === near || other === far || !inRank(o, end)) return [];
+        const d = mid(o) - mid(end);
+        return Math.abs(d) < 1 ? [] : [Math.sign(d)];
+      }),
+    );
+    if (sides.size < 2) return r;
     const need = 2 * (r[field] - 2 * LABEL_RUN + LABEL_BOX_MARGIN + LINE_CLEARANCE);
     return need > r[field] ? { ...r, [field]: need } : r;
   });
