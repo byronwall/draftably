@@ -103,6 +103,9 @@ export function handleCanvasKey(e: KeyboardEvent, closeMenu?: () => boolean): bo
     activeSession().setConnectFrom(null);
     if (activeSession().tool() !== 'select') return (activeSession().setTool('select'), true);
     activeSession().clearSelection();
+    // The author's own deselection: a save that keeps the picked block for its redraw (#1069)
+    // must not keep it past Escape.
+    activeSession().setSlideBlock(null);
     activeSession().focusCanvas();
     return true;
   }
