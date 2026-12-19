@@ -464,8 +464,9 @@ export function translateEdit(input: EditInput): EditResult {
     // A copy keeps every attribute and the change mark of the object it came from.
     // A `span` belongs to a cell: a copy of a cells container is a plain container, so its
     // children leave theirs behind.
-    const cells =
-      !!o.parentId && layoutStatement(source, sid(o.parentId))?.args[1]?.value === 'cells';
+    const layout = o.parentId && layoutStatement(source, sid(o.parentId)),
+      cells = layout && layout.args[1]?.value === 'cells';
+    if (cells && shape === 'marker') placeMarker(source, layout, id);
     for (const [key, , word] of attrsFor(type))
       if (key !== 'span' || cells) setAttr(s, key, word(o as Obj));
     setMark(s, after.styles[o.id]?.status);
@@ -958,6 +959,35 @@ function nearestSibling(
   return best && best.gap <= 2000 ? best : null;
 }
 
+/** A new marker normally follows the last cell. If that seam is taken, use the last free one. */
+function placeMarker(source: SourceDoc, layout: Statement, id: string) {
+  const group = layout.args[0].value,
+    lines = statements(source),
+    written = lines.find(s => s.command === 'order' && s.args[0]?.value === group),
+    members = lines.filter(s => s.command === 'node' && getAttr(s, 'in')?.value === group),
+    markers = new Set(
+      members.filter(s => getAttr(s, 'shape')?.value === 'marker').map(s => s.args[0].value),
+    ),
+    listed = written?.args.slice(1).map(a => a.value) ?? [],
+    order = [...new Set([...listed, ...members.map(s => s.args[0].value)])];
+  if (!markers.has(order.at(-1)!)) return;
+  // With an explicit single column and vertical bars, every cell starts at the same x.
+  const shared =
+      Number(getAttr(layout, 'columns')?.value) === 1 &&
+      getAttr(layout, 'direction')?.value !== 'down',
+    at = order.findLastIndex(
+      (cell, i) => !markers.has(cell) && (i === 0 || !markers.has(order[i - 1])),
+    );
+  if (at < 0 || (shared && markers.size > 1))
+    throw new UnsupportedEdit(
+      'Every seam already has a marker. This copy would cover another marker.',
+    );
+  order.splice(at, 0, id);
+  const args = [bare(group), ...order.map(c => bare(c))];
+  if (written) written.args = args;
+  else addRefinement(source, statement('order', args));
+}
+
 /**
  * Write the order a dragged cell's group reads in after the drop: the cell goes before the first
  * other cell it now reads before, row by row. Markers stay before the cell they preceded. Returns
@@ -1143,7 +1173,7 @@ function placeSelection(
   const roots = new Set<string>(),
     carried = new Set<string>();
   for (const id of selectionRoots(after, input.selection)) {
-    // Only a drag changes the order. New cells follow the listed cells in declaration order.
+    // A new marker already has its seam. New fields follow the listed cells.
     if (isCell(after, id)) {
       if (
         scene.byId.has(id) &&
