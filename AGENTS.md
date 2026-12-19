@@ -36,3 +36,7 @@ Pointers only. Read the linked doc when the task touches it.
   Await its `ready()` before you read or export.
 - **Branches:** build stacked branches in separate worktrees. Run `pnpm install` after switching
   branches in one checkout; it can drop packages another branch needs.
+- **Visual changelog:** Follow Byron's direction. You may apply the `changelog` label yourself for a
+  major language feature or visible layout improvement. Leave routine changes out. Write the entry
+  through the PR title and first changeset paragraph. Review the generated pair and add a focused
+  example when needed. See [Visual changelog](docs/RELEASING.md#visual-changelog).
