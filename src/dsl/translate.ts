@@ -1255,6 +1255,13 @@ function placeSelection(
       notes.push(`Released ${titleOf(id)}`);
       continue;
     }
+    // A refused step drop must leave its pin or stay intact, even in a mixed selection.
+    // Only a top-level lane places its steps. An ordinary container inside it does not.
+    const step = swim && scene.byId.get(sid(parentOf(id)))?.parent === 'root';
+    if (moved && step && !parentChanged) {
+      keptStep = true;
+      continue;
+    }
     if (!lanes && !!was?.pinned !== !!is.pinned) {
       const at = now && moved ? now : compiled ? { x: compiled.localX, y: compiled.localY } : now;
       if (!at) continue;
@@ -1293,10 +1300,9 @@ function placeSelection(
           ),
         );
         notes.push(`Placed ${titleOf(id)}`);
-      } else if (swim && sid(parentOf(id)) !== 'root') {
+      } else if (step) {
         // The step's `in=` is already written; inside a lane its rank comes from its connections.
-        if (parentChanged) notes.push(`Moved ${titleOf(id)} to ${titleOf(parentOf(id) ?? 'root')}`);
-        else keptStep = true;
+        notes.push(`Moved ${titleOf(id)} to ${titleOf(parentOf(id) ?? 'root')}`);
         structural.add(sourceId);
       } else if (
         (() => {

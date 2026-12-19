@@ -688,14 +688,7 @@ export function createPointer(
   /** Why a drop here would be refused, as the file would refuse it: a step dragged inside its lane. */
   function refusal(g: Gesture): string | undefined {
     if (!s.editsGoToFile() || g.roots!.length !== 1 || g.keepParent) return undefined;
-    const object = findObject(s.doc, g.id!)!;
-    if (
-      isGroup(s.doc, g.id!) ||
-      !object.parentId ||
-      g.dropId !== object.parentId ||
-      shapeOf(g, 'root').recipe !== 'lanes'
-    )
-      return undefined;
+    if (!edits.refusesStepDrop(s.doc, g.id!, g.dropId)) return undefined;
     return 'a lane places each step by its links.';
   }
 

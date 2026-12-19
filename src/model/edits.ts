@@ -128,7 +128,7 @@ export function dropTarget(
     p = center(rect),
     geometry = geometryOf(doc),
     frame = (gid: string) => frames?.get(gid) || frameRect(doc, geometry, gid);
-  return doc.graph.groups
+  const target = doc.graph.groups
     .filter(
       g =>
         !excluded.has(g.id) &&
@@ -141,6 +141,21 @@ export function dropTarget(
         rb = frameRect(doc, geometry, b.id);
       return ancestors(doc, b.id).length - ancestors(doc, a.id).length || ra.w * ra.h - rb.w * rb.h;
     })[0];
+  // Every step must have a lane. A drop outside all lanes keeps its original parent.
+  if (target || !findNode(doc, id)) return target;
+  const parents = ancestors(doc, id);
+  if (parents.some(p => doc.layout.containers[p]?.lane)) return findGroup(doc, parents[0]);
+}
+
+/**
+ * Whether the file refuses this drop: a swim-lane step that stays in its own lane, which places
+ * its steps by their links. A box in a group inside a lane is not a step, so its drop saves.
+ */
+export function refusesStepDrop(doc: Diagram, id: string, dropId: string | null | undefined) {
+  const parent = findObject(doc, id)?.parentId;
+  return (
+    !isGroup(doc, id) && !!parent && dropId === parent && !!doc.layout.containers[parent]?.lane
+  );
 }
 
 export type ResizeHandle = 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw';
