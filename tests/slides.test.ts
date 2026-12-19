@@ -419,6 +419,14 @@ describe('slides', () => {
     expect(svg).toMatch(/>run[ )<]/);
   });
 
+  it('does not read {#k} inside a fenced code sample as an anchor', () => {
+    const deck = parseDeck(
+      'slide x "X"\ntext <<MD\n  Intro {#a}\n  ```\n  one {#k}\n  two {#k}\n  ```\nMD',
+    );
+    const b = deck.slides[0].blocks[0];
+    expect(b.kind === 'text' && b.items.map(i => i.anchor).filter(Boolean)).toEqual(['a']);
+  });
+
   it('refuses a text body past its limit instead of laying it out', () => {
     const body = Array.from({ length: 200 }, (_, i) => `  - point ${i}`).join('\n');
     expect(() => parseDeck(`slide x "X"\ntext <<MD\n${body}\nMD`)).toThrow(/Limit: 120 lines/);
