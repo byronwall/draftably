@@ -1851,9 +1851,13 @@ export function foldRanks(
       slack = count === least ? HOLD_SLACK : 1;
     if (c.count !== count || !fits(c.length, c.depth, slack)) continue;
     // Branches are pulled back on the plan too, so a relabel never moves one; only while the
-    // band they join still has room.
-    const pushes = pushesFor(cuts, planned),
-      pulls = new Map([...pullsFor(cuts, planned)].filter(([, source]) => !pushes.has(source))),
+    // band they join still has room. An input that feeds a pulled branch is not pushed: it already
+    // ends the band the branch joins, and pushed it would run back across the fold (#1065).
+    const pushed = pushesFor(cuts, planned),
+      pulls = new Map([...pullsFor(cuts, planned)].filter(([, source]) => !pushed.has(source))),
+      pushes = new Map(
+        [...pushed].filter(([id]) => !pairs.some(([a, z]) => a === id && pulls.has(z))),
+      ),
       pulled =
         pulls.size || pushes.size ? place(cuts, blocks, positions, true, pulls, pushes) : undefined,
       done = pulled && fits(pulled.length, pulled.depth, slack) ? pulled : c;

@@ -464,6 +464,27 @@ layout root ${root}
     expect(band.get('fast')).toBe(1);
   });
 
+  it('keeps a pulled branch from running back to an input the fold pushed (#1065)', () => {
+    // t is fed by s2, which ends the first band, and by q, a late input. Pulling t back beside
+    // s2 while q is pushed forward drew q -> t backward across the fold.
+    const ids = ['s0', 's1', 's2', 's3', 's4', 's5'],
+      scene = checkSource(
+        [
+          ...ids.map(id => `node ${id} "Step ${id} with a longer label"`),
+          ...ids.slice(1).map((id, i) => `edge c${i} ${ids[i]} -> ${id}`),
+          'node t "Shared target"',
+          'node q "Late input"',
+          'edge et s2 -> t',
+          'edge eq q -> t',
+          'layout root flow direction=right fit=slide',
+        ].join('\n'),
+      ),
+      band = bandOf(scene);
+    expect(new Set(band.values()).size).toBeGreaterThan(1);
+    const back = scene.edges.filter(e => band.get(e.source)! > band.get(e.target)!);
+    expect(back.map(e => e.id)).toEqual([]);
+  });
+
   it('returns wrap edges along lanes that share the gap between bands', () => {
     // A retry from Check fails gives the gap a second wrap edge.
     const scene = checkSource(checks + '\nedge c14 fail -> fast "retry"'),
