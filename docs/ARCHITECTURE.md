@@ -98,7 +98,6 @@ Plain TypeScript with no DOM or Solid dependencies, so it is unit tested directl
 | `panels.ts`          | The before and after versions of a document with change marks, for diff panels; unchanged objects keep their places.                      |
 | `edits.ts`           | Every document change: add, connect, wrap, delete, align, paste, intent, … Each mutates the document it is given.                         |
 | `geometry.ts`        | Rectangles, rounding and SVG path helpers.                                                                                                |
-| `budget.ts`          | `Budget`: a limit on one kind of costly work (routing steps, label steps, decoded pixels) that every costly step charges.                 |
 | `bounds.ts`          | `drawingBounds`: the area everything drawn covers, shared by the CLI SVG, exports, thumbnails and fit-to-content.                         |
 | `camera.ts`          | The viewport camera: `fitCamera` frames bounds, `wheelZoomFactor` turns a wheel or pinch event into zoom.                                 |
 | `outline.ts`         | `rectsOutline`: one rounded SVG path for the union of rects, so touching boxes merge without seams.                                       |
