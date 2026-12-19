@@ -137,6 +137,8 @@ function preflight(
 export interface InternalRender {
   result: RenderResult;
   scene?: Scene;
+  /** Where each id draws, a compare's at its first panel: what a report marks. */
+  drawn?: Geometry | null;
 }
 
 /** Internal bridge for repository callers that need the editable Scene alongside public output. */
@@ -376,7 +378,8 @@ export async function renderWithScene(
     height: Number(match[6]),
     viewBox,
     items,
-    geometry,
+    // A compare repeats its items across panels, so the one drawing has no geometry.
+    geometry: doc.appearance.compare ? null : geometry,
     states: (scene.model.appearance.states ?? []).map(s => ({ id: s.id, label: s.label })),
     activeState: options.state ?? null,
     pages: [],
@@ -414,6 +417,7 @@ export async function renderWithScene(
   return {
     result: { ok: true, value, diagnostics: [...diagnostics, ...linkDiagnostics, ...routing] },
     scene,
+    drawn: geometry,
   };
 }
 

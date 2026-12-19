@@ -61,7 +61,11 @@ const fakeIO = (): ReportIO => ({
 /** Run `report` with a fake server; returns what it printed and every body it sent. */
 async function run(
   opts: Partial<ReportOptions>,
-  { status = 201, answers = [] }: { status?: number; answers?: string[] } = {},
+  {
+    status = 201,
+    answers = [],
+    source = SOURCE,
+  }: { status?: number; answers?: string[]; source?: string } = {},
 ) {
   const sent: Array<Record<string, unknown>> = [],
     out: string[] = [],
@@ -83,7 +87,7 @@ async function run(
     env: { DRAFTABLY_API: 'https://reports.test/' },
   };
   const code = await report(
-    SOURCE,
+    source,
     { dry: false, send: true, asIs: false, original: false, ...opts },
     io,
   );
@@ -121,6 +125,15 @@ describe('draftably report', () => {
     expect(original.sent[0]).toMatchObject({ source: SOURCE, layout: 'original' });
     expect(Object.keys(original.sent[0].drawn as object)).toContain('boxes');
     expect((original.sent[0].drawn as { lines: object }).lines).toHaveProperty('settle');
+  });
+
+  it('boxes --mark ids of a compare diagram, where a panel draws them', async () => {
+    const source =
+      'diagram "t"\ncompare "before" "after"\nnode a "A"\n+node b "B"\n-node c "C"\n+edge e1 a -> b\n';
+    const r = await run({ mark: ['a', 'b', 'c', 'e1'], send: true }, { source });
+    expect(r.code).toBe(0);
+    const marks = (r.sent[0] as { marks: Array<{ kind: string }> }).marks;
+    expect(marks).toHaveLength(4);
   });
 
   it('boxes --mark ids, named as the sender wrote them, in the copy that is sent', async () => {
