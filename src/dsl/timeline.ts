@@ -627,8 +627,14 @@ export function layoutTimeline(
             p =>
               (p.level === level && p.left < t.right + 14 && p.right > t.left - 14) ||
               // Its leader would cross a lower tag, or a higher tag's leader crosses it.
-              (pole !== undefined && p.level < level && p.left < pole + 4 && p.right > pole - 4) ||
+              // Copies on the same date share a pole. Only their flags need separate rails.
+              (pole !== undefined &&
+                pole !== p.pole &&
+                p.level < level &&
+                p.left < pole + 4 &&
+                p.right > pole - 4) ||
               (p.pole !== undefined &&
+                p.pole !== pole &&
                 p.level > level &&
                 t.left < p.pole + 4 &&
                 t.right > p.pole - 4),

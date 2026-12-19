@@ -203,7 +203,16 @@ function rejectUnsupported(before: Diagram, after: Diagram) {
     if (e.emphasis || (old && old.emphasis !== e.emphasis))
       throw new UnsupportedEdit('Emphasized connections are not supported yet.');
   }
-  if (!same(before.layout.labels, after.layout.labels))
+  // The compiler puts a marker's label above the seam. A new marker gets that for free.
+  const labels = Object.fromEntries(
+    Object.entries(after.layout.labels).filter(
+      ([id, label]) =>
+        before.layout.nodes[id] ||
+        after.styles[id]?.shape !== 'marker' ||
+        !same(label, { mode: 'top' }),
+    ),
+  );
+  if (!same(before.layout.labels, labels))
     throw new UnsupportedEdit('Label positions are not saved to diagram files yet.');
   if (!same(before.layout.intent, after.layout.intent))
     throw new UnsupportedEdit('Start and end preferences are not saved to diagram files yet.');
@@ -267,10 +276,11 @@ export function translateEdit(input: EditInput): EditResult {
   const ids = new Map<string, string>(),
     notes: string[] = [],
     taken = new Set([...scene.objects.map(o => o.id), ...scene.edges.map(e => e.id), 'root']);
-  const fresh = (text: string, fallback: string) => {
+  const fresh = (text: string, fallback: string, ranges?: CodeBlock['ranges']) => {
     const base = slug(text, fallback);
     let id = base;
-    for (let i = 2; taken.has(id); i++) id = `${base}-${i}`;
+    for (let i = 2; taken.has(id) || ranges?.some(r => taken.has(`${id}.${r.name}`)); i++)
+      id = `${base}-${i}`;
     taken.add(id);
     return id;
   };
@@ -441,7 +451,7 @@ export function translateEdit(input: EditInput): EditResult {
     const role = after.styles[o.id]?.role,
       title = authoredLabel(o.title, role === 'vacant');
     const code = (o as DiagramNode).code,
-      id = fresh(title, code ? (code.table ? 'table' : 'code') : type);
+      id = fresh(title, code ? (code.table ? 'table' : 'code') : type, code?.ranges);
     ids.set(o.id, id);
     const s = statement(type, [bare(id), ...(code && !title ? [] : [quoted(title)])]);
     if (type === 'node' && role) setAttr(s, 'role', bare(role));
@@ -460,6 +470,16 @@ export function translateEdit(input: EditInput): EditResult {
       if (key !== 'span' || cells) setAttr(s, key, word(o as Obj));
     setMark(s, after.styles[o.id]?.status);
     insertAfter(source, s, isDeclaration);
+    // A callout can name the copy's range only if the new listing declares it too.
+    if (code)
+      for (const r of code.ranges ?? []) {
+        const range = statement('range', [bare(`${id}.${r.name}`)]);
+        if (r.label) range.args.push(quoted(r.label));
+        setAttr(range, 'lines', bare(`${code.start + r.from}-${code.start + r.to}`));
+        setAttr(range, 'color', bare(r.color));
+        setMark(range, r.status);
+        addRow(range, s);
+      }
   }
 
   // Changed objects.
@@ -1119,9 +1139,13 @@ function placeSelection(
   const roots = new Set<string>(),
     carried = new Set<string>();
   for (const id of selectionRoots(after, input.selection)) {
-    // A dragged cell is a new order for its group's cells, not a position.
+    // Only a drag changes the order. New cells follow the listed cells in declaration order.
     if (isCell(after, id)) {
-      if (reorderCells(input, sid, id))
+      if (
+        scene.byId.has(id) &&
+        !same(before.layout.nodes[id], after.layout.nodes[id]) &&
+        reorderCells(input, sid, id)
+      )
         notes.push(`Reordered ${titleOf(findNode(after, id)!.parentId!)}`);
       continue;
     }
@@ -1137,7 +1161,8 @@ function placeSelection(
           break;
         }
   }
-  for (const n of after.graph.nodes) if (!scene.byId.has(n.id)) roots.add(n.id);
+  for (const n of after.graph.nodes)
+    if (!scene.byId.has(n.id) && !isCell(after, n.id)) roots.add(n.id);
 
   // Positions after the edit, relative to each parent's compiled content origin.
   const local = new Map<string, Rect>();
@@ -1523,7 +1548,9 @@ export function movedOutsideEdit(
 function describeEdit({ before, after, label }: EditInput, notes: string[]) {
   const title = (id: string) =>
     [...after.graph.nodes, ...after.graph.groups].find(o => o.id === id)?.title || id;
-  if (label === 'Paste objects') {
+  if (label === 'Duplicate selection') {
+    notes.splice(0, notes.length, 'Duplicated selection');
+  } else if (label === 'Paste objects') {
     const old = new Set([...before.graph.nodes, ...before.graph.groups].map(o => o.id)),
       made = [...after.graph.nodes, ...after.graph.groups].filter(o => !old.has(o.id));
     if (made.length)

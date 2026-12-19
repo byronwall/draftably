@@ -201,6 +201,8 @@ it('duplicates a node, a group and a connection with all their attributes', asyn
 ~group g "Team" href="https://x.dev" frame=soft fold=never was="Crew"
 node b "Beta" in=g
 -edge e a -> b "sends" constraint=false head=diamond tail=circle kind=async
+group constructor "Destination"
+edge dest a -> constructor "delivers"
 `;
   const { createDiagramSession } = await import('../src/state/session');
   const { readSource, printSource } = await import('../src/dsl/syntax');
@@ -213,9 +215,12 @@ node b "Beta" in=g
     s.duplicateSelection();
     await settle(s);
   }
-  s.setSelection(['a', 'b']);
+  s.setSelection(['a', 'b', 'constructor']);
   s.duplicateSelection();
   await settle(s);
+  const box = s.doc.graph.groups.find(g => g.id !== 'constructor' && g.title === 'Destination');
+  expect(box).toBeDefined();
+  expect(s.doc.graph.edges.some(e => e.to === box!.id && e.label === 'delivers')).toBe(true);
   const lines = printSource(readSource(s.currentSource())).split('\n');
   // Every attribute of the original is on its copy, whatever the copy is called.
   for (const original of lines.filter(l => /^[~-](node a|group g|edge e) /.test(l))) {
@@ -247,17 +252,123 @@ function diff(a: ReturnType<typeof shape>, b: ReturnType<typeof shape>) {
   return out;
 }
 
-// A cell's `span` is refused outside a cells layout, and the copy of a cells container is plain.
-it('duplicates a cells container: the copy is saved, without the spans', async () => {
-  const source = readFileSync(path.join(__dirname, '../examples/tcp-header.draft'), 'utf8');
+async function openExample(file: string) {
+  const source = readFileSync(path.join(dir, file), 'utf8');
   const { createDiagramSession } = await import('../src/state/session');
   const s = createDiagramSession();
-  await s.openExampleSession('tcp', 'tcp-header.draft', source);
+  await s.openExampleSession(file, file, source);
   await settle(s);
+  expect(s.sourceError()).toBeFalsy();
+  return s;
+}
+
+// A cell's `span` is refused outside a cells layout, and the copy of a cells container is plain.
+it('duplicates a cells container: the copy is saved, without the spans', async () => {
+  const s = await openExample('tcp-header.draft');
   const before = s.currentSource();
   s.setSelection(['tcp']);
   s.duplicateSelection();
   await settle(s);
   expect(s.sourceError()).toBeFalsy();
   expect(s.currentSource().split('\n').length).toBeGreaterThan(before.split('\n').length);
+});
+
+it.each([
+  ['tcp-header.draft', 'sport'],
+  ['prompt-request.draft', 'cp'],
+])('duplicates %s field %s without saving a free position', async (file, id) => {
+  const s = await openExample(file);
+  const original = s.doc.graph.nodes.find(n => n.id === id)!;
+  s.setSelection([id]);
+  s.duplicateSelection();
+  await settle(s);
+  const [copy] = s.selectedIds();
+  expect(copy).not.toBe(id);
+  expect(s.doc.graph.nodes.find(n => n.id === copy)).toEqual({ ...original, id: copy });
+  expect(s.currentSource()).not.toMatch(/^(near|nudge|stay|pin) /m);
+});
+
+it('keeps dates on a duplicated milestone and a pasted timeline row', async () => {
+  const s = await openExample('roadmap.draft');
+  for (const id of ['beta', 'rank']) {
+    const original = s
+      .currentSource()
+      .split('\n')
+      .find(l => l.startsWith(`milestone ${id} `) || l.startsWith(`node ${id} `))!;
+    s.setSelection([id]);
+    if (id === 'beta') s.duplicateSelection();
+    else s.pasteFragment(JSON.parse(JSON.stringify(s.copySelection())));
+    await settle(s);
+    const [copy] = s.selectedIds();
+    expect(copy).not.toBe(id);
+    expect(s.currentSource().split('\n')).toContain(original.replace(` ${id} `, ` ${copy} `));
+    expect(s.doc.layout.timelines?.some(t => t.ids.includes(copy))).toBe(true);
+  }
+});
+
+it('reports the duplicate after a column reorder and the reason for a refused copy', async () => {
+  const { toastMessage } = await import('../src/state/toast');
+  const { createDiagramSession } = await import('../src/state/session');
+  const s = createDiagramSession();
+  await s.openExampleSession(
+    'column',
+    'column.draft',
+    `group clients "Clients"
+node a "Alpha" in=clients
+node b "Beta" in=clients
+layout clients column
+`,
+  );
+  await settle(s);
+  s.setSelection(['a']);
+  s.duplicateSelection();
+  await settle(s);
+  expect(s.doc.graph.nodes).toHaveLength(3);
+  expect(toastMessage()?.text).toMatch(/only · Duplicated selection/);
+  // A position correction can make a second save for the same duplicate.
+  const free = await openExample('code-review.draft');
+  free.setSelection(['report']);
+  free.duplicateSelection();
+  await settle(free);
+  expect(toastMessage()?.text).toMatch(/only · Duplicated selection/);
+  const table = await openExample('billing-schema.draft');
+  const before = table.currentSource();
+  table.setSelection(['users']);
+  table.duplicateSelection();
+  await settle(table);
+  expect(table.currentSource()).toBe(before);
+  expect(toastMessage()?.text).toContain('A table is copied in the source');
+  expect(table.selectedIds()).toEqual(['users']);
+});
+
+it('keeps both named ends when copying a callout with its listings', async () => {
+  const s = await openExample('code-review.draft');
+  s.setSelection(['sql', 'fix']);
+  s.copySelection();
+  s.pasteFragment();
+  await settle(s);
+  const edge = s.doc.graph.edges.find(e => s.selection().has(e.from) && s.selection().has(e.to));
+  expect(edge).toMatchObject({ fromRange: 'scan2', toRange: 'one' });
+  for (const [copy, original] of [
+    [edge!.from, 'sql'],
+    [edge!.to, 'fix'],
+  ]) {
+    const ranges = (id: string) => s.doc.graph.nodes.find(n => n.id === id)?.code?.ranges;
+    expect(copy).not.toBe(original);
+    expect(ranges(copy)).toEqual(ranges(original));
+  }
+});
+
+it('duplicates a sequence band with the reply attached to the new call', async () => {
+  const s = await openExample('checkout-sequence.draft');
+  s.setSelection(['server']);
+  s.duplicateSelection();
+  await settle(s);
+  const copies = s.doc.graph.edges.filter(
+    e => s.selection().has(e.from) && s.selection().has(e.to),
+  );
+  const call = copies.find(e => e.message === 'call');
+  expect(call).toBeDefined();
+  expect(call!.id).not.toBe('m3');
+  expect(copies.find(e => e.message === 'reply')?.replyTo).toBe(call!.id);
 });

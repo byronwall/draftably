@@ -1103,10 +1103,12 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
     carryPending(next);
     setLocal(next);
     for (const [id, sourceId] of result.ids) pendingIds.set(id, sourceId);
-    void showSource(next, () => s.selectedIds().map(mapId), mapId).then(
-      drawn => drawn && checkDrops(drawn, next, drops),
-    );
     savedMessage = `${keptLabel()} · ${result.notes.length ? result.notes.join(' · ') : label}`;
+    // An automatic position correction is part of the duplicate, even if it takes a second save.
+    const duplicate = label === 'Duplicate selection' ? savedMessage : undefined;
+    void showSource(next, () => s.selectedIds().map(mapId), mapId).then(
+      drawn => drawn && checkDrops(drawn, next, drops, duplicate),
+    );
     const shownPage = () => {
         const on = deckPage();
         return on ? pageKey(on) : null;
@@ -1146,7 +1148,7 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
    * A `near` that does not draw an object where it was dropped is not what the drop asked for:
    * save its exact position instead, as part of the same edit.
    */
-  function checkDrops(scene: Scene, source: string, drops: Drop[]) {
+  function checkDrops(scene: Scene, source: string, drops: Drop[], duplicate?: string) {
     if (localSource !== source) return;
     const off = drops.filter(d => {
       const o = scene.byId.get(d.id);
@@ -1157,7 +1159,8 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
     state.setUndoStack(stack => [...stack.slice(0, -1), { ...stack.at(-1)!, after: next }]);
     carryPending(next);
     setLocal(next);
-    savedMessage = `${keptLabel()} · kept ${off.map(d => d.id).join(', ')} where dropped`;
+    savedMessage =
+      duplicate ?? `${keptLabel()} · kept ${off.map(d => d.id).join(', ')} where dropped`;
     savedAction = undefined;
     void showSource(next);
     void save();
