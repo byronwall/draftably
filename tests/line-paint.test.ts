@@ -275,3 +275,53 @@ it.each(Object.keys(passes) as Pass[])(
   },
   30_000,
 );
+
+it('keys on each part of a continued slide only the lines that part draws (#1074)', async () => {
+  const filler = Array.from(
+    { length: 6 },
+    (_, k) =>
+      `- Extra point ${k} adds enough words to this slide that the text no longer fits beside the diagram on one page`,
+  );
+  const source = [
+    'node api "API gateway"',
+    'node orders "Orders"',
+    'node payments "Payments"',
+    'edge e1 api -> orders "create" color=blue',
+    'edge e2 orders -> payments "retry" color=rose',
+    'legend line solid "a retry" color=rose',
+    '',
+    'slide why "Why the retry matters"',
+    'show api orders payments focus=api',
+    'build',
+    'text <<MD',
+    '- The gateway takes every order request first and checks the caller',
+    '- It hands a valid request to [orders](@orders) at once with no queue in front',
+    '- Orders writes the row and returns its id before anything else runs at all',
+    '- The gateway answers the caller as soon as the order id comes back to it',
+    '- Nothing here waits on the payment provider or its slow network call path',
+    '- The provider may time out under load during a busy sale in the evening',
+    '- A timeout leaves the order open with no charge recorded against it yet',
+    '- Orders then [retries](@orders) the [charge](@payments) with the same key',
+    '- The retry runs three times with a back-off that doubles each time it fails',
+    '- After the last retry the order is marked failed and the caller is told',
+    ...filler,
+    'MD',
+  ].join('\n');
+  const parts = (await layoutDeck(parseDeck(source))).slides;
+  expect(parts.map(l => l.name)).toEqual(['why', 'why~2']);
+  for (const l of parts) {
+    const { doc, view, steps = [] } = l.blocks.find(
+        (x): x is PlacedDiagram => x.kind === 'diagram',
+      )!.drawn,
+      look = resolveAppearance(doc.appearance),
+      worn = new Set<string>();
+    for (const step of [undefined, ...l.steps])
+      for (const p of linePaints(stepDoc(doc, view, steps, step), look).values())
+        if (p.by === 'color') worn.add(p.ink);
+    const keyed = (stepDoc(doc, view, steps).appearance.legend ?? []).map(e =>
+      lineInk(look, e.color!, e.shade),
+    );
+    // Part 1 draws the rose retry line and keys it; part 2 draws no colored line and keys none.
+    expect(keyed).toEqual([...worn]);
+  }
+});

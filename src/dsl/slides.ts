@@ -2818,9 +2818,29 @@ async function continueSlide(deck: Deck, slide: Slide, body: number) {
   let fits = even.length === parts.length;
   for (const part of even) fits &&= await roomy(part);
   return (fits ? even : parts).map((part, i) => ({
-    part,
+    part: ownKey(part),
     name: i ? `${slide.id}~${i + 1}` : slide.id,
   }));
+}
+
+/**
+ * A part of a continued slide with its own key (#1074): its diagram block takes the part's steps,
+ * so a row a line decides stays only when a line on this part's pages draws in it. Only a key
+ * with such rows needs it; any other part keeps the shared block and its drawings. The cut was
+ * measured with the whole key, and a part's key has no more rows, so the part still fits.
+ */
+function ownKey(part: Slide): Slide {
+  const lineKeys = (b: DiagramBlock) =>
+    b.model.appearance.legend?.some(
+      e => (e.line && e.color) || (e.family && b.view?.lineKeys?.includes(e.family)),
+    );
+  if (!part.blocks.some(b => b.kind === 'diagram' && lineKeys(b))) return part;
+  return {
+    ...part,
+    blocks: part.blocks.map(b =>
+      b.kind === 'diagram' && lineKeys(b) ? { ...b, steps: stepsOf(part) } : b,
+    ),
+  };
 }
 
 /** Units cut into `n` runs with about the same number of items. */
