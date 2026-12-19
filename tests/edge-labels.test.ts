@@ -36,6 +36,34 @@ const distance = (p: Point, route: Point[]) =>
     }),
   );
 
+it("keeps a detour-pass shortcut out of another line's label (#1053)", async () => {
+  // At the top crossing cost, the detour pass sent a4 down the lane where a3's label sits.
+  const source = fs
+    .readFileSync('docs/intent/diagram-quality/corpus/visual-notes-architecture/e1.draft', 'utf8')
+    .replace(/^(layout root .*)$/m, '$1\nrouting crossing-penalty=1200');
+  const doc = projectScene(await compile(source)),
+    { vg, rects } = visibleRects(doc),
+    { routes } = computeRoutes(doc, vg, rects, { previous: [] });
+  const through = routes.flatMap(r =>
+    routes
+      .filter(o => o !== r && o.label)
+      .filter(o =>
+        r.points.some(
+          (p, i) =>
+            i > 0 &&
+            overlaps(rectOf(o.label!), {
+              x: Math.min(p.x, r.points[i - 1].x),
+              y: Math.min(p.y, r.points[i - 1].y),
+              w: Math.abs(p.x - r.points[i - 1].x),
+              h: Math.abs(p.y - r.points[i - 1].y),
+            }),
+        ),
+      )
+      .map(o => `${r.id} through ${o.id}`),
+  );
+  expect(through).toEqual([]);
+});
+
 describe('edge label leaders', () => {
   const label = { x: 50, y: 40, w: 40, h: 20 },
     route = [

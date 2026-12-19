@@ -106,6 +106,8 @@ export interface RoutingReport extends RouteMetrics {
   tidied?: number;
   /** Routes whose inner run moved to the middle of a gap between facing sides. */
   centred?: number;
+  /** Detours the detour pass replaced with a shorter route. Absent when it replaced none. */
+  shortened?: number;
   edges: number;
   milliseconds: number;
   passes: number;

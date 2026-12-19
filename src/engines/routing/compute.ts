@@ -69,7 +69,8 @@ export function finish(ctx: Context): RoutingResult {
   const before = metrics(state.routes);
   const accepted = improve(ctx),
     repaired = repair(ctx);
-  if (undetour(ctx)) syncOpen();
+  const shortened = undetour(ctx);
+  if (shortened) syncOpen();
   if (!rawOptions.quick) {
     recover();
     syncOpen();
@@ -87,6 +88,7 @@ export function finish(ctx: Context): RoutingResult {
     ...(facingFans && !rawOptions.quick ? { repaired } : {}),
     nudged,
     ...(tidyOn ? { tidied, centred } : {}),
+    ...(shortened ? { shortened } : {}),
     edges: routes.length,
     milliseconds: Date.now() - began,
     passes: rawOptions.quick ? 1 : s.passes,

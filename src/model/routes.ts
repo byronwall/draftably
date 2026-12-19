@@ -1840,6 +1840,42 @@ export function rememberRoutes(
   keep(routingKey(doc, vg, rects, {}).key, result);
 }
 
+/** How many times a drawn line runs through another line's label. */
+function throughLabels(routes: DrawnRoute[]) {
+  let n = 0;
+  for (const o of routes) {
+    const l = o.label;
+    if (!l) continue;
+    const box = { x: l.x - l.w / 2, y: l.y - l.h / 2, w: l.w, h: l.h };
+    for (const r of routes)
+      if (r !== o && r.points.some((p, i) => i > 0 && segmentHits(r.points[i - 1], p, box))) n++;
+  }
+  return n;
+}
+
+/**
+ * The detour pass's shortcuts as drawn, or the routes without them (`plain`) when those put fewer
+ * lines through labels. The router cannot see labels, which are placed after it, so a shortcut
+ * can take a line through another line's text (#1053). The labels are placed here for the
+ * comparison only when the pass shortened a line, and they spend the label work as a drawing's
+ * labels do.
+ */
+function clearOfLabels(
+  doc: Diagram,
+  vg: VisibleGraph,
+  rects: Map<string, Rect>,
+  result: RoutingResult,
+  plain: () => RoutingResult,
+) {
+  const was = throughLabels(drawRoutes(doc, vg, rects, result, false));
+  if (!was) return result;
+  const other = plain();
+  allowance?.routes.charge(other.report.spent ?? 0);
+  return !other.report.unfinished && throughLabels(drawRoutes(doc, vg, rects, other, false)) < was
+    ? other
+    : result;
+}
+
 export function routeResult(
   doc: Diagram,
   vg: VisibleGraph,
@@ -1847,10 +1883,14 @@ export function routeResult(
   options: { previous?: PriorRoute[]; quick?: boolean } = {},
 ): RoutingResult {
   const { input, settings, key } = routingKey(doc, vg, rects, options),
-    hit = recent.get(key),
-    result = hit ? structuredClone(hit) : RouteLab.compute(input, settings);
-  keep(key, result);
+    hit = recent.get(key);
+  let result = hit ? structuredClone(hit) : RouteLab.compute(input, settings);
   allowance?.routes.charge(result.report.spent ?? 0);
+  if (!hit && result.report.shortened && !result.report.unfinished)
+    result = clearOfLabels(doc, vg, rects, result, () =>
+      RouteLab.compute(input, { ...settings, undetour: false }),
+    );
+  keep(key, result);
   const cut = result.report.unfinished;
   if (cut !== 'lines') {
     if (cut || (settings.quick && allowance)) note('rough');
