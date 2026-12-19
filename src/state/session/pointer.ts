@@ -47,7 +47,8 @@ import { rootOf } from '../dom-root';
 import { toast } from '../toast';
 import type { EditorPart } from './editor';
 import type { DocumentPart } from './document';
-import type { FileSessionPart } from './file-session';
+import { pageKey } from './deck';
+import type { FileSessionInfo, FileSessionPart } from './file-session';
 import type { ScenePart } from './scene';
 import type { SculptPart } from './sculpt';
 import type { ActionsPart } from './actions';
@@ -105,7 +106,11 @@ interface Gesture {
   /** An edge click that started on the connection's label. */
   onLabel?: boolean;
   /** An edge click on a sequence event in a file: dragging it up or down reorders it. */
-  reorder?: boolean;
+  reorder?: {
+    file: FileSessionInfo | null;
+    page: string | null;
+    gap?: { before?: string; after?: string };
+  };
   previousSelection?: ReadonlySet<string>;
   guides?: Guide[];
 }
@@ -445,7 +450,9 @@ export function createPointer(
         doubleCandidate: lastClick?.id === objectId && performance.now() - lastClick.time < 350,
         onLabel: !!edgeLabel,
         reorder:
-          !e.shiftKey && s.editsGoToFile() && s.doc.layout.edges[objectId]?.row !== undefined,
+          !e.shiftKey && s.editsGoToFile() && s.doc.layout.edges[objectId]?.row !== undefined
+            ? { file: s.shownFile(), page: eventPage() }
+            : undefined,
       });
       s.selectItems([objectId], { add: e.shiftKey, toggle: e.shiftKey });
       // The canvas takes the keys, as after a click on a shape, so Tab and Alt arrows act on it.
@@ -576,6 +583,7 @@ export function createPointer(
     } else if (g.kind === 'edge-click') {
       if (g.reorder) {
         const drop = eventDrop(g);
+        g.reorder.gap = drop?.gap;
         s.setDrag({ kind: 'edge-click', insertion: drop?.mark, refused: drop?.refused });
       }
     } else if (g.kind === 'text') {
@@ -740,8 +748,13 @@ export function createPointer(
     };
   }
 
+  function eventPage() {
+    const page = s.deckPage();
+    return page && pageKey(page);
+  }
+
   /**
-   * Where a dragged sequence event would land: its new place among the events, and a mark
+   * Where a dragged sequence event would land: its new neighbours, and a mark
    * across the lifelines between the two rows it would go between. Undefined at its own place.
    */
   function eventDrop(g: Gesture) {
@@ -766,7 +779,7 @@ export function createPointer(
             ? rows[gap - 1] + 16
             : (rows[gap - 1] + rows[gap]) / 2;
     return {
-      to,
+      gap: { before: edges[gap - 1]?.id, after: edges[gap]?.id },
       refused,
       mark: {
         x1: Math.min(...lanes.map(r => r.x)),
@@ -775,6 +788,25 @@ export function createPointer(
         y2: y,
       },
     };
+  }
+
+  /** A redraw can move the rows. Keep the gap the mark showed, or cancel if it closed. */
+  function finishEventMove(id: string, reorder: NonNullable<Gesture['reorder']>) {
+    const { file, page, gap } = reorder;
+    if (!gap) return;
+    s.whenDrawn(() => {
+      const rest = s.doc.graph.edges.filter(e => e.id !== id),
+        to = gap.after === undefined ? rest.length : rest.findIndex(e => e.id === gap.after);
+      if (
+        file !== s.fileSession() ||
+        page !== eventPage() ||
+        s.doc.layout.edges[id]?.row === undefined ||
+        to < 0 ||
+        rest[to - 1]?.id !== gap.before
+      )
+        return toast('The sequence changed. Drag the message again.');
+      s.moveEventTo(id, to);
+    });
   }
 
   /** Where a dragged note would go: its box under the pointer and the object it would sit by. */
@@ -851,8 +883,7 @@ export function createPointer(
     lastClick = null;
     if (g.kind === 'text') return finishNoteMove(g);
     if (g.kind === 'edge-click') {
-      const drop = g.reorder ? eventDrop(g) : undefined;
-      if (drop) s.moveEventTo(g.id!, drop.to);
+      if (g.reorder) finishEventMove(g.id!, g.reorder);
       return;
     }
     if (g.kind === 'objects') {

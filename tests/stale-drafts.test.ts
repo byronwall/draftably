@@ -428,3 +428,53 @@ it('keeps a file open when its save fails while the next file is asked for', asy
   await s.settleSave();
   expect(s.fileStatus()).toBe('saved');
 });
+
+it.each(['during', 'after'])(
+  'keeps the previewed message gap on release %s a redraw (#995)',
+  async timing => {
+    vi.stubGlobal('HTMLInputElement', class {});
+    const sequence = (ids: string) =>
+      [
+        'node a "A"',
+        'node b "B"',
+        'layout root sequence',
+        ...[...ids].map(id => `edge ${id} a -> b "${id}"`),
+      ].join('\n') + '\n';
+    // Drag r between p and q. A new x above p shifts the gap. An x inside it closes it.
+    for (const [changed, expected] of [
+      ['xpqr', 'xprq'],
+      ['pxqr', 'pxqr'],
+    ]) {
+      const { puts } = serveCopies(false, sequence('pqr'));
+      const s = await session();
+      await s.openFileSession('a.draft');
+      expect(s.sourceError()).toBeNull();
+      const row = (id: string) => s.doc.layout.edges[id].row!,
+        pointer = (y: number) =>
+          ({
+            target: {
+              getRootNode: () => document,
+              closest: (selector: string) =>
+                selector === '[data-kind]' ? { dataset: { kind: 'edge', id: 'r' } } : null,
+            },
+            clientX: 0,
+            clientY: s.doc.camera.y + y * s.doc.camera.k,
+            preventDefault() {},
+          }) as unknown as PointerEvent;
+      s.onPointerDown(pointer(row('r')));
+      s.onPointerMove(pointer((row('p') + row('q')) / 2));
+      expect(s.drag()?.insertion).toBeDefined();
+      const redraw = s.receiveSource(sequence(changed));
+      if (timing === 'after') await redraw;
+      s.onPointerUp(null);
+      await redraw;
+      await settle(s);
+      await s.settleSave();
+      expect(puts.map(([, source]) => source)).toEqual(
+        changed === expected ? [] : [sequence(expected)],
+      );
+      expect(s.currentSource()).toBe(sequence(expected));
+      expect(s.doc.graph.edges.map(e => e.id)).toEqual([...expected]);
+    }
+  },
+);
