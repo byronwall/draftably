@@ -1061,29 +1061,30 @@ export function createActions(
       toast('Copy some objects first, or import JSON.');
       return;
     }
-    if (part.timelineRow && s.fileMode()) {
-      const row = part.timelineRow;
-      s.prepareForEdit();
-      // A queued paste has no row to select yet. Delete must not remove the previous row.
-      if (s.fileCompiling()) s.clearSelection();
-      s.whenDrawn(() => {
+    s.prepareForEdit();
+    // A paste waits for the revision being drawn and lands on it, so another editor's change that
+    // is still laying out is pasted onto, not over. Until then it has nothing to select: Delete
+    // must not remove the previous selection.
+    if (s.fileCompiling()) s.clearSelection();
+    s.whenDrawn(() => {
+      if (part.timelineRow && s.fileMode()) {
         const blocked = s.fileBlocked();
         if (blocked) return toast(blocked);
         try {
-          const { id, source } = pasteTimelineRow(s.editSource(), row);
+          const { id, source } = pasteTimelineRow(s.editSource(), part.timelineRow);
           const message = label === 'Duplicate selection' ? 'Duplicated selection' : 'Pasted row';
           void s.commitSource(source, label, message, [id]);
         } catch (error) {
           toast(error instanceof Error ? error.message : String(error));
         }
-      });
-      return;
-    }
-    const result = edits.pasteFragment(s.doc, part);
-    if (!s.transact(label, d => Object.assign(d, result.doc))) return;
-    s.setSelection(result.selected);
-    // A file announces the action when the save succeeds, or explains why it was refused.
-    if (!s.editsGoToFile() && label === 'Duplicate selection') toast('Duplicated selection');
+        return;
+      }
+      const result = edits.pasteFragment(s.doc, part);
+      if (!s.transact(label, d => Object.assign(d, result.doc))) return;
+      s.setSelection(result.selected);
+      // A file announces the action when the save succeeds, or explains why it was refused.
+      if (!s.editsGoToFile() && label === 'Duplicate selection') toast('Duplicated selection');
+    });
   }
 
   function duplicateSelection() {

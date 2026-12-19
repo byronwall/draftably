@@ -50,7 +50,7 @@ export function Frame() {
   const s = useDiagramSession();
   const look = () => resolveAppearance(s.drawnAppearance());
   const frame = s.viewerFrame;
-  onCleanup(() => s.setDragWidth(undefined));
+  onCleanup(() => s.cancelFrameResize());
   const lines = () =>
     headingLines(
       look(),
@@ -157,7 +157,7 @@ export function Frame() {
         onPointerDown={onEdgeDown}
         onPointerMove={onEdgeMove}
         onPointerUp={onEdgeUp}
-        onPointerCancel={() => s.setDragWidth(undefined)}
+        onPointerCancel={() => s.cancelGesture()}
       />
     </g>
   );
