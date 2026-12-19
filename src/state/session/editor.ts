@@ -192,7 +192,7 @@ export function createEditor(s: DocumentPart & ScenePart & FileSessionPart) {
     if (fitPending) return;
     // A deck page fits whole, its diagram with it.
     const b = page
-        ? { ...page.origin, w: page.layout.page.w, h: page.layout.page.h }
+        ? { ...page.origin, w: page.layout.page.w * page.unit, h: page.layout.page.h * page.unit }
         : s.viewerFrame(),
       pad = 16,
       bottom = 60,

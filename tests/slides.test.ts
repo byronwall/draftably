@@ -11,6 +11,7 @@ import {
   MAX_ROUTED,
   pageScale,
   parseDeck,
+  type PlacedDiagram,
   readLabelFloor,
   slideSvg,
   STEPS,
@@ -1458,6 +1459,43 @@ edge charge orders -> payments "authorize"
     expect(over.map(d => d.level)).toEqual(['error']);
     expect(over[0].ids[0]).toBe('p5');
     for (const p of panels) expect(p.layout.type.body).toBeCloseTo(24, 5);
+  });
+
+  it('draws a crowded show smaller so it stays inside its panel, and says so (#1033)', async () => {
+    const chain = (n: number) => [
+      ...Array.from({ length: n }, (_, i) => `node m${i} "Service number ${i}"`),
+      ...Array.from({ length: n - 1 }, (_, i) => `edge x${i} m${i} -> m${i + 1} "calls"`),
+      'panel big "Everything"',
+      `show ${Array.from({ length: n }, (_, i) => `m${i}`).join(' ')}`,
+      'layout big.diagram column',
+    ];
+    const poster = [
+        'deck "Crowded"',
+        'page a1 portrait columns=3',
+        ...chain(40),
+        ...Array.from(
+          { length: 5 },
+          (_, k) => `panel p${k} "Panel ${k}"\ntext <<MD\n- A point\nMD`,
+        ),
+      ].join('\n'),
+      doc = ['deck "Crowded"', 'page a5 document', ...chain(24)].join('\n');
+    for (const source of [poster, doc]) {
+      const laid = await layoutDeck(parseDeck(source, files, {}));
+      for (const l of laid.slides)
+        for (const panel of l.panels!) {
+          const d = panel.layout.blocks.find((b): b is PlacedDiagram => b.kind === 'diagram');
+          if (!d) continue;
+          // The drawing ends inside its page's frame, and its markup is drawn at that size.
+          expect(inside(d, l.frame), panel.layout.name).toBe(true);
+          expect(d.scale).toBeLessThan(1);
+          expect(d.svg).toContain(`width="${Math.round(d.w * 100) / 100}"`);
+        }
+      const note = laid.diagnostics.find(x => x.code === 'crowded-view')!;
+      expect(note.message).toMatch(
+        /It draws at \d+% to stay inside its panel: labels [\d.]+ px, under the \d+ px floor\./,
+      );
+      expect(laid.diagnostics.filter(x => x.code === 'overflow')).toEqual([]);
+    }
   });
 
   it('breaks a document between blocks, never inside one, with a stable page count', async () => {
