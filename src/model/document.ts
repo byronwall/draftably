@@ -361,6 +361,7 @@ export function normalize(input: unknown): Diagram {
         manualSize: cfg.manualSize !== false,
         ...(finite(cfg.cellsBand) ? { cellsBand: cfg.cellsBand } : {}),
         ...(cfg.table === true ? { table: true as const } : {}),
+        ...(cfg.lane === true ? { lane: true as const } : {}),
         ...(cfg.cellsChrome && typeof cfg.cellsChrome === 'object'
           ? { cellsChrome: structuredClone(cfg.cellsChrome) }
           : {}),
