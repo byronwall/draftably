@@ -1,9 +1,11 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { checkSource } from '../src/dsl/compile';
+import { checkSource, compile } from '../src/dsl/compile';
 import { projectScene } from '../src/dsl/project';
 import { overlaps } from '../src/model/geometry';
 import { makeGeometry, visibleGraph } from '../src/model/graph';
 import { computeRoutes } from '../src/model/routes';
+import type { Point } from '../src/model/types';
 
 // A source with two branches: `a` → `b` runs straight along the row, `a` → `c` turns down to the
 // second row and back, so its run across the rank gap has room for a label between the rows.
@@ -50,4 +52,35 @@ describe('a relabel puts the label in a pocket before widening a gap', () => {
     // Only the ranks past that gap move along; the source stays.
     expect(labelled.a).toEqual(plain.a);
   });
+});
+
+/** An upright or level segment from `a` to `b` runs through `r`. */
+const through = (a: Point, b: Point, r: { x: number; y: number; w: number; h: number }) =>
+  Math.max(a.x, b.x) > r.x &&
+  Math.min(a.x, b.x) < r.x + r.w &&
+  Math.max(a.y, b.y) > r.y &&
+  Math.min(a.y, b.y) < r.y + r.h;
+
+// #973: a fan from Pending turns through the middle of the gap above its three targets, and the
+// straight `expire` line carries its label through that middle too. The label needs room on one
+// side of the fan's run, so that gap grows until it holds the label clear of the run.
+it('#973: a label on a straight line through a gap a fan run splits clears the run', async () => {
+  // `compile` runs the `fit=slide` choice that draws this file reading down, as the editor does.
+  const doc = projectScene(
+      await compile(
+        readFileSync(
+          'docs/intent/diagram-quality/population/plan-viewer-7594c88295/v0.draft',
+          'utf8',
+        ),
+      ),
+    ),
+    vg = visibleGraph(doc),
+    geometry = makeGeometry(doc),
+    rects = new Map(vg.nodes.map(n => [n.id, geometry(n.id)])),
+    routes = computeRoutes(doc, vg, rects).routes,
+    label = routes.find(r => r.id === 'expire')!.label!,
+    box = { x: label.x - label.w / 2, y: label.y - label.h / 2, w: label.w, h: label.h };
+  for (const r of routes.filter(r => r.id !== 'expire'))
+    for (const [i, p] of r.points.entries())
+      if (i) expect(through(r.points[i - 1], p, box), r.id).toBe(false);
 });
