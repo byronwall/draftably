@@ -1,0 +1,13 @@
+# Issue #890: a long label on a handoff up to the lane above has no room beside its line
+# https://github.com/byronwall/draftably/issues/890
+diagram "Parcel approval" version=1
+group y "Service"
+group x "Customer"
+node a "Open ticket" in=x shape=diamond
+node b "Check address" in=y
+node c "Need approval?" in=x
+node d "Receive reply" in=y
+edge e0 a -> b "yes"
+edge e1 b -> c "Send to operations"
+edge e2 c -> d "Verify the account and confirm the shipping address"
+layout root lanes

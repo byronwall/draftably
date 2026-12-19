@@ -313,7 +313,7 @@ function withMeasuredRoom(m: Model, build: (needs?: Record<string, Size>) => Sce
   let scene = build();
   if (
     !m.edges.some(e => e.label) ||
-    m.layouts.some(l => l.scope === 'root' && l.algorithm !== 'flow')
+    m.layouts.some(l => l.scope === 'root' && !['flow', 'lanes'].includes(l.algorithm))
   )
     return scene;
   const look = resolveAppearance(m.appearance),
@@ -415,8 +415,16 @@ function fitVariants(root: ModelLayout) {
 export function checkSource(source: string, files?: CodeFiles): Scene {
   const m = withOrgcharts(withMindmaps(parseModel(source, files)));
   const flat = dissolved(m);
-  return withOldOrder(
-    sequenced(withSoftGroups(ownLabels(layoutModel(widestLabels(flat)), flat), m)),
+  const room = widestLabels(flat);
+  return withMeasuredRoom(room, needs =>
+    withOldOrder(
+      sequenced(
+        withSoftGroups(
+          ownLabels(layoutModel(needs ? { ...room, labelNeeds: needs } : room), flat),
+          m,
+        ),
+      ),
+    ),
   );
 }
 
@@ -3833,6 +3841,8 @@ function layoutPass(
       ports = Math.max(m.routing.portGap ?? 16, m.routing.edgeGap ?? 16);
     const laneEnd = new Map<string, number>(),
       laneFloor: number[] = [],
+      // Where a rank may start so a handoff's label, measured short of room, fits beside its leg.
+      needFloor = new Map<number, number>(),
       // Where a rank may start for its handoff to cross a lane's title band beside the title.
       titleFloor: number[] = [],
       trailingGap: number[] = [];
@@ -3917,7 +3927,7 @@ function layoutPass(
           );
         }
       }
-      const start = Math.ceil(Math.max(earliest, laneFloor[i]));
+      const start = Math.ceil(Math.max(earliest, laneFloor[i], needFloor.get(i) ?? 0));
       starts.push(start);
       const end = start + longest[i];
       nextRank = end + rankGap;
@@ -3932,6 +3942,12 @@ function layoutPass(
         const room = labelRoom('', '', e.label, look);
         const clear = end + (right ? room.w : room.h);
         nextRank = Math.max(nextRank, clear);
+        // A handoff's leg leaves the middle of its card: the label needs its room from there on.
+        if (m.labelNeeds?.[e.id])
+          needFloor.set(
+            Math.max(a, b),
+            Math.max(needFloor.get(Math.max(a, b)) ?? 0, clear - longest[i] / 2),
+          );
         if (laneOf.get(source) !== laneOf.get(target)) continue;
         const earlierLane = laneOf.get(source)!;
         laneEnd.set(earlierLane, Math.max(laneEnd.get(earlierLane)!, clear));

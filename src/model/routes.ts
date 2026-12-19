@@ -571,7 +571,10 @@ function lacksRoom(r: Rect, points: Point[], others: Point[][], pad = -1) {
   );
 }
 
-/** The routes whose label lacks room on the routed drawing (see `lacksRoom`), and whether a line runs through it. */
+/**
+ * The routes whose label lacks room on the routed drawing (see `lacksRoom`), and whether a line
+ * runs through it.
+ */
 export function lackingLabels(routes: Array<Pick<DrawnRoute, 'id' | 'points' | 'label'>>) {
   return routes.flatMap(r => {
     const l = r.label;
@@ -711,7 +714,7 @@ export function placeEdgeLabels(
       costs.splice(0, costs.length, ...saved[1]);
     }
   }
-  // Rescue (#890, #976): a label that ended with another line through it, or off its own line,
+  // Rescue: a label that ended with another line through it, or off its own line,
   // takes a clear spot on or beside its line when one exists: beside an upright run too, and in a
   // narrower wrap. A label that has room where it is never moves, so only these labels change.
   const lacks = (i: number, s: EdgeLabelBox, pad: number) =>
@@ -729,21 +732,6 @@ export function placeEdgeLabels(
       if (wrap && (at.w >= prepared[i].w - 8 || extra <= 0)) continue;
       for (const s of at.spots) {
         const c = s.cost + extra;
-        console.log(
-          'DBG',
-          j.label.slice(0, 12),
-          wrap,
-          Math.round(s.x - s.w / 2),
-          Math.round(s.y - s.h / 2),
-          s.w,
-          s.h,
-          'cost',
-          c,
-          'close',
-          others.some(o => overlaps(rectOf(i, s), o, s.h)),
-          'lacks',
-          lacks(i, s, 3),
-        );
         if (
           c > RESCUE_COST + extra ||
           (best && (c > best.cost || (c === best.cost && s.score <= best.score)))
