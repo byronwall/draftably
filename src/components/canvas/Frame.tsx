@@ -1,6 +1,6 @@
 import { For, onCleanup, Show } from 'solid-js';
 import { resolveAppearance } from '../../model/appearance';
-import { MIN_FRAME_WIDTH, type DiagramFrame } from '../../model/frame';
+import type { DiagramFrame } from '../../model/frame';
 import { headingLines, headingTypes } from '../../model/heading';
 import { footnoteMarkup } from '../../model/footnote';
 import { legendMarkup } from '../../model/legend';
@@ -70,33 +70,21 @@ export function Frame() {
     if (key === 'subtitle' && frame().notes.some(n => n.inFrame)) return;
     return headingSlot(s.doc, frame(), key);
   };
-  let start = 0;
   const onEdgeDown = (e: PointerEvent) => {
     if (e.button) return;
     e.stopPropagation();
     (e.currentTarget as Element).setPointerCapture(e.pointerId);
-    start = s.screenToWorld(e.clientX, 0).x - (frame().x + frame().w);
-    s.setDragWidth(frame().w);
+    s.beginFrameResize(e.clientX);
   };
   const onEdgeMove = (e: PointerEvent) => {
     if (s.dragWidth() === undefined) return;
     e.stopPropagation();
-    const right = s.screenToWorld(e.clientX, 0).x - start,
-      next = Math.max(MIN_FRAME_WIDTH, Math.round(right - frame().x));
-    // Preview the same snap to the drawing's own width that release will save.
-    s.setDragWidth(next - frame().natural < 4 ? frame().natural : next);
+    s.moveFrameResize(e.clientX);
   };
   const onEdgeUp = (e: PointerEvent) => {
     if (s.dragWidth() === undefined) return;
     e.stopPropagation();
-    const width = s.resizedWidth();
-    s.setDragWidth(undefined);
-    if (width === s.doc.appearance.heading?.width) return;
-    s.transact('Resize frame', d => {
-      const heading = (d.appearance.heading ??= {});
-      if (width) heading.width = width;
-      else delete heading.width;
-    });
+    s.endFrameResize();
   };
 
   // On a deck page the slide is the frame: no page of its own, no heading and no width to drag.

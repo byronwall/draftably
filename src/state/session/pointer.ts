@@ -39,6 +39,7 @@ import {
   type Guide,
 } from './editor';
 import { noteAnchor, noteSide } from '../../model/note';
+import { MIN_FRAME_WIDTH } from '../../model/frame';
 import { layoutShape } from '../../dsl/layout-edits';
 import { parseTextId } from './canvas-text';
 import { rootOf } from '../dom-root';
@@ -876,6 +877,61 @@ export function createPointer(
     });
   }
 
+  // --- Frame edge ------------------------------------------------------------------------------
+
+  /**
+   * A drag of the frame's right edge. It previews a width and saves it on release, against the
+   * width and file version it started from: a width another editor saved meanwhile is kept.
+   */
+  let frameDrag: {
+    /** The pointer's distance from the edge when it took hold. */
+    grip: number;
+    /** The saved width the drag started from. */
+    from: number | undefined;
+    base: ReturnType<typeof s.sourceBase>;
+  } | null = null;
+
+  function beginFrameResize(clientX: number) {
+    const f = s.viewerFrame();
+    frameDrag = {
+      grip: s.screenToWorld(clientX, 0).x - (f.x + f.w),
+      from: s.doc.appearance.heading?.width,
+      base: s.sourceBase(),
+    };
+    s.setDragWidth(f.w);
+  }
+
+  function moveFrameResize(clientX: number) {
+    if (!frameDrag) return;
+    const f = s.viewerFrame(),
+      right = s.screenToWorld(clientX, 0).x - frameDrag.grip,
+      next = Math.max(MIN_FRAME_WIDTH, Math.round(right - f.x));
+    // Preview the same snap to the drawing's own width that release will save.
+    s.setDragWidth(next - f.natural < 4 ? f.natural : next);
+  }
+
+  function endFrameResize() {
+    const g = frameDrag;
+    frameDrag = null;
+    if (!g) return;
+    const width = s.resizedWidth();
+    s.setDragWidth(undefined);
+    s.whenDrawn(() => {
+      const base = s.sourceBase(),
+        now = s.doc.appearance.heading?.width;
+      if (base.file !== g.base.file) return;
+      // The file changed on disk during the drag and its width with it: that width stays.
+      if (base.version !== g.base.version && now !== g.from)
+        return toast('The frame width changed on disk. Drag the edge again.');
+      if (width === now) return;
+      s.transact('Resize frame', d => {
+        const heading = (d.appearance.heading ??= {});
+        if (width) heading.width = width;
+        else delete heading.width;
+      });
+    });
+  }
+
   // --- Pointer up ------------------------------------------------------------------------------
 
   function onPointerUp(e: PointerEvent | null) {
@@ -1076,6 +1132,9 @@ export function createPointer(
   return {
     isDragging,
     cancelGesture,
+    beginFrameResize,
+    moveFrameResize,
+    endFrameResize,
     resetModifiers,
     onWheel,
     onPointerDown,
