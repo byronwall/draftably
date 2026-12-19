@@ -16,6 +16,7 @@ import { KINDS, kindOf, PX_PER_MM } from './pages';
 import {
   expandFooter,
   fitFooter,
+  fitPlaced,
   floorStep,
   footerLong,
   layoutSlide,
@@ -114,9 +115,19 @@ async function panelAt(deck: Deck, slide: Slide, b: number, frame: Rect, name = 
       });
     }
   }
+  // A drawing never draws outside its panel: one too large for it is drawn smaller (#1033).
+  const k = fitPlaced(l, frame),
+    block = l.slide.blocks.find(x => x.kind === 'diagram');
   l.diagnostics = l.diagnostics.map(d => ({
     ...d,
-    message: d.message.replace(/^Slide /, 'Panel '),
+    message:
+      d.message.replace(/^Slide /, 'Panel ') +
+      (k < 1 &&
+      block &&
+      d.ids.includes(block.id) &&
+      (d.code === 'crowded-view' || d.code === 'overflow')
+        ? ` It draws at ${Math.round(k * 100)}% to stay inside its panel: labels ${Math.round(labelOf(l) * k * 10) / 10} px, under the ${Math.round(typeScale(deck.page, b).label)} px floor.`
+        : ''),
   }));
   return l;
 }

@@ -877,6 +877,31 @@ export interface PlacedDiagram extends Rect {
   drawn: Drawn;
   /** `map=on`: the whole model, drawn small at `drawn.map`. */
   locator?: ModelMap;
+  /** Drawn at this share of its size, to stay inside a print panel (#1033); 1 when unset. */
+  scale?: number;
+}
+
+/** A point of a placed diagram's drawing on the page. */
+export const toPage = (p: PlacedDiagram, x: number, y: number) => {
+  const k = p.scale ?? 1;
+  return { x: p.x + (x - p.drawn.x) * k, y: p.y + (y - p.drawn.y) * k };
+};
+
+/**
+ * Draw a print panel's diagram smaller when it runs past `room`, the panel's frame, so it never
+ * draws over the next panel or off the page (#1033). Its badges and text lines move with it.
+ * Returns the share it is drawn at.
+ */
+export function fitPlaced(l: SlideLayout, room: Rect): number {
+  const p = l.blocks.find((b): b is PlacedDiagram => b.kind === 'diagram');
+  if (!p?.drawn.svg) return 1;
+  const d = p.drawn,
+    k = Math.min(1, (room.x + room.w - p.x) / d.w, (room.y + room.h - p.y) / d.h);
+  if (k >= 1 - 1e-6 || k <= 0) return 1;
+  Object.assign(p, { scale: k, w: d.w * k, h: d.h * k, svg: nested(d.svg!, d, p.x, p.y, k) });
+  l.marks = objectMarks(l);
+  l.links = placeLinks(l.slide, l);
+  return k;
 }
 
 export type Placed =
@@ -2460,10 +2485,10 @@ function dedupe(over: Candidate['over']) {
 }
 
 /** A drawing's root `<svg>` turned into a nested one placed at x, y, cropped to its content. */
-function nested(svg: string, d: Drawn, x: number, y: number) {
+function nested(svg: string, d: Drawn, x: number, y: number, k = 1) {
   return svg.replace(
     /^<svg [^>]*>/,
-    `<svg x="${round(x)}" y="${round(y)}" width="${round(d.w)}" height="${round(d.h)}" viewBox="${d.x} ${d.y} ${d.w} ${d.h}" overflow="visible">`,
+    `<svg x="${round(x)}" y="${round(y)}" width="${round(d.w * k)}" height="${round(d.h * k)}" viewBox="${d.x} ${d.y} ${d.w} ${d.h}" overflow="visible">`,
   );
 }
 
@@ -2527,7 +2552,7 @@ function refMarks(slide: Slide, look: ResolvedAppearance) {
 function objectMarks(layout: SlideLayout) {
   const p = layout.blocks.find((b): b is PlacedDiagram => b.kind === 'diagram'),
     rects = new Map<string, Rect>(p?.scene.objects.map(o => [o.id, o]) ?? []),
-    at = (x: number, y: number) => ({ x: p!.x + x - p!.drawn.x, y: p!.y + y - p!.drawn.y });
+    at = (x: number, y: number) => toPage(p!, x, y);
   return [...layout.refs.keys()].flatMap(id => {
     const block = layout.blocks.find(b => b.id === id && b.kind !== 'text' && b.kind !== 'diagram');
     if (block) return [{ id, x: block.x, y: block.y }];
@@ -2569,10 +2594,9 @@ function placeLinks(slide: Slide, layout: SlideLayout): PlacedLink[] {
     .filter(o => o.type === 'node')
     .map(o => ({
       id: o.id,
-      x: d.x + o.x - d.drawn.x,
-      y: d.y + o.y - d.drawn.y,
-      width: o.w,
-      height: o.h,
+      ...toPage(d, o.x, o.y),
+      width: o.w * (d.scale ?? 1),
+      height: o.h * (d.scale ?? 1),
     }));
   const out: PlacedLink[] = [];
   for (const l of slide.links) {
@@ -3202,7 +3226,7 @@ const placed = (l: SlideLayout) => l.blocks.find((b): b is PlacedDiagram => b.ki
 function pagePos(l: SlideLayout, id: string) {
   const p = placed(l),
     o = p?.scene.byId.get(id);
-  return p && o ? { x: p.x + o.x - p.drawn.x, y: p.y + o.y - p.drawn.y } : undefined;
+  return p && o ? toPage(p, o.x, o.y) : undefined;
 }
 
 /**
@@ -3239,7 +3263,7 @@ function moveDiagram(l: SlideLayout, dx: number, dy: number) {
   if (!p || (Math.abs(dx) < 0.01 && Math.abs(dy) < 0.01)) return;
   p.x += dx;
   p.y += dy;
-  p.svg = nested(p.drawn.svg!, p.drawn, p.x, p.y);
+  p.svg = nested(p.drawn.svg!, p.drawn, p.x, p.y, p.scale);
   l.marks = objectMarks(l);
   l.links = placeLinks(l.slide, l);
 }
@@ -3713,8 +3737,9 @@ function drawSlide(
  */
 function mapSpot(l: SlideLayout, p: PlacedDiagram): Rect {
   const r = p.drawn.map!,
-    own = { x: p.x + r.x - p.drawn.x, y: p.y + r.y - p.drawn.y, w: r.w, h: r.h };
-  if (l.blocks.length !== 1) return own;
+    k = p.scale ?? 1,
+    own = { ...toPage(p, r.x, r.y), w: r.w * k, h: r.h * k };
+  if (l.blocks.length !== 1 || k < 1) return own;
   const spot = {
       x: l.region.x + l.region.w - r.w,
       y: l.region.y + l.region.h - r.h,
@@ -3723,13 +3748,12 @@ function mapSpot(l: SlideLayout, p: PlacedDiagram): Rect {
     },
     pad = p.label * 0.8;
   const clear = p.scene.objects.every(o => {
-    const x = p.x + o.x - p.drawn.x,
-      y = p.y + o.y - p.drawn.y;
+    const { x, y } = toPage(p, o.x, o.y);
     return (
       x > spot.x + spot.w + pad ||
-      x + o.w < spot.x - pad ||
+      x + o.w * k < spot.x - pad ||
       y > spot.y + spot.h + pad ||
-      y + o.h < spot.y - pad
+      y + o.h * k < spot.y - pad
     );
   });
   return clear ? spot : own;
@@ -3777,7 +3801,13 @@ function locatorSvg(p: PlacedDiagram, r: Rect, look: ResolvedAppearance, view?: 
 function stepDrawing(b: PlacedDiagram, step: Step) {
   if (!ownFocus(step)) return b.svg;
   const focused = stepDoc(b.drawn.doc!, b.drawn.view, b.drawn.steps ?? [], step);
-  return nested(dropCanvas(renderSvg(focused, { idPrefix: b.drawn.prefix })), b.drawn, b.x, b.y);
+  return nested(
+    dropCanvas(renderSvg(focused, { idPrefix: b.drawn.prefix })),
+    b.drawn,
+    b.x,
+    b.y,
+    b.scale,
+  );
 }
 
 /** The slide `id` names, or the first; throws when there is none by that id. */

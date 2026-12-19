@@ -34,6 +34,8 @@ export interface DeckPage {
   diagram?: PlacedDiagram;
   /** The page's top left corner in world space: the diagram's scene keeps its own coordinates. */
   origin: { x: number; y: number };
+  /** World units per page pixel: more than 1 when a panel's diagram draws smaller (#1033). */
+  unit: number;
 }
 
 export interface DeckView {
@@ -60,8 +62,12 @@ export async function layoutDeckView(
     ...(diagram ? { diagram } : {}),
     // A panel's blocks are placed on the page, so its diagram's origin is found as a slide's is.
     origin: diagram
-      ? { x: diagram.drawn.x - diagram.x, y: diagram.drawn.y - diagram.y }
+      ? {
+          x: diagram.drawn.x - diagram.x / (diagram.scale ?? 1),
+          y: diagram.drawn.y - diagram.y / (diagram.scale ?? 1),
+        }
       : { x: 0, y: 0 },
+    unit: 1 / (diagram?.scale ?? 1),
   });
   const diagramOf = (l: SlideLayout) =>
     l.blocks.find((b): b is PlacedDiagram => b.kind === 'diagram');
