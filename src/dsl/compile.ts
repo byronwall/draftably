@@ -181,7 +181,9 @@ export async function compile(source: string, files?: CodeFiles): Promise<Scene>
 /** A slide's diagram (`src/dsl/slides.ts`): a model the slide layer changed, compiled as `compile` does. */
 export async function compileParsed(m: Model): Promise<Scene> {
   const own = withOrgcharts(withMindmaps(m));
-  return withIcons(await compileFit(own), own);
+  // A slide compiles its diagram at up to 120 sizes and routes a few (`MAX_ROUTED`): measured label
+  // room would route every one of them.
+  return withIcons(await compileFit(own, false), own);
 }
 
 /**
@@ -244,18 +246,21 @@ const iconUses = (m: Model) => [
   ),
 ];
 
-async function compileFit(m: Model): Promise<Scene> {
+async function compileFit(m: Model, measured = true): Promise<Scene> {
   const root = m.layouts.find(l => l.scope === 'root' && l.fit);
-  if (!root?.fit) return compileModel(m);
+  if (!root?.fit) return compileModel(m, measured);
   // `fit=`: lay the drawing out each way it can read and fold, and keep the one whose shape is
   // closest to the target. The file as written goes first, so it wins a tie.
   const target = FITS[root.fit],
     tried: Array<{ scene: Scene; label: string; off: number }> = [];
   for (const variant of fitVariants(root)) {
-    const scene = await compileModel({
-      ...m,
-      layouts: m.layouts.map(l => (l === root ? { ...l, ...variant.layout } : l)),
-    });
+    const scene = await compileModel(
+      {
+        ...m,
+        layouts: m.layouts.map(l => (l === root ? { ...l, ...variant.layout } : l)),
+      },
+      measured,
+    );
     tried.push({ scene, label: variant.label, off: Math.abs(Math.log(aspectOf(scene) / target)) });
   }
   const best = tried.reduce((a, b) => (b.off < a.off - 0.01 ? b : a));
@@ -279,11 +284,11 @@ async function compileFit(m: Model): Promise<Scene> {
   return best.scene;
 }
 
-function compileModel(m: Model) {
+function compileModel(m: Model, measured = true) {
   const flat = dissolved(m),
     room = widestLabels(flat);
   return engineArrangement(room).then(arranged =>
-    withMeasuredRoom(room, needs =>
+    withMeasuredRoom(measured && room, needs =>
       withOldOrder(
         sequenced(
           withSoftGroups(
@@ -305,9 +310,10 @@ function compileModel(m: Model) {
  * kept only when fewer labels lack room and no more of them have a line through them. So a
  * drawing where every label has room never changes, and one extra layout is the most this costs.
  */
-function withMeasuredRoom(m: Model, build: (needs?: Record<string, Size>) => Scene): Scene {
+function withMeasuredRoom(m: Model | false, build: (needs?: Record<string, Size>) => Scene): Scene {
   const scene = build();
   if (
+    !m ||
     !m.edges.some(e => e.label) ||
     m.layouts.some(l => l.scope === 'root' && !['flow', 'lanes'].includes(l.algorithm))
   )
