@@ -1,5 +1,59 @@
 # @draftably/markdown
 
+## 0.6.1
+
+### Patch Changes
+
+- 08d5cae: A Markdown diagram error now names the file, the line and the reason, such as docs/page.md:6: Wrong number of arguments for edge.
+- Updated dependencies [5e182a7]
+- Updated dependencies [d3b53ad]
+- Updated dependencies [5d8da82]
+- Updated dependencies [b69d296]
+- Updated dependencies [d4c1db6]
+- Updated dependencies [bbebc9a]
+- Updated dependencies [296fb66]
+- Updated dependencies [f51c5be]
+- Updated dependencies [b74da5d]
+- Updated dependencies [362f678]
+- Updated dependencies [982f228]
+- Updated dependencies [caebd9c]
+- Updated dependencies [e83c5ac]
+- Updated dependencies [74faf09]
+- Updated dependencies [eb63967]
+- Updated dependencies [5836fb9]
+- Updated dependencies [e5f461c]
+- Updated dependencies [6ffbc98]
+- Updated dependencies [bee33ff]
+- Updated dependencies [35dbd7a]
+- Updated dependencies [dbc4a9e]
+- Updated dependencies [f52e971]
+- Updated dependencies [5f57929]
+- Updated dependencies [21b5776]
+- Updated dependencies [99d53d3]
+- Updated dependencies [465b938]
+- Updated dependencies [71f12cd]
+- Updated dependencies [3a10924]
+- Updated dependencies [ae7051f]
+- Updated dependencies [425bb45]
+- Updated dependencies [a26f96b]
+- Updated dependencies [53fba4e]
+- Updated dependencies [119b07b]
+- Updated dependencies [df4af2d]
+- Updated dependencies [73587e9]
+- Updated dependencies [0f175c2]
+- Updated dependencies [55b2270]
+- Updated dependencies [77696ee]
+- Updated dependencies [45d9f67]
+- Updated dependencies [1f75de1]
+- Updated dependencies [6382b04]
+- Updated dependencies [34046fb]
+- Updated dependencies [765168c]
+- Updated dependencies [91fcec1]
+- Updated dependencies [0b9e6e0]
+- Updated dependencies [5c0f508]
+- Updated dependencies [acc6b01]
+  - @draftably/runtime@0.20.0
+
 ## 0.6.0
 
 ### Minor Changes
