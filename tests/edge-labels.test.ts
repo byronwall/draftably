@@ -226,6 +226,22 @@ pin d x=195 y=110`;
       b = scene.byId.get('cache')!;
     expect(b.localY - a.localY - a.h).toBe(40);
   });
+  // Worker pool dragged beside Analysis cache: cache sits 28 units from it at either gap, so the
+  // wider gap brings it no nearer, and "fingerprint" stays on its arrow (#891).
+  it('keeps the Srcly fingerprint gap when the held box is beside the pair at either gap (#891)', async () => {
+    const source = fs.readFileSync(
+      'docs/intent/diagram-quality/corpus/srcly-scan-lifecycle/e2.draft',
+      'utf8',
+    );
+    const scene = await compile(`${source}\nstay pool x=192 y=228`),
+      a = scene.byId.get('jobs')!,
+      b = scene.byId.get('cache')!;
+    expect(b.localY - a.localY - a.h).toBe(40);
+    const doc = projectScene(scene),
+      { vg, rects } = visibleRects(doc),
+      route = computeRoutes(doc, vg, rects, { previous: [] }).routes.find(r => r.id === 'lookup')!;
+    expect(distance(route.label!, route.points)).toBe(0);
+  });
   it('keeps the Srcly fingerprint on its direct near edge', async () => {
     const source = fs.readFileSync(
       'docs/intent/diagram-quality/corpus/srcly-scan-lifecycle/e2.draft',

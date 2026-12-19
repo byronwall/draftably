@@ -3143,23 +3143,23 @@ function refinePass(
       };
     // The wider gap moves this box on. It keeps the plain gap when that move would bring it into a
     // corridor beside a box held by a pin, stay or nudge, whose lines keep their way out. A hold
-    // anywhere else in the scope, as a drag writes, leaves the wider gap (#877).
-    const wide = at(40),
-      clear = 2 * GAP_STANDOFF,
+    // anywhere else in the scope, as a drag writes, leaves the wider gap (#877), and so does one the
+    // move brings no nearer, as a box held beside the pair at either gap (#891).
+    const clear = 2 * GAP_STANDOFF,
+      // How far apart the box at `at` and a held box at `q`, `n` big, are; negative on overlap.
+      apart = (at: { x: number; y: number }, q: { x: number; y: number }, n: Item) =>
+        Math.max(q.x - at.x - a.w, at.x - q.x - n.w, q.y - at.y - a.h, at.y - q.y - n.h),
+      wide = at(40),
+      plain = at(h.gap),
       crowds = local.some(o => {
         if (!(o.type === 'pin' || o.type === 'stay' || o.type === 'nudge')) return false;
         if (o.id === id) return true;
         if (o.id === h.ref) return false;
         const q = o.type === 'pin' ? { x: o.x, y: o.y } : pos.get(o.id),
           n = by.get(o.id);
-        return (
-          !!q &&
-          !!n &&
-          wide.x < q.x + n.w + clear &&
-          q.x < wide.x + a.w + clear &&
-          wide.y < q.y + n.h + clear &&
-          q.y < wide.y + a.h + clear
-        );
+        if (!q || !n) return false;
+        const d = apart(wide, q, n);
+        return d < clear && d < apart(plain, q, n) - 0.5;
       }),
       gap = h.implicitGap && h.strength === 'prefer' && labelled && !crowds ? 40 : h.gap;
     const { x, y } = at(gap);
