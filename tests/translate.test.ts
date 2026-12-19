@@ -6,6 +6,7 @@ import { projectScene } from '../src/dsl/project';
 import { printSource, readSource } from '../src/dsl/syntax';
 import {
   movedOutsideEdit,
+  planLineDrop,
   reflowGroup,
   translateEdit,
   UnsupportedEdit,
@@ -322,6 +323,61 @@ node d "D" in=g
 node e "E" in=g
 `;
 
+  it.each([
+    ['row', 'x', 'w', 200],
+    ['column', 'y', 'h', 100],
+  ] as const)('opens the previewed slot after a pin in a %s', (recipe, axis, size, at) => {
+    const source = `layout root ${recipe} gap=24
+node a "A"
+node b "B"
+node c "C"
+pin b ${axis}=${at}
+`;
+    const before = checkSource(source);
+    const a = projectScene(before).layout.nodes.a;
+    a[axis] = at + 6;
+    const drop = planLineDrop(before, 'root', new Map([['a', a]]), axis);
+    if (!drop) throw Error('Expected an insertion slot');
+    const { scene, text } = edit(source, 'Move objects', ['a'], d => {
+      d.layout.nodes.a = a;
+    });
+    expect(text).toContain('order root b a c');
+    const saved = scene.byId.get('a')!,
+      b = scene.byId.get('b')!,
+      c = scene.byId.get('c')!;
+    expect(b[axis]).toBe(at);
+    expect(saved[axis]).toBeGreaterThan(b[axis] + b[size]);
+    expect(saved[axis]).toBe(drop.slot[axis]);
+    expect(c[axis]).toBeGreaterThan(saved[axis] + saved[size]);
+    const back = edit(text, 'Move objects', ['a'], d => {
+      d.layout.nodes.a[axis] = 0;
+    });
+    expect(back.scene.byId.get('a')![axis]).toBe(before.byId.get('a')![axis]);
+  });
+
+  // X9: a box put back before a pin used to squeeze the line to 12 px with room free at its start.
+  it.each([
+    ['row', 'x', 400, 'stay a x=200 y=0\nstay d x=600 y=0', 385, [0, 200]],
+    ['column', 'y', 184, 'stay a x=0 y=92\nstay d x=0 y=276', 169, [0, 92]],
+  ] as const)(
+    'keeps the configured gap before a pin in a %s while the room allows',
+    (recipe, axis, pin, stays, to, [a, d]) => {
+      const source = `layout root ${recipe} gap=36
+node a "A"
+node c "C"
+node d "D"
+pin c ${axis}=${pin}
+order root a c d
+${stays}
+`;
+      const { scene } = edit(source, 'Move objects', ['d'], doc => {
+        doc.layout.nodes.d[axis] = to;
+      });
+      expect([scene.byId.get('a')![axis], scene.byId.get('d')![axis]]).toEqual([a, d]);
+      expect(scene.byId.get('c')![axis]).toBe(pin);
+    },
+  );
+
   it('orders a group wider than its siblings dragged past one in a column', () => {
     const column = `layout g column
 group g "G"
@@ -369,8 +425,9 @@ node b "B" in=g
   it('moves a step to another swim lane with its `in=` alone', () => {
     const { text, scene } = edit(lanes, 'Move objects', ['link'], d => {
       const opens = d.layout.nodes.opens;
-      d.graph.nodes.find(n => n.id === 'link')!.parentId = 'customer';
-      d.layout.nodes.link.y = opens.y;
+      const link = d.layout.nodes.link;
+      link.y = opens.y;
+      d.graph.nodes.find(n => n.id === 'link')!.parentId = edits.dropTarget(d, 'link', link)?.id;
     });
     expect(text).toMatch(/^node link "Link to incident" in=customer$/m);
     expect(hints(text)).toEqual([]);
@@ -378,9 +435,16 @@ node b "B" in=g
     expect(scene.byId.get('link')!.parent).toBe('customer');
   });
 
-  it('refuses a drag inside a lane, which a lane cannot hold, and reorders dragged lanes', () => {
+  it('refuses a step drop in its own lane or outside all lanes and reorders dragged lanes', () => {
     expect(() =>
       edit(lanes, 'Move objects', ['link'], d => void (d.layout.nodes.link.x += 60)),
+    ).toThrow(UnsupportedEdit);
+    expect(() =>
+      edit(lanes + '\npin link x=416 y=28\n', 'Move objects', ['link'], d => {
+        const link = d.layout.nodes.link;
+        link.y = -link.h;
+        d.graph.nodes.find(n => n.id === 'link')!.parentId = edits.dropTarget(d, 'link', link)?.id;
+      }),
     ).toThrow(UnsupportedEdit);
     const { text } = edit(lanes, 'Move objects', ['billing_team'], d => {
       const move = d.layout.nodes.customer.y - 20 - d.layout.nodes.billing_team.y;
@@ -388,6 +452,38 @@ node b "B" in=g
     });
     expect(text).toMatch(/^order root billing_team customer bot agents$/m);
     expect(hints(text)).toEqual([]);
+  });
+
+  // X6: the drag preview said "refused" for a step in a group inside a lane, then the drop saved.
+  it('refuses a drop above all lanes in the preview exactly when the save refuses it', () => {
+    const grouped = lanes
+      .replace('node outage "Known outage?" in=bot', 'node outage "Known outage?" in=work')
+      .replace('node link "Link to incident" in=bot', 'node link "Link to incident" in=work')
+      .replace('group billing_team', 'group work "Bot work" in=bot\ngroup billing_team');
+    for (const source of [lanes, grouped])
+      for (const pin of ['', '\npin link x=16 y=28\n']) {
+        let refused = false;
+        const drop = () =>
+          edit(source + pin, 'Move objects', ['link'], d => {
+            const link = d.layout.nodes.link;
+            link.y = -link.h;
+            const to = edits.dropTarget(d, 'link', link)?.id;
+            refused = edits.refusesStepDrop(d, 'link', to);
+            d.graph.nodes.find(n => n.id === 'link')!.parentId = to;
+          });
+        let saved = true;
+        try {
+          drop();
+        } catch (e) {
+          if (!(e instanceof UnsupportedEdit)) throw e;
+          saved = false;
+        }
+        expect({ source: source === grouped, pin: !!pin, refused }).toEqual({
+          source: source === grouped,
+          pin: !!pin,
+          refused: !saved,
+        });
+      }
   });
 });
 

@@ -85,7 +85,7 @@ import {
 /** The single render context. Browser window size changes the camera, never the layout. */
 export const RENDER_CONTEXT = { width: 1100, height: 720 } as const;
 export { GROUP_HEADER, GROUP_INSET, contentOrigin };
-const MIN_GAP = 12;
+export const MIN_GAP = 12;
 /** Swim lanes: the least gap between ranks, between objects stacked in one rank, and between lanes. */
 const LANE_RANK_GAP = 56,
   LANE_STACK_GAP = 24,

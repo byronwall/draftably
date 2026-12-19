@@ -11,6 +11,7 @@ import {
   MAX_ROUTED,
   pageScale,
   parseDeck,
+  type PlacedDiagram,
   readLabelFloor,
   slideSvg,
   STEPS,
@@ -1460,6 +1461,43 @@ edge charge orders -> payments "authorize"
     for (const p of panels) expect(p.layout.type.body).toBeCloseTo(24, 5);
   });
 
+  it('draws a crowded show smaller so it stays inside its panel, and says so (#1033)', async () => {
+    const chain = (n: number) => [
+      ...Array.from({ length: n }, (_, i) => `node m${i} "Service number ${i}"`),
+      ...Array.from({ length: n - 1 }, (_, i) => `edge x${i} m${i} -> m${i + 1} "calls"`),
+      'panel big "Everything"',
+      `show ${Array.from({ length: n }, (_, i) => `m${i}`).join(' ')}`,
+      'layout big.diagram column',
+    ];
+    const poster = [
+        'deck "Crowded"',
+        'page a1 portrait columns=3',
+        ...chain(40),
+        ...Array.from(
+          { length: 5 },
+          (_, k) => `panel p${k} "Panel ${k}"\ntext <<MD\n- A point\nMD`,
+        ),
+      ].join('\n'),
+      doc = ['deck "Crowded"', 'page a5 document', ...chain(24)].join('\n');
+    for (const source of [poster, doc]) {
+      const laid = await layoutDeck(parseDeck(source, files, {}));
+      for (const l of laid.slides)
+        for (const panel of l.panels!) {
+          const d = panel.layout.blocks.find((b): b is PlacedDiagram => b.kind === 'diagram');
+          if (!d) continue;
+          // The drawing ends inside its page's frame, and its markup is drawn at that size.
+          expect(inside(d, l.frame), panel.layout.name).toBe(true);
+          expect(d.scale).toBeLessThan(1);
+          expect(d.svg).toContain(`width="${Math.round(d.w * 100) / 100}"`);
+        }
+      const note = laid.diagnostics.find(x => x.code === 'crowded-view')!;
+      expect(note.message).toMatch(
+        /It draws at \d+% to stay inside its panel: labels [\d.]+ px, under the \d+ px floor\./,
+      );
+      expect(laid.diagnostics.filter(x => x.code === 'overflow')).toEqual([]);
+    }
+  });
+
   it('breaks a document between blocks, never inside one, with a stable page count', async () => {
     const source = read('handout'),
       images = imagesOf('handout'),
@@ -1491,6 +1529,37 @@ edge charge orders -> payments "authorize"
     expect(parts.filter(l => l.id === 'runbook').length).toBe(2);
     for (const l of a.slides)
       for (const p of l.panels!) expect(inside(p, l.frame), p.layout.name).toBe(true);
+  });
+
+  it('moves a diagram that does not fit the page to the next one with its heading (#1030)', async () => {
+    const source = [
+        'deck "Keep with next"',
+        'page a4 document',
+        'panel intro "Background"',
+        'text <<MD',
+        ...Array.from(
+          { length: 22 },
+          (_, k) =>
+            `- Point ${k} explains a part of the old checkout flow in a full sentence that wraps once`,
+        ),
+        'MD',
+        'panel design "Orders persist first"',
+        'text <<MD',
+        'The new flow writes the order before it asks for payment.',
+        'MD',
+        ...['Browser', 'Gateway', 'Orders', 'Postgres', 'Payments', 'Queue'].map(
+          (n, i) => `node n${i} "${n}"`,
+        ),
+        ...Array.from({ length: 5 }, (_, i) => `edge e${i} n${i} -> n${i + 1} "step ${i}"`),
+        'layout design.diagram column',
+      ].join('\n'),
+      laid = await layoutDeck(parseDeck(source)),
+      pages = laid.slides.map(l => l.panels!.map(p => p.layout));
+    // The section's heading and text do not stay on page 1 without the diagram below them.
+    expect(pages.map(ps => ps.map(l => l.name))).toEqual([['intro'], ['design']]);
+    const design = pages[1][0];
+    expect(design.slide.title).toBe('Orders persist first');
+    expect(design.blocks.map(b => b.kind)).toEqual(['text', 'diagram']);
   });
 
   it('says OK for a document only when every part ends inside its page (break-it C23)', async () => {

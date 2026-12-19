@@ -2278,9 +2278,15 @@ it fill the columns to its right. The flow then goes on below. A poster that doe
 floor is an `[overflow]` error that names the tallest panels and how much to cut. It is never
 drawn smaller.
 
+A drawing never draws outside its panel. A `show` or diagram too large for its panel at the floor
+is drawn smaller to fit, on a poster and in a document, and its `crowded-view` or `overflow`
+warning says the size its labels draw at.
+
 **Document.** Sections run from page to page at one body size, with the title band on the first
 page and the footer on each. A section fills the room left on its page. When it does not fit, it
 breaks between blocks, top-level points or table rows, and its heading stays with its first part.
+A diagram that does not fit the room left takes its heading along: the section title or the text
+heading above it moves to the next page with it.
 A diagram, image, stat row, quote or table row never splits, and a table repeats its header. With
 `config fit=strict`, a document of more than one page is an `[overflow]` error. Limit: 200 pages.
 

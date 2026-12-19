@@ -16,6 +16,7 @@ import { KINDS, kindOf, PX_PER_MM } from './pages';
 import {
   expandFooter,
   fitFooter,
+  fitPlaced,
   floorStep,
   footerLong,
   layoutSlide,
@@ -114,9 +115,19 @@ async function panelAt(deck: Deck, slide: Slide, b: number, frame: Rect, name = 
       });
     }
   }
+  // A drawing never draws outside its panel: one too large for it is drawn smaller (#1033).
+  const k = fitPlaced(l, frame),
+    block = l.slide.blocks.find(x => x.kind === 'diagram');
   l.diagnostics = l.diagnostics.map(d => ({
     ...d,
-    message: d.message.replace(/^Slide /, 'Panel '),
+    message:
+      d.message.replace(/^Slide /, 'Panel ') +
+      (k < 1 &&
+      block &&
+      d.ids.includes(block.id) &&
+      (d.code === 'crowded-view' || d.code === 'overflow')
+        ? ` It draws at ${Math.round(k * 100)}% to stay inside its panel: labels ${Math.round(labelOf(l) * k * 10) / 10} px, under the ${Math.round(typeScale(deck.page, b).label)} px floor.`
+        : ''),
   }));
   return l;
 }
@@ -528,6 +539,19 @@ function partOf(slide: Slide, units: Unit[], first: boolean): Slide {
   };
 }
 
+/**
+ * The nearest unit at or before `end - 1`, from `start`, that opens with a heading: the section's
+ * title on its first unit, or a text block's heading on the block's first unit.
+ */
+function headingAt(slide: Slide, units: Unit[], start: number, end: number) {
+  for (let i = end - 1; i >= start; i--) {
+    const { block, items } = units[i].picks[0];
+    if (i === 0 && slide.title) return i;
+    if (block.kind === 'text' && block.heading !== undefined && items[0] === 0) return i;
+  }
+  return undefined;
+}
+
 async function layoutDocument(deck: Deck): Promise<DeckLayout> {
   const page = deck.page,
     s = pageScale(page),
@@ -603,6 +627,20 @@ async function layoutDocument(deck: Deck): Promise<DeckLayout> {
           lo = mid;
           fit = l;
         } else hi = mid - 1;
+      }
+      // A diagram keeps its heading (#1030): a cut just before a diagram moves back to the
+      // section title or the text heading above it, so both open the next part together. When
+      // that leaves nothing here, the rest of the section starts a fresh page instead.
+      if (lo > 0 && units[start + lo]?.picks[0].block.kind === 'diagram') {
+        const head = headingAt(slide, units, start, start + lo);
+        if (head === start && !fresh()) {
+          turn();
+          continue;
+        }
+        if (head !== undefined && head > start) {
+          lo = head - start;
+          fit = undefined;
+        }
       }
       if (lo > 0) {
         fit ??= await lay(lo);

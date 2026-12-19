@@ -41,6 +41,8 @@ import {
 import { noteAnchor, noteSide } from '../../model/note';
 import { MIN_FRAME_WIDTH } from '../../model/frame';
 import { layoutShape } from '../../dsl/layout-edits';
+import { layoutView } from '../../dsl/compile';
+import { planLineDrop } from '../../dsl/translate';
 import { parseTextId } from './canvas-text';
 import { rootOf } from '../dom-root';
 import { toast } from '../toast';
@@ -73,6 +75,8 @@ interface Gesture {
   startClient: Point;
   camera: { x: number; y: number; k: number };
   before: string;
+  /** The file version the gesture started on (see `drawnSince`). */
+  base: { file: unknown; version: number };
   moved: boolean;
   pointerId: number;
   id?: string;
@@ -152,6 +156,7 @@ export function createPointer(
       startClient: { x: e.clientX, y: e.clientY },
       camera: { ...s.doc.camera },
       before: s.snapshot(),
+      base: s.sourceBase(),
       moved: false,
       pointerId: e.pointerId,
       ...extra,
@@ -173,15 +178,26 @@ export function createPointer(
     });
   }
 
+  /**
+   * Whether another editor's version of the file was taken while the gesture was held. The
+   * gesture's `before` and its drop were planned against the older one, so neither may be written
+   * or drawn back over it: the file's own drawing is shown again instead.
+   */
+  function drawnSince(g: Gesture) {
+    const now = s.sourceBase();
+    return s.editsGoToFile() && now.file === g.base.file && now.version !== g.base.version;
+  }
+
   /** Restore the document from before the gesture. */
   function cancelGesture() {
     s.cancelStroke();
     cancelFrameResize();
     if (!gesture) return;
-    const before = gesture.before;
-    if (gesture.kind === 'reconnect') s.setConnectFrom(null);
+    const g = gesture;
+    if (g.kind === 'reconnect') s.setConnectFrom(null);
     end();
-    s.restoreDocument(normalize(JSON.parse(before)), { keepCamera: false });
+    if (drawnSince(g)) void s.showSource(s.currentSource());
+    else s.restoreDocument(normalize(JSON.parse(g.before)), { keepCamera: false });
   }
 
   // A keyboard edit during a drag first commits the drag as its own undo step.
@@ -668,16 +684,10 @@ export function createPointer(
       slot: drop?.slot,
       shift: g.lastDrop?.shift,
       lifted: g.roots,
-      refused: refusal(g),
+      refused: drop?.refused ?? refusal(g),
     });
   }
 
-  /**
-   * Where the dragged boxes would land when the scope under them keeps its children in one line
-   * (a `row`, a `column`, or the lanes of a swim-lane diagram): the slot they take, the mark in it,
-   * and how far each sibling slides to open that slot. A block of boxes lands as one, at the slot of
-   * its bounding box, as `reorderLine` saves it. The slot is the one `lineInsertion` returns.
-   */
   /** A scope's layout line, read once per drag: the source does not change under the pointer. */
   function shapeOf(g: Gesture, scope: string) {
     g.shapes ??= new Map();
@@ -688,14 +698,7 @@ export function createPointer(
   /** Why a drop here would be refused, as the file would refuse it: a step dragged inside its lane. */
   function refusal(g: Gesture): string | undefined {
     if (!s.editsGoToFile() || g.roots!.length !== 1 || g.keepParent) return undefined;
-    const object = findObject(s.doc, g.id!)!;
-    if (
-      isGroup(s.doc, g.id!) ||
-      !object.parentId ||
-      g.dropId !== object.parentId ||
-      shapeOf(g, 'root').recipe !== 'lanes'
-    )
-      return undefined;
+    if (!edits.refusesStepDrop(s.doc, g.id!, g.dropId)) return undefined;
     return 'a lane places each step by its links.';
   }
 
@@ -731,70 +734,33 @@ export function createPointer(
               ? 'y'
               : null;
     if (!along) return undefined;
-    const across = along === 'x' ? 'y' : 'x',
-      size = (r: Rect, axis: 'x' | 'y') => (axis === 'x' ? r.w : r.h),
-      kids = [...s.doc.graph.groups, ...s.doc.graph.nodes]
-        .filter(o => (o.parentId ?? 'root') === scope && !g.moving!.has(o.id))
-        .flatMap(o => (rect(o.id) ? [{ ...rect(o.id), id: o.id }] : [])),
-      rects = roots.map(rect),
-      x = Math.min(...rects.map(r => r.x)),
-      y = Math.min(...rects.map(r => r.y)),
-      block: Rect = {
-        x,
-        y,
-        w: Math.max(...rects.map(r => r.x + r.w)) - x,
-        h: Math.max(...rects.map(r => r.y + r.h)) - y,
-      },
-      place = edits.lineInsertion(kids, block, along);
+    const scene = s.fileScene();
+    if (!scene || roots.some(r => s.doc.layout.nodes[r].pinned)) return undefined;
+    const place = planLineDrop(
+      layoutView(scene),
+      scope,
+      new Map(roots.map(r => [r, rect(r)])),
+      along,
+    );
     if (!place) return undefined;
-    const { line, index, band } = place,
-      before = line[index - 1],
-      after = line[index],
-      // Midway between the two neighbours, or just past the line's end.
-      at =
-        before && after
-          ? (before[along] + size(before, along) + after[along]) / 2
-          : before
-            ? before[along] + size(before, along) + 12
-            : after[along] - 12,
-      mark =
-        along === 'x'
-          ? { x1: at, y1: band.lo, x2: at, y2: band.hi }
-          : { x1: band.lo, y1: at, x2: band.hi, y2: at };
-    // The siblings stand as they would without the dragged boxes, the line's own gap apart, with
-    // room for the block at its slot. The line starts where it started, the block's old place included.
-    const gaps = line
-        .slice(1)
-        .map((k, i) => k[along] - line[i][along] - size(line[i], along))
-        .sort((p, q) => p - q),
-      gap = gaps.length ? Math.max(0, gaps[Math.floor(gaps.length / 2)]) : 24,
-      room = size(block, along) + gap,
-      home =
-        scope === (findObject(s.doc, g.id!)!.parentId ?? 'root') ? g.refRect![along] : Infinity;
-    let cursor = Math.min(line[0][along], home);
+    const { line, index, slot, starts, refused } = place;
     const shift: Record<string, { dx: number; dy: number }> = {};
-    let slotAt = cursor;
-    line.forEach((k, i) => {
-      if (i === index) {
-        slotAt = cursor;
-        cursor += room;
-      }
-      const d = cursor - k[along];
-      cursor += size(k, along) + gap;
-      if (Math.abs(d) < 0.5) return;
-      const move = along === 'x' ? { dx: d, dy: 0 } : { dx: 0, dy: d };
-      shift[k.id] = move;
-      if (isGroup(s.doc, k.id)) for (const c of descendants(s.doc, k.id)) shift[c] = move;
-    });
-    if (index === line.length) slotAt = cursor;
-    const cross = band.lo + (band.hi - band.lo - size(block, across)) / 2,
-      slot: Rect =
-        along === 'x'
-          ? { x: slotAt, y: cross, w: block.w, h: block.h }
-          : { x: cross, y: slotAt, w: block.w, h: block.h };
+    if (!refused)
+      line.forEach((k, i) => {
+        const d = starts[i] - k[along];
+        if (Math.abs(d) < 0.5) return;
+        const move = along === 'x' ? { dx: d, dy: 0 } : { dx: 0, dy: d };
+        shift[k.id] = move;
+        if (isGroup(s.doc, k.id)) for (const c of descendants(s.doc, k.id)) shift[c] = move;
+      });
+    const mark =
+      along === 'x'
+        ? { x1: slot.x, y1: slot.y, x2: slot.x, y2: slot.y + slot.h }
+        : { x1: slot.x, y1: slot.y, x2: slot.x + slot.w, y2: slot.y };
     return {
       mark,
-      slot,
+      slot: refused ? undefined : slot,
+      refused,
       shift: Object.keys(shift).length ? shift : undefined,
       key: `${scope}:${index}`,
     };
@@ -990,6 +956,12 @@ export function createPointer(
     if (g.kind === 'text') return finishNoteMove(g);
     if (g.kind === 'edge-click') {
       if (g.reorder) finishEventMove(g.id!, g.reorder);
+      return;
+    }
+    if (['objects', 'resize', 'waypoint', 'edge-label'].includes(g.kind) && drawnSince(g)) {
+      s.setQuickRouting(false);
+      void s.showSource(s.currentSource());
+      toast('The file changed on disk during the drag. Drag again.');
       return;
     }
     if (g.kind === 'objects') {
