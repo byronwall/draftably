@@ -10,6 +10,7 @@ import { richLines, runsMarkup, type Run } from './rich-text';
 import { contains, overlaps, rectUnion } from './geometry';
 import type { Diagram, Point, Rect } from './types';
 import { findRange, rangeRect } from './ranges';
+import { esc } from './xml';
 
 export const NOTE_SIDES = ['below', 'above', 'left', 'right'] as const;
 export type NoteSide = (typeof NOTE_SIDES)[number];
@@ -58,9 +59,6 @@ const GAP = 16,
   ROW_GAP = 8,
   /** How far each try moves a note along its row, away from the message. */
   ROW_STEP = 24;
-
-const esc = (s: string) =>
-  s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 /** The note's wrapped lines and box size, at 0,0. */
 export function noteBox(look: ResolvedAppearance, note: Note): PlacedNote {

@@ -8,6 +8,7 @@ import { linkInk, type ResolvedAppearance } from './appearance';
 import { measureText } from './fonts';
 import { headingTypes } from './heading';
 import { richLines, runsMarkup, type Run } from './rich-text';
+import { esc } from './xml';
 
 export interface Footnote {
   text: string;
@@ -83,6 +84,3 @@ export function footnoteMarkup(
     '</g>'
   );
 }
-
-const esc = (s: string) =>
-  s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');

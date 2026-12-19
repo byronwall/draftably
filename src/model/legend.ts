@@ -17,9 +17,7 @@ import {
 } from './markers';
 import { iconAt, type IconData } from './iconify';
 import { MARKER, statusLabel, statusPaint, statusSwatch, type StatusCount } from './status';
-
-const esc = (s: string) =>
-  s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+import { esc } from './xml';
 
 /** The removed marker, a minus in a disc of radius `r`, centred at (x, y). */
 export const markerMarkup = (x: number, y: number, ink: string, canvas: string, r = MARKER.r) =>

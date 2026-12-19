@@ -9,6 +9,7 @@
  */
 import { FACES, FALLBACK, measureText, type FaceId, type FontRole } from './fonts';
 import { safeHref } from './rich-text';
+import { esc } from './xml';
 
 export interface Style {
   bold?: true;
@@ -502,9 +503,6 @@ export interface ProseShow {
   faded?: (item: number) => boolean;
   fade?: number;
 }
-
-const esc = (s: string) =>
-  s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 /** SVG font attributes for a face at a size. */
 export const fontAttrs = (face: FaceId, size: number) => {

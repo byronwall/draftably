@@ -27,6 +27,7 @@ import {
 import { CONTRAST, ensureContrast, swatchFor, type ResolvedAppearance } from '../model/appearance';
 import type { Rect } from '../model/types';
 import { QR_QUIET, qrInks, qrMarkup, qrMatrix, readQr, type QrSpec } from '../model/qr';
+import { esc } from '../model/xml';
 
 /** Limits on a pasted table: a slide holds about ten rows, so these end in continuation or a note. */
 export const TABLE_LIMITS = { rows: 200, columns: 12, cell: 300 } as const;
@@ -168,6 +169,8 @@ export function readTableBlock(s: Statement, auto: string): TableBlock {
   const t = readCells(lines),
     rows = t.rows.filter(r => r.length);
   const n = Math.max(0, ...rows.map(r => r.length));
+  if (t.over)
+    fail(`A row has ${t.over} cells but the header has fewer; give every column a header.`);
   if (n < 2 || rows.length < 2)
     fail(`A table needs a header row, a row of data and two or more columns. ${usage}`);
   if (n > TABLE_LIMITS.columns)
@@ -914,5 +917,3 @@ function clipText(text: string, width: number, size: number) {
 }
 
 const r = (n: number) => Math.round(n * 100) / 100;
-const esc = (s: string) =>
-  s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');

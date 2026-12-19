@@ -27,9 +27,8 @@ import type {
   ValidateOptions,
   ValidationResult,
 } from './types';
+import { esc } from '../model/xml';
 
-const esc = (s: string) =>
-  s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const unesc = (s: string) =>
   s
     .replace(/&quot;/g, '"')
@@ -195,7 +194,7 @@ export async function renderPage(
       ? `<desc id="${prefix}-page-desc">${esc(options.description)}</desc>`
       : '') +
     (options.includeSource
-      ? `<metadata id="${prefix}-source" data-draftably-source="1" data-draftably-version="${runtimeVersion}">${source.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</metadata>`
+      ? `<metadata id="${prefix}-source" data-draftably-source="1" data-draftably-version="${runtimeVersion}">${esc(source)}</metadata>`
       : '');
   const labels = `${prefix}-page-title${options.description !== undefined ? ` ${prefix}-page-desc` : ''}`;
   // A function, so `$` in a title or a source is never read as a replacement pattern.

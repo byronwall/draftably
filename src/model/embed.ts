@@ -7,6 +7,7 @@
  * and a `tEXt` chunk `draftably-version` naming the draftably version that drew it.
  * SVG: `<metadata id="draftably-source" data-draftably-version="…">` with the XML-escaped source.
  */
+import { esc } from './xml';
 import { version } from '../../packages/cli/package.json';
 
 export const SOURCE_KEYWORD = 'draftably';
@@ -118,7 +119,7 @@ export async function readPngSource(png: Uint8Array): Promise<string | null> {
   return null;
 }
 
-const escape = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const escape = esc;
 const unescape = (s: string) =>
   s
     .replace(/&lt;/g, '<')

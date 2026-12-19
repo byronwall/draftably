@@ -13,6 +13,7 @@ import {
 } from './appearance';
 import type { LinePaint } from './paint';
 import type { Rect } from './types';
+import { esc as escText } from './xml';
 
 /** What a mark is painted with: a theme role, or a color family at a strong or soft step. */
 export type TimelineInk =
@@ -172,9 +173,6 @@ export function timelineColor(
       return backdrop;
   }
 }
-
-const escText = (s: string) =>
-  s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 const num = (v: unknown) => typeof v === 'number' && Number.isFinite(v);
 const INKS = ['text', 'muted', 'grid', 'rule', 'shade', 'canvas', 'link'];

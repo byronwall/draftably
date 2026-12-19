@@ -2,6 +2,7 @@
  * `draftably vary`: write layout variants of a file as one contact sheet, one PNG each and
  * `variants.json`, and print a ranked table; `--apply` writes one variant back to the file.
  */
+import { esc } from '../model/xml';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -40,9 +41,6 @@ interface Saved {
   shape: VaryResult['shape'];
   variants: Array<Variant & { png: string }>;
 }
-
-const esc = (s: string) =>
-  s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 
 const sizeText = (m: Metrics) => `${m.width}×${m.height}`;
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
