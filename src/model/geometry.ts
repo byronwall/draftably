@@ -98,7 +98,19 @@ export function roundedPath(points: readonly Point[], radius: number): string {
   return path;
 }
 
-export const clone = <T>(value: T): T => JSON.parse(JSON.stringify(value));
+/**
+ * JSON text read into objects with no prototype, the way `normalize` builds a diagram: an ID such
+ * as `__proto__` or `constructor` is only ever an own key, so a read by ID finds nothing that is
+ * not there and a write by ID adds a key instead of setting a prototype.
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export const parseOwn = <T = any>(text: string): T =>
+  JSON.parse(text, (_key, v) =>
+    v && typeof v === 'object' && !Array.isArray(v) ? Object.assign(Object.create(null), v) : v,
+  );
+
+/** A JSON copy with no prototypes (`parseOwn`). */
+export const clone = <T>(value: T): T => parseOwn(JSON.stringify(value));
 
 /**
  * A rectangle whose left and right sides are zigzags, for a field of variable length: the reader

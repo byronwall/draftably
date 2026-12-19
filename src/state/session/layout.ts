@@ -8,7 +8,7 @@ import {
   type LayoutScope,
 } from '../../engines/layout-engine';
 import { normalize } from '../../model/document';
-import { clamp, clone } from '../../model/geometry';
+import { clamp, clone, parseOwn } from '../../model/geometry';
 import { findGroup, holdTimelines, selectionRoots } from '../../model/graph';
 import {
   handPlacements,
@@ -210,7 +210,7 @@ export function createLayout(s: DocumentPart & FileSessionPart & EditorPart & Sc
         mode: opts.mode || 'pass',
         scope: opts.scope,
       });
-      running = startEngineTask({ kind: 'layout', doc: JSON.parse(before), options: opts });
+      running = startEngineTask({ kind: 'layout', doc: parseOwn(before), options: opts });
       const result = await running.promise;
       result.report.thread = running.thread();
       if (job !== thisJob || s.revision() !== startRevision || fileText() !== base)
@@ -218,7 +218,7 @@ export function createLayout(s: DocumentPart & FileSessionPart & EditorPart & Sc
       const old = clone(s.doc.layout.nodes);
       // An engine moves boxes freely; a timeline's members keep their dated places, as in a commit.
       const next = normalize(result.document);
-      holdTimelines(JSON.parse(before), next);
+      holdTimelines(parseOwn(before), next);
       batch(() => {
         s.restoreDocument(next);
         state.setReport(result.report);
@@ -557,7 +557,7 @@ export function createLayout(s: DocumentPart & FileSessionPart & EditorPart & Sc
   /** While held, show the arrangement from before the previewed layout. */
   function holdPreviewBefore(held: boolean) {
     const p = state.preview();
-    s.setAnimationGeometry(held && p ? (JSON.parse(p.before) as Diagram).layout.nodes : null);
+    s.setAnimationGeometry(held && p ? (parseOwn(p.before) as Diagram).layout.nodes : null);
   }
 
   /** Layout settings are preferences, not edits: they save without an undo step. */
@@ -572,7 +572,7 @@ export function createLayout(s: DocumentPart & FileSessionPart & EditorPart & Sc
 
   function captureCheckpoint() {
     acceptPreview();
-    state.setCheckpoint(JSON.parse(s.snapshot()));
+    state.setCheckpoint(parseOwn(s.snapshot()));
     toast('Checkpoint captured. Restore it before trying another approach.');
   }
 
