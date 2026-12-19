@@ -28,7 +28,8 @@ type Stamp = { seq: number; boot?: string };
  * server starts its count at the clock, which can be behind the last run's, so a new run is newer.
  */
 export function newer(a: Stamp, b: Stamp) {
-  return a.boot !== b.boot || a.seq > b.seq;
+  // Written as not-older, as the checks before it were: a report with no `seq` applies.
+  return a.boot !== b.boot || !(a.seq <= b.seq);
 }
 
 export type SaveState = 'idle' | 'saving' | 'failed';
