@@ -108,6 +108,8 @@ export interface FileSessionInfo {
   files?: CodeFiles;
   /** A deck's image files, base64 (files only). */
   images?: WireImages;
+  /** The file server's count of changes when it read this (files only): see `sync.ts`. */
+  seq?: number;
 }
 
 export type FileStatus = 'saved' | 'saving' | 'invalid' | 'conflict' | 'failed' | 'offline';
@@ -157,7 +159,7 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
     const [info, setInfo] = createSignal<FileSessionInfo | null>(null);
     // Separate concerns, so a write for one never erases another: the save and a held conflict
     // (`sync`, see `sync.ts`) and the event stream. `fileStatus` is derived from them.
-    const [sync, setSync] = createSignal<Sync>(syncAt({ source: '', revision: '' }));
+    const [sync, setSync] = createSignal<Sync>(syncAt({ source: '', revision: '', seq: 0 }));
     /** The event stream that follows the file on disk dropped and has not reopened. */
     const [offline, setOffline] = createSignal(false);
     const [sourceError, setSourceError] = createSignal<{ message: string; line: number } | null>(
@@ -530,8 +532,23 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
   let codeFilesKey = '';
   /** A deck's `image src=` files, as the CLI reads them; the static app has none. */
   let imageFiles: ImageFiles | undefined;
-  /** Take the server's copy of the `src=` files; true when it differs from the one shown. */
-  function takeFiles({ files, images }: { files?: CodeFiles; images?: WireImages }) {
+  /** The `seq` of the server report the files were last taken from. */
+  let filesSeq = 0;
+  /**
+   * Take the server's copy of the `src=` files; true when it differs from the one shown. A report
+   * older than the one they were taken from is not: a save's answer can arrive after a newer event.
+   */
+  function takeFiles({
+    files,
+    images,
+    seq = 0,
+  }: {
+    files?: CodeFiles;
+    images?: WireImages;
+    seq?: number;
+  }) {
+    if (seq < filesSeq) return false;
+    filesSeq = seq;
     const some = (o?: object) => !!o && Object.keys(o).length > 0,
       key = some(files) || some(images) ? JSON.stringify([files ?? {}, images ?? {}]) : '';
     if (key === codeFilesKey) return false;
@@ -734,8 +751,6 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
         savedMessage = null;
         savedAction = undefined;
         return Promise.resolve();
-      case 'doubt':
-        return readDisk(state.info());
     }
   }
 
@@ -812,41 +827,17 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
     if (state.info() !== session) return dispatch({ type: 'orphaned' });
     // The 409 carries the file as the server read it.
     if (res.status === 409)
-      return dispatch({ type: 'refused', disk: { source: body.source, revision: body.revision } });
+      return dispatch({
+        type: 'refused',
+        disk: { source: body.source, revision: body.revision, seq: body.seq },
+      });
     if (!res.ok) {
       toast(`Not saved: ${body.error ?? res.statusText}`);
       return dispatch({ type: 'failed' });
     }
     // The save may name another src= file; draw it once the server has read it.
     if (takeFiles(body)) void showSource(localSource);
-    return dispatch({ type: 'saved', sent: sending, revision: body.revision });
-  }
-
-  /**
-   * Read the file from the server and take it as a change on disk. For when two reports of the
-   * disk disagree and nothing says which is newer. A report that arrives during the read has the
-   * same doubt, so the read is made again; when the disk will not stay still, the stream's own
-   * order stands.
-   */
-  async function readDisk(session: FileSessionInfo | null) {
-    for (let tries = 0; tries < 4; tries++) {
-      const before = heard;
-      let info: FileSessionInfo;
-      try {
-        const res = await fetch(`./api/session${fileQuery}`, {
-          headers: { accept: 'application/json' },
-        });
-        if (!res.ok) return;
-        info = await res.json();
-      } catch {
-        // The stream catches up on its own when the server is back.
-        return;
-      }
-      if (state.info() !== session) return;
-      if (heard !== before) continue;
-      if (takeFiles(info) && info.revision === diskRevision()) void showSource(localSource);
-      return onExternalChange(info.source, info.revision);
-    }
+    return dispatch({ type: 'saved', sent: sending, revision: body.revision, seq: body.seq });
   }
 
   /** The unsaved edit is held aside (the machine keeps it): show the newer file. */
@@ -1467,7 +1458,7 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
     if (source === localSource) return Promise.resolve();
     return dispatch({
       type: 'open',
-      disk: { source, revision: `host:${source.length}:${Date.now()}` },
+      disk: { source, revision: `host:${source.length}:${Date.now()}`, seq: 0 },
     });
   }
 
@@ -1531,16 +1522,20 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
     // A page named in the URL belongs to the file the page opened with, not the next one.
     if (state.info()) setSlide({ name: null, step: 0 });
     state.setInfo(info);
+    filesSeq = 0;
     takeFiles(info);
-    return dispatch({ type: 'open', disk: { source: info.source, revision: info.revision } });
+    return dispatch({
+      type: 'open',
+      disk: { source: info.source, revision: info.revision, seq: info.seq ?? 0 },
+    });
   }
 
-  /** Counts the reports of the file on disk, so a read can tell that one arrived meanwhile. */
-  let heard = 0;
-
-  function onExternalChange(source: string, revision: string) {
-    heard++;
-    void dispatch({ type: 'report', disk: { source, revision } });
+  /** The server reports the file: an event or a read. The sync machine drops an older report. */
+  function onReport(report: FileSessionInfo & { seq: number }) {
+    const { source, revision, seq } = report;
+    // New `src=` files for the version on screen draw now; a newer version draws with them.
+    if (takeFiles(report) && revision === diskRevision()) void showSource(localSource);
+    void dispatch({ type: 'report', disk: { source, revision, seq } });
   }
 
   let fileEvents: EventSource | null = null;
@@ -1549,8 +1544,6 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
    * the stream drops or opens again, that read's answer says nothing about the stream now.
    */
   let streamTurn = 0;
-  /** Counts the changes the stream reported, each one newer than a catch-up read sent before it. */
-  let streamHeard = 0;
 
   function stopListening() {
     fileEvents?.close();
@@ -1571,16 +1564,11 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
     window.addEventListener('pageshow', resumeListening);
     events.addEventListener('source', event => {
       if (fileEvents !== events) return;
-      streamHeard++;
-      const data = JSON.parse((event as MessageEvent).data),
-        { source, revision } = data;
-      if (takeFiles(data) && revision === diskRevision()) void showSource(localSource);
-      onExternalChange(source, revision);
+      onReport(JSON.parse((event as MessageEvent).data));
     });
     // A file a `src=` code node names changed on disk: draw the current source with it.
     events.addEventListener('files', event => {
       if (fileEvents !== events) return;
-      streamHeard++;
       if (takeFiles(JSON.parse((event as MessageEvent).data)) && !state.sourceError())
         void showSource(localSource);
     });
@@ -1596,20 +1584,12 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
       const turn = ++streamTurn,
         current = () => fileEvents === events && turn === streamTurn;
       try {
-        for (;;) {
-          const revision = diskRevision(),
-            heardThen = streamHeard;
-          const info: FileSessionInfo = await (await fetch(`./api/session${query}`)).json();
-          if (!current()) return;
-          state.setOffline(false);
-          // A change the stream sent, or a save that landed, since the read was sent is newer
-          // than what it read: showing the read would put an older file on screen as the current
-          // one. Read again, so a change from before the reopen is still caught.
-          if (streamHeard !== heardThen || diskRevision() !== revision) continue;
-          if (takeFiles(info) && info.revision === diskRevision()) void showSource(localSource);
-          if (info.revision !== diskRevision()) onExternalChange(info.source, info.revision);
-          return;
-        }
+        const info = await (await fetch(`./api/session${query}`)).json();
+        if (!current()) return;
+        state.setOffline(false);
+        // A change the stream sent, or a save that landed, after this read is newer than it: its
+        // `seq` says so, and the sync machine drops the read.
+        onReport(info);
       } catch {
         if (current()) state.setOffline(true);
       }

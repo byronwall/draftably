@@ -4,12 +4,18 @@
  *
  * `step` is pure. It returns the next state and the effects the file session must run: send a
  * save, show a disk version, hold the unsaved edit against one, or say the save is done.
+ *
+ * The file server stamps every report of the file (an event, a read, a save's answer, a 409) with
+ * a `seq` that rises with each change it makes or sees. Revision ids carry no order, a file can
+ * return to an old one, and replies arrive in any order, so the rule is: **a report applies only
+ * when its `seq` is newer than the disk version already applied.**
  */
 
-/** A version of the file on disk. */
+/** A version of the file on disk, and the server's `seq` when it reported it. */
 export interface Disk {
   source: string;
   revision: string;
+  seq: number;
 }
 
 export type SaveState = 'idle' | 'saving' | 'failed';
@@ -37,7 +43,7 @@ export type SyncEvent =
   /** A host stored the local text: it is what the "disk" holds now. */
   | { type: 'kept' }
   /** The save of `sent` landed as `revision`. */
-  | { type: 'saved'; sent: string; revision: string }
+  | { type: 'saved'; sent: string; revision: string; seq: number }
   /** The save met a newer file: a 409 with the file as the server read it. */
   | { type: 'refused'; disk: Disk }
   /** The save failed for another reason. */
@@ -61,9 +67,7 @@ export type Effect =
   /** Show this disk version; the local text is held as the proposal. */
   | { do: 'hold'; disk: Disk }
   /** The save landed with nothing more to send. */
-  | { do: 'done' }
-  /** The 409 and a report heard during the save disagree, with nothing to say which is newer. */
-  | { do: 'doubt' };
+  | { do: 'done' };
 
 export const syncAt = (disk: Disk): Sync => ({
   save: 'idle',
@@ -77,7 +81,9 @@ type Step = { next: Sync; effects: Effect[] };
 
 /** A report while no save is in flight. */
 function settle(s: Sync, r: Disk, local: string): Step {
-  if (r.revision === s.disk.revision) return { next: s, effects: [] };
+  if (r.seq <= s.disk.seq) return { next: s, effects: [] };
+  // The same file, reported later: nothing to show.
+  if (r.revision === s.disk.revision) return { next: { ...s, disk: r }, effects: [] };
   const save = s.save === 'saving' ? s.save : 'idle';
   // An unsaved edit (a failed save) is kept aside; the newer file is shown.
   if (local !== s.disk.source)
@@ -126,7 +132,7 @@ export function step(s: Sync, event: SyncEvent, local: string): Step {
     case 'kept':
       return { next: { ...s, save: 'idle', disk: { ...s.disk, source: local } }, effects: [] };
     case 'saved': {
-      const disk = { source: event.sent, revision: event.revision };
+      const disk = { source: event.sent, revision: event.revision, seq: event.seq };
       if (s.again)
         return {
           next: { ...s, disk, again: false },
@@ -135,14 +141,12 @@ export function step(s: Sync, event: SyncEvent, local: string): Step {
       return flush({ ...s, disk, save: 'idle' }, local, [{ do: 'done' }]);
     }
     case 'refused': {
-      // Revision ids carry no order, and neither does arrival: when a report heard during the
-      // save names another version, the edit is held against the 409's and the file read again.
-      const doubt = !!s.waiting && s.waiting.revision !== event.disk.revision;
-      const effects: Effect[] = [{ do: 'hold', disk: event.disk }];
-      if (doubt) effects.push({ do: 'doubt' });
+      // The edit is held against the newest version the server reported: the 409's, or one
+      // heard during the save.
+      const disk = s.waiting && s.waiting.seq > event.disk.seq ? s.waiting : event.disk;
       return {
-        next: { ...s, save: 'idle', again: false, disk: event.disk, waiting: null, held: local },
-        effects,
+        next: { ...s, save: 'idle', again: false, disk, waiting: null, held: local },
+        effects: [{ do: 'hold', disk }],
       };
     }
     case 'failed':
@@ -152,7 +156,9 @@ export function step(s: Sync, event: SyncEvent, local: string): Step {
       return flush({ ...s, save: 'idle' }, local);
     case 'report':
       if (s.save !== 'saving') return settle(s, event.disk, local);
-      if (event.disk.revision === s.disk.revision) return { next: s, effects: [] };
+      // Kept for when the save answers, even when it names the revision the save started from:
+      // the file can change and change back while the save is in flight.
+      if (event.disk.seq <= (s.waiting?.seq ?? s.disk.seq)) return { next: s, effects: [] };
       return { next: { ...s, waiting: event.disk }, effects: [] };
     case 'hold':
       return { next: { ...s, held: event.text }, effects: [] };

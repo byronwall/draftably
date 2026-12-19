@@ -3,9 +3,11 @@
 import { expect, it } from 'vitest';
 import { step, syncAt, type Effect, type Sync, type SyncEvent } from '../src/state/session/sync';
 
-const A = { source: 'A', revision: 'a1' },
-  B = { source: 'B', revision: 'b1' },
-  C = { source: 'C', revision: 'c1' };
+// `seq` is the server's order: Old, then A, then B, then a save's answer at 4, then C.
+const Old = { source: 'O', revision: 'o1', seq: 1 },
+  A = { source: 'A', revision: 'a1', seq: 2 },
+  B = { source: 'B', revision: 'b1', seq: 3 },
+  C = { source: 'C', revision: 'c1', seq: 5 };
 const at = (over: Partial<Sync> = {}): Sync => ({ ...syncAt(A), ...over });
 
 const rows: [string, Sync, SyncEvent, string, Partial<Sync>, Effect[]][] = [
@@ -41,11 +43,11 @@ const rows: [string, Sync, SyncEvent, string, Partial<Sync>, Effect[]][] = [
   [
     'a landed save is done',
     at({ save: 'saving' }),
-    { type: 'saved', sent: 'A2', revision: 'a2' },
+    { type: 'saved', sent: 'A2', revision: 'a2', seq: 4 },
     'A2',
     {
       save: 'idle',
-      disk: { source: 'A2', revision: 'a2' },
+      disk: { source: 'A2', revision: 'a2', seq: 4 },
     },
     [{ do: 'done' }],
   ],
@@ -56,22 +58,32 @@ const rows: [string, Sync, SyncEvent, string, Partial<Sync>, Effect[]][] = [
       type: 'saved',
       sent: 'A2',
       revision: 'a2',
+      seq: 4,
     },
     'A3',
-    { save: 'saving', again: false, disk: { source: 'A2', revision: 'a2' } },
+    { save: 'saving', again: false, disk: { source: 'A2', revision: 'a2', seq: 4 } },
     [{ do: 'put', source: 'A3', base: 'a2' }],
   ],
   [
     'a report heard during a save applies after it lands',
-    at({ save: 'saving', waiting: B }),
+    at({ save: 'saving', waiting: C }),
     {
       type: 'saved',
       sent: 'A2',
       revision: 'a2',
+      seq: 4,
     },
     'A2',
-    { save: 'idle', disk: B, waiting: null },
-    [{ do: 'done' }, { do: 'take', disk: B, announce: true }],
+    { save: 'idle', disk: C, waiting: null },
+    [{ do: 'done' }, { do: 'take', disk: C, announce: true }],
+  ],
+  [
+    "a report older than the save's answer is dropped (#1022)",
+    at({ save: 'saving', waiting: B }),
+    { type: 'saved', sent: 'A2', revision: 'a2', seq: 4 },
+    'A2',
+    { save: 'idle', disk: { source: 'A2', revision: 'a2', seq: 4 }, waiting: null },
+    [{ do: 'done' }],
   ],
   [
     'a 409 holds the local text against the file it read',
@@ -85,15 +97,23 @@ const rows: [string, Sync, SyncEvent, string, Partial<Sync>, Effect[]][] = [
     [{ do: 'hold', disk: B }],
   ],
   [
-    'a 409 that disagrees with a report heard meanwhile reads again',
+    'a 409 older than a report heard meanwhile holds against the report',
     at({ save: 'saving', waiting: C }),
     {
       type: 'refused',
       disk: B,
     },
     'A2',
-    { held: 'A2', disk: B, waiting: null },
-    [{ do: 'hold', disk: B }, { do: 'doubt' }],
+    { held: 'A2', disk: C, waiting: null },
+    [{ do: 'hold', disk: C }],
+  ],
+  [
+    'a 409 newer than a report heard meanwhile holds against the 409',
+    at({ save: 'saving', waiting: B }),
+    { type: 'refused', disk: C },
+    'A2',
+    { held: 'A2', disk: C, waiting: null },
+    [{ do: 'hold', disk: C }],
   ],
   [
     'a failed save is pending',
@@ -124,11 +144,27 @@ const rows: [string, Sync, SyncEvent, string, Partial<Sync>, Effect[]][] = [
     [{ do: 'take', disk: B, announce: true }],
   ],
   [
-    'a report of the revision the save started from is not kept for later',
-    at({ save: 'saving' }),
-    { type: 'report', disk: A },
+    'a file changed back to the revision the save started from is kept for later (#1022)',
+    at({ save: 'saving', waiting: B }),
+    { type: 'report', disk: { ...A, seq: 6 } },
     'A2',
-    { waiting: null },
+    { waiting: { ...A, seq: 6 } },
+    [],
+  ],
+  [
+    'a report older than one kept during the save is dropped',
+    at({ save: 'saving', waiting: C }),
+    { type: 'report', disk: B },
+    'A2',
+    { waiting: C },
+    [],
+  ],
+  [
+    'a report older than the version shown is dropped (#1037)',
+    at(),
+    { type: 'report', disk: Old },
+    'A',
+    { disk: A },
     [],
   ],
   [
@@ -139,7 +175,14 @@ const rows: [string, Sync, SyncEvent, string, Partial<Sync>, Effect[]][] = [
     { save: 'saving', disk: B },
     [{ do: 'take', disk: B, announce: false }],
   ],
-  ['a report of the same revision does nothing', at(), { type: 'report', disk: A }, 'A', {}, []],
+  [
+    'a later report of the same revision shows nothing',
+    at(),
+    { type: 'report', disk: { ...A, seq: 7 } },
+    'A',
+    { disk: { ...A, seq: 7 } },
+    [],
+  ],
   [
     'a change on disk over a failed save holds the edit',
     at({ save: 'failed' }),
@@ -190,7 +233,7 @@ const rows: [string, Sync, SyncEvent, string, Partial<Sync>, Effect[]][] = [
     at(),
     { type: 'kept' },
     'A2',
-    { disk: { source: 'A2', revision: 'a1' } },
+    { disk: { source: 'A2', revision: 'a1', seq: 2 } },
     [],
   ],
   [

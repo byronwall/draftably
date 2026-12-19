@@ -43,13 +43,16 @@ type Disk = Record<string, { source: string; revision: string }>;
 /** A GET the test answers by hand, with the file as it was when the GET was sent. */
 interface Held {
   url: string;
+  /** The request reaches the server now: the answer holds the file as it is now. */
+  arrive: () => void;
   answer: () => void;
   fail: () => void;
 }
 
 /**
  * A fake file server. A GET of a session is answered at once, or held for the test to answer
- * when `hold` says so. PUT answers from `onPut`.
+ * when `hold` says so. PUT answers from `onPut`. Every report carries a `seq` taken when the file is read,
+ * as the real server's does.
  */
 function server({
   hold = () => false,
@@ -58,6 +61,7 @@ function server({
   hold?: (url: string) => boolean;
   onPut?: (url: string, body: { source: string; base: string }) => Promise<Response>;
 } = {}) {
+  let clock = 0;
   const disk: Disk = {
     'a.draft': { source: src('A on disk'), revision: 'a1' },
     'b.draft': { source: src('B on disk'), revision: 'b1' },
@@ -82,17 +86,26 @@ function server({
     const file = decodeURIComponent(url.split('file=')[1]?.split('&')[0] ?? '');
     if (init?.method === 'PUT') {
       const body = JSON.parse(String(init.body));
-      if (onPut) return onPut(url, body);
+      if (onPut) {
+        const res = await onPut(url, body);
+        return Response.json({ ...(await res.json()), seq: ++clock }, { status: res.status });
+      }
       // The save lands: the file now holds it, under a new revision.
       disk[file] = { source: body.source, revision: `saved${++saves}` };
-      return Response.json({ revision: disk[file].revision });
+      return Response.json({ revision: disk[file].revision, seq: ++clock });
     }
     if (!url.includes('/api/session')) return new Response('', { status: 404 });
     // The server reads the file when the request arrives, not when the answer does.
-    const answer = Response.json({ name: file, path: `/${file}`, ...disk[file] });
+    const read = () => Response.json({ name: file, path: `/${file}`, ...disk[file], seq: ++clock });
+    let answer = read();
     if (!hold(url)) return answer;
     return new Promise<Response>((resolve, reject) =>
-      held.push({ url, answer: () => resolve(answer), fail: () => reject(Error('offline')) }),
+      held.push({
+        url,
+        arrive: () => void (answer = read()),
+        answer: () => resolve(answer),
+        fail: () => reject(Error('offline')),
+      }),
     );
   });
   const stream = () => streams.at(-1)!;
@@ -104,7 +117,9 @@ function server({
     reopen: () => stream().dispatchEvent(new Event('open')),
     push: (source: string, revision: string) =>
       stream().dispatchEvent(
-        new MessageEvent('source', { data: JSON.stringify({ source, revision }) }),
+        new MessageEvent('source', {
+          data: JSON.stringify({ source, revision, seq: ++clock }),
+        }),
       ),
   };
 }
@@ -112,9 +127,9 @@ function server({
 // --- #765: the reconnect catch-up ----------------------------------------------------------------
 
 /** `a.draft` open and drawn, with each later session GET held for the test to answer. */
-async function openA() {
+async function openA(options: Parameters<typeof server>[0] = {}) {
   let holding = false;
-  const fs = server({ hold: () => holding });
+  const fs = server({ ...options, hold: () => holding });
   const s = await session();
   await s.openFileSession('a.draft');
   await settle(s);
@@ -192,12 +207,6 @@ it('does not show a catch-up that is older than a change the stream already sent
   expect(s.currentSource()).toBe(src('A changed'));
   // This open's GET did answer: the stream is up.
   expect(s.fileOffline()).toBe(false);
-  // The outdated read is sent again, so a change from before the reopen is still caught.
-  expect(fs.held).toHaveLength(2);
-  fs.held[1].answer();
-  await tick();
-  await settle(s);
-  expect(s.currentSource()).toBe(src('A changed'));
 });
 
 it('keeps a save that landed while the catch-up was on its way', async () => {
@@ -213,10 +222,34 @@ it('keeps a save that landed while the catch-up was on its way', async () => {
   await settle(s);
   // The older read must not put the file from before the save back on screen.
   expect(s.currentSource()).toBe(src('My edit'));
-  fs.held[1].answer();
+  expect(s.fileStatus()).toBe('saved');
+});
+
+it('#1037: a catch-up read that answers after Undo saved does not bring the undone edit back', async () => {
+  // Saves get a revision from their text, so the undone text has its first revision again.
+  const revisions: Record<string, string> = { [src('A on disk')]: 'a1', [src('My edit')]: 'a2' };
+  const { fs, s } = await openA({
+    onPut: async (_url, body) => {
+      const revision = revisions[body.source];
+      fs.disk['a.draft'] = { source: body.source, revision };
+      return Response.json({ revision });
+    },
+  });
+  fs.drop();
+  fs.reopen(); // the read is sent while the file holds the text it opened with
+  await tick();
+  await s.typeSource(src('My edit'), 1);
+  await s.settleSave();
+  await settle(s);
+  fs.held[0].arrive(); // the read reaches the server late, and reads "My edit"
+  s.undo();
+  await s.settleSave();
+  await settle(s);
+  expect(fs.disk['a.draft'].source).toBe(src('A on disk'));
+  fs.held[0].answer(); // its answer arrives after Undo saved
   await tick();
   await settle(s);
-  expect(s.currentSource()).toBe(src('My edit'));
+  expect(s.currentSource()).toBe(src('A on disk'));
   expect(s.fileStatus()).toBe('saved');
 });
 

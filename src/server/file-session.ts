@@ -27,6 +27,8 @@ export interface SessionInfo {
   files: CodeFiles;
   /** A deck's `image src=` files, base64, read as the CLI reads them. */
   images: WireImages;
+  /** `seq` when this was read: see below. */
+  seq: number;
 }
 
 /** The nearest folder at or above `dir` that holds `.git`, or `dir` when there is none. */
@@ -63,6 +65,13 @@ export function createFileSession(file: string, served?: string): FileSession {
     files: CodeFiles = {},
     images: WireImages = {},
     filesKey = '';
+  /**
+   * Rises with each change of the source or the `src=` files, and goes with every report of them:
+   * events, reads, a save's answer and a 409. Replies reach the editor in any order and revision
+   * ids carry none, so the editor applies a report only when its `seq` is newer than the last.
+   * It starts at the clock, so a restarted server keeps counting above the one before.
+   */
+  let seq = Date.now();
   /** Each open event stream, with the editor's `client` id from its URL. */
   const clients = new Map<ServerResponse, string | null>();
   /** Send an event to every stream but the one of the editor `skip`. */
@@ -74,7 +83,7 @@ export function createFileSession(file: string, served?: string): FileSession {
 
   const broadcast = (skip: string | null = null) => {
     readFiles();
-    send('source', { source, revision, files, images }, skip);
+    send('source', { source, revision, files, images, seq }, skip);
   };
 
   // The folders of the code and image files `src=` names are watched too, so editing one redraws
@@ -111,10 +120,11 @@ export function createFileSession(file: string, served?: string): FileSession {
     const key = JSON.stringify([files, images]),
       changed = key !== filesKey;
     filesKey = key;
+    if (changed) seq++;
     return changed;
   }
   const checkFiles = () => {
-    if (readFiles()) send('files', { files, images, revision });
+    if (readFiles()) send('files', { files, images, revision, seq });
   };
   readFiles();
 
@@ -131,6 +141,7 @@ export function createFileSession(file: string, served?: string): FileSession {
     if (nextRevision === revision) return;
     source = next;
     revision = nextRevision;
+    seq++;
     broadcast();
   };
   const watcher = fs.watch(dir, (_event, changed) => {
@@ -165,7 +176,7 @@ export function createFileSession(file: string, served?: string): FileSession {
       return json(res, 400, { error: 'Expected { source, base }.' });
     check(); // Catch an external change the watcher has not reported yet.
     if (request.base !== revision)
-      return json(res, 409, { error: 'The file changed on disk.', source, revision });
+      return json(res, 409, { error: 'The file changed on disk.', source, revision, seq });
     try {
       checkFile(request.source);
     } catch (error) {
@@ -178,15 +189,17 @@ export function createFileSession(file: string, served?: string): FileSession {
       fs.writeFileSync(temporary, request.source);
       source = request.source;
       revision = revisionOf(source);
+      seq++;
       fs.renameSync(temporary, file);
     } catch (error) {
       fs.rmSync(temporary, { force: true });
       source = fs.readFileSync(file, 'utf8');
       revision = revisionOf(source);
+      seq++;
       return json(res, 500, { error: `Could not write ${name}: ${(error as Error).message}` });
     }
     broadcast(client);
-    json(res, 200, { revision, files, images });
+    json(res, 200, { revision, files, images, seq });
   };
 
   return {
@@ -205,6 +218,7 @@ export function createFileSession(file: string, served?: string): FileSession {
           root,
           files,
           images,
+          seq,
         } satisfies SessionInfo);
       } else if (url === '/api/source' && req.method === 'PUT') {
         let body = '';
