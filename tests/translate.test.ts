@@ -349,6 +349,10 @@ pin b ${axis}=${at}
     expect(saved[axis]).toBeGreaterThan(b[axis] + b[size]);
     expect(saved[axis]).toBe(drop.slot[axis]);
     expect(c[axis]).toBeGreaterThan(saved[axis] + saved[size]);
+    const back = edit(text, 'Move objects', ['a'], d => {
+      d.layout.nodes.a[axis] = 0;
+    });
+    expect(back.scene.byId.get('a')![axis]).toBe(before.byId.get('a')![axis]);
   });
 
   it('orders a group wider than its siblings dragged past one in a column', () => {

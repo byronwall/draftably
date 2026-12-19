@@ -1097,6 +1097,9 @@ export function planLineDrop(
     slots = [...line.slice(0, index), { ...block, id: null }, ...line.slice(index)],
     pinned = (k: (typeof slots)[number]) => k.id !== null && pins.has(k.id);
   let cursor = Math.min(...siblings.map(k => k[along]));
+  // Moving the leading box past a pin can leave the start of the line empty.
+  // Use that room on the return drag before squeezing a gap down to MIN_GAP.
+  if (origin) cursor = Math.min(cursor, origin[along]);
   const starts = slots.map(k => {
     if (pinned(k)) cursor = k[along];
     const start = cursor;
