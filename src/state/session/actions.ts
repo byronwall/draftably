@@ -792,16 +792,30 @@ export function createActions(
    * The legend row to add for the selection: its color when one colored shape is selected, else
    * a line style, a dashed one first when a dashed connection is selected. A string says why not.
    */
-  function legendRowFor(): { family: string; shade?: Shade } | { line: LegendLine } | string {
+  function legendRowFor():
+    | { family: string; shade?: Shade }
+    | { line: LegendLine; color?: string; shade?: Shade }
+    | string {
     const legend = s.doc.appearance.legend ?? [],
       [id] = s.selectedIds(),
-      color = s.selectedIds().length === 1 ? s.doc.styles[id]?.color : undefined;
+      one = s.selectedIds().length === 1,
+      edge = one ? findEdge(s.doc, id) : undefined,
+      color = one ? s.doc.styles[id]?.color : undefined;
+    const named = (f: string) => legend.some(e => (e.family ?? e.color) === f);
     if (color && color !== 'auto') {
-      return legend.some(e => e.family === color)
-        ? `The legend already has a row for ${color}.`
-        : swatchFor(color, [id]);
+      return named(color) ? `The legend already has a row for ${color}.` : swatchFor(color, [id]);
     }
-    const dashed = s.doc.graph.edges.some(e => e.id === id && e.dashed),
+    // A colored line keeps its color on the line: its row is a line in that color.
+    if (edge?.color) {
+      return named(edge.color)
+        ? `The legend already has a row for ${edge.color}.`
+        : {
+            line: edge.dashed ? 'dashed' : 'solid',
+            color: edge.color,
+            ...(edge.shade ? { shade: edge.shade } : {}),
+          };
+    }
+    const dashed = !!edge?.dashed,
       free = (dashed ? ['dashed', 'solid'] : ['solid', 'dashed']).filter(
         line => !legend.some(e => e.line === line),
       );

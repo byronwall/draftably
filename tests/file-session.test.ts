@@ -314,6 +314,33 @@ it('adds a legend row at the shade the nodes in the note draw (#982)', async () 
   expect(s.fileDiagnostics().filter(d => d.level !== 'info')).toEqual([]);
 });
 
+it("adds a line row in a selected colored line's color (#1075)", async () => {
+  const s = await session();
+  const settled = async () => {
+    for (let i = 0; i < 100 && s.fileCompiling(); i++)
+      await new Promise(resolve => setTimeout(resolve, 0));
+    return s.currentSource();
+  };
+  const head = 'diagram "Legend line" version=1\nnode a "A"\nnode b "B"\n';
+  for (const [edge, row] of [
+    ['edge e1 a -> b color=teal', 'legend line solid "Meaning" color=teal'],
+    [
+      'edge e1 a -> b kind=async color=teal shade=700',
+      'legend line dashed "Meaning" color=teal shade=700',
+    ],
+  ]) {
+    await s.openExampleSession(`legend-line-${row.length}`, 'Legend line', head + edge + '\n');
+    await settled();
+    s.setSelection(['e1']);
+    expect(s.legendRowBlocked()).toBeNull();
+    s.addLegendRow();
+    expect(await settled()).toContain(row);
+    // The legend names teal now: a second row for the same line is refused.
+    s.setSelection(['e1']);
+    expect(s.legendRowBlocked()).toBe('The legend already has a row for teal.');
+  }
+});
+
 it('pastes a file-defined color into a file that does not define it, in one undo step (#981)', async () => {
   const s = await session();
   const settled = async () => {
