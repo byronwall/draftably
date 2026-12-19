@@ -164,16 +164,35 @@ describe('routes from live diagram reports', () => {
     }
   });
 
-  it('keeps a hub its size when another item stands between it and the group it feeds', async () => {
-    // client feeds out's three members, but server sits between them in the row: a tall client
-    // would only spread its lines across server's.
-    const fan = [0, 1, 2].map(i => `node o${i} "o${i}" in=out\nedge c${i} client -> o${i}`);
-    const scene = await compile(
-      ['node client "Client"', 'node server "Server"', 'group out "Out"', ...fan]
-        .concat(['layout root row', 'layout out column'])
-        .join('\n'),
-    );
-    const box = (id: string) => scene.objects.find(o => o.id === id)!;
-    expect(box('client').h).toBe(box('server').h);
+  it('stretches a hub past an item only when its straight lines clear that item (#1044)', async () => {
+    // client feeds out's five members past tag. A short tag with no lines clears every straight
+    // line; a tag with its own line (the HTTP/2 control) or a tall one does not. A pinned client
+    // stretches too, as nothing pinned stands in its way.
+    const fan = [0, 1, 2, 3, 4].map(
+        i => `node o${i} "Member ${i}" in=out\nedge c${i} client -> o${i}`,
+      ),
+      tall = 'node tag "A note that runs\\nover three\\nlines"',
+      draw = (...extra: string[]) =>
+        drawn(
+          [
+            'node client "Client"',
+            'group out "Out"',
+            ...fan,
+            'layout out column',
+            'layout root row',
+          ]
+            .concat(extra)
+            .join('\n'),
+        ),
+      bends = (routes: Awaited<ReturnType<typeof drawn>>) =>
+        [0, 1, 2, 3, 4].map(i => routes.get(`c${i}`)!.points.length - 2);
+    const between = ['order root client tag out'];
+    expect(bends(await draw('node tag "Tag"', ...between))).toEqual([0, 0, 0, 0, 0]);
+    expect(bends(await draw('pin client x=0 y=0'))).toEqual([0, 0, 0, 0, 0]);
+    for (const control of [
+      ['node tag "Tag"', 'node db "DB"', 'edge s tag -> db', ...between],
+      [tall, ...between],
+    ])
+      expect(bends(await draw(...control)), control[0]).not.toEqual([0, 0, 0, 0, 0]);
   });
 });

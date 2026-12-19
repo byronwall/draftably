@@ -4171,9 +4171,11 @@ function layoutPass(
    * A box in a row with lines to `HUB_LINES` or more members of a sibling group that stacks
    * them across the row grows across to the group's size: the row lines both up by their start,
    * so each line can run straight out of the box's side to its member (#850). A column does the
-   * same with a group that lays its members out in a row. Only a group next to the box counts:
-   * lines to a group past another item cross that item's lines anyway, and a taller box only
-   * spreads them. A box with a `size` line or a pin keeps its size.
+   * same with a group that lays its members out in a row. A group past other items counts only
+   * when each straight line clears them: they have no lines of their own, and every item starts
+   * where the row starts, so a line clears one that ends, across, short of it. Otherwise the
+   * hub's lines would cross theirs or run through them, and a taller box only spreads them (#1044). A box with a `size` line keeps its size, and a pinned
+   * box grows only when it stays clear of every other pinned box.
    */
   function stretchHubs(
     scope: string,
@@ -4185,21 +4187,62 @@ function layoutPass(
     const across = row ? 'h' : 'w';
     for (const [i, n] of list.entries()) {
       if (n.type !== 'node' || !(n.shape === 'box' || n.shape === 'pill')) continue;
-      if (m.hints.some(h => (h.type === 'size' || h.type === 'pin') && h.id === n.id)) continue;
+      if (m.hints.some(h => h.type === 'size' && h.id === n.id)) continue;
       let size = n[across];
-      for (const g of [list[i - 1], list[i + 1]]) {
-        if (g?.type !== 'group' || readsAlong(g.id) !== (row ? 'down' : 'right')) continue;
-        const members = new Set(
-          m.edges.flatMap(e =>
-            e.source === n.id
-              ? [immediate(e.target, g.id)]
-              : e.target === n.id
-                ? [immediate(e.source, g.id)]
+      for (const step of [-1, 1]) {
+        // How far across the items passed so far reach: a line must run past all of them.
+        let reach = -Infinity;
+        for (let j = i + step; j >= 0 && j < list.length; j += step) {
+          const g = list[j],
+            members = new Set(
+              g.type === 'group' && readsAlong(g.id) === (row ? 'down' : 'right')
+                ? m.edges.flatMap(e =>
+                    e.source === n.id
+                      ? [immediate(e.target, g.id)]
+                      : e.target === n.id
+                        ? [immediate(e.source, g.id)]
+                        : [],
+                  )
                 : [],
-          ),
-        );
-        members.delete(undefined);
-        if (members.size >= HUB_LINES) size = Math.max(size, g[across]);
+            );
+          members.delete(undefined);
+          if (members.size < HUB_LINES) {
+            // An item with lines of its own: the hub's lines would cross them.
+            if (
+              m.edges.some(
+                e => immediate(e.source, scope) === g.id || immediate(e.target, scope) === g.id,
+              )
+            )
+              break;
+            reach = Math.max(reach, g[across]);
+            continue;
+          }
+          const start = row ? groupHeaderFor(look, titleLines.get(g.id)) : GROUP_INSET,
+            line = (id: string) => {
+              const p = local.get(id)!,
+                k = items.get(id)!;
+              return start + (row ? p.y + k.h / 2 : p.x + k.w / 2);
+            };
+          if ([...members].every(id => line(id!) >= reach + GAP_STANDOFF))
+            size = Math.max(size, g[across]);
+          break;
+        }
+      }
+      const pin = m.hints.find(h => h.type === 'pin' && h.id === n.id);
+      if (pin?.type === 'pin') {
+        const grown = { x: pin.x, y: pin.y, w: n.w, h: n.h, [across]: size };
+        const blocked = list.some(o => {
+          const q = o.id !== n.id && m.hints.find(h => h.type === 'pin' && h.id === o.id);
+          return (
+            q &&
+            q.type === 'pin' &&
+            grown.x < q.x + o.w &&
+            q.x < grown.x + grown.w &&
+            grown.y < q.y + o.h &&
+            q.y < grown.y + grown.h
+          );
+        });
+        if (blocked) continue;
       }
       if (size === n[across]) continue;
       n[across] = size;
