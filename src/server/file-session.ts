@@ -29,6 +29,8 @@ export interface SessionInfo {
   images: WireImages;
   /** `seq` when this was read: see below. */
   seq: number;
+  /** This server run: a `seq` orders only the reports of one run. */
+  boot: string;
 }
 
 /** The nearest folder at or above `dir` that holds `.git`, or `dir` when there is none. */
@@ -72,6 +74,8 @@ export function createFileSession(file: string, served?: string): FileSession {
    * It starts at the clock, so a restarted server keeps counting above the one before.
    */
   let seq = Date.now();
+  /** Names this run, since a clock set back can start its `seq` below the last run's. */
+  const boot = Math.random().toString(36).slice(2);
   /** Each open event stream, with the editor's `client` id from its URL. */
   const clients = new Map<ServerResponse, string | null>();
   /** Send an event to every stream but the one of the editor `skip`. */
@@ -83,7 +87,7 @@ export function createFileSession(file: string, served?: string): FileSession {
 
   const broadcast = (skip: string | null = null) => {
     readFiles();
-    send('source', { source, revision, files, images, seq }, skip);
+    send('source', { source, revision, files, images, seq, boot }, skip);
   };
 
   // The folders of the code and image files `src=` names are watched too, so editing one redraws
@@ -124,7 +128,7 @@ export function createFileSession(file: string, served?: string): FileSession {
     return changed;
   }
   const checkFiles = () => {
-    if (readFiles()) send('files', { files, images, revision, seq });
+    if (readFiles()) send('files', { files, images, revision, seq, boot });
   };
   readFiles();
 
@@ -176,7 +180,7 @@ export function createFileSession(file: string, served?: string): FileSession {
       return json(res, 400, { error: 'Expected { source, base }.' });
     check(); // Catch an external change the watcher has not reported yet.
     if (request.base !== revision)
-      return json(res, 409, { error: 'The file changed on disk.', source, revision, seq });
+      return json(res, 409, { error: 'The file changed on disk.', source, revision, seq, boot });
     try {
       checkFile(request.source);
     } catch (error) {
@@ -199,7 +203,7 @@ export function createFileSession(file: string, served?: string): FileSession {
       return json(res, 500, { error: `Could not write ${name}: ${(error as Error).message}` });
     }
     broadcast(client);
-    json(res, 200, { revision, files, images, seq });
+    json(res, 200, { revision, files, images, seq, boot });
   };
 
   return {
@@ -219,6 +223,7 @@ export function createFileSession(file: string, served?: string): FileSession {
           files,
           images,
           seq,
+          boot,
         } satisfies SessionInfo);
       } else if (url === '/api/source' && req.method === 'PUT') {
         let body = '';
