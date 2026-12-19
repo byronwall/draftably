@@ -5,7 +5,8 @@
  *
  * - `readBody` reads a POST body with a byte limit, also when there is no Content-Length.
  * - `readRequest` turns the fields a caller sent into one canonical `DrawRequest`.
- * - `cacheKey` is derived from a `DrawRequest` only.
+ * - `cacheKey` is derived from a `DrawRequest` only; `samePage` names the other requests that
+ *   draw the same image, so it is stored for each of them.
  */
 import { runtimeVersion } from '@draftably/runtime';
 import { MAX_SOURCE_BYTES, SourceError } from '../../../src/lib/render-url';
@@ -167,4 +168,16 @@ export async function cacheKey(origin: string, build: string, r: DrawRequest) {
   const day = freshness(r.source, r.opts.type)?.day;
   if (day) url.searchParams.set('day', day);
   return new Request(url.toString());
+}
+
+/**
+ * Every request that draws the image `r` drew, once the draw says which page that was: `r`, the
+ * page by its own name, and with the first page no page at all (#1041). Matching them before the
+ * lookup would need a deck parse; storing the image under each key costs nothing, so the page
+ * is drawn and charged once however a caller names it.
+ */
+export function samePage(r: DrawRequest, page: string | null, first: string | null) {
+  if (page === null) return [r];
+  const named = (p: string | null) => ({ ...r, opts: { ...r.opts, page: p } });
+  return [r, named(page), ...(page === first ? [named(null)] : [])];
 }

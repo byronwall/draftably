@@ -42,6 +42,7 @@ interface Input {
   type?: 'draftably' | 'mermaid';
   scheme?: 'light' | 'dark';
   scale?: number;
+  page?: string;
 }
 /** What a transport answered: `sha:<hash>` of the image, or the error code. */
 interface Outcome {
@@ -59,6 +60,7 @@ function query(i: Input) {
   if (i.type) q.set('type', i.type);
   if (i.scheme) q.set('scheme', i.scheme);
   if (i.scale) q.set('scale', String(i.scale));
+  if (i.page) q.set('page', i.page);
   return q.size ? `?${q}` : '';
 }
 
@@ -302,6 +304,31 @@ for (const format of ['svg', 'png'] as const)
     prices.push(`${name} ${format} ${cost}`);
   }
 console.log(`Same price: ${prices.join(', ')}; hits and bad sources free on every transport.`);
+
+// One page by two names is one image (#1041): no page and page=<first page> are drawn and charged
+// once, whichever comes first. Another page is its own image.
+const deck = (tag: string) =>
+  `slide a "First"\ntext <<MD\n- One\nMD\nslide b "Second"\ntext <<MD\n- Two\nMD\n# ${tag}\n`;
+for (const [name, run] of Object.entries(paid))
+  for (const [first, then] of [
+    [undefined, 'a'],
+    ['a', undefined],
+  ]) {
+    const code = deck(`${name} ${first ?? 'none'}`);
+    let before = await left();
+    const drawn = await run({ code, format: 'svg', page: first });
+    assert.equal(before - (await left()), 1, `${name}: page=${first} miss`);
+    await new Promise(r => setTimeout(r, 300));
+    before = await left();
+    assert.equal((await run({ code, format: 'svg', page: then })).result, drawn.result);
+    assert.equal(await left(), before, `${name}: page=${then} charged after page=${first}`);
+    before = await left();
+    assert.notEqual((await run({ code, format: 'svg', page: 'b' })).result, drawn.result);
+    assert.equal(before - (await left()), 1, `${name}: page=b not charged`);
+  }
+console.log(
+  'A deck page drawn with no page or page=<first> is charged once on every paid transport.',
+);
 
 // Diagram reports. The proof env turns them on, caps an address at 3 a day and names one admin.
 const ADMIN = 'dft_cccccccccccc.proof-secret-admin-0123456789';

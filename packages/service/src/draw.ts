@@ -136,7 +136,8 @@ export function drawWithGeometry(source: string, opts: DrawOptions, notes?: Runt
         }),
     );
     s.setAttribute('svg_bytes', byteSize(result.value.svg));
-    return { svg: result.value.svg, geometry: result.value.geometry };
+    const { svg, geometry, page, pages } = result.value;
+    return { svg, geometry, page, first: pages[0] ?? null };
   });
 }
 
@@ -215,13 +216,17 @@ export async function draw(
   notes?: RuntimeNote[],
 ) {
   const { draft } = await toDraft(source, opts.type);
-  const svg = await drawSvg(draft, opts, notes);
-  if (format === 'svg') return svg;
-  if (!isDeck(draft)) return png(svg, opts.scale, formatSource(draft));
-  // A page keeps its source in the PNG's metadata only, as the CLI writes a slide. A large
-  // poster is past the limit even at its own size, so scale 1 is reduced to fit.
-  const scale = opts.scale === 1 ? Math.min(1, fitScale(svg)) : opts.scale;
-  return png(svg, scale, formatSource(draft), false);
+  // `page` is the page drawn and `first` the file's first, or null for a diagram.
+  const { svg, page, first } = await drawWithGeometry(draft, opts, notes);
+  const body = await (async () => {
+    if (format === 'svg') return svg;
+    if (!isDeck(draft)) return png(svg, opts.scale, formatSource(draft));
+    // A page keeps its source in the PNG's metadata only, as the CLI writes a slide. A large
+    // poster is past the limit even at its own size, so scale 1 is reduced to fit.
+    const scale = opts.scale === 1 ? Math.min(1, fitScale(svg)) : opts.scale;
+    return png(svg, scale, formatSource(draft), false);
+  })();
+  return { body, page, first };
 }
 
 /**

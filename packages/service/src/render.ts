@@ -15,7 +15,7 @@ import { defaultScale, draw, type RuntimeNote } from './draw';
 import { ApiError } from './errors';
 import { freshness, sourceType } from './mermaid';
 import { bump, byteSize, note, span } from './obs';
-import { cacheKey, type DrawRequest } from './request';
+import { cacheKey, samePage, type DrawRequest } from './request';
 
 export { MAX_SEGMENT };
 
@@ -113,7 +113,7 @@ async function renderNow<P>(
     if (b.grant + b.bought < cost) throw outOfCredits();
   }
   const notes: RuntimeNote[] = [];
-  const body = await draw(source, format, opts, notes);
+  const { body, page, first } = await draw(source, format, opts, notes);
   const routing = notes.find(n => n.code === 'DRAFT_ROUTE_UNFINISHED')?.nativeCode;
   note({ out_bytes: byteSize(body), ...(routing ? { routing } : {}) });
   const cacheControl = freshness(source, opts.type)?.cacheControl ?? IMMUTABLE;
@@ -137,16 +137,27 @@ async function renderNow<P>(
     bump('credits_spent', cost);
     note({ credits_left: left.grant + left.bought });
   }
+  // The image answers for every way to name its page, so each is a hit next time.
+  const build = env.CF_VERSION_METADATA.id,
+    keys = new Map([[key.url, key]]);
+  for (const alias of samePage(r, page, first).slice(1)) {
+    const k = await cacheKey(origin, build, alias);
+    keys.set(k.url, k);
+  }
   ctx.waitUntil(
-    span('cache.put', { format, out_bytes: byteSize(body) }, () =>
-      cache().put(
-        key,
-        new Response(body, {
-          headers: {
-            'Cache-Control': cacheControl,
-            ...(routing ? { [ROUTING_HEADER]: routing } : {}),
-          },
-        }),
+    span('cache.put', { format, out_bytes: byteSize(body), keys: keys.size }, () =>
+      Promise.all(
+        [...keys.values()].map(k =>
+          cache().put(
+            k,
+            new Response(body, {
+              headers: {
+                'Cache-Control': cacheControl,
+                ...(routing ? { [ROUTING_HEADER]: routing } : {}),
+              },
+            }),
+          ),
+        ),
       ),
     ),
   );
