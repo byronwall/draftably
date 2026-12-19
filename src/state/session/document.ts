@@ -6,6 +6,7 @@ import { batch, createSignal } from 'solid-js';
 import { createStore, produce, reconcile, unwrap } from 'solid-js/store';
 import { STORAGE_KEY } from '../../lib/saved-diagram';
 import { emptyDiagram, normalize } from '../../model/document';
+import { parseOwn } from '../../model/geometry';
 import { findEntity, holdTimelines } from '../../model/graph';
 import { DEFAULT_SAMPLE, loadSample } from '../../model/samples';
 import type { Camera, Diagram } from '../../model/types';
@@ -85,7 +86,7 @@ export function createDocument(s: CanvasTextPart, options: SessionOptions) {
   const revision = state.revision;
 
   /** A plain (non-reactive) copy of the current document. */
-  const snapshotDoc = (): Diagram => JSON.parse(snapshot());
+  const snapshotDoc = (): Diagram => parseOwn(snapshot());
   const snapshot = () => JSON.stringify(unwrap(state.doc));
 
   // --- Selection -------------------------------------------------------------------------------
@@ -167,7 +168,7 @@ export function createDocument(s: CanvasTextPart, options: SessionOptions) {
     if (before === snapshot()) return false;
     // Timelines hold their members wherever their dates put them; see `holdTimelines`.
     if (state.doc.layout.timelines?.length) {
-      const was = JSON.parse(before) as Diagram;
+      const was = parseOwn(before) as Diagram;
       let refused: string | undefined;
       state.setDoc(produce(d => void (refused = holdTimelines(was, d))));
       if (refused) {

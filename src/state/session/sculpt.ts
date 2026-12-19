@@ -15,7 +15,7 @@ import {
   type Timeline,
 } from '../../engines/sculpt-engine';
 import { documentIdentity, normalize, routingFingerprint } from '../../model/document';
-import { clamp, clone } from '../../model/geometry';
+import { clamp, clone, parseOwn } from '../../model/geometry';
 import type { Diagram, NodeGeometry, Point } from '../../model/types';
 import { CancelledError, startEngineTask, type RunningTask } from '../../lib/engine-tasks';
 import { downloadText, fileName } from '../../lib/svg-export';
@@ -273,7 +273,7 @@ export function createSculpt(s: DocumentPart & LayoutPart & ActionsPart & Editor
       s.setConnectFrom(null);
     });
     if (state.timeline()) closeTimeline();
-    const baseline = JSON.parse(s.snapshot()) as Diagram,
+    const baseline = parseOwn(s.snapshot()) as Diagram,
       thisJob = ++job;
     s.setRoutePrior(
       s.routing().routes.map(r => ({ id: r.id, fromSide: r.fromSide, toSide: r.toSide })),
@@ -389,7 +389,7 @@ export function createSculpt(s: DocumentPart & LayoutPart & ActionsPart & Editor
       frame = data.frames[step];
     saveArchive(data);
     closeTimeline();
-    const prior = (JSON.parse(before) as Diagram).layout.nodes;
+    const prior = (parseOwn(before) as Diagram).layout.nodes;
     s.setDoc('layout', 'nodes', clone(frame.nodes));
     // A geometric checkpoint never imports changes to graph meaning or pin flags.
     s.setDoc('settings', s => ({ ...s, ...data.settings }));
@@ -665,7 +665,7 @@ export function createSculpt(s: DocumentPart & LayoutPart & ActionsPart & Editor
     state.setRestoreKey(e.altKey);
     stroke = {
       before: s.snapshot(),
-      working: JSON.parse(s.snapshot()),
+      working: parseOwn(s.snapshot()),
       signature: documentIdentity(s.doc),
       holdsBefore: [...state.holds()],
       pointerId: e.pointerId,
@@ -753,7 +753,7 @@ export function createSculpt(s: DocumentPart & LayoutPart & ActionsPart & Editor
   function brushDab(point: Point = state.brushPoint() || s.canvasCenter()) {
     if (state.timeline()) throw Error('Keep or cancel the timeline before brushing.');
     const before = s.snapshot(),
-      result = SculptLab.dab(JSON.parse(before), dabOptions(point));
+      result = SculptLab.dab(parseOwn(before), dabOptions(point));
     const oldHolds = [...state.holds()];
     if (result.mode === 'protect') {
       const next = new Set(state.holds());

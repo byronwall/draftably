@@ -55,7 +55,7 @@ import type { CodeFiles } from '../../model/code-src';
 import { fromWire, type ImageFiles, type WireImages } from '../../model/image-file';
 import { emptyDiagram, normalize, routingFingerprint } from '../../model/document';
 import type { Diagram, LayoutSettings, RoutingSettings } from '../../model/types';
-import { clone } from '../../model/geometry';
+import { clone, parseOwn } from '../../model/geometry';
 import { adoptTimelines, pruneTimelines } from '../../model/graph';
 import { type EditKind } from './document';
 import { step, syncAt, type Disk, type Effect, type Sync, type SyncEvent } from './sync';
@@ -1109,7 +1109,7 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
         ? projectScene(checked, viewState())
         : null;
     const editorIds = new Map([...result.ids].map(([id, sourceId]) => [sourceId, id])),
-      was = planned && (JSON.parse(before) as Diagram);
+      was = planned && (parseOwn(before) as Diagram);
     s.setDoc(
       produce(d => {
         // A row's own line that a written edge replaced is gone from the checked source.
