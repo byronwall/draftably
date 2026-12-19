@@ -14,6 +14,7 @@ import {
   roomForLabel,
   routeBends,
 } from '../src/model/routes';
+import { Budget } from '../src/model/budget';
 import { buildStaticScene } from '../src/model/static-scene';
 import type { Point, Rect } from '../src/model/types';
 
@@ -53,6 +54,18 @@ describe('edge label leaders', () => {
       { x: 50, y: 40 },
     ];
     expect(labelLeader(label, onOther, [], [])).toBeUndefined();
+  });
+  it('charges the leader search to the label work limit (#1067)', () => {
+    const fresh = new Budget(100);
+    expect(labelLeader(label, route, [], [], undefined, 6, route, fresh)?.path).toBe(
+      'M 50 0 Q 58 15 50 30',
+    );
+    expect(fresh.spent).toBeGreaterThan(0);
+    // Spent before the search: no leader, and the drawing is marked as cut.
+    const spent = new Budget(0);
+    spent.charge(1);
+    expect(labelLeader(label, route, [], [], undefined, 6, route, spent)).toBeUndefined();
+    expect(spent.cut).toBe(true);
   });
   it('keeps a nearby label clear of extra marks', () => {
     expect(labelLeader({ ...label, y: 17 }, route, [], [])).toBeUndefined();
