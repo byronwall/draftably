@@ -133,7 +133,9 @@ export default function App() {
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
       s.finishInlineEdit(true);
       (document.activeElement as HTMLElement | null)?.blur?.();
-      if (!s.exampleEdited() || s.leaveAgreed()) return;
+      // An edited example, or a file edit that is not on disk (held, failed, or a Source error).
+      if (!(s.exampleEdited() || (s.fileSession()?.file && s.pendingEdit())) || s.leaveAgreed())
+        return;
       e.preventDefault();
       // Older Chrome and Safari show the prompt only when returnValue is set.
       e.returnValue = '';
