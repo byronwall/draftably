@@ -369,8 +369,9 @@ node b "B" in=g
   it('moves a step to another swim lane with its `in=` alone', () => {
     const { text, scene } = edit(lanes, 'Move objects', ['link'], d => {
       const opens = d.layout.nodes.opens;
-      d.graph.nodes.find(n => n.id === 'link')!.parentId = 'customer';
-      d.layout.nodes.link.y = opens.y;
+      const link = d.layout.nodes.link;
+      link.y = opens.y;
+      d.graph.nodes.find(n => n.id === 'link')!.parentId = edits.dropTarget(d, 'link', link)?.id;
     });
     expect(text).toMatch(/^node link "Link to incident" in=customer$/m);
     expect(hints(text)).toEqual([]);
@@ -378,9 +379,16 @@ node b "B" in=g
     expect(scene.byId.get('link')!.parent).toBe('customer');
   });
 
-  it('refuses a drag inside a lane, which a lane cannot hold, and reorders dragged lanes', () => {
+  it('refuses a step drop in its own lane or outside all lanes and reorders dragged lanes', () => {
     expect(() =>
       edit(lanes, 'Move objects', ['link'], d => void (d.layout.nodes.link.x += 60)),
+    ).toThrow(UnsupportedEdit);
+    expect(() =>
+      edit(lanes, 'Move objects', ['link'], d => {
+        const link = d.layout.nodes.link;
+        link.y = -link.h;
+        d.graph.nodes.find(n => n.id === 'link')!.parentId = edits.dropTarget(d, 'link', link)?.id;
+      }),
     ).toThrow(UnsupportedEdit);
     const { text } = edit(lanes, 'Move objects', ['billing_team'], d => {
       const move = d.layout.nodes.customer.y - 20 - d.layout.nodes.billing_team.y;

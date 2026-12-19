@@ -128,7 +128,7 @@ export function dropTarget(
     p = center(rect),
     geometry = geometryOf(doc),
     frame = (gid: string) => frames?.get(gid) || frameRect(doc, geometry, gid);
-  return doc.graph.groups
+  const target = doc.graph.groups
     .filter(
       g =>
         !excluded.has(g.id) &&
@@ -141,6 +141,10 @@ export function dropTarget(
         rb = frameRect(doc, geometry, b.id);
       return ancestors(doc, b.id).length - ancestors(doc, a.id).length || ra.w * ra.h - rb.w * rb.h;
     })[0];
+  // Every step must have a lane. A drop outside all lanes keeps its original parent.
+  if (target || !findNode(doc, id)) return target;
+  const parents = ancestors(doc, id);
+  if (parents.some(p => doc.layout.containers[p]?.lane)) return findGroup(doc, parents[0]);
 }
 
 export type ResizeHandle = 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw';
