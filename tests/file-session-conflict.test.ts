@@ -472,16 +472,17 @@ it("#1072: a save's answer that arrives after a newer picture event keeps the ne
 });
 
 it('#1073: a picture event during a save leaves the report the pictures on screen', async () => {
-  let s: DiagramSession | undefined, reported: unknown = 'unread';
+  const open: { s?: DiagramSession } = {};
+  let reported: unknown = 'unread';
   const fs = server(async () => {
     // A newer file with a picture arrives while the save is in flight: it waits for the answer,
     // so the drawing on screen, laid out with no picture, stays until then.
     fs.send('source', { source: src('B'), revision: 'b2', images: { 'pic.png': 'bmV3' } });
-    expect(s!.reportBlocked()).toBeNull();
-    reported = s!.imageFiles();
+    expect(open.s!.reportBlocked()).toBeNull();
+    reported = open.s!.imageFiles();
     return Response.json({ revision: 'a2' });
   });
-  s = await session();
+  const s = (open.s = await session());
   await s.openFileSession('a.draft');
   await settle(s);
   await s.typeSource(src('My edit'), 1);
