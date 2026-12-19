@@ -950,15 +950,18 @@ function cellEnds(doc: Diagram, vg: VisibleGraph, rects: Map<string, Rect>) {
         g = rects.get(findNode(doc, id)?.parentId ?? ''),
         o = rects.get(other);
       if (set || !r || !g || !o || !isCell(doc, id)) continue;
-      const near = (a: number, b: number) => Math.abs(a - b) < 0.5;
+      const near = (a: number, b: number) => Math.abs(a - b) < 0.5,
+        parent = findNode(doc, id)?.parentId ?? '',
+        // A cell over an empty slot meets the outline through it (#975).
+        below = doc.graph.nodes.some(n => {
+          const q = n.id !== id && n.parentId === parent ? rects.get(n.id) : undefined;
+          return !!q && q.y >= r.y + r.h - 0.5 && q.x < r.x + r.w - 0.5 && q.x + q.w > r.x + 0.5;
+        });
       const free: Side[] = [
         ...(near(r.x, g.x) ? (['left'] as const) : []),
         ...(near(r.x + r.w, g.x + g.w) ? (['right'] as const) : []),
         // A table's rows are met from the left or right, never below the last one.
-        ...(r.y + r.h > g.y + g.h - 0.5 &&
-        !doc.layout.containers[findNode(doc, id)?.parentId ?? '']?.table
-          ? (['bottom'] as const)
-          : []),
+        ...(!below && !doc.layout.containers[parent]?.table ? (['bottom'] as const) : []),
       ];
       if (free.length) {
         sides.set(e.id, { ...sides.get(e.id), [end]: facing(r, free, centre(o)) });
