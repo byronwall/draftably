@@ -136,6 +136,24 @@ function rasterSize(b: Uint8Array): { type: ImageType; w: number; h: number } | 
 }
 
 /**
+ * Whether a PNG's chunks run whole from its signature to `IEND`, with image data on the way. One
+ * pass over the chunk headers, nothing decoded: a file cut short, as by a broken download, fails
+ * here rather than drawing nothing in one export and a placeholder in another (#1029).
+ */
+function pngWhole(b: Uint8Array) {
+  let data = false;
+  for (let at = 8; at + 12 <= b.length;) {
+    const type = ascii(b, at + 4, 4),
+      next = at + 12 + u32(b, at);
+    if (next > b.length) return false;
+    if (type === 'IEND') return data;
+    if (type === 'IDAT') data = true;
+    at = next;
+  }
+  return false;
+}
+
+/**
  * Read a file for an `image`: its format and pixel size from the header. An error names the path
  * and the fix; nothing is decoded, so a hostile file costs at most one pass over its bytes.
  */
@@ -150,6 +168,10 @@ export function readImage(bytes: Uint8Array, src: string): ImageInfo | { error: 
     size = { type: 'svg', ...svg };
   }
   const { type, w, h } = size;
+  if (type === 'png' && !pngWhole(bytes))
+    return {
+      error: `image src="${src}" is cut short: its PNG data stops before the end of the file. Save or download it again.`,
+    };
   if (!(w >= 1 && h >= 1))
     return { error: `image src="${src}" has no size in its header (${w}×${h}).` };
   if (

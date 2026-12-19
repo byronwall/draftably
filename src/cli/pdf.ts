@@ -28,7 +28,7 @@ import type { CodeFiles } from '../model/code-src';
 import { cliRootName, readCodeFiles, readImageFiles } from '../server/code-files';
 import type { ImageFiles } from '../model/image-file';
 import { Budget } from '../model/budget';
-import { DECODE_BUDGET, exportHref, imagesOf } from './slide-images';
+import { DECODE_BUDGET, deckImages, exportHref } from './slide-images';
 import { gitRoot } from '../server/file-session';
 import { FACES, type FaceId } from '../model/fonts';
 import { withState } from '../model/status';
@@ -220,7 +220,7 @@ async function deckSheets(
     fail([`Limit: ${MAX_PAGES} pages in a PDF; the deck makes ${pages}. Use fewer build steps.`]);
   const title = deck.title || path.basename(input.name, '.draft'),
     { w, h } = deck.page,
-    href = await exportHref('pdf', imagesOf(deck.slides), pixels).catch((e: Error) => {
+    href = await exportHref('pdf', deckImages(deck), pixels).catch((e: Error) => {
       throw Error(`${input.name}: ${e.message}`);
     });
   // A print page shares the deck's title, so its panels' titles name it.
