@@ -166,3 +166,10 @@ it('a projected document shares no object with its scene, for every example', as
   }
   expect(checked).toBeGreaterThan(20);
 }, 60_000);
+
+it('two editors on one page draw no element id twice', async () => {
+  await pair();
+  const ids = [...document.querySelectorAll('[id]')].map(e => e.id);
+  expect(ids.length).toBeGreaterThan(2);
+  expect(ids.filter((id, i) => ids.indexOf(id) !== i)).toEqual([]);
+});
