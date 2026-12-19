@@ -115,6 +115,58 @@ it('a shortcut command acts on the active editor only', async () => {
   expect(() => activeSession()).toThrow();
 });
 
+it("one editor's redraw does not rewrite the other's icons or folds", async () => {
+  // Same text, so both editors get one compiled scene from the main-thread cache.
+  const text = (icon: string) => `node a "A" icon=${icon}\nnode b "B"\nedge e a -> b\n`;
+  const editors = [0, 1].map(() => {
+    const host = document.createElement('div');
+    document.body.append(host);
+    const editor = mountEditor(host, { source: text('star') });
+    mounted.push(editor);
+    return editor;
+  });
+  await Promise.all(editors.map(e => e.ready));
+  const [left, right] = editors.map(sessionOf);
+  expect(Object.keys(right.doc.icons ?? {})).toEqual(['star']);
+  const before = JSON.stringify(right.doc);
+
+  await editors[0].update(text('heart'));
+  await idle(left, right);
+  expect(Object.keys(left.doc.icons ?? {})).toEqual(['heart']);
+  expect(JSON.stringify(right.doc)).toBe(before);
+});
+
+it('a projected document shares no object with its scene, for every example', async () => {
+  const { readdirSync, readFileSync } = await import('node:fs');
+  const { compile } = await import('../src/dsl/compile');
+  const { projectScene } = await import('../src/dsl/project');
+  const { isDeckSource } = await import('../src/state/session/deck');
+  const { join } = await import('node:path');
+  const dir = join(__dirname, '../examples');
+  const objects = (root: unknown) => {
+    const seen = new Set<object>();
+    const walk = (v: unknown) => {
+      if (!v || typeof v !== 'object' || seen.has(v)) return;
+      seen.add(v);
+      for (const child of v instanceof Map ? v.values() : Object.values(v)) walk(child);
+    };
+    walk(root);
+    return seen;
+  };
+  const files = readdirSync(dir).filter(f => f.endsWith('.draft'));
+  let checked = 0;
+  for (const file of files) {
+    const source = readFileSync(join(dir, file), 'utf8');
+    if (isDeckSource(source)) continue;
+    const scene = await compile(source);
+    const inScene = objects(scene);
+    const shared = [...objects(projectScene(scene))].filter(o => inScene.has(o));
+    expect(shared, file).toEqual([]);
+    checked++;
+  }
+  expect(checked).toBeGreaterThan(20);
+}, 60_000);
+
 it('two editors on one page draw no element id twice', async () => {
   await pair();
   const ids = [...document.querySelectorAll('[id]')].map(e => e.id);

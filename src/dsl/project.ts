@@ -35,6 +35,10 @@ export const edgeEnds = (e: Scene['edges'][number]) => ({
   ...(e.wasHead ? { wasHead: e.wasHead } : {}),
 });
 
+/**
+ * The document for a compiled scene. It shares no object with the scene: a store adopts the
+ * document and edits it in place, and the scene sits in caches other editors read (#475).
+ */
 export function projectScene(scene: Scene, view: ViewState = {}): Diagram {
   const doc = emptyDiagram(scene.title);
   const set = (record: Record<string, unknown>, id: string, value: unknown) =>
@@ -69,7 +73,7 @@ export function projectScene(scene: Scene, view: ViewState = {}): Diagram {
       ...(o.parent !== 'root' ? { parentId: o.parent } : {}),
       ...(o.frame ? { frame: o.frame } : {}),
       ...(o.fold ? { fold: o.fold } : {}),
-      ...(o.hull ? { hull: o.hull } : {}),
+      ...(o.hull ? { hull: clone(o.hull) } : {}),
       ...(o.titleLines ? { titleLines: o.titleLines } : {}),
       ...(o.lifeline ? { lifeline: o.lifeline } : {}),
       ...(o.code ? { code: clone(o.code) } : {}),
@@ -139,8 +143,8 @@ export function projectScene(scene: Scene, view: ViewState = {}): Diagram {
       ...(e.from !== 'auto' ? { fromSide: e.from } : {}),
       ...(e.to !== 'auto' ? { toSide: e.to } : {}),
       ...(flow(e.source, e.target, e) ? { flow: flow(e.source, e.target, e) } : {}),
-      ...(e.lane ? { lane: e.lane } : {}),
-      ...(e.plan ? { plan: e.plan } : {}),
+      ...(e.lane ? { lane: clone(e.lane) } : {}),
+      ...(e.plan ? { plan: clone(e.plan) } : {}),
       ...(e.row !== undefined ? { row: e.row } : {}),
       ...(e.labelX !== undefined ? { labelX: e.labelX } : {}),
     });
@@ -156,7 +160,7 @@ export function projectScene(scene: Scene, view: ViewState = {}): Diagram {
         .map(g => g.id),
     ),
   );
-  if (scene.icons) doc.icons = scene.icons;
+  if (scene.icons) doc.icons = clone(scene.icons);
   doc.collapsed = (view.collapsed ?? []).filter(id => groups.has(id) && !bands.has(id));
   doc.settings = clone(view.settings ?? DEFAULT_SETTINGS);
   // The file decides routing, and its root engine recipe is what layout tools start from.
