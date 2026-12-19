@@ -765,6 +765,7 @@ export function layoutTimeline(
         y += BAND_HEAD;
       } else if (bandHeads) y += 6;
       for (const r of band.rows) {
+        const marks = [under.length, over.length];
         const mid = y + r.h / 2,
           d = r.when,
           strong: TimelineInk = { family: r.family },
@@ -884,6 +885,7 @@ export function layoutTimeline(
             right = Math.max(right, lx + w(endLabel, 'label'));
           }
         }
+        for (const m of [...under.slice(marks[0]), ...over.slice(marks[1])]) m.row = r.o.id;
         y += r.h;
       }
       if (band.g) rects.set(band.g.id, { x: 0, y: bandY, w: chartR, h: y - bandY });

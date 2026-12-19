@@ -13,7 +13,7 @@ import {
   type Mark,
   type ReportBody,
 } from '../model/report';
-import { renderSvg } from '../runtime/render';
+import { renderWithScene } from '../runtime/render';
 import type { Geometry } from '../runtime/geometry';
 
 /**
@@ -48,11 +48,14 @@ export function sentDrawing(seen: DrawnGeometry, by: Drawn['by'], g: Garbled): D
   });
 }
 
-/** `source` drawn the way the CLI, the /report page and the service draw it, or null. */
+/**
+ * `source` drawn the way the CLI, the /report page and the service draw it, or null. A compare
+ * gives each id where its first panel draws it.
+ */
 export async function geometryOf(source: string): Promise<Geometry | null> {
   try {
-    const r = await renderSvg(source);
-    return r.ok ? r.value.geometry : null;
+    const r = await renderWithScene(source);
+    return r.result.ok ? (r.drawn ?? null) : null;
   } catch {
     return null;
   }

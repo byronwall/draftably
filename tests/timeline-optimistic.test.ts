@@ -189,3 +189,24 @@ it('matches the compiled drawing after a rename and a delete of each row of each
   expect(checked).toBe(72);
   // 72 compiles in one test: about 1.5 s alone, past vitest's 5 s default on a loaded runner.
 }, 30_000);
+
+// #1034 (X2): a second row delete made while the first one compiles waits for that compile. Until
+// it is planned, the drawing must not keep the row's bar, title or link.
+it('takes a second quick row delete off the drawing while it waits for the compile', async () => {
+  const s = await open('roadmap');
+  const links = s.doc.layout.timelines![0].links!,
+    [first, second] = ['index', 'api'],
+    edge = Object.keys(links).find(id => links[id].from === second)!;
+  const title = s.doc.graph.nodes.find(n => n.id === second)!.title;
+  remove(s, first);
+  remove(s, second);
+  expect(s.fileCompiling()).toBe(true);
+  const now = drawn(s);
+  expect(now.timelines[0].ids).not.toContain(second);
+  expect(Object.keys(now.timelines[0].links ?? {})).not.toContain(edge);
+  expect(now.edges).not.toContain(edge);
+  expect(text(s)).not.toContain(title);
+  await settle(s);
+  expect(drawn(s).timelines[0].ids).not.toContain(second);
+  expect(text(s)).not.toContain(title);
+});

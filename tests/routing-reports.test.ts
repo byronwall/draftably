@@ -126,54 +126,76 @@ describe('routes from live diagram reports', () => {
     }
   });
 
-  it('routes a line between two cells of one group round the outline (#905)', async () => {
+  it('routes a line between two cells of one group round the outline (#905, #975)', async () => {
     // Report b8068bf6c34e, cut down: the router kept such a line inside the group, where the
-    // cells leave no room, so it ran back through them.
+    // cells leave no room, so it ran back through them. With three columns, frame and forest sit
+    // over empty slots: they meet the outline through them, and no stub blocks atlanta's side.
     const cells = ['atlanta', 'frame', 'forest', 'chipmunk'];
-    const text = [
-      'node src "Source"',
-      'group glide "Kayak creek"',
-      ...cells.map(c => `node ${c} "${c}" in=glide`),
-      'node out "Out"',
-      'edge c0 src -> atlanta',
-      'edge c6 frame -> atlanta "Trout"',
-      'edge c7 atlanta -> forest "Hamlet"',
-      'edge c8 atlanta -> chipmunk "Butte"',
-      'edge c9 forest -> out',
-      'layout glide cells columns=2',
-      'layout root flow direction=right',
-    ].join('\n');
-    const doc = projectScene(await compile(text)),
-      { vg, rects } = visibleRects(doc),
-      { routes } = computeRoutes(doc, vg, rects, { previous: [] });
-    for (const r of routes) {
-      // Inside a cell, past a line's own ports.
-      const through = r.points.slice(1).some((b, i) => {
-        const a = r.points[i];
-        return cells.some(id => {
-          const c = rects.get(id)!;
-          return (
-            Math.max(a.x, b.x) > c.x + 1 &&
-            Math.min(a.x, b.x) < c.x + c.w - 1 &&
-            Math.max(a.y, b.y) > c.y + 1 &&
-            Math.min(a.y, b.y) < c.y + c.h - 1
-          );
+    for (const columns of [2, 3]) {
+      const text = [
+        'node src "Source"',
+        'group glide "Kayak creek"',
+        ...cells.map(c => `node ${c} "${c}" in=glide`),
+        'node out "Out"',
+        'edge c0 src -> atlanta',
+        'edge c6 frame -> atlanta "Trout"',
+        'edge c7 atlanta -> forest "Hamlet"',
+        'edge c8 atlanta -> chipmunk "Butte"',
+        'edge c9 forest -> out',
+        `layout glide cells columns=${columns}`,
+        'layout root flow direction=right',
+      ].join('\n');
+      const doc = projectScene(await compile(text)),
+        { vg, rects } = visibleRects(doc),
+        { routes } = computeRoutes(doc, vg, rects, { previous: [] });
+      for (const r of routes) {
+        // Inside a cell, past a line's own ports.
+        const through = r.points.slice(1).some((b, i) => {
+          const a = r.points[i];
+          return cells.some(id => {
+            const c = rects.get(id)!;
+            return (
+              Math.max(a.x, b.x) > c.x + 1 &&
+              Math.min(a.x, b.x) < c.x + c.w - 1 &&
+              Math.max(a.y, b.y) > c.y + 1 &&
+              Math.min(a.y, b.y) < c.y + c.h - 1
+            );
+          });
         });
-      });
-      expect([r.id, r.blocked, through]).toEqual([r.id, false, false]);
+        expect([columns, r.id, r.blocked, through]).toEqual([columns, r.id, false, false]);
+      }
     }
   });
 
-  it('keeps a hub its size when another item stands between it and the group it feeds', async () => {
-    // client feeds out's three members, but server sits between them in the row: a tall client
-    // would only spread its lines across server's.
-    const fan = [0, 1, 2].map(i => `node o${i} "o${i}" in=out\nedge c${i} client -> o${i}`);
-    const scene = await compile(
-      ['node client "Client"', 'node server "Server"', 'group out "Out"', ...fan]
-        .concat(['layout root row', 'layout out column'])
-        .join('\n'),
-    );
-    const box = (id: string) => scene.objects.find(o => o.id === id)!;
-    expect(box('client').h).toBe(box('server').h);
+  it('stretches a hub past an item only when its straight lines clear that item (#1044)', async () => {
+    // client feeds out's five members past tag. A short tag with no lines clears every straight
+    // line; a tag with its own line (the HTTP/2 control) or a tall one does not. A pinned client
+    // stretches too, as nothing pinned stands in its way.
+    const fan = [0, 1, 2, 3, 4].map(
+        i => `node o${i} "Member ${i}" in=out\nedge c${i} client -> o${i}`,
+      ),
+      tall = 'node tag "A note that runs\\nover three\\nlines"',
+      draw = (...extra: string[]) =>
+        drawn(
+          [
+            'node client "Client"',
+            'group out "Out"',
+            ...fan,
+            'layout out column',
+            'layout root row',
+          ]
+            .concat(extra)
+            .join('\n'),
+        ),
+      bends = (routes: Awaited<ReturnType<typeof drawn>>) =>
+        [0, 1, 2, 3, 4].map(i => routes.get(`c${i}`)!.points.length - 2);
+    const between = ['order root client tag out'];
+    expect(bends(await draw('node tag "Tag"', ...between))).toEqual([0, 0, 0, 0, 0]);
+    expect(bends(await draw('pin client x=0 y=0'))).toEqual([0, 0, 0, 0, 0]);
+    for (const control of [
+      ['node tag "Tag"', 'node db "DB"', 'edge s tag -> db', ...between],
+      [tall, ...between],
+    ])
+      expect(bends(await draw(...control)), control[0]).not.toEqual([0, 0, 0, 0, 0]);
   });
 });

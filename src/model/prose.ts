@@ -9,6 +9,7 @@
  */
 import { FACES, FALLBACK, measureText, type FaceId, type FontRole } from './fonts';
 import { safeHref } from './rich-text';
+import { esc } from './xml';
 
 export interface Style {
   bold?: true;
@@ -52,8 +53,10 @@ function dedent(lines: string[]) {
 /** Read a body into items. A line that is not a marker continues the item above it. */
 export function readProse(body: string[]): ProseItem[] {
   const items: ProseItem[] = [];
-  let open: ProseItem | undefined;
+  let open: ProseItem | undefined,
+    fenced = false;
   dedent(body).forEach((raw, i) => {
+    if (raw.trim().startsWith('```')) fenced = !fenced;
     if (!raw.trim()) {
       open = undefined;
       return;
@@ -61,7 +64,8 @@ export function readProse(body: string[]): ProseItem[] {
     const indent = raw.length - raw.trimStart().length,
       level = Math.floor(indent / 2);
     let text = raw.trim();
-    const anchor = ANCHOR.exec(text)?.[1];
+    // A line inside a fenced sample is sample text: a `{#k}` there is not an anchor.
+    const anchor = fenced ? undefined : ANCHOR.exec(text)?.[1];
     if (anchor) text = text.replace(ANCHOR, '');
     const bullet = BULLET.exec(text),
       number = NUMBER.exec(text),
@@ -502,9 +506,6 @@ export interface ProseShow {
   faded?: (item: number) => boolean;
   fade?: number;
 }
-
-const esc = (s: string) =>
-  s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 /** SVG font attributes for a face at a size. */
 export const fontAttrs = (face: FaceId, size: number) => {

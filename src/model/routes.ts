@@ -950,15 +950,18 @@ function cellEnds(doc: Diagram, vg: VisibleGraph, rects: Map<string, Rect>) {
         g = rects.get(findNode(doc, id)?.parentId ?? ''),
         o = rects.get(other);
       if (set || !r || !g || !o || !isCell(doc, id)) continue;
-      const near = (a: number, b: number) => Math.abs(a - b) < 0.5;
+      const near = (a: number, b: number) => Math.abs(a - b) < 0.5,
+        parent = findNode(doc, id)?.parentId ?? '',
+        // A cell over an empty slot meets the outline through it (#975).
+        below = doc.graph.nodes.some(n => {
+          const q = n.id !== id && n.parentId === parent ? rects.get(n.id) : undefined;
+          return !!q && q.y >= r.y + r.h - 0.5 && q.x < r.x + r.w - 0.5 && q.x + q.w > r.x + 0.5;
+        });
       const free: Side[] = [
         ...(near(r.x, g.x) ? (['left'] as const) : []),
         ...(near(r.x + r.w, g.x + g.w) ? (['right'] as const) : []),
         // A table's rows are met from the left or right, never below the last one.
-        ...(r.y + r.h > g.y + g.h - 0.5 &&
-        !doc.layout.containers[findNode(doc, id)?.parentId ?? '']?.table
-          ? (['bottom'] as const)
-          : []),
+        ...(!below && !doc.layout.containers[parent]?.table ? (['bottom'] as const) : []),
       ];
       if (free.length) {
         sides.set(e.id, { ...sides.get(e.id), [end]: facing(r, free, centre(o)) });
@@ -1840,6 +1843,42 @@ export function rememberRoutes(
   keep(routingKey(doc, vg, rects, {}).key, result);
 }
 
+/** How many times a drawn line runs through another line's label. */
+function throughLabels(routes: DrawnRoute[]) {
+  let n = 0;
+  for (const o of routes) {
+    const l = o.label;
+    if (!l) continue;
+    const box = { x: l.x - l.w / 2, y: l.y - l.h / 2, w: l.w, h: l.h };
+    for (const r of routes)
+      if (r !== o && r.points.some((p, i) => i > 0 && segmentHits(r.points[i - 1], p, box))) n++;
+  }
+  return n;
+}
+
+/**
+ * The detour pass's shortcuts as drawn, or the routes without them (`plain`) when those put fewer
+ * lines through labels. The router cannot see labels, which are placed after it, so a shortcut
+ * can take a line through another line's text (#1053). The labels are placed here for the
+ * comparison only when the pass shortened a line, and they spend the label work as a drawing's
+ * labels do.
+ */
+function clearOfLabels(
+  doc: Diagram,
+  vg: VisibleGraph,
+  rects: Map<string, Rect>,
+  result: RoutingResult,
+  plain: () => RoutingResult,
+) {
+  const was = throughLabels(drawRoutes(doc, vg, rects, result, false));
+  if (!was) return result;
+  const other = plain();
+  allowance?.routes.charge(other.report.spent ?? 0);
+  return !other.report.unfinished && throughLabels(drawRoutes(doc, vg, rects, other, false)) < was
+    ? other
+    : result;
+}
+
 export function routeResult(
   doc: Diagram,
   vg: VisibleGraph,
@@ -1847,10 +1886,14 @@ export function routeResult(
   options: { previous?: PriorRoute[]; quick?: boolean } = {},
 ): RoutingResult {
   const { input, settings, key } = routingKey(doc, vg, rects, options),
-    hit = recent.get(key),
-    result = hit ? structuredClone(hit) : RouteLab.compute(input, settings);
-  keep(key, result);
+    hit = recent.get(key);
+  let result = hit ? structuredClone(hit) : RouteLab.compute(input, settings);
   allowance?.routes.charge(result.report.spent ?? 0);
+  if (!hit && result.report.shortened && !result.report.unfinished)
+    result = clearOfLabels(doc, vg, rects, result, () =>
+      RouteLab.compute(input, { ...settings, undetour: false }),
+    );
+  keep(key, result);
   const cut = result.report.unfinished;
   if (cut !== 'lines') {
     if (cut || (settings.quick && allowance)) note('rough');

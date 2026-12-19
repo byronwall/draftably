@@ -145,11 +145,7 @@ function migrateLegacy(input: Raw): Raw {
   };
 }
 
-/** A JSON copy whose objects have no prototype: an ID like `constructor` is only ever an own key. */
-const ownClone = (value: unknown): Raw =>
-  JSON.parse(JSON.stringify(value), (_key, v) =>
-    v && typeof v === 'object' && !Array.isArray(v) ? Object.assign(Object.create(null), v) : v,
-  );
+const ownClone = (value: unknown): Raw => clone(value);
 
 export const isLegacyDiagram = (input: Raw) => Array.isArray(input?.views);
 

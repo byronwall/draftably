@@ -86,6 +86,17 @@ describe('slide geometry in the editor', () => {
   });
 });
 
+// #1071: an edit that shortens a continued slide can remove the part on screen. The editor stays
+// on that slide's last part, not the deck's first page.
+it('falls back to the last part left of a continued slide whose part is gone', async () => {
+  const view = await layoutDeckView(readFileSync('examples/slides/deck.draft', 'utf8')),
+    parts = view.pages.filter(p => p.name === 'runbook' || p.name.startsWith('runbook~'));
+  expect(parts.length).toBeGreaterThan(1);
+  expect(pageOf(view, `runbook~${parts.length + 1}`)).toBe(parts.at(-1));
+  // A name that was never a part of a slide still opens the first page.
+  expect(pageOf(view, 'gone~2')).toBe(view.pages[0]);
+});
+
 /**
  * On a print page each panel's diagram is a page of its own for the editor: the canvas draws it
  * from its scene and every diagram tool edits it, as on a slide. The rest of the page draws under

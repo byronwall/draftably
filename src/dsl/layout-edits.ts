@@ -334,11 +334,28 @@ const scopeIds = (scene: Scene, scope: string) =>
   scope === 'root' ? new Set(scene.objects.map(o => o.id)) : inside(scene, scope);
 
 /**
+ * The boxes a scope's own layout line places: its subtree, short of groups that have a `layout`
+ * line of their own. A nested row keeps its own arrangement when the scope's shape changes, so its
+ * refinements stay.
+ */
+function arranged(source: SourceDoc, scene: Scene, scope: string) {
+  const own = (id: string) => id !== scope && !!layoutStatement(source, id);
+  return new Set(
+    [...scopeIds(scene, scope)].filter(id => {
+      for (let p = scene.byId.get(id)?.parent; p && p !== scope && p !== 'root';)
+        if (own(p)) return false;
+        else p = scene.byId.get(p)?.parent;
+      return true;
+    }),
+  );
+}
+
+/**
  * Remove soft position refinements in a scope, so its arrangement shows. Returns how many.
  * `keepPlaced` keeps the hand placements (`near`, `nudge`, `stay`), as Lay out again does.
  */
 function removeRefinements(source: SourceDoc, scene: Scene, scope: string, keepPlaced = false) {
-  const ids = scopeIds(scene, scope);
+  const ids = arranged(source, scene, scope);
   return removeCounted(source, s => {
     if (['near', 'nudge', 'stay'].includes(s.command))
       return !keepPlaced && ids.has(s.args[0]?.value);

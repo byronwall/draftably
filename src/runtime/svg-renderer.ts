@@ -88,9 +88,7 @@ import { visibleRects } from '../dsl/project';
 import { haloPieces, panelDrawn, surfaces, phaseOpacity, type Surface } from '../model/surface';
 import { LIFELINE, SOFT_PAD, SOFT_RADIUS, SOFT_TITLE } from '../dsl/frame';
 import { rectsOutline } from '../model/outline';
-
-const esc = (s: string) =>
-  s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+import { esc } from '../model/xml';
 
 /** How an object's `href` is written into the file; as written unless the caller says. */
 export interface SvgOptions {
@@ -108,7 +106,10 @@ export interface SvgOptions {
   linkTarget?: '_self' | '_blank';
   metadata?: string;
   maxOutputBytes?: number;
-  /** Receives the boxes and routes of a one-panel drawing, as drawn (not for compare or states). */
+  /**
+   * Receives the boxes and routes as drawn (not for states). A compare gives each id where its
+   * first panel draws it, the older version's panel before the newer one's.
+   */
   onDrawn?: (drawn: { rects: Map<string, Rect>; routes: Route[] }) => void;
   /**
    * The routes `onDrawn` gave for this document, so drawing it again in other colors routes
@@ -982,6 +983,8 @@ export function renderSvg(doc: Diagram, opts: SvgOptions = {}): string {
   const out = openSvg(doc, look, defs(), frame, opts);
   // One panel draws at the world origin, so its boxes are the drawing's own coordinates.
   if (!compare) opts.onDrawn?.({ rects: scenes[0].rects, routes: scenes[0].routes });
+  const panelRects = new Map<string, Rect>(),
+    panelRoutes = new Map<string, Route>();
   scenes.forEach((scene, i) => {
     // Panel i's corner, and the shift that brings its own span to that corner.
     const px = stacked ? x0 : x0 + starts[i],
@@ -989,6 +992,10 @@ export function renderSvg(doc: Diagram, opts: SvgOptions = {}): string {
       dx = stacked ? 0 : px - spans[i].from,
       dy = (stacked ? py - spans[i].from : 0) + label;
     if (compare) {
+      for (const [id, r] of scene.rects)
+        if (!panelRects.has(id)) panelRects.set(id, { ...r, x: r.x + dx, y: r.y + dy });
+      for (const r of scene.routes)
+        if (!panelRoutes.has(r.id)) panelRoutes.set(r.id, shiftRoute(r, dx, dy));
       const name = i ? compare.after : compare.before;
       out.push(
         `<text x="${px + 40}" y="${py + 36}" dominant-baseline="central" ${font(look.groupTitle)} fill="${look.text}">${esc(name)}</text>`,
@@ -1017,6 +1024,7 @@ export function renderSvg(doc: Diagram, opts: SvgOptions = {}): string {
       '</g>',
     );
   });
+  if (compare) opts.onDrawn?.({ rects: panelRects, routes: [...panelRoutes.values()] });
   // The legend sits under the drawing, left-aligned with it, its rows wrapped to the frame.
   out.push(footnoteMarkup(look, frame.foot, frame.foot.x, frame.foot.y, writeHref(opts)));
   out.push(legendMarkup(look, frame.key, frame.legend.x, frame.legend.y, doc.icons));
@@ -1024,6 +1032,26 @@ export function renderSvg(doc: Diagram, opts: SvgOptions = {}): string {
   out.push('</svg>\n');
   return out.join('\n');
 }
+
+/** A path of absolute commands moved by (dx, dy): `H` and `V` move one axis, the rest pairs. */
+function shiftPath(path: string, dx: number, dy: number) {
+  return path.replace(/([MLHVQCSTZ])([^MLHVQCSTZ]*)/gi, (_, cmd: string, args: string) => {
+    const n = (args.match(/-?\d*\.?\d+(?:e[-+]?\d+)?/gi) ?? []).map(Number);
+    const up = cmd.toUpperCase();
+    const out = n.map((v, i) =>
+      up === 'H' ? v + dx : up === 'V' ? v + dy : v + (i % 2 ? dy : dx),
+    );
+    return cmd + out.map(v => Math.round(v * 100) / 100).join(' ');
+  });
+}
+
+/** A route moved by (dx, dy). */
+const shiftRoute = (r: Route, dx: number, dy: number): Route => ({
+  ...r,
+  points: r.points.map(p => ({ x: p.x + dx, y: p.y + dy })),
+  path: shiftPath(r.path, dx, dy),
+  label: r.label ? { ...r.label, x: r.label.x + dx, y: r.label.y + dy } : r.label,
+});
 
 const union = (a: Rect, b: Rect): Rect => {
   const x = Math.min(a.x, b.x),

@@ -101,6 +101,7 @@ import { linePaints } from '../model/paint';
 import { rowInk } from '../model/legend';
 import { flows, KINDS, kindOf, pageUnit, PX_PER_MM, readPage, type Page } from './pages';
 import { layoutFlow } from './flow';
+import { esc } from '../model/xml';
 
 export type { Page } from './pages';
 
@@ -3758,9 +3759,6 @@ function stepDrawing(b: PlacedDiagram, step: Step) {
   const focused = stepDoc(b.drawn.doc!, b.drawn.view, b.drawn.steps ?? [], step);
   return nested(dropCanvas(renderSvg(focused, { idPrefix: b.drawn.prefix })), b.drawn, b.x, b.y);
 }
-
-const esc = (s: string) =>
-  s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 /** The slide `id` names, or the first; throws when there is none by that id. */
 export function pickSlide(deck: Deck, id?: string) {

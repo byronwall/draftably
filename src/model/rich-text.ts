@@ -4,6 +4,7 @@
  * anything; each line comes back as runs with their offsets, for SVG `<a>` and click targets.
  */
 import { measureText, wrapLines, type TypeProfile } from './fonts';
+import { esc } from './xml';
 
 /** `[label](href)`; the label may not hold `]` and the href may not hold `)` or spaces. */
 const LINK = /\[([^\]\n]+)\]\(([^)\s]+)\)/g;
@@ -32,6 +33,16 @@ export const safeHref = (href: string) =>
 /** Each link target in `text` that `safeHref` refuses. */
 export const unsafeLinks = (text: string) =>
   [...text.matchAll(LINK)].map(m => m[2]).filter(h => !h.startsWith('@') && !safeHref(h));
+
+/**
+ * `text` with each reference `[label](@from)` pointed at `to`, or, with no `to`, written as its
+ * label alone: the object is gone, the words stay. The one place a rename or a removal reads
+ * references in prose.
+ */
+export const retargetRefs = (text: string, from: string, to?: string) =>
+  text.replace(LINK, (whole, label: string, target: string) =>
+    target !== '@' + from ? whole : to ? `[${label}](@${to})` : label,
+  );
 
 /** The text as drawn, with every link written as its label. */
 export const plainText = (text: string) => text.replace(LINK, '$1');
@@ -85,9 +96,6 @@ export function richLines(text: string, width: number, type: TypeProfile): Run[]
     return runs.length ? runs : [{ text: '', x: 0, w: 0 }];
   });
 }
-
-const esc = (s: string) =>
-  s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 /**
  * One line's content inside its `<text>`: plain runs as text, links as an underlined `<tspan>` in

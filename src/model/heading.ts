@@ -4,9 +4,7 @@
  */
 import type { Heading, ResolvedAppearance } from './appearance';
 import { measureText, typeProfile, wrapLines } from './fonts';
-
-const esc = (s: string) =>
-  s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+import { esc } from './xml';
 
 /** Title type: the theme's title face, larger; subtitle type: its annotation face. */
 function types(look: ResolvedAppearance) {
