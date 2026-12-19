@@ -158,7 +158,8 @@ function dashStarts(drawn: Point[], radius: number) {
  * A bowed connector only when its entire path and attachment are clear. It attaches as near the
  * label's middle as it can, and further along the segment when that point is blocked (#878). On
  * a dashed line it attaches to the middle of a painted dash; `drawn` is the line as painted
- * (`stoppedPoints`), whose start and rounded corners set where the dashes fall.
+ * (`stoppedPoints`), whose start and rounded corners set where the dashes fall. Each spot it
+ * tries charges `work`, the label share; once that runs out it stops and draws no leader (#1067).
  */
 export function labelLeader(
   label: EdgeLabelBox,
@@ -168,9 +169,16 @@ export function labelLeader(
   dash?: string,
   radius = 6,
   drawn: Point[] = points,
+  work?: Budget,
 ): { path: string; points: Point[] } | undefined {
   const box = { x: label.x - label.w / 2, y: label.y - label.h / 2, w: label.w, h: label.h },
-    candidates: Array<{ path: string; points: Point[]; length: number }> = [];
+    candidates: Array<{ path: string; points: Point[]; length: number }> = [],
+    // A spot tests two bows of 16 pieces against every obstacle and line.
+    step = 1 + ((obstacles.length + otherRoutes.length) >> 2);
+  if (work?.over) {
+    work.skip();
+    return;
+  }
   const nearLabel = grown(box, label.h / 2);
   if (points.some((p, i) => i > 0 && segmentHits(points[i - 1], p, nearLabel))) return;
   const starts = dash ? dashStarts(drawn, radius) : [];
@@ -222,6 +230,7 @@ export function labelLeader(
     )
       continue;
     axes: for (const axis of axes) {
+      if (spend(work, step)) return;
       const start = flat ? { x: axis, y: cross } : { x: cross, y: axis },
         end = flat ? { x: axis, y: edge } : { x: edge, y: axis };
       for (const bow of [8, -8]) {
@@ -1436,6 +1445,7 @@ export function drawRoutes(
       dash,
       radius,
       stoppedPoints(route.points, findEdge(doc, route.id)!),
+      labelWork,
     );
     if (label.leader) leaders.push(label.leader.points);
   }

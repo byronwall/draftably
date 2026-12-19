@@ -2556,11 +2556,14 @@ function itemWithChildren(items: ProseItem[], at: number) {
 /**
  * Route each `edge` between a text line and a box on the slide, with the router `route()` uses:
  * the text block and every box of the diagram are obstacles, so the line leaves the text from the
- * side that faces the box and goes round what is in the way.
+ * side that faces the box and goes round what is in the way. The arrows spend from the deck's
+ * routing limit, as its diagrams do (#1040).
  */
 function placeLinks(slide: Slide, layout: SlideLayout): PlacedLink[] {
   const d = layout.blocks.find((b): b is PlacedDiagram => b.kind === 'diagram');
   if (!d || !slide.links.length) return [];
+  const scope = slide.blocks.find((b): b is DiagramBlock => b.kind === 'diagram')?.scope,
+    within = <T>(draw: () => T) => (scope ? scope.run(draw) : draw());
   const boxes = d.scene.objects
     .filter(o => o.type === 'node')
     .map(o => ({
@@ -2585,21 +2588,24 @@ function placeLinks(slide: Slide, layout: SlideLayout): PlacedLink[] {
       side = cx >= p.x + inkW ? 'right' : cx <= p.x ? 'left' : undefined,
       // The text as drawn, its widest line and a little room, not the whole column it was given.
       text = { id: '__text', x: p.x, y: p.y, width: inkW + layout.type.body * 0.4, height: p.h };
-    // One short arrow, outside a host's routing limit: under it, a lone edge reports unfinished
-    // routing although its full pass ran.
-    const routed = route({
-      nodes: [text, ...boxes],
-      edges: [
-        {
-          id: l.id,
-          source: fromText ? '__text' : other,
-          target: fromText ? other : '__text',
-          ...(l.label ? { label: l.label } : {}),
-          ...(side && fromText ? { sourceSide: side, sourceAt: at } : {}),
-          ...(side && !fromText ? { targetSide: side, targetAt: at } : {}),
-        },
-      ],
-    }).edges[l.id];
+    const routed = within(() =>
+      route({
+        nodes: [text, ...boxes],
+        // One edge is always routed in full: `auto` would first route it in quick mode to
+        // measure it, which under a limit reports rough routing for a line drawn in full.
+        routing: { quality: 'full' },
+        edges: [
+          {
+            id: l.id,
+            source: fromText ? '__text' : other,
+            target: fromText ? other : '__text',
+            ...(l.label ? { label: l.label } : {}),
+            ...(side && fromText ? { sourceSide: side, sourceAt: at } : {}),
+            ...(side && !fromText ? { targetSide: side, targetAt: at } : {}),
+          },
+        ],
+      }),
+    ).edges[l.id];
     if (!routed?.points.length) continue;
     const [a, b] = routed.points.slice(-2);
     out.push({

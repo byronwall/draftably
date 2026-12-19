@@ -103,3 +103,19 @@ it('keeps a host callback out of the route work limit of a render (#757)', async
   expect(inside.every(blocked => !blocked)).toBe(true);
   expect(end(result)).toBe('full');
 });
+
+it('holds arrows from slide text to a box to the deck limit (#1040)', async () => {
+  const deck = (n: number) =>
+    [
+      'slide s "Arrows"',
+      'text t <<MD',
+      ...Array.from({ length: n }, (_, i) => `- Item ${i} {#i${i}}`),
+      'MD',
+      ...Array.from({ length: n }, (_, i) => `node n${i} "Box ${i}"`),
+      ...Array.from({ length: n }, (_, i) => `edge a${i} t.i${i} -> n${i}`),
+    ].join('\n') + '\n';
+  // The boxes have no edges of their own: only the arrows spend from the limit.
+  expect(end(await renderSvg(deck(10), { limits: { maxRouteWork: 50 } }))).toBe('stopped');
+  // One arrow drawn in full under a limit it fits reports nothing (X13 on #1015).
+  expect(end(await renderSvg(deck(1), { limits: { maxRouteWork: 400_000 } }))).toBe('full');
+});
