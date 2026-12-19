@@ -390,3 +390,23 @@ it('duplicates a sequence band with the reply attached to the new call', async (
   expect(call!.id).not.toBe('m3');
   expect(copies.find(e => e.message === 'reply')?.replyTo).toBe(call!.id);
 });
+
+it.each([
+  ['roadmap.draft', 'plan'],
+  ['release-investigation.draft', 'history'],
+])(
+  '#1158: duplicating the whole timeline in %s keeps the dates of all its marks',
+  async (file, id) => {
+    const s = await openExample(file);
+    const dated = () => s.currentSource().match(/^(node|milestone) .* (at|from)=/gm) ?? [];
+    const before = dated().length;
+    s.setSelection([id]);
+    s.duplicateSelection();
+    await settle(s);
+    expect(s.sourceError()).toBeFalsy();
+    expect(dated()).toHaveLength(before * 2);
+    const [copy] = s.selectedIds();
+    expect(copy).not.toBe(id);
+    expect(s.doc.layout.timelines?.some(t => t.scope === copy)).toBe(true);
+  },
+);
