@@ -595,6 +595,10 @@ export function layoutTimeline(
         endOf(o) >= d0 &&
         !(zoomed && !panel.detail && startOf(o) >= zoom![0] && endOf(o) <= zoom![1]),
     );
+    const flag = (x: number, w: number, flip: boolean) =>
+      flip
+        ? { flip, left: x - FLAG - w, right: x + 2 }
+        : { flip, left: x - 2, right: x + FLAG + w };
     // A rule's tag sits on its date; a period's tag is centered over the part this panel shows.
     const tags = shown
       .map(o => {
@@ -606,45 +610,46 @@ export function layoutTimeline(
         // A period's tag stays over the chart, even when the period runs off one end.
         const x = period ? Math.min(Math.max(mid, chartX + lw / 2), chartR - lw / 2) : mid;
         // A rule's flag points right, or left where it would run past the chart.
-        const flip = !period && x + FLAG + lw > chartR + 30,
-          left = period ? x - lw / 2 : flip ? x - FLAG - lw : x - 2,
-          right = period ? x + lw / 2 : flip ? x + 2 : x + FLAG + lw;
+        const bounds = period
+          ? { flip: false, left: x - lw / 2, right: x + lw / 2 }
+          : flag(x, lw, x + FLAG + lw > chartR + 30);
         // A period across the zoom boundary names itself once, in the first panel it shows in.
         const caption = !(period && captioned.has(o.id));
-        return { o, x, x0, x1, w: lw, period, caption, flip, left, right };
+        return { o, x, x0, x1, w: lw, period, caption, ...bounds, level: 0, halo: false };
       })
       .sort((a, b) => a.x - b.x);
     // Rails fill from the latest tag back, so an earlier flag that reaches over a later one
     // climbs above it and its leader passes left of the later one's text.
-    const placed: Array<{ level: number; left: number; right: number; pole?: number }> = [];
-    const tagRail = tags.map(() => -1);
+    const placed: typeof tags = [];
+    let railRows = 0;
     for (let i = tags.length - 1; i >= 0; i--) {
       const t = tags[i];
       if (!t.caption) continue;
-      const pole = t.period ? undefined : t.x,
-        blocked = (level: number) =>
-          placed.some(
-            p =>
-              (p.level === level && p.left < t.right + 14 && p.right > t.left - 14) ||
-              // Its leader would cross a lower tag, or a higher tag's leader crosses it.
-              // Copies on the same date share a pole. Only their flags need separate rails.
-              (pole !== undefined &&
-                pole !== p.pole &&
-                p.level < level &&
-                p.left < pole + 4 &&
-                p.right > pole - 4) ||
-              (p.pole !== undefined &&
-                p.pole !== pole &&
-                p.level > level &&
-                t.left < p.pole + 4 &&
-                t.right > p.pole - 4),
-          );
-      let level = 0;
-      while (blocked(level)) level++;
-      tagRail[i] = level;
-      placed.push({ level, left: t.left, right: t.right, ...(pole !== undefined ? { pole } : {}) });
+      const occupied = new Set<number>();
+      let highest = railRows;
+      for (const p of placed) {
+        if (p.left < t.right + 14 && p.right > t.left - 14) occupied.add(p.level);
+        // Copies on the same date share a pole. Only their flags need separate rails.
+        if (!t.period && !p.period && t.x === p.x) continue;
+        // Our pole cannot pass through a lower tag, nor their pole through ours.
+        if (!t.period && p.left < t.x + 4 && p.right > t.x - 4)
+          highest = Math.min(highest, p.level);
+        if (!p.period && t.left < p.x + 4 && t.right > p.x - 4)
+          t.level = Math.max(t.level, p.level);
+      }
+      while (t.level <= highest && occupied.has(t.level)) t.level++;
+      if (t.level > highest) {
+        // Every higher rail crosses a tag. Insert a rail below them and point left,
+        // away from all the poles already placed. Back very long titles with the canvas.
+        for (const p of placed) p.level++;
+        railRows++;
+        t.level = 0;
+        t.halo = t.x < FLAG + t.w + 4;
+        Object.assign(t, flag(t.x, t.w, !t.halo));
+      }
+      railRows = Math.max(railRows, t.level + 1);
+      placed.push(t);
     }
-    const railRows = placed.length ? Math.max(...placed.map(p => p.level)) + 1 : 0;
     const todayShown = today !== undefined && inPanel(today);
     y += railRows * RAIL;
 
@@ -700,11 +705,11 @@ export function layoutTimeline(
         text(tagX, y + 8, options.headers[1], 'muted', 'caps', 'start', tagW);
     }
     for (const t of tags) if (t.caption) right = Math.max(right, t.right + 4);
-    tags.forEach((t, i) => {
+    tags.forEach(t => {
       if (!t.caption) return;
-      const ty = axisY - AXIS_ROW - (tagRail[i] + 1) * RAIL + 9,
+      const ty = axisY - AXIS_ROW - (t.level + 1) * RAIL + 9,
         tx = t.period ? t.x - t.w / 2 : t.flip ? t.x - FLAG - t.w : t.x + FLAG;
-      text(tx, ty, t.o.label, 'text', 'caps', 'start');
+      text(tx, ty, t.o.label, 'text', 'caps', 'start', undefined, t.halo);
       // The pole: from the top of its tag down to the axis row, over its rule.
       if (!t.period)
         under.push({
@@ -915,11 +920,11 @@ export function layoutTimeline(
       text(b, bottom + 12, 'Enlarged below', 'muted', 'small', 'end');
       y += 14;
     }
-    tags.forEach((t, i) => {
+    tags.forEach(t => {
       if (!t.period) return;
       // A period shades its dates from its tag down through every band, under the gridlines; with
       // its caption in an earlier panel, from the axis down.
-      const ty = t.caption ? axisY - AXIS_ROW - (tagRail[i] + 1) * RAIL + 9 : top - 13;
+      const ty = t.caption ? titles[t.o.id].y : top - 13;
       under.unshift({
         k: 'rect',
         x: t.x0,
