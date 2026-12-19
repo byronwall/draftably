@@ -158,7 +158,7 @@ export function refusesStepDrop(doc: Diagram, id: string, dropId: string | null 
   );
 }
 
-export type ResizeHandle ='n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw';
+export type ResizeHandle = 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw';
 
 /**
  * Resize from a handle. Containers cannot shrink across their contents, and their children
