@@ -1,0 +1,116 @@
+// @vitest-environment jsdom
+// Two editors on one page hold separate state (#475), even for the same text: an edit, a
+// selection, an undo or a save in one leaves the other as it was. jsdom has no workers, so both
+// compile on the main thread and meet the same compile and routing caches.
+import { afterEach, expect, it } from 'vitest';
+
+globalThis.matchMedia ??= (() => ({
+  matches: false,
+  addEventListener() {},
+  removeEventListener() {},
+})) as never;
+globalThis.ResizeObserver ??= class {
+  observe() {}
+  disconnect() {}
+} as never;
+const { mountEditor } = await import('../src/editor/mount');
+const { sessionOf } = await import('../src/editor/internal');
+const { activeSession, setActiveSession } = await import('../src/state/active-session');
+const { runCanvasCommand } = await import('../src/state/canvas-commands');
+
+const source = 'node a "A"\nnode b "B"\nedge e a -> b\n';
+const mounted: Array<{ destroy(): void }> = [];
+afterEach(() => mounted.splice(0).forEach(e => e.destroy()));
+
+async function pair() {
+  const changes: string[][] = [[], []];
+  const editors = [0, 1].map(i => {
+    const host = document.createElement('div');
+    document.body.append(host);
+    const editor = mountEditor(host, {
+      source,
+      onChange: next => changes[i].push(next),
+    });
+    mounted.push(editor);
+    return editor;
+  });
+  await Promise.all(editors.map(e => e.ready));
+  const [left, right] = editors.map(sessionOf);
+  return { editors, left, right, changes };
+}
+
+type Session = ReturnType<typeof sessionOf>;
+/** Wait until a session has no compile or layout running. */
+async function idle(...all: Session[]) {
+  for (let i = 0; i < 200; i++) {
+    await new Promise(r => setTimeout(r, 10));
+    if (all.every(s => !s.fileCompiling() && !s.layoutBusy())) return;
+  }
+  throw Error('session did not settle');
+}
+
+/** What one editor holds that another editor's work must not change. */
+const held = (s: Session) =>
+  JSON.stringify({
+    layout: s.doc.layout.nodes,
+    graph: s.doc.graph,
+    selected: s.selectedIds(),
+    canUndo: s.canUndo(),
+    source: s.currentSource(),
+  });
+
+it('an edit, selection, undo and save (onChange) in one editor leave the other alone', async () => {
+  const { editors, left, right, changes } = await pair();
+  expect(left.doc).not.toBe(right.doc);
+  const rightBefore = held(right),
+    leftSource = left.currentSource();
+
+  editors[0].select(['a']);
+  expect(left.nudgeSelection(40, 0)).toBe(true);
+  await idle(left, right);
+  expect(left.currentSource()).not.toBe(leftSource);
+  expect(left.canUndo()).toBe(true);
+  // The editor saves through onChange: the first one reports its text, the other nothing.
+  expect(changes[0].length).toBeGreaterThan(0);
+  expect(held(right)).toBe(rightBefore);
+  expect(changes[1]).toEqual([]);
+
+  // The other editor edits on its own, and its undo does not reach the first.
+  const leftAfter = held(left);
+  editors[1].select(['b']);
+  right.nudgeSelection(0, 30);
+  await idle(left, right);
+  expect(right.currentSource()).not.toBe(leftSource);
+  expect(held(left)).toBe(leftAfter);
+  right.undo();
+  await idle(left, right);
+  expect(right.currentSource()).toBe(leftSource);
+  expect(held(left)).toBe(leftAfter);
+
+  left.undo();
+  await idle(left, right);
+  expect(left.currentSource()).toBe(leftSource);
+  expect(left.selectedIds()).toEqual(['a']);
+  expect(right.selectedIds()).toEqual(['b']);
+});
+
+it('a shortcut command acts on the active editor only', async () => {
+  const { editors, left, right } = await pair();
+  editors[1].select(['b']);
+  right.nudgeSelection(0, 30);
+  editors[0].select(['a']);
+  left.nudgeSelection(30, 0);
+  await idle(left, right);
+  const rightAfter = held(right);
+
+  setActiveSession(left);
+  expect(activeSession()).toBe(left);
+  runCanvasCommand('undo');
+  await idle(left, right);
+  expect(left.canUndo()).toBe(false);
+  expect(held(right)).toBe(rightAfter);
+
+  // Destroying the active editor leaves no target for later commands.
+  editors[0].destroy();
+  expect(() => activeSession()).toThrow();
+});
