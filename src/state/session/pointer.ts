@@ -128,10 +128,20 @@ export function createPointer(
     LayoutPart,
 ) {
   let gesture: Gesture | null = null;
+  /** A drag of the frame's right edge (see `beginFrameResize`). */
+  let frameDrag: {
+    /** The pointer's distance from the edge when it took hold. */
+    grip: number;
+    /** The frame's width when it took hold: a release there changes nothing. */
+    start: number;
+    /** The saved width the drag started from. */
+    from: number | undefined;
+    base: ReturnType<typeof s.sourceBase>;
+  } | null = null;
   let lastClick: { id: string; index?: number; time: number; x: number; y: number } | null = null;
   let suppressDoubleClickUntil = 0;
 
-  const isDragging = () => !!gesture;
+  const isDragging = () => !!gesture || !!frameDrag;
 
   function begin(kind: DragKind, e: PointerEvent, canvas: Element, extra: Partial<Gesture> = {}) {
     const p = s.screenToWorld(e.clientX, e.clientY);
@@ -166,6 +176,7 @@ export function createPointer(
   /** Restore the document from before the gesture. */
   function cancelGesture() {
     s.cancelStroke();
+    cancelFrameResize();
     if (!gesture) return;
     const before = gesture.before;
     if (gesture.kind === 'reconnect') s.setConnectFrom(null);
@@ -883,18 +894,11 @@ export function createPointer(
    * A drag of the frame's right edge. It previews a width and saves it on release, against the
    * width and file version it started from: a width another editor saved meanwhile is kept.
    */
-  let frameDrag: {
-    /** The pointer's distance from the edge when it took hold. */
-    grip: number;
-    /** The saved width the drag started from. */
-    from: number | undefined;
-    base: ReturnType<typeof s.sourceBase>;
-  } | null = null;
-
   function beginFrameResize(clientX: number) {
     const f = s.viewerFrame();
     frameDrag = {
       grip: s.screenToWorld(clientX, 0).x - (f.x + f.w),
+      start: f.w,
       from: s.doc.appearance.heading?.width,
       base: s.sourceBase(),
     };
@@ -914,8 +918,12 @@ export function createPointer(
     const g = frameDrag;
     frameDrag = null;
     if (!g) return;
-    const width = s.resizedWidth();
+    const width = s.resizedWidth(),
+      moved = s.dragWidth() !== g.start;
     s.setDragWidth(undefined);
+    // A click, or a drag back to where it started: the saved width stays as it is, even one under
+    // the drawing's own width that the frame does not show.
+    if (!moved) return;
     s.whenDrawn(() => {
       const base = s.sourceBase(),
         now = s.doc.appearance.heading?.width;
@@ -930,6 +938,13 @@ export function createPointer(
         else delete heading.width;
       });
     });
+  }
+
+  /** Escape or a lost pointer: put the frame back at its saved width. */
+  function cancelFrameResize() {
+    if (!frameDrag) return;
+    frameDrag = null;
+    s.setDragWidth(undefined);
   }
 
   // --- Pointer up ------------------------------------------------------------------------------
@@ -1135,6 +1150,7 @@ export function createPointer(
     beginFrameResize,
     moveFrameResize,
     endFrameResize,
+    cancelFrameResize,
     resetModifiers,
     onWheel,
     onPointerDown,
