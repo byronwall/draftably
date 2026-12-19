@@ -32,6 +32,8 @@ export interface GroupViewProps {
   lifted?: boolean;
   interactive?: boolean;
   zoom?: number;
+  /** Prefix for the SVG ids this group defines, unique on the page. */
+  idPrefix?: string;
   focused?: boolean;
   /** Its title is being edited in place, so the drawn title hides. */
   editing?: boolean;
@@ -171,7 +173,7 @@ export function GroupView(props: GroupViewProps) {
               y={band() - 8}
               size={16}
               ink={color().ink}
-              uid={`icon-${props.id}`}
+              uid={`${props.idPrefix ?? ''}icon-${props.id}`}
             />
           )}
         </Show>
