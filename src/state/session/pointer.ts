@@ -75,6 +75,8 @@ interface Gesture {
   startClient: Point;
   camera: { x: number; y: number; k: number };
   before: string;
+  /** The file version the gesture started on (see `drawnSince`). */
+  base: { file: unknown; version: number };
   moved: boolean;
   pointerId: number;
   id?: string;
@@ -154,6 +156,7 @@ export function createPointer(
       startClient: { x: e.clientX, y: e.clientY },
       camera: { ...s.doc.camera },
       before: s.snapshot(),
+      base: s.sourceBase(),
       moved: false,
       pointerId: e.pointerId,
       ...extra,
@@ -175,15 +178,26 @@ export function createPointer(
     });
   }
 
+  /**
+   * Whether another editor's version of the file was taken while the gesture was held. The
+   * gesture's `before` and its drop were planned against the older one, so neither may be written
+   * or drawn back over it: the file's own drawing is shown again instead.
+   */
+  function drawnSince(g: Gesture) {
+    const now = s.sourceBase();
+    return s.editsGoToFile() && now.file === g.base.file && now.version !== g.base.version;
+  }
+
   /** Restore the document from before the gesture. */
   function cancelGesture() {
     s.cancelStroke();
     cancelFrameResize();
     if (!gesture) return;
-    const before = gesture.before;
-    if (gesture.kind === 'reconnect') s.setConnectFrom(null);
+    const g = gesture;
+    if (g.kind === 'reconnect') s.setConnectFrom(null);
     end();
-    s.restoreDocument(normalize(JSON.parse(before)), { keepCamera: false });
+    if (drawnSince(g)) void s.showSource(s.currentSource());
+    else s.restoreDocument(normalize(JSON.parse(g.before)), { keepCamera: false });
   }
 
   // A keyboard edit during a drag first commits the drag as its own undo step.
@@ -942,6 +956,12 @@ export function createPointer(
     if (g.kind === 'text') return finishNoteMove(g);
     if (g.kind === 'edge-click') {
       if (g.reorder) finishEventMove(g.id!, g.reorder);
+      return;
+    }
+    if (['objects', 'resize', 'waypoint', 'edge-label'].includes(g.kind) && drawnSince(g)) {
+      s.setQuickRouting(false);
+      void s.showSource(s.currentSource());
+      toast('The file changed on disk during the drag. Drag again.');
       return;
     }
     if (g.kind === 'objects') {
