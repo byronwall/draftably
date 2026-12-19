@@ -248,7 +248,12 @@ export function sidePairs(
       long = Math.max(stub, s.standoff);
     let as = stubAt(a, fs, start, stub),
       bs = stubAt(b, ts, end, stub);
-    if (!clearOf(start, as, e.from) || !clearOf(end, bs, e.to)) return moved ? 'retry' : null;
+    let narrow: Obstacle[] | null = null;
+    if (!clearOf(start, as, e.from) || !clearOf(end, bs, e.to)) {
+      const u = e.from === e.to && fs === ts ? narrowU(fs, start, end) : null;
+      if (!u) return moved ? 'retry' : null;
+      ({ as, bs, walls: narrow } = u);
+    }
     if (!tight && vertices(a) && long > stub) {
       const far = stubAt(a, fs, start, long);
       if (clearOf(start, far, e.from)) as = far;
@@ -265,6 +270,10 @@ export function sidePairs(
       axis(c) +
       (old && fs !== old.fromSide ? s.portStability : 0) +
       (old && ts !== old.toSide ? s.portStability : 0);
+    if (narrow) {
+      if (cfg.waypoints?.length) return null;
+      return { c: { ...c, obs: narrow }, tight: true, walls: narrow, straight: false, paths: true };
+    }
     if (tight) {
       if (cfg.waypoints?.length) return null;
       const walls = [...ends!, { ...a, id: e.from }, { ...b, id: e.to }];
@@ -287,6 +296,49 @@ export function sidePairs(
         obs.filter(r => r.id !== e.from && r.id !== e.to),
       );
     return { c, tight, walls: obs, straight, paths: true };
+  }
+  /**
+   * A self-link's U on one side of its card, with a box in front closer than a stub and a
+   * clearance: like stacked neighbours, the U runs midway in the gap, between the real outlines of
+   * the card and that box, when the gap holds a clearance (#1054).
+   */
+  function narrowU(side: Side, start: Point, end: Point) {
+    const out = vector[side].x + vector[side].y > 0,
+      flat = level(side),
+      [lo, hi] = flat
+        ? [start.y, end.y].sort((p, q) => p - q)
+        : [start.x, end.x].sort((p, q) => p - q),
+      face = flat ? (out ? a.x + a.w : a.x) : out ? a.y + a.h : a.y,
+      obs = gate(edgeObs, start, side, end, side),
+      real = (r: Obstacle) => {
+        const q = r.id ? rects.get(r.id) : undefined;
+        return q ? { ...r, x: q.x, y: q.y, w: q.w, h: q.h } : r;
+      },
+      // The boxes in front of the U, with how far each is from the card's side.
+      ahead = new Map(
+        obs
+          .filter(r => r.id && r.id !== e.from)
+          .map(real)
+          .filter(r => (flat ? r.y < hi && r.y + r.h > lo : r.x < hi && r.x + r.w > lo))
+          .map(r => [
+            r.id!,
+            flat ? (out ? r.x - face : face - r.x - r.w) : out ? r.y - face : face - r.y - r.h,
+          ])
+          .filter(([, d]) => (d as number) > EPS) as Array<[string, number]>,
+      ),
+      gap = Math.min(...ahead.values());
+    if (!ahead.size || gap < s.clearance) return null;
+    const walls = obs.map(r => (r.id === e.from || ahead.has(r.id!) ? real(r) : r)),
+      n = gap / 2,
+      step = (p: Point) => ({
+        x: round(p.x + vector[side].x * n),
+        y: round(p.y + vector[side].y * n),
+      }),
+      as = step(start),
+      bs = step(end);
+    const others = walls.filter(r => r.id !== e.from);
+    if (blocked(start, as, others) || blocked(end, bs, others)) return null;
+    return { as, bs, walls };
   }
   for (const fs of from)
     for (const ts of to) {
