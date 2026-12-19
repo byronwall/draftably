@@ -92,7 +92,7 @@ function exportSource(look = exportLook()) {
 }
 
 /** Copying an image during a resize must capture the visible frame without editing the file. */
-function exportDocument() {
+function documentAtPreviewWidth() {
   const s = activeSession();
   if (s.dragWidth() === undefined) return s.doc;
   const appearance = s.doc.appearance;
@@ -338,7 +338,7 @@ export function exportSvg(look = exportLook(), onlySelection = false): string {
     );
   }
   if (activeSession().doc.appearance.compare) {
-    const svg = renderSvg(exportDocument());
+    const svg = renderSvg(documentAtPreviewWidth());
     return (
       '<?xml version="1.0" encoding="UTF-8"?>\n' +
       carry(look.transparent ? svg.replace(/(<\/defs>)\s*<rect[^>]*\/>/, '$1') : svg)
@@ -395,7 +395,7 @@ export function exportSvg(look = exportLook(), onlySelection = false): string {
     meta.textContent =
       activeSession().dragWidth() === undefined
         ? activeSession().snapshot()
-        : JSON.stringify(exportDocument());
+        : JSON.stringify(documentAtPreviewWidth());
     // The drawing's own canvas and fonts, so the file renders the same without the app.
     const defs = createSvgElement('defs'),
       style = createSvgElement('style');
