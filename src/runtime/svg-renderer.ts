@@ -88,9 +88,7 @@ import { visibleRects } from '../dsl/project';
 import { haloPieces, panelDrawn, surfaces, phaseOpacity, type Surface } from '../model/surface';
 import { LIFELINE, SOFT_PAD, SOFT_RADIUS, SOFT_TITLE } from '../dsl/frame';
 import { rectsOutline } from '../model/outline';
-
-const esc = (s: string) =>
-  s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+import { esc } from '../model/xml';
 
 /** How an object's `href` is written into the file; as written unless the caller says. */
 export interface SvgOptions {

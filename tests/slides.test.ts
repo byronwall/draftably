@@ -409,6 +409,16 @@ describe('slides', () => {
     expect(deck.slides[0].blocks[0]).toMatchObject({ unsafe: ['javascript:alert(1'] });
   });
 
+  it('refuses a table row wider than its header, and draws a javascript: link in a cell as text', async () => {
+    expect(() => parseDeck('slide x "X"\ntable <<T\n  a | b\n  1 | 2 | 3\nT')).toThrow(
+      /header has fewer/,
+    );
+    const deck = parseDeck('slide x "X"\ntable <<T\n  a | b\n  [run](javascript:alert(1)) | 2\nT'),
+      svg = slideSvg(await layoutSlide(deck, deck.slides[0]));
+    expect(svg).not.toMatch(/javascript:/);
+    expect(svg).toMatch(/>run[ )<]/);
+  });
+
   it('refuses a text body past its limit instead of laying it out', () => {
     const body = Array.from({ length: 200 }, (_, i) => `  - point ${i}`).join('\n');
     expect(() => parseDeck(`slide x "X"\ntext <<MD\n${body}\nMD`)).toThrow(/Limit: 120 lines/);

@@ -1,4 +1,5 @@
 import { renderSvg as writeSvg, SvgLimitError, type Route } from './svg-renderer';
+import { esc } from '../model/xml';
 import { applyLinks, assertOptions, textLink } from './policy';
 import { runtimeVersion, fontMetricsVersion } from './version';
 import { forScheme, resolveAppearance } from '../model/appearance';
@@ -251,8 +252,6 @@ export async function renderWithScene(
   if (scheme === 'dark') doc = { ...doc, appearance: darkLook };
   const linkDiagnostics = applyLinks(doc, options);
   const prefix = options.target === 'inline' ? options.idPrefix : 'draft';
-  const esc = (value: string) =>
-    value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   const metadata = options.includeSource
     ? `<metadata id="${prefix}-source" data-draftably-source="1" data-draftably-version="${runtimeVersion}">${esc(source)}</metadata>`
     : undefined;

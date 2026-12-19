@@ -116,6 +116,7 @@ Plain TypeScript with no DOM or Solid dependencies, so it is unit tested directl
 | `timeline.ts`        | A timeline's display list of marks, drawn by both the canvas and SVG: type, colors, validation and markup.                                |
 | `footnote.ts`        | The footnote block between the drawing and the key.                                                                                       |
 | `heading.ts`         | The title and subtitle above a drawing: type, wrapping, size and SVG markup.                                                              |
+| `xml.ts`             | The one XML escape every SVG, page and PPTX writer uses: drops characters XML 1.0 forbids, escapes `& < > "`.                             |
 | `legend.ts`          | The key under a drawing: lays out legend entries and change marks in rows and draws them.                                                 |
 | `frame.ts`           | `diagramFrame`: places heading, frame notes, footnotes and key round a drawing, for the canvas and exports.                               |
 | `code.ts`            | Code nodes: `codeLayout` sizes, wraps and clips a listing by mono columns. Each row points back to its source line.                       |

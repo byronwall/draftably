@@ -1,4 +1,5 @@
 /** CLI exports retain embedded fonts and their existing authored-link behavior. */
+import { esc } from '../model/xml';
 import { facesCss, fontFaceCss } from '../lib/font-data';
 import { FACES } from '../model/fonts';
 import { resolveAppearance } from '../model/appearance';
@@ -41,8 +42,7 @@ export function deckSheetSvg(layouts: SlideLayout[], href?: ImageHref): string {
     rows = Math.ceil(layouts.length / cols),
     W = cols * w + (cols + 1) * gap,
     H = rows * cellH + (rows + 1) * gap,
-    size = Math.round(h * 0.05),
-    esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    size = Math.round(h * 0.05);
   const cells = layouts.map((l, i) => {
     const x = gap + (i % cols) * (w + gap),
       y = gap + Math.floor(i / cols) * (cellH + gap),

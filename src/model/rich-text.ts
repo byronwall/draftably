@@ -4,6 +4,7 @@
  * anything; each line comes back as runs with their offsets, for SVG `<a>` and click targets.
  */
 import { measureText, wrapLines, type TypeProfile } from './fonts';
+import { esc } from './xml';
 
 /** `[label](href)`; the label may not hold `]` and the href may not hold `)` or spaces. */
 const LINK = /\[([^\]\n]+)\]\(([^)\s]+)\)/g;
@@ -85,9 +86,6 @@ export function richLines(text: string, width: number, type: TypeProfile): Run[]
     return runs.length ? runs : [{ text: '', x: 0, w: 0 }];
   });
 }
-
-const esc = (s: string) =>
-  s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 /**
  * One line's content inside its `<text>`: plain runs as text, links as an underlined `<tspan>` in
