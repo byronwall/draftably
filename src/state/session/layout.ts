@@ -8,7 +8,7 @@ import {
   type LayoutScope,
 } from '../../engines/layout-engine';
 import { normalize } from '../../model/document';
-import { clamp, clone } from '../../model/geometry';
+import { clamp, clone, parseOwn } from '../../model/geometry';
 import { findGroup, holdTimelines, selectionRoots } from '../../model/graph';
 import {
   handPlacements,
@@ -18,6 +18,7 @@ import {
 } from '../../dsl/layout-edits';
 import { compileWithout } from '../../dsl/conflicts';
 import { UnsupportedEdit } from '../../dsl/translate';
+import { DslError } from '../../dsl/syntax';
 import type { Scene } from '../../dsl/compile';
 import type {
   Diagram,
@@ -209,7 +210,7 @@ export function createLayout(s: DocumentPart & FileSessionPart & EditorPart & Sc
         mode: opts.mode || 'pass',
         scope: opts.scope,
       });
-      running = startEngineTask({ kind: 'layout', doc: JSON.parse(before), options: opts });
+      running = startEngineTask({ kind: 'layout', doc: parseOwn(before), options: opts });
       const result = await running.promise;
       result.report.thread = running.thread();
       if (job !== thisJob || s.revision() !== startRevision || fileText() !== base)
@@ -217,7 +218,7 @@ export function createLayout(s: DocumentPart & FileSessionPart & EditorPart & Sc
       const old = clone(s.doc.layout.nodes);
       // An engine moves boxes freely; a timeline's members keep their dated places, as in a commit.
       const next = normalize(result.document);
-      holdTimelines(JSON.parse(before), next);
+      holdTimelines(parseOwn(before), next);
       batch(() => {
         s.restoreDocument(next);
         state.setReport(result.report);
@@ -315,10 +316,12 @@ export function createLayout(s: DocumentPart & FileSessionPart & EditorPart & Sc
       try {
         projected = await s.projectSource(file.source);
       } catch (error) {
-        // On a slide, a change to a line its `show` draws belongs to the model.
-        if (!(error instanceof UnsupportedEdit)) throw error;
-        toast(error.message);
-        return { status: 'error', message: error.message };
+        // On a slide, a change to a line its `show` draws belongs to the model. A line the
+        // language refuses (Columns=2 on cells with a marker) says why, and nothing changes.
+        if (!(error instanceof UnsupportedEdit || error instanceof DslError)) throw error;
+        const message = error.message.replace(/^Line \d+: /, '');
+        toast(message);
+        return { status: 'error', message };
       }
       // `file.source` was written from `base`: saved over a newer text, it would undo that change.
       if (job !== thisJob || s.revision() !== startRevision || fileText() !== base)
@@ -554,7 +557,7 @@ export function createLayout(s: DocumentPart & FileSessionPart & EditorPart & Sc
   /** While held, show the arrangement from before the previewed layout. */
   function holdPreviewBefore(held: boolean) {
     const p = state.preview();
-    s.setAnimationGeometry(held && p ? (JSON.parse(p.before) as Diagram).layout.nodes : null);
+    s.setAnimationGeometry(held && p ? (parseOwn(p.before) as Diagram).layout.nodes : null);
   }
 
   /** Layout settings are preferences, not edits: they save without an undo step. */
@@ -569,7 +572,7 @@ export function createLayout(s: DocumentPart & FileSessionPart & EditorPart & Sc
 
   function captureCheckpoint() {
     acceptPreview();
-    state.setCheckpoint(JSON.parse(s.snapshot()));
+    state.setCheckpoint(parseOwn(s.snapshot()));
     toast('Checkpoint captured. Restore it before trying another approach.');
   }
 
@@ -659,14 +662,17 @@ export function createLayout(s: DocumentPart & FileSessionPart & EditorPart & Sc
     s.doc.graph.groups.find(g => g.id === id)?.title ??
     id;
 
-  /** The boxes placed by hand in the Arrange panel's scope (the whole diagram for a loose one). */
+  /**
+   * The boxes placed by hand in the Arrange panel's scope (the whole diagram for a loose one). A
+   * box released in the open preview is no longer kept there, so it leaves the list.
+   */
   function placedHere(): Array<{ id: string; title: string }> {
     const scene = s.fileMode() ? s.fileScene() : null;
     if (!scene) return [];
-    return [...handPlacements(scene, arrangeScope() ?? 'root').keys()].map(id => ({
-      id,
-      title: placementTitle(id),
-    }));
+    const released = new Set(state.preview()?.file?.released);
+    return [...handPlacements(scene, arrangeScope() ?? 'root').keys()]
+      .filter(id => !released.has(id))
+      .map(id => ({ id, title: placementTitle(id) }));
   }
 
   /** The scene `source` draws: the open file's, or a fresh compile of a preview. */
@@ -725,7 +731,16 @@ export function createLayout(s: DocumentPart & FileSessionPart & EditorPart & Sc
    * edit, like Keep; on top of a preview it stays part of that preview. From the canvas bar, the
    * bar stays to show the boxes still kept.
    */
-  async function releasePlacements(ids: string[], fromBar = false): Promise<LayoutOutcome> {
+  function releasePlacements(ids: string[], fromBar = false): Promise<LayoutOutcome> {
+    // One at a time: a second Release reads the source the first wrote. Run at once, its layout
+    // job would cancel the first's, and its source would put the first box's line back.
+    const run = releases.then(() => releaseNow(ids, fromBar));
+    releases = run.catch(() => {});
+    return run;
+  }
+  let releases: Promise<unknown> = Promise.resolve();
+
+  async function releaseNow(ids: string[], fromBar: boolean): Promise<LayoutOutcome> {
     const blocked = s.fileBlocked();
     if (blocked) {
       toast(blocked);

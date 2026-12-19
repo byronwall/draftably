@@ -39,13 +39,14 @@ import {
   type Guide,
 } from './editor';
 import { noteAnchor, noteSide } from '../../model/note';
+import { MIN_FRAME_WIDTH } from '../../model/frame';
 import { layoutShape } from '../../dsl/layout-edits';
 import { parseTextId } from './canvas-text';
 import { rootOf } from '../dom-root';
 import { toast } from '../toast';
 import type { EditorPart } from './editor';
 import type { DocumentPart } from './document';
-import type { FileSessionPart } from './file-session';
+import type { FileSessionInfo, FileSessionPart } from './file-session';
 import type { ScenePart } from './scene';
 import type { SculptPart } from './sculpt';
 import type { ActionsPart } from './actions';
@@ -103,7 +104,11 @@ interface Gesture {
   /** An edge click that started on the connection's label. */
   onLabel?: boolean;
   /** An edge click on a sequence event in a file: dragging it up or down reorders it. */
-  reorder?: boolean;
+  reorder?: {
+    file: FileSessionInfo | null;
+    page: string | null;
+    gap?: { before?: string; after?: string };
+  };
   previousSelection?: ReadonlySet<string>;
   guides?: Guide[];
 }
@@ -123,10 +128,20 @@ export function createPointer(
     LayoutPart,
 ) {
   let gesture: Gesture | null = null;
+  /** A drag of the frame's right edge (see `beginFrameResize`). */
+  let frameDrag: {
+    /** The pointer's distance from the edge when it took hold. */
+    grip: number;
+    /** The frame's width when it took hold: a release there changes nothing. */
+    start: number;
+    /** The saved width the drag started from. */
+    from: number | undefined;
+    base: ReturnType<typeof s.sourceBase>;
+  } | null = null;
   let lastClick: { id: string; index?: number; time: number; x: number; y: number } | null = null;
   let suppressDoubleClickUntil = 0;
 
-  const isDragging = () => !!gesture;
+  const isDragging = () => !!gesture || !!frameDrag;
 
   function begin(kind: DragKind, e: PointerEvent, canvas: Element, extra: Partial<Gesture> = {}) {
     const p = s.screenToWorld(e.clientX, e.clientY);
@@ -161,6 +176,7 @@ export function createPointer(
   /** Restore the document from before the gesture. */
   function cancelGesture() {
     s.cancelStroke();
+    cancelFrameResize();
     if (!gesture) return;
     const before = gesture.before;
     if (gesture.kind === 'reconnect') s.setConnectFrom(null);
@@ -443,7 +459,9 @@ export function createPointer(
         doubleCandidate: lastClick?.id === objectId && performance.now() - lastClick.time < 350,
         onLabel: !!edgeLabel,
         reorder:
-          !e.shiftKey && s.editsGoToFile() && s.doc.layout.edges[objectId]?.row !== undefined,
+          !e.shiftKey && s.editsGoToFile() && s.doc.layout.edges[objectId]?.row !== undefined
+            ? { file: s.shownFile(), page: s.eventPage() }
+            : undefined,
       });
       s.selectItems([objectId], { add: e.shiftKey, toggle: e.shiftKey });
       // The canvas takes the keys, as after a click on a shape, so Tab and Alt arrows act on it.
@@ -574,6 +592,7 @@ export function createPointer(
     } else if (g.kind === 'edge-click') {
       if (g.reorder) {
         const drop = eventDrop(g);
+        g.reorder.gap = drop?.gap;
         s.setDrag({ kind: 'edge-click', insertion: drop?.mark, refused: drop?.refused });
       }
     } else if (g.kind === 'text') {
@@ -782,7 +801,7 @@ export function createPointer(
   }
 
   /**
-   * Where a dragged sequence event would land: its new place among the events, and a mark
+   * Where a dragged sequence event would land: its new neighbours, and a mark
    * across the lifelines between the two rows it would go between. Undefined at its own place.
    */
   function eventDrop(g: Gesture) {
@@ -807,7 +826,7 @@ export function createPointer(
             ? rows[gap - 1] + 16
             : (rows[gap - 1] + rows[gap]) / 2;
     return {
-      to,
+      gap: { before: edges[gap - 1]?.id, after: edges[gap]?.id },
       refused,
       mark: {
         x1: Math.min(...lanes.map(r => r.x)),
@@ -816,6 +835,25 @@ export function createPointer(
         y2: y,
       },
     };
+  }
+
+  /** A redraw can move the rows. Keep the gap the mark showed, or cancel if it closed. */
+  function finishEventMove(id: string, reorder: NonNullable<Gesture['reorder']>) {
+    const { file, page, gap } = reorder;
+    if (!gap) return;
+    s.whenDrawn(() => {
+      const rest = s.doc.graph.edges.filter(e => e.id !== id),
+        to = gap.after === undefined ? rest.length : rest.findIndex(e => e.id === gap.after);
+      if (
+        file !== s.fileSession() ||
+        page !== s.eventPage() ||
+        s.doc.layout.edges[id]?.row === undefined ||
+        to < 0 ||
+        rest[to - 1]?.id !== gap.before
+      )
+        return toast('The sequence changed. Drag the message again.');
+      s.moveEventTo(id, to);
+    });
   }
 
   /** Where a dragged note would go: its box under the pointer and the object it would sit by. */
@@ -848,6 +886,65 @@ export function createPointer(
     s.transact('Move note', d => {
       Object.assign(d.appearance.notes![i], target);
     });
+  }
+
+  // --- Frame edge ------------------------------------------------------------------------------
+
+  /**
+   * A drag of the frame's right edge. It previews a width and saves it on release, against the
+   * width and file version it started from: a width another editor saved meanwhile is kept.
+   */
+  function beginFrameResize(clientX: number) {
+    const f = s.viewerFrame();
+    frameDrag = {
+      grip: s.screenToWorld(clientX, 0).x - (f.x + f.w),
+      start: f.w,
+      from: s.doc.appearance.heading?.width,
+      base: s.sourceBase(),
+    };
+    s.setDragWidth(f.w);
+  }
+
+  function moveFrameResize(clientX: number) {
+    if (!frameDrag) return;
+    const f = s.viewerFrame(),
+      right = s.screenToWorld(clientX, 0).x - frameDrag.grip,
+      next = Math.max(MIN_FRAME_WIDTH, Math.round(right - f.x));
+    // Preview the same snap to the drawing's own width that release will save.
+    s.setDragWidth(next - f.natural < 4 ? f.natural : next);
+  }
+
+  function endFrameResize() {
+    const g = frameDrag;
+    frameDrag = null;
+    if (!g) return;
+    const width = s.resizedWidth(),
+      moved = s.dragWidth() !== g.start;
+    s.setDragWidth(undefined);
+    // A click, or a drag back to where it started: the saved width stays as it is, even one under
+    // the drawing's own width that the frame does not show.
+    if (!moved) return;
+    s.whenDrawn(() => {
+      const base = s.sourceBase(),
+        now = s.doc.appearance.heading?.width;
+      if (base.file !== g.base.file) return;
+      // The file changed on disk during the drag and its width with it: that width stays.
+      if (base.version !== g.base.version && now !== g.from)
+        return toast('The frame width changed on disk. Drag the edge again.');
+      if (width === now) return;
+      s.transact('Resize frame', d => {
+        const heading = (d.appearance.heading ??= {});
+        if (width) heading.width = width;
+        else delete heading.width;
+      });
+    });
+  }
+
+  /** Escape or a lost pointer: put the frame back at its saved width. */
+  function cancelFrameResize() {
+    if (!frameDrag) return;
+    frameDrag = null;
+    s.setDragWidth(undefined);
   }
 
   // --- Pointer up ------------------------------------------------------------------------------
@@ -892,8 +989,7 @@ export function createPointer(
     lastClick = null;
     if (g.kind === 'text') return finishNoteMove(g);
     if (g.kind === 'edge-click') {
-      const drop = g.reorder ? eventDrop(g) : undefined;
-      if (drop) s.moveEventTo(g.id!, drop.to);
+      if (g.reorder) finishEventMove(g.id!, g.reorder);
       return;
     }
     if (g.kind === 'objects') {
@@ -1051,6 +1147,10 @@ export function createPointer(
   return {
     isDragging,
     cancelGesture,
+    beginFrameResize,
+    moveFrameResize,
+    endFrameResize,
+    cancelFrameResize,
     resetModifiers,
     onWheel,
     onPointerDown,

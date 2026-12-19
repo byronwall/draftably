@@ -14,7 +14,7 @@ import {
 import { LANES_HOLD } from '../dsl/layout-edits';
 import { holdSlots, measure, pickCandidates, type Measure } from '../model/candidates';
 import { documentIdentity, normalize, routingFingerprint } from '../model/document';
-import { clamp, clone, rectUnion } from '../model/geometry';
+import { clamp, clone, parseOwn, rectUnion } from '../model/geometry';
 import { findGroup, findNode } from '../model/graph';
 import { fitCamera, type ViewCamera } from '../model/camera';
 import { anchorPoint, buildStaticScene, type StaticScene } from '../model/static-scene';
@@ -278,7 +278,7 @@ export function openComparison(mode: ComparisonMode = 'layout') {
     session.fileMode() && scene
       ? { source: session.editSource(), scene, files: session.codeFiles() }
       : undefined;
-  const baseline = JSON.parse(session.snapshot()) as Diagram;
+  const baseline = parseOwn(session.snapshot()) as Diagram;
   setCmp(
     reconcile({
       ...initial(),

@@ -54,6 +54,7 @@ import {
   rowMoved,
 } from './canvas-text';
 import { toast } from '../toast';
+import { pageKey } from './deck';
 import type { ConfirmRequest } from '.';
 import type { EditorPart } from './editor';
 import type { DocumentPart } from './document';
@@ -65,6 +66,25 @@ import type { CanvasTextPart } from './canvas-text';
 /** Inline-edit ids of the frame's title and subtitle; never valid object ids. */
 export const HEADING_EDIT = { title: textId('title'), subtitle: textId('subtitle') } as const;
 
+/**
+ * An open or queued editor draft. `id` follows its object from a temporary id to its source id.
+ * `bound`: a drawn revision has had the object under `id`, so it is in the file. `gone`: a later
+ * drawn revision no longer had it. It stays set: a later object that reuses the id is another
+ * object, so the draft never saves onto it. A temporary id is in no drawn revision until its
+ * source id is, so a draft opened on a new object is judged only once it is bound.
+ */
+interface Draft {
+  id: string;
+  bound: boolean;
+  gone?: boolean;
+}
+
+interface InlineDraft extends Draft {
+  value: string;
+  file: unknown;
+  rows: ReturnType<typeof textRows>;
+}
+
 export type CodeFields = { title: string; table: boolean; body: string; cells: string };
 
 /**
@@ -74,13 +94,15 @@ export type CodeFields = { title: string; table: boolean; body: string; cells: s
  * checks against the latest source. `file` is the session the draft was opened in: a draft
  * never saves into another file.
  */
-export interface CodeDraft {
+export interface CodeDraft extends Draft {
   token: number;
-  id: string;
   file: unknown;
   base: CodeFields;
   open: { title: string; table: boolean; tab: number; body: string[]; cells?: Table };
 }
+
+const findEntity = (d: Diagram, id: string) =>
+  findNode(d, id) ?? findGroup(d, id) ?? findEdge(d, id);
 
 export function createActions(
   s: EditorPart & DocumentPart & CanvasTextPart & FileSessionPart & ScenePart & LayoutPart,
@@ -108,12 +130,18 @@ export function createActions(
 
   const [inlineDraft, setInlineDraft] = createSignal('');
   /** The open label edit: the object it edits (its id follows a source id map) and its value then. */
-  let inlineOpen: { id: string; value: string; file: unknown; rows?: string } | null = null;
+  let inlineOpen: InlineDraft | null = null;
   function openInline(id: string, value: string) {
     // Another file is opening: the drawing on screen is not the file a save would go to.
     if (s.shownFile() !== s.fileSession()) return toast('Still opening the file. Try again.');
     if (inlineOpen) drafts.delete(inlineOpen);
-    inlineOpen = { id, value, file: s.fileSession(), rows: textRows(s.doc, id) };
+    inlineOpen = {
+      id,
+      value,
+      file: s.fileSession(),
+      rows: textRows(s.doc, id),
+      bound: !s.fileCompiling(),
+    };
     drafts.add(inlineOpen);
     batch(() => {
       s.setConnectFrom(null);
@@ -122,11 +150,17 @@ export function createActions(
     });
   }
 
-  s.onSourceIdMap(mapId => {
+  s.onSourceIdMap((mapId, drawn) => {
     const id = s.inlineEditId();
     if (id) s.setInlineEditId(mapId(id));
-    // An open or queued draft follows its object when a temporary id becomes a source id.
-    for (const draft of drafts) draft.id = mapId(draft.id);
+    // An open or queued draft follows its object when a temporary id becomes a source id, and is
+    // gone for good once a drawn revision no longer has that object.
+    for (const draft of drafts) {
+      draft.id = mapId(draft.id);
+      if (parseTextId(draft.id)) continue;
+      if (findEntity(drawn, draft.id)) draft.bound = true;
+      else if (draft.bound) draft.gone = true;
+    }
     const open = codeDraft();
     if (open) setCodeEditId(open.id);
   });
@@ -134,7 +168,7 @@ export function createActions(
   // --- Code and table editing ------------------------------------------------------------------
 
   /** Drafts that are open or waiting to be applied, so a source id map reaches each one. */
-  const drafts = new Set<{ id: string }>();
+  const drafts = new Set<Draft>();
   let draftCount = 0;
   const [codeDraft, setCodeDraft] = createSignal<CodeDraft | null>(null);
   /** The code node whose body is open in the code or table editor. */
@@ -179,6 +213,8 @@ export function createActions(
     const draft: CodeDraft = {
       token: ++draftCount,
       id,
+      // Nothing compiling: the drawing on screen is the file's, so the node is in it.
+      bound: !s.fileCompiling(),
       file: s.fileSession(),
       base: codeFields(id)!,
       open: structuredClone({
@@ -271,7 +307,7 @@ export function createActions(
     if (draft.file !== s.fileSession() || s.shownFile() !== s.fileSession())
       return toast('Another file is open now, so your code edit was not saved.');
     const id = draft.id,
-      now = codeFields(id);
+      now = draft.gone ? undefined : codeFields(id);
     if (!now) return toast('This code was removed or renamed, so your edit was not saved.');
     if (reads.some(k => now[k] !== draft.base[k]))
       return toast('This code changed while you edited it, so your edit was not saved.');
@@ -326,10 +362,7 @@ export function createActions(
   }
 
   /** Save a finished label edit onto the object as the drawn source has it now. */
-  function saveInline(
-    opened: { id: string; value: string; file: unknown; rows?: string },
-    value: string,
-  ) {
+  function saveInline(opened: InlineDraft, value: string) {
     if (opened.file !== s.fileSession() || s.shownFile() !== s.fileSession())
       return toast('Another file is open now, so your label edit was not saved.');
     const id = opened.id,
@@ -350,6 +383,8 @@ export function createActions(
         s.clearSelection();
       return;
     }
+    // Its object left a drawn revision: one that reuses the id is another object.
+    if (opened.gone) return void (findEntity(s.doc, id) && changed());
     const edge = findEdge(s.doc, id);
     if (edge) {
       if (edge.label === value) return;
@@ -757,16 +792,30 @@ export function createActions(
    * The legend row to add for the selection: its color when one colored shape is selected, else
    * a line style, a dashed one first when a dashed connection is selected. A string says why not.
    */
-  function legendRowFor(): { family: string; shade?: Shade } | { line: LegendLine } | string {
+  function legendRowFor():
+    | { family: string; shade?: Shade }
+    | { line: LegendLine; color?: string; shade?: Shade }
+    | string {
     const legend = s.doc.appearance.legend ?? [],
       [id] = s.selectedIds(),
-      color = s.selectedIds().length === 1 ? s.doc.styles[id]?.color : undefined;
+      one = s.selectedIds().length === 1,
+      edge = one ? findEdge(s.doc, id) : undefined,
+      color = one ? s.doc.styles[id]?.color : undefined;
+    const named = (f: string) => legend.some(e => (e.family ?? e.color) === f);
     if (color && color !== 'auto') {
-      return legend.some(e => e.family === color)
-        ? `The legend already has a row for ${color}.`
-        : swatchFor(color, [id]);
+      return named(color) ? `The legend already has a row for ${color}.` : swatchFor(color, [id]);
     }
-    const dashed = s.doc.graph.edges.some(e => e.id === id && e.dashed),
+    // A colored line keeps its color on the line: its row is a line in that color.
+    if (edge?.color) {
+      return named(edge.color)
+        ? `The legend already has a row for ${edge.color}.`
+        : {
+            line: edge.dashed ? 'dashed' : 'solid',
+            color: edge.color,
+            ...(edge.shade ? { shade: edge.shade } : {}),
+          };
+    }
+    const dashed = !!edge?.dashed,
       free = (dashed ? ['dashed', 'solid'] : ['solid', 'dashed']).filter(
         line => !legend.some(e => e.line === line),
       );
@@ -849,13 +898,28 @@ export function createActions(
     left = was && now !== was ? { id, home: was, sig: eventSig(s.doc) } : undefined;
   }
 
-  /** Move the selected event one place up or down. The file refuses a move it can't keep. */
+  function eventPage() {
+    const page = s.deckPage();
+    return page && pageKey(page);
+  }
+
+  /** A shortcut after a drop belongs behind it, even while a new revision is drawing. */
   function moveEvent(by: -1 | 1) {
     const id = selectedEvent();
     if (!id) return;
-    moveEventBy(by < 0 ? 'Move message up' : 'Move message down', id, (d, home) =>
-      edits.moveEvent(d, id, by, home),
-    );
+    const page = eventPage(),
+      file = s.shownFile();
+    s.whenDrawn(() => {
+      if (
+        file !== s.fileSession() ||
+        page !== eventPage() ||
+        s.doc.layout.edges[id]?.row === undefined
+      )
+        return toast('The sequence changed. Move the message again.');
+      moveEventBy(by < 0 ? 'Move message up' : 'Move message down', id, (d, home) =>
+        edits.moveEvent(d, id, by, home),
+      );
+    });
     // The message is drawn again, so the canvas takes the keys for the next move.
     s.focusCanvas();
   }
@@ -966,9 +1030,14 @@ export function createActions(
 
   function selectedFragment() {
     const part = edits.copyFragment(s.doc, s.selection());
-    if (s.fileMode() && s.selection().size === 1 && part.nodes.length === 1) {
-      const id = part.nodes[0].id;
-      if (onTimeline(s.doc, id)) part.timelineRow = copyTimelineRow(s.timelineSource(), id);
+    if (s.fileMode() && s.selection().size === 1) {
+      const [id] = s.selection();
+      // A dated row, or a whole timeline: only their source declarations have the dates.
+      const dated =
+        part.nodes.length === 1
+          ? onTimeline(s.doc, part.nodes[0].id)
+          : s.doc.layout.timelines?.some(t => t.scope === id);
+      if (dated) part.timelineRow = copyTimelineRow(s.timelineSource(), id);
     }
     return part;
   }
@@ -992,29 +1061,30 @@ export function createActions(
       toast('Copy some objects first, or import JSON.');
       return;
     }
-    if (part.timelineRow && s.fileMode()) {
-      const row = part.timelineRow;
-      s.prepareForEdit();
-      // A queued paste has no row to select yet. Delete must not remove the previous row.
-      if (s.fileCompiling()) s.clearSelection();
-      s.whenDrawn(() => {
+    s.prepareForEdit();
+    // A paste waits for the revision being drawn and lands on it, so another editor's change that
+    // is still laying out is pasted onto, not over. Until then it has nothing to select: Delete
+    // must not remove the previous selection.
+    if (s.fileCompiling()) s.clearSelection();
+    s.whenDrawn(() => {
+      if (part.timelineRow && s.fileMode()) {
         const blocked = s.fileBlocked();
         if (blocked) return toast(blocked);
         try {
-          const { id, source } = pasteTimelineRow(s.editSource(), row);
+          const { id, source } = pasteTimelineRow(s.editSource(), part.timelineRow);
           const message = label === 'Duplicate selection' ? 'Duplicated selection' : 'Pasted row';
           void s.commitSource(source, label, message, [id]);
         } catch (error) {
           toast(error instanceof Error ? error.message : String(error));
         }
-      });
-      return;
-    }
-    const result = edits.pasteFragment(s.doc, part);
-    if (!s.transact(label, d => Object.assign(d, result.doc))) return;
-    s.setSelection(result.selected);
-    // A file announces the action when the save succeeds, or explains why it was refused.
-    if (!s.editsGoToFile() && label === 'Duplicate selection') toast('Duplicated selection');
+        return;
+      }
+      const result = edits.pasteFragment(s.doc, part);
+      if (!s.transact(label, d => Object.assign(d, result.doc))) return;
+      s.setSelection(result.selected);
+      // A file announces the action when the save succeeds, or explains why it was refused.
+      if (!s.editsGoToFile() && label === 'Duplicate selection') toast('Duplicated selection');
+    });
   }
 
   function duplicateSelection() {
@@ -1114,6 +1184,7 @@ export function createActions(
     addLegendRow: addLegendRowForSelection,
     addLegendLines,
     addLegendFamilies,
+    eventPage,
     moveEvent,
     moveEventTo,
     phaseBlocked,

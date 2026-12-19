@@ -268,6 +268,18 @@ it('#761: the start page link keeps a file with a held edit open, with its actio
   expect(await s.openFileSession('b.draft')).toBe(true);
 });
 
+it('#1020: Back past a held edit puts the open file back in the address bar', async () => {
+  server(conflictInA);
+  const s = await session();
+  const { go, pushState } = await shell(s);
+  await heldEditInA(s);
+  // Back: the browser shows the start page's address, then tells the page.
+  (location as { href: string }).href = 'http://draft.test/';
+  await go('http://draft.test/', { push: false });
+  expect(s.fileSession()?.file).toBe('a.draft');
+  expect(pushState).toHaveBeenCalledWith(null, '', 'http://draft.test/?file=a.draft');
+});
+
 const broken = 'diagram "Probe" version=1\nnode a "Mine\n';
 /** A server that takes every save and names its revisions s1, s2, … */
 const accepting = () => {
@@ -299,7 +311,7 @@ it('#762: an invalid Source draft fixed after an outside save is held, not saved
   expect(fs.puts.map(p => [p.source, p.base])).toEqual([[src('Mine'), 'a2']]);
 });
 
-it('#762: a Source draft still being drawn when the file changes is held at the next key', async () => {
+it('#762: a Source draft still being drawn when the file changes is held, not saved over it', async () => {
   const fs = accepting();
   const s = await session();
   await s.openFileSession('a.draft');
@@ -307,12 +319,11 @@ it('#762: a Source draft still being drawn when the file changes is held at the 
   const typed = s.typeSource(src('Mine'), 1);
   fs.push(src('Outside edit'), 'a2'); // arrives before the draft is drawn
   await typed;
-  await settle(s);
-  await s.typeSource(src('Mine too'), 1);
   await s.settleSave();
   await settle(s);
+  // Held at once (#1019), not left as a draft until the next key.
   expect(fs.puts).toEqual([]);
-  expect(s.conflictProposal()).toBe(src('Mine too'));
+  expect(s.conflictProposal()).toBe(src('Mine'));
   expect(s.currentSource()).toBe(src('Outside edit'));
 });
 
@@ -460,6 +471,25 @@ it("#1072: a save's answer that arrives after a newer picture event keeps the ne
   );
 });
 
+it('#1073: a picture event during a save leaves the report the pictures on screen', async () => {
+  const open: { s?: DiagramSession } = {};
+  let reported: unknown = 'unread';
+  const fs = server(async () => {
+    // A newer file with a picture arrives while the save is in flight: it waits for the answer,
+    // so the drawing on screen, laid out with no picture, stays until then.
+    fs.send('source', { source: src('B'), revision: 'b2', images: { 'pic.png': 'bmV3' } });
+    expect(open.s!.reportBlocked()).toBeNull();
+    reported = open.s!.imageFiles();
+    return Response.json({ revision: 'a2' });
+  });
+  const s = (open.s = await session());
+  await s.openFileSession('a.draft');
+  await settle(s);
+  await s.typeSource(src('My edit'), 1);
+  await s.settleSave();
+  expect(reported).toBeUndefined();
+});
+
 it('#967: Keep on a layout preview never saves over a change made on disk meanwhile', async () => {
   const fs = server(async () => Response.json({ revision: 'a9' }));
   fs.disk['a.draft'] = {
@@ -523,4 +553,26 @@ it('#968: Keep exact position never writes into another file opened after the dr
   await settle(s);
   expect(fs.puts.slice(puts)).toEqual([]);
   expect(fs.disk['b.draft'].source).toBe(three('Copy'));
+});
+
+it('#1157: Duplicate while an outside revision draws selects the copy it saved', async () => {
+  const fs = server(async () => Response.json({ revision: 'a3' }));
+  const s = await session();
+  await s.openFileSession('a.draft');
+  await settle(s);
+  s.setSelection(['a']);
+  // A second editor saves; its revision is still laying out when Duplicate runs.
+  fs.push(`${src('A on disk')}node b "From the other editor"\n`, 'a2');
+  expect(s.fileCompiling()).toBe(true);
+  s.duplicateSelection();
+  await settle(s);
+  await s.settleSave();
+  await settle(s);
+  const [copy] = s.selectedIds();
+  expect(s.selectedIds()).toHaveLength(1);
+  expect(copy).not.toBe('a');
+  expect(s.doc.graph.nodes.find(n => n.id === copy)?.title).toBe('A on disk');
+  // The copy is saved on top of the other editor's revision.
+  expect(fs.puts.at(-1)?.source).toContain('From the other editor');
+  expect(fs.puts[0]?.base).toBe('a2');
 });

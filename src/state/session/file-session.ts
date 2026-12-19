@@ -55,8 +55,8 @@ import type { CodeFiles } from '../../model/code-src';
 import { fromWire, type ImageFiles, type WireImages } from '../../model/image-file';
 import { emptyDiagram, normalize, routingFingerprint } from '../../model/document';
 import type { Diagram, LayoutSettings, RoutingSettings } from '../../model/types';
-import { clone } from '../../model/geometry';
-import { adoptTimelines } from '../../model/graph';
+import { clone, parseOwn } from '../../model/geometry';
+import { adoptTimelines, pruneTimelines } from '../../model/graph';
 import { type EditKind } from './document';
 import { step, syncAt, type Disk, type Effect, type Sync, type SyncEvent } from './sync';
 import { toast, type ToastAction } from '../toast';
@@ -110,6 +110,8 @@ export interface FileSessionInfo {
   images?: WireImages;
   /** The file server's count of changes when it read this (files only): see `sync.ts`. */
   seq?: number;
+  /** The file server's run that counted `seq` (files only). */
+  boot?: string;
 }
 
 export type FileStatus = 'saved' | 'saving' | 'invalid' | 'conflict' | 'failed' | 'offline';
@@ -211,7 +213,10 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
    */
   const [shownFile, setShownFile] = createSignal<FileSessionInfo | null>(null);
   const fileMode = () => !!state.info();
-  /** The open file has never drawn: its first source has an error, so nothing of it is shown. */
+  /**
+   * The open file has not drawn yet: it is opening and the last file's drawing is still on screen,
+   * or its first source has an error and nothing of it is shown.
+   */
   const fileUndrawn = () => !!state.info() && shownFile() !== state.info();
 
   // --- Decks --------------------------------------------------------------------------------------
@@ -324,16 +329,28 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
   let leaving = false;
   const leaveAgreed = () => leaving;
   const agreeToLeave = () => void (leaving = true);
-  /** An edit that is not on disk and needs the user: a held conflict or a failed save. */
+  /** The conflict's proposal: the edit held aside. Empty text is an edit too. */
   const held = () => state.sync().held;
-  const pendingEdit = () => held() !== null || state.sync().save === 'failed';
+  const conflictHeld = () => held() !== null;
+  /** A held conflict or a failed save: an edit the user must keep, retry or drop. */
+  const unresolved = () => conflictHeld() || state.sync().save === 'failed';
+  /**
+   * An edit that is not on disk and needs the user: a held conflict, a failed save, or Source
+   * text in a served file that stays a draft once it settles (it does not compile).
+   */
+  const pendingEdit = () => unresolved() || (!!state.info()?.file && sourceDraft() !== null);
   /**
    * Refuse to leave the open file while it has a pending edit, with a toast that says why. Every
-   * way to open something else in place asks this first, since a new session drops the edit.
+   * way to open something else in place asks this first, since a new session drops the edit. Ask
+   * it after `settleEdits`, so Source text still on its way has saved or been held.
    */
   function leaveBlocked() {
     if (!pendingEdit()) return false;
-    toast('Your last edit was not saved. Retry it or keep the file before opening another.');
+    toast(
+      unresolved()
+        ? 'Your last edit was not saved. Retry it or keep the file before opening another.'
+        : 'Your Source text has an error, so it was not saved. Fix or undo it before opening another.',
+    );
     return true;
   }
   /** The event stream is down: the toolbar may show a conflict or failure over it. */
@@ -535,8 +552,14 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
   let codeFilesKey = '';
   /** A deck's `image src=` files, as the CLI reads them; the static app has none. */
   let imageFiles: ImageFiles | undefined;
-  /** The `seq` of the server report the files were last taken from. */
-  let filesSeq = 0;
+  /**
+   * The pictures the drawing on screen was laid out with. A picture event can change
+   * `imageFiles` with no redraw (the file it names is held, or not drawn yet), and a report's
+   * layout check must use what the sender sees.
+   */
+  let drawnImages: ImageFiles | undefined;
+  /** The `seq` and server run of the report the files were last taken from. */
+  let filesAt: { seq: number; boot?: string } = { seq: 0 };
   /**
    * Take the server's copy of the `src=` files; true when it differs from the one shown. A report
    * older than the one they were taken from is not: a save's answer can arrive after a newer event.
@@ -545,13 +568,15 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
     files,
     images,
     seq = 0,
+    boot,
   }: {
     files?: CodeFiles;
     images?: WireImages;
     seq?: number;
+    boot?: string;
   }) {
-    if (seq < filesSeq) return false;
-    filesSeq = seq;
+    if (seq < filesAt.seq && boot === filesAt.boot) return false;
+    filesAt = { seq, boot };
     const some = (o?: object) => !!o && Object.keys(o).length > 0,
       key = some(files) || some(images) ? JSON.stringify([files ?? {}, images ?? {}]) : '';
     if (key === codeFilesKey) return false;
@@ -636,6 +661,8 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
     mapId: (id: string) => string = id => id,
   ): Promise<Scene | null> {
     const ticket = ++showing;
+    // Read before the compile below reads them: this drawing is laid out with these.
+    const images = imageFiles;
     state.setCompiling(true);
     let scene: Scene, routes: Compiled['routes'], deck: DeckView | undefined;
     try {
@@ -686,13 +713,15 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
       });
     batch(() => {
       // A projection that a newer one superseded never mapped its new ids: the saved ones still do.
+      const drawn = projectScene(scene, viewState());
       s.mapSourceIds(id => {
         const mapped = mapId(id);
         return mapped !== id ? mapped : (pendingId(id, source) ?? id);
-      });
-      s.restoreDocument(projectScene(scene, viewState()), { keepCamera: true });
+      }, drawn);
+      s.restoreDocument(drawn, { keepCamera: true });
       timelineFile = source;
       shownSource = source;
+      drawnImages = images;
       undrawable = false;
       // The drawing on screen is now this file's, in the same batch as its projection.
       setShownFile(state.info());
@@ -833,7 +862,7 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
     if (res.status === 409)
       return dispatch({
         type: 'refused',
-        disk: { source: body.source, revision: body.revision, seq: body.seq },
+        disk: { source: body.source, revision: body.revision, seq: body.seq, boot: body.boot },
       });
     if (!res.ok) {
       toast(`Not saved: ${body.error ?? res.statusText}`);
@@ -841,7 +870,13 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
     }
     // The save may name another src= file; draw it once the server has read it.
     if (takeFiles(body)) void showSource(localSource);
-    return dispatch({ type: 'saved', sent: sending, revision: body.revision, seq: body.seq });
+    return dispatch({
+      type: 'saved',
+      sent: sending,
+      revision: body.revision,
+      seq: body.seq,
+      boot: body.boot,
+    });
   }
 
   /** The unsaved edit is held aside (the machine keeps it): show the newer file. */
@@ -857,12 +892,14 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
   /** Discard the edit that could not be saved and keep the file as it is on disk. */
   function keepDiskVersion() {
     void dispatch({ type: 'keep' });
+    // The user chose the file: Source text typed while the conflict showed goes with the edit.
+    setDraft(null);
   }
 
   /** Save the edit that could not be saved, replacing the newer file. */
   function saveProposalOverDisk() {
     const proposal = held();
-    if (!proposal) return;
+    if (proposal === null) return;
     setLocal(proposal);
     void showSource(proposal);
     state.setEdited(true);
@@ -884,14 +921,25 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
    * key: the panel sends its keys after a pause, in which another file can open or this one can
    * change on disk. Text typed in one file is never saved to another.
    */
-  async function typeSource(next: string, burst: number, from = sourceBase()) {
+  function typeSource(next: string, burst: number, from = sourceBase()) {
+    const typed = typeDraft(next, burst, from);
+    inFlight = typed.then(
+      () => {},
+      () => {},
+    );
+    return typed;
+  }
+  /** The Source text last sent, until it is saved, held or refused. */
+  let inFlight: Promise<void> = Promise.resolve();
+
+  async function typeDraft(next: string, burst: number, from: ReturnType<typeof sourceBase>) {
     const file = from.file;
     if (file !== state.info())
       return toast('Another file is open now, so your edit was not saved.');
     const ticket = ++typing;
     if (sourceDraft() === null) draftBase = from.version;
     setDraft(next);
-    if (held()) return;
+    if (conflictHeld()) return;
     if (next === localSource) {
       // Typed back to the committed source: drop the error the draft reported, and draw that
       // source again if a draft's drawing is on screen or on its way.
@@ -907,7 +955,12 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
       return;
     }
     const scene = await showSource(next);
-    if (!scene || ticket !== typing) return;
+    if (ticket !== typing) return;
+    // Another drawing (a change on disk) superseded this one before it showed: the text is still a
+    // valid draft, so draw it again and save or hold it as if it had just been typed.
+    if (!scene && !state.sourceError() && sourceDraft() === next)
+      return typeDraft(next, burst, from);
+    if (!scene) return;
     if (draftBase !== outside && state.info()?.file) {
       // The file changed on disk since this draft started, so the draft never saw that version.
       // Saved now, it would go out with the new revision and replace it with no 409. Hold it
@@ -915,7 +968,7 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
       await settleSave();
       // An older edit of ours that is held or failed needs the user first: only one edit can be
       // held, so the draft stays a draft until that one is resolved.
-      if (ticket !== typing || file !== state.info() || pendingEdit()) return;
+      if (ticket !== typing || file !== state.info() || unresolved()) return;
       batch(() => {
         void dispatch({ type: 'hold', text: next });
         setDraft(null);
@@ -980,12 +1033,22 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
       toast('Fix the error in the file before editing here.');
       return false;
     }
-    if (held()) return snapBack('Keep the file or save your edit before editing again.');
+    if (fileUndrawn()) {
+      // The drawing on screen is the last file's while this one draws: an edit of it names that
+      // file's objects, and the same id in this file is another object.
+      s.restoreDocument(normalize(JSON.parse(before)));
+      toast('Another file is opening, so your edit was not saved.');
+      return false;
+    }
+    if (conflictHeld()) return snapBack('Keep the file or save your edit before editing again.');
     if (pageLocked()) return snapBack('A print page edits in the source for now.');
     if (state.compiling()) {
       // A label typed right after adding a shape lands here; keep it rather than refuse it.
       if (kind === 'edit') {
         queued = { before: queued?.before ?? before, after, label };
+        // The compile plans this edit's timelines only once it runs: until then, a row or link
+        // the edit removed must not stay drawn.
+        if (s.doc.layout.timelines?.length) s.setDoc(produce(pruneTimelines));
         return true;
       }
       return snapBack('Still laying out the file. Try again in a moment.');
@@ -1046,7 +1109,7 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
         ? projectScene(checked, viewState())
         : null;
     const editorIds = new Map([...result.ids].map(([id, sourceId]) => [sourceId, id])),
-      was = planned && (JSON.parse(before) as Diagram);
+      was = planned && (parseOwn(before) as Diagram);
     s.setDoc(
       produce(d => {
         // A row's own line that a written edge replaced is gone from the checked source.
@@ -1212,7 +1275,8 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
   /** Why the file cannot take a layout change right now, or null when it can. */
   function fileBlocked(): string | null {
     if (state.sourceError()) return 'Fix the error in the file first.';
-    if (held()) return 'Keep the file or save your edit first.';
+    if (fileUndrawn()) return 'Another file is opening. Try again in a moment.';
+    if (conflictHeld()) return 'Keep the file or save your edit first.';
     if (state.compiling()) return 'Still laying out the file. Try again in a moment.';
     if (!state.scene()) return 'The file has no valid drawing yet.';
     if (pageLocked()) return 'A print page edits in the source for now.';
@@ -1294,7 +1358,7 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
    */
   function reflowSelectedGroup(id: string) {
     const scene = state.scene();
-    if (!scene || state.sourceError() || held())
+    if (!scene || state.sourceError() || conflictHeld())
       return toast('The file cannot be changed right now.');
     const source = readSource(editSource()),
       count = reflowGroup(source, scene, id);
@@ -1304,7 +1368,7 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
   /** Remove the refinements the layout notes call stale, as `format --drop-stale` does. */
   function removeStaleLines() {
     const scene = state.scene();
-    if (!scene || state.sourceError() || held() || shownSource !== localSource)
+    if (!scene || state.sourceError() || conflictHeld() || shownSource !== localSource)
       return toast('The file cannot be changed right now.');
     // The scene's lines are the file's. On a deck, only the slide's own lines go: a model line
     // stale on this slide's view can still place a box on another.
@@ -1321,7 +1385,7 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
   }
 
   function historyStep(direction: 'undo' | 'redo') {
-    if (held() || state.sourceError()) return;
+    if (conflictHeld() || state.sourceError()) return;
     const from = direction === 'undo' ? state.undoStack : state.redoStack;
     const entry = from().at(-1);
     if (!entry) return;
@@ -1365,7 +1429,7 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
     }
     await useServedIconSets();
     // Edits made in the open file while this one was asked for are saved to it first.
-    await settleSave();
+    await settleEdits();
     // A save that failed or met a newer file keeps this file open, with its Retry or choice.
     if (ticket === opening && leaveBlocked()) return null;
     // A later open won the race: this file is not the one to show.
@@ -1399,6 +1463,12 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
   /** Wait for a save in flight, so leaving the file never drops an edit. */
   async function settleSave() {
     while (state.sync().save === 'saving') await new Promise(resolve => setTimeout(resolve, 20));
+  }
+
+  /** Wait for Source text on its way and the saves it starts: before leaving the file. */
+  async function settleEdits() {
+    await inFlight;
+    await settleSave();
   }
 
   /**
@@ -1540,20 +1610,20 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
     // A page named in the URL belongs to the file the page opened with, not the next one.
     if (state.info()) setSlide({ name: null, step: 0 });
     state.setInfo(info);
-    filesSeq = 0;
+    filesAt = { seq: 0 };
     takeFiles(info);
     return dispatch({
       type: 'open',
-      disk: { source: info.source, revision: info.revision, seq: info.seq ?? 0 },
+      disk: { source: info.source, revision: info.revision, seq: info.seq ?? 0, boot: info.boot },
     });
   }
 
   /** The server reports the file: an event or a read. The sync machine drops an older report. */
   function onReport(report: FileSessionInfo & { seq: number }) {
-    const { source, revision, seq } = report;
+    const { source, revision, seq, boot } = report;
     // New `src=` files for the version on screen draw now; a newer version draws with them.
     if (takeFiles(report) && revision === diskRevision()) void showSource(localSource);
-    void dispatch({ type: 'report', disk: { source, revision, seq } });
+    void dispatch({ type: 'report', disk: { source, revision, seq, boot } });
   }
 
   let fileEvents: EventSource | null = null;
@@ -1702,6 +1772,7 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
     cancelOpen,
     prefetchFile,
     settleSave,
+    settleEdits,
     closeFileSession,
     openExampleSession,
     resetExample,
@@ -1712,8 +1783,8 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
     deckPage,
     slideStep,
     diagramHidden,
-    /** A deck's pictures as the server last sent them, for a report's layout check. */
-    imageFiles: () => imageFiles,
+    /** A deck's pictures as the drawing on screen used them, for a report's layout check. */
+    imageFiles: () => drawnImages,
     editFile,
     pageLocked,
     showSlide,

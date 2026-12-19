@@ -58,7 +58,10 @@ describe('layout recipes', () => {
     const refined =
       checkout + 'near payments orders side=below gap=40\nstay db x=10 y=10\npin web x=0 y=0\n';
     const root = withRecipe(refined, 'root', { algorithm: 'stress' });
-    expect(root.removed).toBe(2);
+    // services lays out its own row, so its `near` stays (#987); the root's `stay db` goes.
+    expect(root.removed).toBe(1);
+    expect(root.text).toContain('near payments orders side=below gap=40');
+    expect(root.text).not.toContain('stay db');
     expect(root.text).toContain('pin web x=0 y=0');
     expect(root.text).toContain('layout services row gap=56');
 
@@ -113,6 +116,18 @@ describe('layout recipes', () => {
       fit: 'slide',
       gap: 48,
     });
+  });
+
+  it('keeps a nudge in a nested row when the whole diagram changes shape (#987)', () => {
+    const text = checkout + 'nudge orders dx=10 dy=0\nnudge db dx=0 dy=12\n';
+    for (const change of [{ recipe: 'column' }, { direction: 'down' }] as const) {
+      const source = readSource(text);
+      expect(setLayoutShape(source, checkSource(text), 'root', change)).toBe(1);
+      const after = printSource(source);
+      // services lays out its own row: the root's shape does not place orders.
+      expect(after).toContain('nudge orders dx=10 dy=0');
+      expect(after).not.toContain('nudge db');
+    }
   });
 
   it('switches a scope between layout types with a line each type accepts', () => {

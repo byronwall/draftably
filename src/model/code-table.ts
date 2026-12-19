@@ -15,6 +15,8 @@ export interface Table {
    * `undefined`: the column's cells decide, so a column of numbers aligns right.
    */
   align: (Align | undefined)[];
+  /** The widest row as written, when it is wider than the header: its extra cells have no label. */
+  over?: number;
   /** psql's "(3 rows)" line under the table. */
   footer?: string;
 }
@@ -136,7 +138,8 @@ export function readTable(lines: string[]): Table {
       if (mark.startsWith(':')) return 'left';
       return undefined;
     });
-  return { rows, align };
+  const head = read.find(r => r.length)?.length ?? 0;
+  return { rows, align, ...(n > head && head ? { over: n } : {}) };
 }
 
 /**

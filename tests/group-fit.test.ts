@@ -101,6 +101,74 @@ describe('fixed frames', () => {
       expect(at.b.y, algorithm).toBeLessThan(at.a.y);
     }
   });
+  it('keeps a collapsed subgroup inside a group that may not grow when a rebuild reorders it (#1066)', async () => {
+    // b is a collapsed subgroup and g is fitted to the visible cards: b's 58 px card fits g, but
+    // its expanded frame does not. The reorder measured the expanded frame, so the card landed
+    // above g.
+    const template = JSON.parse(
+      readFileSync(path.join(__dirname, '../src/samples/guided-process.json'), 'utf8'),
+    );
+    const node = (id: string, parentId?: string) => ({
+      ...template.graph.nodes[0],
+      id,
+      title: id,
+      parentId: parentId ?? null,
+    });
+    const rect = (x: number, y: number, w: number, h: number) => ({ x, y, w, h, pinned: false });
+    const doc = {
+      ...template,
+      settings: { ...template.settings, growContainers: false },
+      graph: {
+        nodes: [node('a', 'g'), node('b1', 'b'), node('c'), node('d')],
+        groups: [
+          { id: 'g', title: 'Group', parentId: null },
+          { id: 'b', title: 'Sub', parentId: 'g' },
+        ],
+        edges: [
+          { id: 'b-c', from: 'b1', to: 'c' },
+          { id: 'a-d', from: 'a', to: 'd' },
+        ],
+      },
+      collapsed: ['b'],
+      layout: {
+        ...template.layout,
+        intent: {},
+        edges: {},
+        containers: {
+          g: { padding: 24, direction: 'inherit' },
+          b: { padding: 24, direction: 'inherit' },
+        },
+        nodes: {
+          g: rect(200, 200, 258, 198),
+          a: rect(224, 252, 100, 40),
+          b: rect(224, 316, 210, 600),
+          b1: rect(254, 382, 100, 40),
+          c: rect(610, 217, 100, 40),
+          d: rect(610, 900, 100, 40),
+        },
+      },
+    };
+    for (const algorithm of ['boundary-align', 'compound-spring'] as const) {
+      const out = await LayoutLab.compute(doc, {
+        algorithm,
+        direction: 'RIGHT',
+        scope: 'container',
+        containerId: 'g',
+        mode: 'rebuild',
+        growContainers: false,
+      });
+      const at = out.document.layout.nodes,
+        g = at.g,
+        card = { y: at.b.y, h: 58 };
+      for (const [id, r] of [
+        ['a', at.a],
+        ['b', card],
+      ] as const) {
+        expect(r.y, `${algorithm} ${id}`).toBeGreaterThanOrEqual(g.y + 24 + 28 - 0.5);
+        expect(r.y + r.h, `${algorithm} ${id}`).toBeLessThanOrEqual(g.y + g.h - 24 + 0.5);
+      }
+    }
+  });
 });
 
 describe('group fit', () => {

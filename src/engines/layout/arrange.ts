@@ -468,16 +468,16 @@ function orderByPartners(
     if (pos[far]) ends.get(own)?.push(across(pos[far]));
   }
   if (![...ends.values()].some(v => v.length)) return;
+  // A collapsed group's item is its card, not its expanded frame: measure what the seed placed.
+  const box = (p: Item) => ({ ...pos[p.id], w: p.w, h: p.h });
   const key = (p: Item) => {
     const v = ends.get(p.id)!;
-    return v.length ? v.reduce((a, b) => a + b, 0) / v.length : across(pos[p.id]);
+    return v.length ? v.reduce((a, b) => a + b, 0) / v.length : across(box(p));
   };
-  const slots = free
-    .map(p => ({ ...pos[p.id] }))
-    .sort((a, b) => across(a) - across(b) || along(a) - along(b));
+  const slots = free.map(box).sort((a, b) => across(a) - across(b) || along(a) - along(b));
   const order = [...free].sort((a, b) => key(a) - key(b));
   order.forEach((p, i) => {
-    const r = pos[p.id],
+    const r = box(p),
       q = slots[i];
     let x = q.x + q.w / 2 - r.w / 2,
       y = q.y + q.h / 2 - r.h / 2;

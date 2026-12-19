@@ -6,6 +6,7 @@ import { batch, createSignal } from 'solid-js';
 import { createStore, produce, reconcile, unwrap } from 'solid-js/store';
 import { STORAGE_KEY } from '../../lib/saved-diagram';
 import { emptyDiagram, normalize } from '../../model/document';
+import { parseOwn } from '../../model/geometry';
 import { findEntity, holdTimelines } from '../../model/graph';
 import { DEFAULT_SAMPLE, loadSample } from '../../model/samples';
 import type { Camera, Diagram } from '../../model/types';
@@ -85,7 +86,7 @@ export function createDocument(s: CanvasTextPart, options: SessionOptions) {
   const revision = state.revision;
 
   /** A plain (non-reactive) copy of the current document. */
-  const snapshotDoc = (): Diagram => JSON.parse(snapshot());
+  const snapshotDoc = (): Diagram => parseOwn(snapshot());
   const snapshot = () => JSON.stringify(unwrap(state.doc));
 
   // --- Selection -------------------------------------------------------------------------------
@@ -131,7 +132,8 @@ export function createDocument(s: CanvasTextPart, options: SessionOptions) {
   // --- Edits and history -----------------------------------------------------------------------
 
   const beforeEditHandlers: Array<() => void> = [];
-  const sourceIdHandlers: Array<(mapId: (id: string) => string) => void> = [];
+  type SourceIdHandler = (mapId: (id: string) => string, drawn: Diagram) => void;
+  const sourceIdHandlers: SourceIdHandler[] = [];
 
   /**
    * Register work that must finish before any edit: close a timeline, accept a layout
@@ -145,13 +147,16 @@ export function createDocument(s: CanvasTextPart, options: SessionOptions) {
     for (const handler of beforeEditHandlers) handler();
   }
 
-  /** Keep active editor state aligned when a file edit assigns source ids to new objects. */
-  function onSourceIdMap(handler: (mapId: (id: string) => string) => void) {
+  /**
+   * Keep active editor state aligned when a drawn revision replaces the document: `mapId` follows
+   * a new object from its temporary id to its source id, and `drawn` is the document about to show.
+   */
+  function onSourceIdMap(handler: SourceIdHandler) {
     sourceIdHandlers.push(handler);
   }
 
-  function mapSourceIds(mapId: (id: string) => string) {
-    for (const handler of sourceIdHandlers) handler(mapId);
+  function mapSourceIds(mapId: (id: string) => string, drawn: Diagram) {
+    for (const handler of sourceIdHandlers) handler(mapId, drawn);
   }
   let commitHandler: CommitHandler | null = null;
   const setCommitHandler = (handler: CommitHandler | null) => (commitHandler = handler);
@@ -163,7 +168,7 @@ export function createDocument(s: CanvasTextPart, options: SessionOptions) {
     if (before === snapshot()) return false;
     // Timelines hold their members wherever their dates put them; see `holdTimelines`.
     if (state.doc.layout.timelines?.length) {
-      const was = JSON.parse(before) as Diagram;
+      const was = parseOwn(before) as Diagram;
       let refused: string | undefined;
       state.setDoc(produce(d => void (refused = holdTimelines(was, d))));
       if (refused) {

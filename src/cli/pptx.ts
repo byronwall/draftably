@@ -6,6 +6,7 @@
  *
  * The file is written by hand: a few XML parts in a zip, so the CLI takes no new dependency.
  */
+import { esc } from '../model/xml';
 import zlib from 'node:zlib';
 import { FACES, type FaceId } from '../model/fonts';
 import type { ProseLayout, ProseRun } from '../model/prose';
@@ -25,9 +26,6 @@ const NS =
 const XML = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
 const REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
 const CT = 'application/vnd.openxmlformats-officedocument.presentationml';
-
-const esc = (s: string) =>
-  s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 
 /** `#1f2933` as `1F2933`; anything else as the text ink. */
 function hex(color: string | undefined) {

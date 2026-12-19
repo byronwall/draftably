@@ -1,4 +1,5 @@
 import { renderSvg as writeSvg, SvgLimitError, type Route } from './svg-renderer';
+import { esc } from '../model/xml';
 import { applyLinks, assertOptions, textLink } from './policy';
 import { runtimeVersion, fontMetricsVersion } from './version';
 import { forScheme, resolveAppearance } from '../model/appearance';
@@ -136,6 +137,8 @@ function preflight(
 export interface InternalRender {
   result: RenderResult;
   scene?: Scene;
+  /** Where each id draws, a compare's at its first panel: what a report marks. */
+  drawn?: Geometry | null;
 }
 
 /** Internal bridge for repository callers that need the editable Scene alongside public output. */
@@ -251,8 +254,6 @@ export async function renderWithScene(
   if (scheme === 'dark') doc = { ...doc, appearance: darkLook };
   const linkDiagnostics = applyLinks(doc, options);
   const prefix = options.target === 'inline' ? options.idPrefix : 'draft';
-  const esc = (value: string) =>
-    value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   const metadata = options.includeSource
     ? `<metadata id="${prefix}-source" data-draftably-source="1" data-draftably-version="${runtimeVersion}">${esc(source)}</metadata>`
     : undefined;
@@ -377,7 +378,8 @@ export async function renderWithScene(
     height: Number(match[6]),
     viewBox,
     items,
-    geometry,
+    // A compare repeats its items across panels, so the one drawing has no geometry.
+    geometry: doc.appearance.compare ? null : geometry,
     states: (scene.model.appearance.states ?? []).map(s => ({ id: s.id, label: s.label })),
     activeState: options.state ?? null,
     pages: [],
@@ -415,6 +417,7 @@ export async function renderWithScene(
   return {
     result: { ok: true, value, diagnostics: [...diagnostics, ...linkDiagnostics, ...routing] },
     scene,
+    drawn: geometry,
   };
 }
 

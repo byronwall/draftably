@@ -5,6 +5,7 @@ import { ancestors, descendants, findNode, selectionRoots, visibleGraph } from '
 import { fitCamera } from '../src/model/camera';
 import { loadSample, SAMPLES } from '../src/model/samples';
 import type { Diagram } from '../src/model/types';
+import { clone, parseOwn } from '../src/model/geometry';
 
 const origin = { x: 0, y: 0 };
 
@@ -83,6 +84,17 @@ describe('normalize', () => {
       },
     };
     expect(() => normalize(dup)).toThrow(/Duplicate/);
+  });
+
+  it('keeps a snapshot copy free of prototypes, as normalize does (#1046)', () => {
+    const doc = normalize({ graph: { nodes: [{ id: 'a', title: 'A' }], edges: [] } });
+    // The two ways the editor copies a document without normalize: clone, and a parsed snapshot.
+    for (const copy of [clone(doc), parseOwn<Diagram>(JSON.stringify(doc))]) {
+      expect(copy.layout.nodes.constructor).toBeUndefined();
+      copy.layout.nodes['__proto__'] = { x: 1, y: 2, w: 3, h: 4 };
+      expect(Object.getPrototypeOf(copy.layout.nodes)).toBeNull();
+      expect(Object.keys(copy.layout.nodes)).toEqual(['a', '__proto__']);
+    }
   });
 
   it('migrates a version 1 file and drops hidden objects', () => {

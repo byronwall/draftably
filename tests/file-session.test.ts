@@ -217,8 +217,56 @@ it('keeps a box released in a Direction preview through the next Direction and K
   await s.releasePlacements(['web']);
   await s.previewShape({ direction: 'right' });
   expect(s.layoutPreview()?.file?.source).not.toContain('pin web');
+  // #1048: the Arrange list shows what the preview keeps, not the released box.
+  expect(s.placedHere().map(b => b.id)).not.toContain('web');
   s.acceptPreview();
   expect(await settled()).not.toContain('pin web');
+});
+
+it('says why Columns=2 cannot arrange cells with a marker, and changes nothing (#989)', async () => {
+  const fs = await import('node:fs');
+  const { toastMessage } = await import('../src/state/toast');
+  const s = await session();
+  (document as { hidden?: boolean }).hidden = true;
+  const settled = async () => {
+    for (let i = 0; i < 100 && (s.fileCompiling() || s.layoutBusy()); i++)
+      await new Promise(resolve => setTimeout(resolve, 0));
+    return s.currentSource();
+  };
+  const text = fs.readFileSync('examples/prompt-request.draft', 'utf8');
+  await s.openExampleSession('cells-marker', 'Cells marker', text);
+  await settled();
+  s.setSelection(['req']);
+  const why = 'A marker cuts one row or column of cells; req has 2 columns.';
+  expect(await s.previewShape({ columns: 2 })).toEqual({ status: 'error', message: why });
+  expect(toastMessage()?.text).toBe(why);
+  expect(s.layoutPreview()).toBeNull();
+  expect(await settled()).toBe(text);
+});
+
+it('#1049: a second Release before the first lands releases both boxes', async () => {
+  const fs = await import('node:fs');
+  const s = await session();
+  (document as { hidden?: boolean }).hidden = true;
+  const settled = async () => {
+    for (let i = 0; i < 200 && (s.fileCompiling() || s.layoutBusy()); i++)
+      await new Promise(resolve => setTimeout(resolve, 0));
+    return s.currentSource();
+  };
+  const checkout = fs.readFileSync('examples/checkout.draft', 'utf8');
+  await s.openExampleSession(
+    'two-pins',
+    'Two pins',
+    checkout + '\npin web x=20 y=30\npin mobile x=200 y=30\n',
+  );
+  await settled();
+  // Two clicks at once: the second starts while the first is still laying out.
+  const first = s.releasePlacements(['web']),
+    second = s.releasePlacements(['mobile']);
+  await Promise.all([first, second]);
+  const source = await settled();
+  expect(source).not.toContain('pin web');
+  expect(source).not.toContain('pin mobile');
 });
 
 it('draws one line when Connect writes over a table row line', async () => {
@@ -285,6 +333,33 @@ it('adds a legend row at the shade the nodes in the note draw (#982)', async () 
   s.addLegendFamilies(note()!.ids!);
   expect(await settled()).toContain('legend basil "Meaning" shade=600');
   expect(s.fileDiagnostics().filter(d => d.level !== 'info')).toEqual([]);
+});
+
+it("adds a line row in a selected colored line's color (#1075)", async () => {
+  const s = await session();
+  const settled = async () => {
+    for (let i = 0; i < 100 && s.fileCompiling(); i++)
+      await new Promise(resolve => setTimeout(resolve, 0));
+    return s.currentSource();
+  };
+  const head = 'diagram "Legend line" version=1\nnode a "A"\nnode b "B"\n';
+  for (const [edge, row] of [
+    ['edge e1 a -> b color=teal', 'legend line solid "Meaning" color=teal'],
+    [
+      'edge e1 a -> b kind=async color=teal shade=700',
+      'legend line dashed "Meaning" color=teal shade=700',
+    ],
+  ]) {
+    await s.openExampleSession(`legend-line-${row.length}`, 'Legend line', head + edge + '\n');
+    await settled();
+    s.setSelection(['e1']);
+    expect(s.legendRowBlocked()).toBeNull();
+    s.addLegendRow();
+    expect(await settled()).toContain(row);
+    // The legend names teal now: a second row for the same line is refused.
+    s.setSelection(['e1']);
+    expect(s.legendRowBlocked()).toBe('The legend already has a row for teal.');
+  }
 });
 
 it('pastes a file-defined color into a file that does not define it, in one undo step (#981)', async () => {
@@ -362,12 +437,19 @@ it('does not save a legend row edit onto the row that took its index', async () 
   expect(await race('note "First"\nnote "Second"\n', '@note:0', 'note "First"\n')).toContain(
     'note "Edited"',
   );
+  // Removing a different note between identical ones leaves both in order (#1055).
+  const twins = 'note "Same"\nnote "Same"\n';
+  expect(await race('note "Same"\nnote "Middle"\nnote "Same"\n', '@note:0', twins)).toContain(
+    'note "Edited"\nnote "Same"\n',
+  );
   // A row added above, the edited row or its twin removed, a twin copied next to it, or a copy
   // pasted above it with another row between (#926): refused.
   for (const [rows, id, next] of [
     ['note "First"\nnote "Second"\n', '@note:1', 'note "Zero"\nnote "First"\nnote "Second"\n'],
     ['footnote "A"\nfootnote "B"\n', '@footnote:0', 'footnote "A"\nfootnote "A"\nfootnote "B"\n'],
-    ['note "Same"\nnote "Same"\n', '@note:0', 'note "Same"\n'],
+    [twins, '@note:0', 'note "Same"\n'],
+    // The copy count alone cannot distinguish deletion from a rewrite.
+    ['note "Same"\nnote "Middle"\nnote "Same"\nnote "Last"\n', '@note:0', twins + 'note "Other"\n'],
     ['note "Check"\nnote "Later"\n', '@note:0', 'note "Check"\nnote "Check"\nnote "Later"\n'],
     [
       'note "Check"\nnote "Later"\n',

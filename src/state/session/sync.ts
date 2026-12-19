@@ -16,6 +16,20 @@ export interface Disk {
   source: string;
   revision: string;
   seq: number;
+  /** The server run that counted `seq`. */
+  boot?: string;
+}
+
+/** A server's `seq` and the run that counted it. */
+type Stamp = { seq: number; boot?: string };
+
+/**
+ * True when `a` was reported after `b`. A `seq` only orders reports of one server run: a restarted
+ * server starts its count at the clock, which can be behind the last run's, so a new run is newer.
+ */
+export function newer(a: Stamp, b: Stamp) {
+  // Written as not-older, as the checks before it were: a report with no `seq` applies.
+  return a.boot !== b.boot || !(a.seq <= b.seq);
 }
 
 export type SaveState = 'idle' | 'saving' | 'failed';
@@ -43,7 +57,7 @@ export type SyncEvent =
   /** A host stored the local text: it is what the "disk" holds now. */
   | { type: 'kept' }
   /** The save of `sent` landed as `revision`. */
-  | { type: 'saved'; sent: string; revision: string; seq: number }
+  | { type: 'saved'; sent: string; revision: string; seq: number; boot?: string }
   /** The save met a newer file: a 409 with the file as the server read it. */
   | { type: 'refused'; disk: Disk }
   /** The save failed for another reason. */
@@ -81,7 +95,7 @@ type Step = { next: Sync; effects: Effect[] };
 
 /** A report while no save is in flight. */
 function settle(s: Sync, r: Disk, local: string): Step {
-  if (r.seq <= s.disk.seq) return { next: s, effects: [] };
+  if (!newer(r, s.disk)) return { next: s, effects: [] };
   // The same file, reported later: nothing to show.
   if (r.revision === s.disk.revision) return { next: { ...s, disk: r }, effects: [] };
   const save = s.save === 'saving' ? s.save : 'idle';
@@ -132,7 +146,12 @@ export function step(s: Sync, event: SyncEvent, local: string): Step {
     case 'kept':
       return { next: { ...s, save: 'idle', disk: { ...s.disk, source: local } }, effects: [] };
     case 'saved': {
-      const disk = { source: event.sent, revision: event.revision, seq: event.seq };
+      const disk = {
+        source: event.sent,
+        revision: event.revision,
+        seq: event.seq,
+        boot: event.boot,
+      };
       if (s.again)
         return {
           next: { ...s, disk, again: false },
@@ -143,7 +162,7 @@ export function step(s: Sync, event: SyncEvent, local: string): Step {
     case 'refused': {
       // The edit is held against the newest version the server reported: the 409's, or one
       // heard during the save.
-      const disk = s.waiting && s.waiting.seq > event.disk.seq ? s.waiting : event.disk;
+      const disk = s.waiting && newer(s.waiting, event.disk) ? s.waiting : event.disk;
       return {
         next: { ...s, save: 'idle', again: false, disk, waiting: null, held: local },
         effects: [{ do: 'hold', disk }],
@@ -158,7 +177,7 @@ export function step(s: Sync, event: SyncEvent, local: string): Step {
       if (s.save !== 'saving') return settle(s, event.disk, local);
       // Kept for when the save answers, even when it names the revision the save started from:
       // the file can change and change back while the save is in flight.
-      if (event.disk.seq <= (s.waiting?.seq ?? s.disk.seq)) return { next: s, effects: [] };
+      if (!newer(event.disk, s.waiting ?? s.disk)) return { next: s, effects: [] };
       return { next: { ...s, waiting: event.disk }, effects: [] };
     case 'hold':
       return { next: { ...s, held: event.text }, effects: [] };

@@ -93,6 +93,8 @@ type Kind =
   | 'text'
   | 'href'
   | 'qr'
+  /** A number stays; a bare word (`count=many`) is drawn as `×many`, so it is hidden like text. */
+  | 'count'
   | 'regex'
   | 'keep';
 
@@ -120,6 +122,7 @@ const decl: Slot = { kind: 'decl' },
   href: Slot = { kind: 'href' },
   // `qr=href` names the node's link and stays; quoted text is hidden like a link.
   qr: Slot = { kind: 'qr' },
+  count: Slot = { kind: 'count' },
   text = (role: Role = 'note'): Slot => ({ kind: 'text', role });
 /** A timeline row's text attributes (`timeline.ts` `readWhen`), drawn beside the bar. */
 const WHEN = {
@@ -154,6 +157,8 @@ const RULES: Record<string, (s: Statement) => Rule> = {
       was: text('node'),
       href,
       src: href,
+      count,
+      'was-count': count,
       qr,
       'qr-wifi': text('hidden'),
       'qr-password': text('hidden'),
@@ -294,6 +299,8 @@ function slotValue(w: Word, slot: Slot | undefined, v: Visit, owner: string): st
       return HEX.test(w.value) ? w.value : v.text(w.value, role, 'label', owner);
     case 'href':
       return v.text(w.value, 'hidden', 'href', owner);
+    case 'count':
+      return /^\d+$/.test(w.value) ? w.value : v.text(w.value, 'hidden', 'label', owner);
     case 'qr':
       return w.quoted ? v.text(w.value, 'hidden', 'href', owner) : w.value;
     case 'regex':

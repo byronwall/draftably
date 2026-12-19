@@ -36,6 +36,34 @@ const distance = (p: Point, route: Point[]) =>
     }),
   );
 
+it("keeps a detour-pass shortcut out of another line's label (#1053)", async () => {
+  // At the top crossing cost, the detour pass sent a4 down the lane where a3's label sits.
+  const source = fs
+    .readFileSync('docs/intent/diagram-quality/corpus/visual-notes-architecture/e1.draft', 'utf8')
+    .replace(/^(layout root .*)$/m, '$1\nrouting crossing-penalty=1200');
+  const doc = projectScene(await compile(source)),
+    { vg, rects } = visibleRects(doc),
+    { routes } = computeRoutes(doc, vg, rects, { previous: [] });
+  const through = routes.flatMap(r =>
+    routes
+      .filter(o => o !== r && o.label)
+      .filter(o =>
+        r.points.some(
+          (p, i) =>
+            i > 0 &&
+            overlaps(rectOf(o.label!), {
+              x: Math.min(p.x, r.points[i - 1].x),
+              y: Math.min(p.y, r.points[i - 1].y),
+              w: Math.abs(p.x - r.points[i - 1].x),
+              h: Math.abs(p.y - r.points[i - 1].y),
+            }),
+        ),
+      )
+      .map(o => `${r.id} through ${o.id}`),
+  );
+  expect(through).toEqual([]);
+});
+
 describe('edge label leaders', () => {
   const label = { x: 50, y: 40, w: 40, h: 20 },
     route = [
@@ -197,6 +225,22 @@ pin d x=195 y=110`;
       a = scene.byId.get('jobs')!,
       b = scene.byId.get('cache')!;
     expect(b.localY - a.localY - a.h).toBe(40);
+  });
+  // Worker pool dragged beside Analysis cache: cache sits 28 units from it at either gap, so the
+  // wider gap brings it no nearer, and "fingerprint" stays on its arrow (#891).
+  it('keeps the Srcly fingerprint gap when the held box is beside the pair at either gap (#891)', async () => {
+    const source = fs.readFileSync(
+      'docs/intent/diagram-quality/corpus/srcly-scan-lifecycle/e2.draft',
+      'utf8',
+    );
+    const scene = await compile(`${source}\nstay pool x=192 y=228`),
+      a = scene.byId.get('jobs')!,
+      b = scene.byId.get('cache')!;
+    expect(b.localY - a.localY - a.h).toBe(40);
+    const doc = projectScene(scene),
+      { vg, rects } = visibleRects(doc),
+      route = computeRoutes(doc, vg, rects, { previous: [] }).routes.find(r => r.id === 'lookup')!;
+    expect(distance(route.label!, route.points)).toBe(0);
   });
   it('keeps the Srcly fingerprint on its direct near edge', async () => {
     const source = fs.readFileSync(

@@ -116,6 +116,7 @@ Plain TypeScript with no DOM or Solid dependencies, so it is unit tested directl
 | `timeline.ts`        | A timeline's display list of marks, drawn by both the canvas and SVG: type, colors, validation and markup.                                |
 | `footnote.ts`        | The footnote block between the drawing and the key.                                                                                       |
 | `heading.ts`         | The title and subtitle above a drawing: type, wrapping, size and SVG markup.                                                              |
+| `xml.ts`             | The one XML escape every SVG, page and PPTX writer uses: drops characters XML 1.0 forbids, escapes `& < > "`.                             |
 | `legend.ts`          | The key under a drawing: lays out legend entries and change marks in rows and draws them.                                                 |
 | `frame.ts`           | `diagramFrame`: places heading, frame notes, footnotes and key round a drawing, for the canvas and exports.                               |
 | `code.ts`            | Code nodes: `codeLayout` sizes, wraps and clips a listing by mono columns. Each row points back to its source line.                       |
@@ -428,7 +429,9 @@ watches its folder (so rename-based saves are seen), streams changes as server-s
 writes saves atomically. A save based on an older revision is refused with 409, and invalid
 source with 422. Every report of the file (an event, a read, a save's answer, a 409) carries a
 `seq` that rises with each change; the editor applies a report only when its `seq` is newer than
-the last one it applied, so a late reply never puts an older file on screen.
+the last one it applied, so a late reply never puts an older file on screen. Each report also
+carries the server run's `boot` id: a report from a new run is always newer, since a restarted
+server's clock, and so its first `seq`, can be behind the last run's.
 `state/session/file-session.ts` is the browser side: it detects a session at startup, switches
 browser storage off, and projects each valid revision into the document. What it holds against
 the disk (the save, a held conflict, a report heard during a save) is one state machine,
