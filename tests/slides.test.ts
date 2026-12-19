@@ -1493,6 +1493,37 @@ edge charge orders -> payments "authorize"
       for (const p of l.panels!) expect(inside(p, l.frame), p.layout.name).toBe(true);
   });
 
+  it('moves a diagram that does not fit the page to the next one with its heading (#1030)', async () => {
+    const source = [
+        'deck "Keep with next"',
+        'page a4 document',
+        'panel intro "Background"',
+        'text <<MD',
+        ...Array.from(
+          { length: 22 },
+          (_, k) =>
+            `- Point ${k} explains a part of the old checkout flow in a full sentence that wraps once`,
+        ),
+        'MD',
+        'panel design "Orders persist first"',
+        'text <<MD',
+        'The new flow writes the order before it asks for payment.',
+        'MD',
+        ...['Browser', 'Gateway', 'Orders', 'Postgres', 'Payments', 'Queue'].map(
+          (n, i) => `node n${i} "${n}"`,
+        ),
+        ...Array.from({ length: 5 }, (_, i) => `edge e${i} n${i} -> n${i + 1} "step ${i}"`),
+        'layout design.diagram column',
+      ].join('\n'),
+      laid = await layoutDeck(parseDeck(source)),
+      pages = laid.slides.map(l => l.panels!.map(p => p.layout));
+    // The section's heading and text do not stay on page 1 without the diagram below them.
+    expect(pages.map(ps => ps.map(l => l.name))).toEqual([['intro'], ['design']]);
+    const design = pages[1][0];
+    expect(design.slide.title).toBe('Orders persist first');
+    expect(design.blocks.map(b => b.kind)).toEqual(['text', 'diagram']);
+  });
+
   it('says OK for a document only when every part ends inside its page (break-it C23)', async () => {
     const para =
       'Checkout used to charge the card before it saved the order, so a declined card dropped the cart and the discount with it, and support rebuilt the order by hand from the payment log every morning.';
