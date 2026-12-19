@@ -1099,7 +1099,7 @@ export function planLineDrop(
   let cursor = Math.min(...siblings.map(k => k[along]));
   // Moving the leading box past a pin can leave the start of the line empty.
   // Use that room on the return drag before squeezing a gap down to MIN_GAP.
-  if (origin) cursor = Math.min(cursor, origin[along]);
+  if (origin && index === 0 && cursor === fixed[along]) cursor = Math.min(cursor, origin[along]);
   const starts = slots.map(k => {
     if (pinned(k)) cursor = k[along];
     const start = cursor;
