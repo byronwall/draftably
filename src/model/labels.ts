@@ -307,6 +307,11 @@ export const edgeLabelLines = (
  */
 export const SELF_LOOP = { out: 36, down: 22, label: 4 };
 
+/** Room a label wants between itself and another edge's line. */
+export const LINE_CLEARANCE = 8;
+/** Closest a label may sit to a box: a spot nearer than this is not offered. */
+export const LABEL_BOX_MARGIN = 4;
+
 /** Box for a connection label in the diagram's annotation type. */
 export function edgeLabelSize(
   label: string,

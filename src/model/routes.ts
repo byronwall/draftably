@@ -16,6 +16,8 @@ import {
   edgeLabelSize,
   LABEL_NARROW_WRAPS,
   groupTitleLines,
+  LABEL_BOX_MARGIN,
+  LINE_CLEARANCE,
   SELF_LOOP,
 } from './labels';
 import { ARROW_HALF_HEIGHT, ARROW_REACH, hasMarkers, markerRects, stoppedPoints } from './markers';
@@ -289,9 +291,6 @@ interface LabelSpot extends EdgeLabelBox {
 /** `r` grown by `d` on every side. */
 const grown = (r: Rect, d: number) => ({ x: r.x - d, y: r.y - d, w: r.w + 2 * d, h: r.h + 2 * d });
 
-/** Room a label wants between itself and another edge's line. */
-const LINE_CLEARANCE = 8;
-
 /**
  * Every spot on the edge's own route, or just beside it, that covers no shape or group title.
  * Another edge through the text misleads the reader (5) and one through its padding seems to stop
@@ -508,7 +507,7 @@ function labelSpots(
       for (const offset of offsets) {
         const p = flat ? { x: along.x, y: along.y + offset } : { x: along.x + offset, y: along.y };
         if (spend(work, step)) break segs;
-        if (obstacles.some(o => overlaps(box(p), o, 4))) continue;
+        if (obstacles.some(o => overlaps(box(p), o, LABEL_BOX_MARGIN))) continue;
         const crowding = cost(p, k > steps) + ownRun(box(p), i) + corners(p);
         if (!Number.isFinite(crowding)) continue;
         spots.push({

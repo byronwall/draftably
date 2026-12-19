@@ -21,6 +21,8 @@ import {
   GROUP_TITLE_LINES,
   groupHeaderFor,
   diamondMeasure,
+  LABEL_BOX_MARGIN,
+  LINE_CLEARANCE,
   PHASE_TAB,
   phaseLabelLines,
   SELF_LOOP,
@@ -2133,6 +2135,49 @@ function pocketed(
     taken.push({ lo: spot - POCKET_PAD, hi: spot + h + POCKET_PAD, from, to });
   }
   return out;
+}
+
+/**
+ * Label rooms grown for gaps that another line splits. A labelled edge that runs straight across a
+ * gap carries its label on that straight line, in the middle of the gap. Where a fan from the same
+ * box (another line from its source to the far rank, or into its target from the near rank) turns
+ * in that gap, the router runs the fan's level run through the gap's middle too, so the label gets
+ * only the part of the gap on one side of the run. It needs its own size there, `LABEL_BOX_MARGIN`
+ * from the box and `LINE_CLEARANCE` from the run, on each side of the run, so the gap needs twice
+ * that. A room that already holds it is left as it is. `boxes` are the drawn boxes laid out
+ * without label room, as `pocketed` reads them.
+ */
+function splitRooms(
+  boxes: Map<string, Size & Pos>,
+  axis: 'right' | 'down',
+  rooms: LabelRoom[],
+  pairs: Array<[string, string]>,
+): LabelRoom[] {
+  const along = axis === 'right' ? 'x' : 'y',
+    across = axis === 'right' ? 'y' : 'x',
+    size = (n: Size, a: 'x' | 'y') => (a === 'x' ? n.w : n.h),
+    mid = (n: Size & Pos) => n[across] + size(n, across) / 2,
+    field = axis === 'right' ? 'w' : 'h';
+  return rooms.map(r => {
+    let [a, b] = [boxes.get(r.a), boxes.get(r.b)];
+    if (!r.direct || !a || !b) return r;
+    let [near, far] = [r.a, r.b];
+    if (b[along] < a[along]) [a, b, near, far] = [b, a, far, near];
+    // Boxes side by side share no gap; a line that turns carries its label on its own run.
+    if (b[along] <= a[along] + size(a, along) || Math.abs(mid(a) - mid(b)) >= 1) return r;
+    const inRank = (o: Size & Pos, rank: Size & Pos) =>
+      o[along] < rank[along] + size(rank, along) && o[along] + size(o, along) > rank[along];
+    const split = pairs.some(([s, t]) => {
+      const other = s === near ? t : t === near ? s : s === far ? t : t === far ? s : undefined,
+        end = other && (s === near || t === near ? b : a),
+        o = other && boxes.get(other);
+      if (!o || !end || other === near || other === far) return false;
+      return inRank(o, end) && Math.abs(mid(o) - mid(end)) >= 1;
+    });
+    if (!split) return r;
+    const need = 2 * (r[field] - 2 * LABEL_RUN + LABEL_BOX_MARGIN + LINE_CLEARANCE);
+    return need > r[field] ? { ...r, [field]: need } : r;
+  });
 }
 
 /** Engines whose scopes holding groups are packed tight instead of kept on global rank columns. */
@@ -4532,20 +4577,19 @@ function layoutPass(
       // Labels that fit in a pocket on their own edge leave their gap as it is; only the gaps
       // whose labels have nowhere else to go widen.
       const plain = rooms.length ? laidOut([]) : undefined;
-      const pockets = plain
-        ? pocketed(
-            new Map(
-              list.map(n => {
-                const p = plain.positions.get(n.id)!,
-                  o = offsets(plain.axis, plain.positions).get(n.id)!;
-                return [n.id, { x: p.x + o.x, y: p.y + o.y, w: o.w, h: o.h }];
-              }),
-            ),
-            plain.axis,
-            rooms,
-          )
-        : new Set<LabelRoom>();
-      const base = laidOut(rooms.filter(r => !pockets.has(r)));
+      const boxes =
+        plain &&
+        new Map(
+          list.map(n => {
+            const p = plain.positions.get(n.id)!,
+              o = offsets(plain.axis, plain.positions).get(n.id)!;
+            return [n.id, { x: p.x + o.x, y: p.y + o.y, w: o.w, h: o.h }];
+          }),
+        );
+      const pockets = boxes ? pocketed(boxes, plain.axis, rooms) : new Set<LabelRoom>();
+      // A label on a straight line through a gap a fan's run splits needs room on one side of it.
+      const unpocketed = rooms.filter(r => !pockets.has(r)),
+        base = laidOut(boxes ? splitRooms(boxes, plain.axis, unpocketed, pairs) : unpocketed);
       let fold: Fold | undefined;
       if (
         engine
