@@ -2281,6 +2281,8 @@ drawn smaller.
 **Document.** Sections run from page to page at one body size, with the title band on the first
 page and the footer on each. A section fills the room left on its page. When it does not fit, it
 breaks between blocks, top-level points or table rows, and its heading stays with its first part.
+A diagram that does not fit the room left takes its heading along: the section title or the text
+heading above it moves to the next page with it.
 A diagram, image, stat row, quote or table row never splits, and a table repeats its header. With
 `config fit=strict`, a document of more than one page is an `[overflow]` error. Limit: 200 pages.
 
