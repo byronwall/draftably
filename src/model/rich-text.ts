@@ -34,6 +34,16 @@ export const safeHref = (href: string) =>
 export const unsafeLinks = (text: string) =>
   [...text.matchAll(LINK)].map(m => m[2]).filter(h => !h.startsWith('@') && !safeHref(h));
 
+/**
+ * `text` with each reference `[label](@from)` pointed at `to`, or, with no `to`, written as its
+ * label alone: the object is gone, the words stay. The one place a rename or a removal reads
+ * references in prose.
+ */
+export const retargetRefs = (text: string, from: string, to?: string) =>
+  text.replace(LINK, (whole, label: string, target: string) =>
+    target !== '@' + from ? whole : to ? `[${label}](@${to})` : label,
+  );
+
 /** The text as drawn, with every link written as its label. */
 export const plainText = (text: string) => text.replace(LINK, '$1');
 

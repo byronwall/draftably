@@ -3,6 +3,7 @@
  * `.draft` text with string replacement. Each returns the new source, printed by the formatter;
  * comments and unrelated lines are kept.
  */
+import { retargetRefs } from '../model/rich-text';
 import {
   settleTimelines,
   bare,
@@ -239,6 +240,7 @@ export function removeIds(source: string, ids: string[]) {
       if (model) dropFromViews(doc, id, members);
       removeWhere(doc, x => x === s);
       removeReferences(doc, id);
+      retargetProse(doc, id);
     }
     settled(doc);
     next = printSource(done());
@@ -264,6 +266,13 @@ function dropFromViews(doc: SourceDoc, id: string, members: string[]) {
     }
   }
   removeWhere(doc, s => s.command === 'show' && !s.args.length);
+}
+
+/** Point each `[x](@from)` in a text block at `to`, or, with no `to`, keep only its label. */
+function retargetProse(doc: SourceDoc, from: string, to?: string) {
+  for (const s of statements(doc))
+    if (s.command === 'text' && s.body)
+      s.body.lines = s.body.lines.map(l => retargetRefs(l, from, to));
 }
 
 /** The slides whose `show` lines draw model object `id`, for `rm` to say what it took away. */
@@ -343,6 +352,7 @@ export function renameId(source: string, target: string, to: string) {
       }
     }
   }
+  if (!slide) retargetProse(doc, from, to);
   settled(doc);
   const out = done();
   // `like=` names a slide from another slide's show line.

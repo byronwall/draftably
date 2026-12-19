@@ -71,3 +71,27 @@ describe('set, rm and mv', () => {
     );
   });
 });
+
+describe('references in slide text', () => {
+  const deck = [
+    'deck "D"',
+    'node api "API"',
+    'node db "DB"',
+    'edge e api -> db',
+    'slide s "S"',
+    'show api db',
+    'text <<MD',
+    '  - The [gateway](@api) calls the [store](@db) and [docs](https://x.test).',
+    'MD',
+    '',
+  ].join('\n');
+
+  it('mv points [x](@id) at the new id, and rm keeps only the words', () => {
+    const moved = renameId(deck, 'api', 'gate');
+    expect(moved).toContain('[gateway](@gate)');
+    expect(moved).toContain('[store](@db)');
+    const removed = removeIds(deck, ['api']);
+    expect(removed).toContain('The gateway calls the [store](@db)');
+    expect(removed).toContain('[docs](https://x.test)');
+  });
+});
