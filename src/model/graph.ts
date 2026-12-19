@@ -11,7 +11,7 @@ import type {
 } from './types';
 import { resolveAppearance } from './appearance';
 import { DEFAULT_STYLE } from './styles';
-import { timelineOrigin } from './timeline';
+import { timelineOrigin, type TimelineMark } from './timeline';
 
 export const findNode = (doc: Diagram, id: string | null | undefined): DiagramNode | undefined =>
   id ? doc.graph.nodes.find(n => n.id === id) : undefined;
@@ -237,6 +237,27 @@ export function holdTimelines(before: Diagram, after: Diagram): string | undefin
  * layout engines then put the group is known only after the compile. `before` is the document
  * before the edit. Mutates `doc`.
  */
+/**
+ * Take what an edit removed off the timelines it drew: rows, their marks and titles, and the links
+ * of lines it deleted. For an edit that waits for a compile: until that compile plans it, the
+ * drawing must not show a row or a link the edit took away. Rows below a removed one keep their
+ * places until then.
+ */
+export function pruneTimelines(doc: Diagram) {
+  const here = new Set([...doc.graph.nodes, ...doc.graph.groups].map(o => o.id)),
+    lines = new Set(doc.graph.edges.map(e => e.id));
+  const keep = (m: TimelineMark) => (!m.row || here.has(m.row)) && (!m.id || lines.has(m.id));
+  for (const t of doc.layout.timelines ?? []) {
+    t.ids = t.ids.filter(id => here.has(id));
+    t.edges = t.edges.filter(id => lines.has(id));
+    t.under = t.under.filter(keep);
+    t.over = t.over.filter(keep);
+    for (const [id, l] of Object.entries(t.links ?? {}))
+      if (!lines.has(id) || !here.has(l.from) || !here.has(l.to)) delete t.links![id];
+    for (const id of Object.keys(t.titles ?? {})) if (!here.has(id)) delete t.titles![id];
+  }
+}
+
 export function adoptTimelines(
   doc: Diagram,
   planned: Diagram,
