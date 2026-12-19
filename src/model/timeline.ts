@@ -31,8 +31,12 @@ export type TimelineInk =
 
 export type TimelineFont = 'name' | 'detail' | 'key' | 'band' | 'small' | 'label' | 'caps';
 
-/** `id` names the edge a mark draws (a link between rows), so a renderer tags it with `data-id`. */
-export type TimelineMark = { id?: string } & (
+/**
+ * `id` names the edge a mark draws (a link between rows), so a renderer tags it with `data-id`.
+ * `row` names the row a mark belongs to (its bar, labels and gutter text), so the editor can take
+ * a deleted row's marks off the drawing before the compile draws the timeline again.
+ */
+export type TimelineMark = { id?: string; row?: string } & (
   | {
       k: 'line';
       x1: number;

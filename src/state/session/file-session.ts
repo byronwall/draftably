@@ -56,7 +56,7 @@ import { fromWire, type ImageFiles, type WireImages } from '../../model/image-fi
 import { emptyDiagram, normalize, routingFingerprint } from '../../model/document';
 import type { Diagram, LayoutSettings, RoutingSettings } from '../../model/types';
 import { clone } from '../../model/geometry';
-import { adoptTimelines } from '../../model/graph';
+import { adoptTimelines, pruneTimelines } from '../../model/graph';
 import { type EditKind } from './document';
 import { step, syncAt, type Disk, type Effect, type Sync, type SyncEvent } from './sync';
 import { toast, type ToastAction } from '../toast';
@@ -1046,6 +1046,9 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
       // A label typed right after adding a shape lands here; keep it rather than refuse it.
       if (kind === 'edit') {
         queued = { before: queued?.before ?? before, after, label };
+        // The compile plans this edit's timelines only once it runs: until then, a row or link
+        // the edit removed must not stay drawn.
+        if (s.doc.layout.timelines?.length) s.setDoc(produce(pruneTimelines));
         return true;
       }
       return snapBack('Still laying out the file. Try again in a moment.');
