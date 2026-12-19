@@ -1886,13 +1886,12 @@ export function routeResult(
   options: { previous?: PriorRoute[]; quick?: boolean } = {},
 ): RoutingResult {
   const { input, settings, key } = routingKey(doc, vg, rects, options),
-    hit = recent.get(key);
-  let result = hit ? structuredClone(hit) : RouteLab.compute(input, settings);
+    hit = recent.get(key),
+    fork: { plain?: () => RoutingResult } = {};
+  let result = hit ? structuredClone(hit) : RouteLab.compute(input, settings, fork);
   allowance?.routes.charge(result.report.spent ?? 0);
-  if (!hit && result.report.shortened && !result.report.unfinished)
-    result = clearOfLabels(doc, vg, rects, result, () =>
-      RouteLab.compute(input, { ...settings, undetour: false }),
-    );
+  if (!hit && fork.plain && !result.report.unfinished)
+    result = clearOfLabels(doc, vg, rects, result, fork.plain);
   keep(key, result);
   const cut = result.report.unfinished;
   if (cut !== 'lines') {

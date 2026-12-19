@@ -13,7 +13,9 @@ import {
   placeEdgeLabels,
   roomForLabel,
   routeBends,
+  routeInput,
 } from '../src/model/routes';
+import { RouteLab } from '../src/engines/routing-engine';
 import { Budget } from '../src/model/budget';
 import { buildStaticScene } from '../src/model/static-scene';
 import type { Point, Rect } from '../src/model/types';
@@ -62,6 +64,31 @@ it("keeps a detour-pass shortcut out of another line's label (#1053)", async () 
       .map(o => `${r.id} through ${o.id}`),
   );
   expect(through).toEqual([]);
+});
+
+it('finishes the run without the detour pass as a fresh run without it would', async () => {
+  // The label check above weighs the run without the detour pass. It is finished from the routes
+  // before that pass, not routed again, so it must match a fresh run in every route and count.
+  const source = fs.readFileSync(
+    'docs/intent/diagram-quality/issues/i608-detour-vs-crossing/v0.draft',
+    'utf8',
+  );
+  const doc = projectScene(await compile(source)),
+    { vg, rects } = visibleRects(doc),
+    input = routeInput(doc, vg, rects);
+  const steady = ({
+    routes,
+    report: { milliseconds: _, ...report },
+  }: ReturnType<typeof RouteLab.compute>) => ({ routes, report });
+  for (const work of [undefined, 400000]) {
+    const settings = { ...doc.settings.routing, previous: [], ...(work ? { work } : {}) },
+      fork: { plain?: () => ReturnType<typeof RouteLab.compute> } = {},
+      full = RouteLab.compute(input, settings, fork);
+    expect(full.report.shortened).toBeGreaterThan(0);
+    expect(steady(fork.plain!())).toEqual(
+      steady(RouteLab.compute(input, { ...settings, undetour: false })),
+    );
+  }
 });
 
 describe('edge label leaders', () => {

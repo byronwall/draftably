@@ -15,7 +15,15 @@ export function activeSession(): DiagramSession {
 
 export const hasActiveSession = () => active() !== null;
 
-export const setActiveSession = (session: DiagramSession) => setActive(() => session);
+/**
+ * Make `session` the target. Space is held on the keyboard, not in one diagram: the session that
+ * stops being the target lets go of it, or its pan mode would outlast the key's release.
+ */
+export function setActiveSession(session: DiagramSession) {
+  const last = active();
+  if (last && last !== session) last.setSpaceHeld(false);
+  setActive(() => session);
+}
 
 /** A destroyed session stops being the target of shortcuts and commands. */
 export const releaseActiveSession = (session: DiagramSession) => {

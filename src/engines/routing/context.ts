@@ -353,6 +353,7 @@ export function createContext(input: RouteInput, rawOptions: RoutingOptions) {
     edges,
     state,
     opened,
+    openBands,
     syncOpen,
     beyond,
     crowdedSide,

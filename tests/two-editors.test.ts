@@ -115,9 +115,80 @@ it('a shortcut command acts on the active editor only', async () => {
   expect(() => activeSession()).toThrow();
 });
 
+it("one editor's redraw does not rewrite the other's icons or folds", async () => {
+  // Same text, so both editors get one compiled scene from the main-thread cache.
+  const text = (icon: string) => `node a "A" icon=${icon}\nnode b "B"\nedge e a -> b\n`;
+  const editors = [0, 1].map(() => {
+    const host = document.createElement('div');
+    document.body.append(host);
+    const editor = mountEditor(host, { source: text('star') });
+    mounted.push(editor);
+    return editor;
+  });
+  await Promise.all(editors.map(e => e.ready));
+  const [left, right] = editors.map(sessionOf);
+  expect(Object.keys(right.doc.icons ?? {})).toEqual(['star']);
+  const before = JSON.stringify(right.doc);
+
+  await editors[0].update(text('heart'));
+  await idle(left, right);
+  expect(Object.keys(left.doc.icons ?? {})).toEqual(['heart']);
+  expect(JSON.stringify(right.doc)).toBe(before);
+});
+
+it('a projected document shares no object with its scene, for every example', async () => {
+  const { readdirSync, readFileSync } = await import('node:fs');
+  const { compile } = await import('../src/dsl/compile');
+  const { projectScene } = await import('../src/dsl/project');
+  const { isDeckSource } = await import('../src/state/session/deck');
+  const { join } = await import('node:path');
+  const dir = join(__dirname, '../examples');
+  const objects = (root: unknown) => {
+    const seen = new Set<object>();
+    const walk = (v: unknown) => {
+      if (!v || typeof v !== 'object' || seen.has(v)) return;
+      seen.add(v);
+      for (const child of v instanceof Map ? v.values() : Object.values(v)) walk(child);
+    };
+    walk(root);
+    return seen;
+  };
+  const files = readdirSync(dir).filter(f => f.endsWith('.draft'));
+  let checked = 0;
+  for (const file of files) {
+    const source = readFileSync(join(dir, file), 'utf8');
+    if (isDeckSource(source)) continue;
+    const scene = await compile(source);
+    const inScene = objects(scene);
+    const shared = [...objects(projectScene(scene))].filter(o => inScene.has(o));
+    expect(shared, file).toEqual([]);
+    checked++;
+  }
+  expect(checked).toBeGreaterThan(20);
+}, 60_000);
+
 it('two editors on one page draw no element id twice', async () => {
   await pair();
   const ids = [...document.querySelectorAll('[id]')].map(e => e.id);
   expect(ids.length).toBeGreaterThan(2);
   expect(ids.filter((id, i) => ids.indexOf(id) !== i)).toEqual([]);
+});
+
+it('Space held in one editor ends when the user moves to the other', async () => {
+  const { handleCanvasKey, handleKeyUp } = await import('../src/state/canvas-keyboard');
+  const { editors, left, right } = await pair();
+  const key = (type: string, host: Element) => {
+    const e = new KeyboardEvent(type, { code: 'Space', key: ' ', bubbles: true });
+    Object.defineProperty(e, 'target', { value: host });
+    return e;
+  };
+  const [leftHost, rightHost] = editors.map(e => sessionOf(e).canvasElement()!);
+  setActiveSession(left);
+  handleCanvasKey(key('keydown', leftHost));
+  expect(left.spaceHeld()).toBe(true);
+  // A press in the other editor makes it active; Space comes up there.
+  setActiveSession(right);
+  handleKeyUp(key('keyup', rightHost));
+  expect(left.spaceHeld()).toBe(false);
+  expect(right.spaceHeld()).toBe(false);
 });
