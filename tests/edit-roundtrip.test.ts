@@ -291,11 +291,12 @@ it.each([
 it('keeps dates on a duplicated milestone and a pasted timeline row', async () => {
   const s = await openExample('roadmap.draft');
   for (const id of ['beta', 'rank']) {
+    s.setSelection([id]);
+    if (id === 'rank') s.setColor('red');
     const original = s
       .currentSource()
       .split('\n')
       .find(l => l.startsWith(`milestone ${id} `) || l.startsWith(`node ${id} `))!;
-    s.setSelection([id]);
     if (id === 'beta') s.duplicateSelection();
     else {
       const clipboard = JSON.parse(JSON.stringify(s.copySelection()));

@@ -477,8 +477,9 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
    * `toFile` turns an edited one back into the file.
    */
   const editSource = () => slideText()?.text ?? localSource;
-  /** Copy reads the drawing on screen even while a newer revision is being laid out. */
-  const drawnSource = () => slideText(shownSource)?.text ?? shownSource;
+  /** A checked canvas edit updates timeline marks before layout. An invalid draft leaves them alone. */
+  let timelineFile = '';
+  const timelineSource = () => slideText(timelineFile)?.text ?? timelineFile;
   const toFile = (source: string) => slideText()?.splice(source) ?? source;
   /** A line of `editSource()` as the file writes it: on a slide, its root is `<slide>.diagram`. */
   const asWritten = (line: string) => {
@@ -678,6 +679,7 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
         return mapped !== id ? mapped : (pendingId(id, source) ?? id);
       });
       s.restoreDocument(projectScene(scene, viewState()), { keepCamera: true });
+      timelineFile = source;
       shownSource = source;
       undrawable = false;
       // The drawing on screen is now this file's, in the same batch as its projection.
@@ -1093,7 +1095,10 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
           delete e.branch;
           Object.assign(e, end);
         }
-        if (planned) adoptTimelines(d, planned, was!, id => editorIds.get(id) ?? id);
+        if (planned) {
+          adoptTimelines(d, planned, was!, id => editorIds.get(id) ?? id);
+          timelineFile = next;
+        }
       }),
     );
     batch(() => {
@@ -1715,7 +1720,7 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
     exampleRestored,
     currentSource,
     editSource,
-    drawnSource,
+    timelineSource,
     asWritten,
     toFile,
     placeFile,

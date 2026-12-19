@@ -968,8 +968,7 @@ export function createActions(
     const part = edits.copyFragment(s.doc, s.selection());
     if (s.fileMode() && s.selection().size === 1 && part.nodes.length === 1) {
       const id = part.nodes[0].id;
-      if (onTimeline(s.doc, id) && !s.sourceError())
-        part.timelineRow = copyTimelineRow(s.drawnSource(), id);
+      if (onTimeline(s.doc, id)) part.timelineRow = copyTimelineRow(s.timelineSource(), id);
     }
     return part;
   }
@@ -996,6 +995,8 @@ export function createActions(
     if (part.timelineRow && s.fileMode()) {
       const row = part.timelineRow;
       s.prepareForEdit();
+      // A queued paste has no row to select yet. Delete must not remove the previous row.
+      if (s.fileCompiling()) s.clearSelection();
       s.whenDrawn(() => {
         const blocked = s.fileBlocked();
         if (blocked) return toast(blocked);
