@@ -36,8 +36,14 @@ const settle = async (s: DiagramSession) => {
     await new Promise(resolve => setTimeout(resolve, 0));
 };
 
-/** A fake file server: GET returns each file, PUT answers from `onPut`. */
+/**
+ * A fake file server: GET returns each file, PUT answers from `onPut`. Every report carries a
+ * `seq` taken when the server reads the file, as the real server's does; `nextSeq` gives one to a
+ * report a test builds.
+ */
 function server(onPut: (url: string, body: { source: string; base: string }) => Promise<Response>) {
+  let clock = 0;
+  const nextSeq = () => ++clock;
   const disk: Record<string, { source: string; revision: string }> = {
     'a.draft': { source: src('A on disk'), revision: 'a1' },
     'b.draft': { source: src('B on disk'), revision: 'b1' },
@@ -60,21 +66,26 @@ function server(onPut: (url: string, body: { source: string; base: string }) => 
     if (init?.method === 'PUT') {
       const body = JSON.parse(String(init.body));
       puts.push({ url, source: body.source, base: body.base });
-      return onPut(url, body);
+      const res = await onPut(url, body),
+        answer = await res.json();
+      return Response.json({ seq: nextSeq(), ...answer }, { status: res.status });
     }
     if (url.includes('api/workspace')) return Response.json({ name: '', root: '/', files: [] });
     const file = decodeURIComponent(url.split('file=')[1] ?? '');
     if (url.includes('file=') && !disk[file])
       return Response.json({ error: 'No such file.' }, { status: 404 });
-    const answer = { name: file, path: `/${file}`, ...disk[file] };
+    const answer = { name: file, path: `/${file}`, ...disk[file], seq: nextSeq() };
     if (disk[file]) await hooks.onGet(file);
     return Response.json(answer);
   });
-  const push = (source: string, revision: string) =>
+  const send = (event: string, data: object) =>
     streams
       .at(-1)!
-      .dispatchEvent(new MessageEvent('source', { data: JSON.stringify({ source, revision }) }));
-  return { streams, puts, push, disk, hooks };
+      .dispatchEvent(
+        new MessageEvent(event, { data: JSON.stringify({ seq: nextSeq(), ...data }) }),
+      );
+  const push = (source: string, revision: string) => send('source', { source, revision });
+  return { streams, puts, push, send, disk, hooks, nextSeq };
 }
 
 /** Open a.draft and leave it with a held edit: the save of "My edit to A" met a newer file. */
@@ -348,10 +359,12 @@ function delayed409() {
   const fs = server(async (_url, body) => {
     const disk = fs.disk['a.draft'];
     if (first) {
+      // The server read a3 for the 409; then the file became a4, and its event arrived first.
       first = false;
+      const seq = fs.nextSeq();
       fs.disk['a.draft'] = { source: src('A four'), revision: 'a4' };
       fs.push(src('A four'), 'a4');
-      return Response.json({ source: src('A three'), revision: 'a3' }, { status: 409 });
+      return Response.json({ source: src('A three'), revision: 'a3', seq }, { status: 409 });
     }
     if (body.base !== disk.revision) return Response.json(disk, { status: 409 });
     fs.disk['a.draft'] = { source: body.source, revision: 'saved' };
@@ -375,29 +388,10 @@ it('#764: a 409 overtaken by a newer disk event ends on the disk version, edit s
   expect(s.conflictProposal()).toBe(src('My edit'));
 });
 
-it('#764: an event that arrives during that read is not replaced by the read', async () => {
+it('#1022: Save my edit over a 409 overtaken by an event lands, and nothing older is redrawn', async () => {
   const fs = delayed409();
-  let reads = 0;
-  fs.hooks.onGet = async () => {
-    // The first read after the 409 is answered with a4, but a5 reaches the browser first.
-    if (reads++ !== 1) return;
-    fs.disk['a.draft'] = { source: src('A five'), revision: 'a5' };
-    fs.push(src('A five'), 'a5');
-  };
-  const s = await session();
-  await s.openFileSession('a.draft'); // read 0
-  await settle(s);
-  await s.typeSource(src('My edit'), 1);
-  await s.settleSave();
-  await vi.waitFor(() => expect(s.currentSource()).toBe(src('A five')));
-  await new Promise(resolve => setTimeout(resolve, 50));
-  await settle(s);
-  expect(s.currentSource()).toBe(src('A five'));
-  expect(s.conflictProposal()).toBe(src('My edit'));
-});
-
-it('#764: "Save my edit over it" pressed during that read never loses the edit', async () => {
-  const fs = delayed409();
+  // A read of the file after the 409 (main read it again to learn which version was newer) is
+  // slow: it answers with a4 only after the user chose.
   let release!: () => void;
   const paused = new Promise<void>(resolve => (release = resolve));
   let reads = 0;
@@ -409,17 +403,61 @@ it('#764: "Save my edit over it" pressed during that read never loses the edit',
   await settle(s);
   await s.typeSource(src('My edit'), 1);
   await s.settleSave();
+  // The edit is held against the newest version the server reported: a4, which is on screen.
   expect(s.conflictProposal()).toBe(src('My edit'));
-  s.saveProposalOverDisk(); // based on a3, which the disk no longer holds
-  release();
+  s.saveProposalOverDisk();
   await s.settleSave();
+  release();
   await new Promise(resolve => setTimeout(resolve, 50));
+  await settle(s);
+  expect(fs.disk['a.draft'].source).toBe(src('My edit'));
+  expect(s.currentSource()).toBe(src('My edit'));
+  expect(s.fileStatus()).toBe('saved');
+});
+
+it('#1022: a file that changes and changes back inside one save ends the conflict on the disk version', async () => {
+  const fs = server(async () => {
+    // The file goes A, B, A while the save is in flight: the 409 read B.
+    fs.disk['a.draft'] = { source: src('B'), revision: 'b' };
+    fs.push(src('B'), 'b');
+    const refused = Response.json(
+      { source: src('B'), revision: 'b', seq: fs.nextSeq() },
+      { status: 409 },
+    );
+    fs.disk['a.draft'] = { source: src('A on disk'), revision: 'a1' };
+    fs.push(src('A on disk'), 'a1');
+    return refused;
+  });
+  const s = await session();
+  await s.openFileSession('a.draft');
+  await settle(s);
+  await s.typeSource(src('My edit'), 1);
   await s.settleSave();
   await settle(s);
-  // The user chose to replace a3, not a4: the edit is held again, against a4.
   expect(s.conflictProposal()).toBe(src('My edit'));
-  expect(s.currentSource()).toBe(src('A four'));
-  expect(fs.disk['a.draft'].revision).toBe('a4');
+  expect(s.currentSource()).toBe(src('A on disk'));
+});
+
+it("#1072: a save's answer that arrives after a newer picture event keeps the newer picture", async () => {
+  const old = { 'pic.png': 'b2xk' },
+    fresh = { 'pic.png': 'bmV3' };
+  const fs = server(async () => {
+    // The server answers the save with the pictures it read then; a picture changes after, and
+    // its event reaches the editor first.
+    const seq = fs.nextSeq();
+    fs.send('files', { files: {}, images: fresh, revision: 'saved' });
+    return Response.json({ revision: 'saved', images: old, seq });
+  });
+  const s = await session();
+  await s.openFileSession('a.draft');
+  await settle(s);
+  await s.typeSource(src('My edit'), 1);
+  await s.settleSave();
+  await settle(s);
+  expect(Object.keys(s.imageFiles() ?? {})).toEqual(['pic.png']);
+  expect(s.imageFiles()!['pic.png']).toEqual(
+    (await import('../src/model/image-file')).fromWire(fresh)['pic.png'],
+  );
 });
 
 it('#967: Keep on a layout preview never saves over a change made on disk meanwhile', async () => {

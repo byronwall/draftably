@@ -426,8 +426,13 @@ Flow lines and their labels follow a few rules:
 `server/file-session.ts` owns one open file: it serves the source with a content revision,
 watches its folder (so rename-based saves are seen), streams changes as server-sent events, and
 writes saves atomically. A save based on an older revision is refused with 409, and invalid
-source with 422. `state/session/file-session.ts` is the browser side: it detects a session at
-startup, switches browser storage off, and projects each valid revision into the document. While a
+source with 422. Every report of the file (an event, a read, a save's answer, a 409) carries a
+`seq` that rises with each change; the editor applies a report only when its `seq` is newer than
+the last one it applied, so a late reply never puts an older file on screen.
+`state/session/file-session.ts` is the browser side: it detects a session at startup, switches
+browser storage off, and projects each valid revision into the document. What it holds against
+the disk (the save, a held conflict, a report heard during a save) is one state machine,
+`state/session/sync.ts`. While a
 file is open, `commit` in `state/session/document.ts` hands every edit to the session, which translates it, shows
 the recompiled result and saves it; undo and redo walk source versions instead of snapshots.
 
