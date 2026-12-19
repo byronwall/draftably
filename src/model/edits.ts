@@ -147,7 +147,18 @@ export function dropTarget(
   if (parents.some(p => doc.layout.containers[p]?.lane)) return findGroup(doc, parents[0]);
 }
 
-export type ResizeHandle = 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw';
+/**
+ * Whether the file refuses this drop: a swim-lane step that stays in its own lane, which places
+ * its steps by their links. A box in a group inside a lane is not a step, so its drop saves.
+ */
+export function refusesStepDrop(doc: Diagram, id: string, dropId: string | null | undefined) {
+  const parent = findObject(doc, id)?.parentId;
+  return (
+    !isGroup(doc, id) && !!parent && dropId === parent && !!doc.layout.containers[parent]?.lane
+  );
+}
+
+export type ResizeHandle ='n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw';
 
 /**
  * Resize from a handle. Containers cannot shrink across their contents, and their children

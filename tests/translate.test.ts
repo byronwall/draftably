@@ -430,6 +430,38 @@ node b "B" in=g
     expect(text).toMatch(/^order root billing_team customer bot agents$/m);
     expect(hints(text)).toEqual([]);
   });
+
+  // X6: the drag preview said "refused" for a step in a group inside a lane, then the drop saved.
+  it('refuses a drop above all lanes in the preview exactly when the save refuses it', () => {
+    const grouped = lanes
+      .replace('node outage "Known outage?" in=bot', 'node outage "Known outage?" in=work')
+      .replace('node link "Link to incident" in=bot', 'node link "Link to incident" in=work')
+      .replace('group billing_team', 'group work "Bot work" in=bot\ngroup billing_team');
+    for (const source of [lanes, grouped])
+      for (const pin of ['', '\npin link x=16 y=28\n']) {
+        let refused = false;
+        const drop = () =>
+          edit(source + pin, 'Move objects', ['link'], d => {
+            const link = d.layout.nodes.link;
+            link.y = -link.h;
+            const to = edits.dropTarget(d, 'link', link)?.id;
+            refused = edits.refusesStepDrop(d, 'link', to);
+            d.graph.nodes.find(n => n.id === 'link')!.parentId = to;
+          });
+        let saved = true;
+        try {
+          drop();
+        } catch (e) {
+          if (!(e instanceof UnsupportedEdit)) throw e;
+          saved = false;
+        }
+        expect({ source: source === grouped, pin: !!pin, refused }).toEqual({
+          source: source === grouped,
+          pin: !!pin,
+          refused: !saved,
+        });
+      }
+  });
 });
 
 describe('stability after a refinement', () => {
