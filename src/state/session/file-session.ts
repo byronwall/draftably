@@ -1171,7 +1171,7 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
    * `message` describes it after "Saved ·" (or "Example only ·"). Resolves once the new revision
    * is on screen; false when the source was refused.
    */
-  async function commitSource(source: string, label: string, message: string) {
+  async function commitSource(source: string, label: string, message: string, select?: string[]) {
     let next;
     try {
       next = toFile(source);
@@ -1180,11 +1180,17 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
       toast(error.message);
       return false;
     }
-    return commitFile(next, label, message, source);
+    return commitFile(next, label, message, source, select);
   }
 
   /** Save a new version of the whole file as one undoable edit, checked first. */
-  async function commitFile(next: string, label: string, message: string, source = next) {
+  async function commitFile(
+    next: string,
+    label: string,
+    message: string,
+    source = next,
+    select?: string[],
+  ) {
     try {
       if (next === localSource) {
         toast('Nothing to change.');
@@ -1202,12 +1208,14 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
       );
       state.setRedoStack([]);
     });
+    // The new row only exists after layout. Delete must not act on the old selection meanwhile.
+    if (select) s.clearSelection();
     carryPending(next);
     setLocal(next);
     savedMessage = `${keptLabel()} · ${message}`;
     savedAction = undefined;
     void save();
-    await showSource(next);
+    await showSource(next, select);
     return true;
   }
 

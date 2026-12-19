@@ -998,13 +998,10 @@ export function createActions(
       s.whenDrawn(() => {
         const blocked = s.fileBlocked();
         if (blocked) return toast(blocked);
-        const file = s.fileSession();
         try {
           const { id, source } = pasteTimelineRow(s.editSource(), row);
           const message = label === 'Duplicate selection' ? 'Duplicated selection' : 'Pasted row';
-          void s.commitSource(source, label, message).then(kept => {
-            if (kept && file === s.fileSession() && s.editSource() === source) s.setSelection([id]);
-          });
+          void s.commitSource(source, label, message, [id]);
         } catch (error) {
           toast(error instanceof Error ? error.message : String(error));
         }

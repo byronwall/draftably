@@ -297,9 +297,17 @@ it('keeps dates on a duplicated milestone and a pasted timeline row', async () =
       .find(l => l.startsWith(`milestone ${id} `) || l.startsWith(`node ${id} `))!;
     s.setSelection([id]);
     if (id === 'beta') s.duplicateSelection();
-    else s.pasteFragment(JSON.parse(JSON.stringify(s.copySelection())));
+    else {
+      const clipboard = JSON.parse(JSON.stringify(s.copySelection()));
+      s.setSelection(['api']);
+      s.pasteFragment(clipboard);
+      // Delete before the paste redraws must not remove the last selection and its links.
+      s.deleteSelection();
+    }
     await settle(s);
     const [copy] = s.selectedIds();
+    expect(s.doc.graph.nodes.some(n => n.id === 'api')).toBe(true);
+    expect(s.doc.graph.edges.some(e => e.id === 'e2')).toBe(true);
     expect(copy).not.toBe(id);
     expect(s.currentSource().split('\n')).toContain(original.replace(` ${id} `, ` ${copy} `));
     expect(s.doc.layout.timelines?.some(t => t.ids.includes(copy))).toBe(true);
