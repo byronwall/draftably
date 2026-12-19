@@ -217,6 +217,18 @@ describe('vary', () => {
 });
 
 describe('vary --out', () => {
+  it('refuses a bare --apply when a later run wrote to another folder', async () => {
+    const file = write(
+      'apply2/chain.draft',
+      fs.readFileSync('docs/intent/diagram-quality/issues/i601-straight-chain/v0.draft', 'utf8'),
+    );
+    await run('vary', file, '--fit', 'slide');
+    await run('vary', file, '--fit', 'slide', '--out', path.join(dir, 'apply2/out'));
+    const stale = await run('vary', file, '--apply', 'v1');
+    expect(stale.code).toBe(1);
+    expect(stale.out).toContain('Pass --out');
+  }, 30_000);
+
   it('prints an Apply command that works as printed, and no rewrite touches an export', async () => {
     const file = write(
         'apply/chain.draft',
@@ -227,12 +239,6 @@ describe('vary --out', () => {
     const missed = await run('vary', file, '--apply', 'v1');
     expect(missed.code).toBe(1);
     expect(missed.out).toContain('If you ran vary with --out, pass the same --out.');
-    // A run into the default folder, then one into --out: a bare --apply must not read the first.
-    await run('vary', file, '--fit', 'slide');
-    await run('vary', file, '--fit', 'slide', '--out', path.join(dir, 'apply/out'));
-    const stale = await run('vary', file, '--apply', 'v1');
-    expect(stale.code).toBe(1);
-    expect(stale.out).toContain('Pass --out');
     const [, command] = /Apply: draftably (.+)$/m.exec(out)!;
     const applied = await run(...command.split(' '));
     expect(applied.code).toBe(0);
