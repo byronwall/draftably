@@ -66,8 +66,20 @@ import type { CanvasTextPart } from './canvas-text';
 /** Inline-edit ids of the frame's title and subtitle; never valid object ids. */
 export const HEADING_EDIT = { title: textId('title'), subtitle: textId('subtitle') } as const;
 
-interface InlineDraft {
+/**
+ * An open or queued editor draft. `id` follows its object from a temporary id to its source id.
+ * `bound`: a drawn revision has had the object under `id`, so it is in the file. `gone`: a later
+ * drawn revision no longer had it. It stays set: a later object that reuses the id is another
+ * object, so the draft never saves onto it. A temporary id is in no drawn revision until its
+ * source id is, so a draft opened on a new object is judged only once it is bound.
+ */
+interface Draft {
   id: string;
+  bound: boolean;
+  gone?: boolean;
+}
+
+interface InlineDraft extends Draft {
   value: string;
   file: unknown;
   rows: ReturnType<typeof textRows>;
@@ -82,13 +94,15 @@ export type CodeFields = { title: string; table: boolean; body: string; cells: s
  * checks against the latest source. `file` is the session the draft was opened in: a draft
  * never saves into another file.
  */
-export interface CodeDraft {
+export interface CodeDraft extends Draft {
   token: number;
-  id: string;
   file: unknown;
   base: CodeFields;
   open: { title: string; table: boolean; tab: number; body: string[]; cells?: Table };
 }
+
+const findEntity = (d: Diagram, id: string) =>
+  findNode(d, id) ?? findGroup(d, id) ?? findEdge(d, id);
 
 export function createActions(
   s: EditorPart & DocumentPart & CanvasTextPart & FileSessionPart & ScenePart & LayoutPart,
@@ -121,7 +135,13 @@ export function createActions(
     // Another file is opening: the drawing on screen is not the file a save would go to.
     if (s.shownFile() !== s.fileSession()) return toast('Still opening the file. Try again.');
     if (inlineOpen) drafts.delete(inlineOpen);
-    inlineOpen = { id, value, file: s.fileSession(), rows: textRows(s.doc, id) };
+    inlineOpen = {
+      id,
+      value,
+      file: s.fileSession(),
+      rows: textRows(s.doc, id),
+      bound: !s.fileCompiling(),
+    };
     drafts.add(inlineOpen);
     batch(() => {
       s.setConnectFrom(null);
@@ -130,11 +150,17 @@ export function createActions(
     });
   }
 
-  s.onSourceIdMap(mapId => {
+  s.onSourceIdMap((mapId, drawn) => {
     const id = s.inlineEditId();
     if (id) s.setInlineEditId(mapId(id));
-    // An open or queued draft follows its object when a temporary id becomes a source id.
-    for (const draft of drafts) draft.id = mapId(draft.id);
+    // An open or queued draft follows its object when a temporary id becomes a source id, and is
+    // gone for good once a drawn revision no longer has that object.
+    for (const draft of drafts) {
+      draft.id = mapId(draft.id);
+      if (parseTextId(draft.id)) continue;
+      if (findEntity(drawn, draft.id)) draft.bound = true;
+      else if (draft.bound) draft.gone = true;
+    }
     const open = codeDraft();
     if (open) setCodeEditId(open.id);
   });
@@ -142,7 +168,7 @@ export function createActions(
   // --- Code and table editing ------------------------------------------------------------------
 
   /** Drafts that are open or waiting to be applied, so a source id map reaches each one. */
-  const drafts = new Set<{ id: string }>();
+  const drafts = new Set<Draft>();
   let draftCount = 0;
   const [codeDraft, setCodeDraft] = createSignal<CodeDraft | null>(null);
   /** The code node whose body is open in the code or table editor. */
@@ -187,6 +213,8 @@ export function createActions(
     const draft: CodeDraft = {
       token: ++draftCount,
       id,
+      // Nothing compiling: the drawing on screen is the file's, so the node is in it.
+      bound: !s.fileCompiling(),
       file: s.fileSession(),
       base: codeFields(id)!,
       open: structuredClone({
@@ -279,7 +307,7 @@ export function createActions(
     if (draft.file !== s.fileSession() || s.shownFile() !== s.fileSession())
       return toast('Another file is open now, so your code edit was not saved.');
     const id = draft.id,
-      now = codeFields(id);
+      now = draft.gone ? undefined : codeFields(id);
     if (!now) return toast('This code was removed or renamed, so your edit was not saved.');
     if (reads.some(k => now[k] !== draft.base[k]))
       return toast('This code changed while you edited it, so your edit was not saved.');
@@ -355,6 +383,8 @@ export function createActions(
         s.clearSelection();
       return;
     }
+    // Its object left a drawn revision: one that reuses the id is another object.
+    if (opened.gone) return void (findEntity(s.doc, id) && changed());
     const edge = findEdge(s.doc, id);
     if (edge) {
       if (edge.label === value) return;

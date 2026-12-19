@@ -203,6 +203,43 @@ it('keeps a draft opened on a new node when its temporary id becomes a source id
   expect(s.currentSource()).toMatch(new RegExp(`node ${draft.id} "Pasted"`));
 });
 
+// #1035 (C8): a Source edit elsewhere after the paste leaves the table as it was, so its draft saves.
+it('saves a pasted table draft after a Source edit elsewhere in the file', async () => {
+  const s = await session();
+  await s.openExampleSession('drafts-typed', 'Drafts', BASE);
+  await settle(s);
+  s.startInlineEdit(s.addTable(['a\tb', '1\t2']));
+  const draft = s.codeDraft()!;
+  await settle(s);
+  await s.typeSource(s.currentSource().replace('"Query"', '"Report"'), 1);
+  await settle(s);
+  s.finishCodeEdit(draft.token, { table: true, title: 'Pasted' });
+  await settle(s);
+  expect(s.currentSource()).toContain(`node ${draft.id} "Pasted"`);
+  expect(s.currentSource()).toContain('"Report"');
+});
+
+// #1035: a second tab deletes the pasted table, then a later table takes its id. The draft edits
+// the table that left, so it does not save its caption onto the new one.
+it('refuses a draft whose table left the file, even when a later table reuses its id', async () => {
+  const s = await session();
+  await s.openExampleSession('drafts-reuse', 'Drafts', BASE);
+  await settle(s);
+  s.startInlineEdit(s.addTable(['a\tb', '1\t2']));
+  const draft = s.codeDraft()!;
+  await settle(s);
+  const pasted = s.currentSource();
+  await s.receiveSource(BASE);
+  await settle(s);
+  const reused = pasted.replace('a\tb\n1\t2', 'x\ty');
+  await s.receiveSource(reused);
+  await settle(s);
+  expect(findNode(s.doc, draft.id)?.title).toBe('');
+  s.finishCodeEdit(draft.token, { table: true, title: 'Pasted' });
+  await settle(s);
+  expect(s.currentSource()).toBe(reused);
+});
+
 it('saves a draft to its own file while the next file is still opening', async () => {
   vi.stubGlobal('window', Object.assign(new EventTarget(), { setTimeout, clearTimeout }));
   vi.stubGlobal(

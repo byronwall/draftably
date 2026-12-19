@@ -713,11 +713,12 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
       });
     batch(() => {
       // A projection that a newer one superseded never mapped its new ids: the saved ones still do.
+      const drawn = projectScene(scene, viewState());
       s.mapSourceIds(id => {
         const mapped = mapId(id);
         return mapped !== id ? mapped : (pendingId(id, source) ?? id);
-      });
-      s.restoreDocument(projectScene(scene, viewState()), { keepCamera: true });
+      }, drawn);
+      s.restoreDocument(drawn, { keepCamera: true });
       timelineFile = source;
       shownSource = source;
       drawnImages = images;
