@@ -11,6 +11,13 @@ const compiles = async (source: string) =>
   (await compile(source)).diagnostics.filter(d => d.level === 'error');
 
 describe('garble', () => {
+  it('hides a bare count= word, keeps a number, and the copy compiles', async () => {
+    const g = await garble('diagram "t"\nnode a "Alpha" count=Zebra\nnode b "Beta" count=42\n');
+    expect(g.source).not.toMatch(/zebra/i);
+    expect(g.source).toContain('count=42');
+    expect(await compiles(g.source)).toEqual([]);
+  });
+
   it('keeps code keywords and punctuation, and renames identifiers in their case', async () => {
     const g = await garble(`diagram "Charges" version=1
 node pay "Payment worker" shape=code lang=ts <<TS
