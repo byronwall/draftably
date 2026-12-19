@@ -80,6 +80,22 @@ describe('heading', () => {
       frame = (width?: number) => diagramFrame(look, { title, width }, [], [], drawing);
     expect(frame(1000).natural).toBe(frame().w);
     expect(frame().w).toBeLessThan(frame(1000).w);
+    const grown = diagramFrame(look, { title, width: 400 }, [], [], { ...drawing, w: 1000 });
+    expect(grown.head).toEqual(frame(1000).head);
+    expect(grown.head.h).toBeLessThan(frame().head.h);
+  });
+
+  it('keeps the editor title breaks when a comparison adds a second panel', () => {
+    const source = SOURCE.replace(
+      'Checkout',
+      'Orders now persist before payment so a retry never charges the card twice',
+    );
+    const title = (s: string) =>
+      [...renderSvg(projectScene(checkSource(s))).matchAll(/font-size="20"[^>]*>([^<]*)</g)].map(
+        m => m[1],
+      );
+    expect(title(source)).toHaveLength(2);
+    expect(title(source + 'compare direction=right\n')).toEqual(title(source));
   });
 
   // A middle dot keeps with the word after it; the title still takes 2 lines (#881).
@@ -92,6 +108,15 @@ describe('heading', () => {
       ),
     );
     expect(svg.split('font-size="20"').length - 1).toBe(2);
+    const tight = renderSvg(
+      projectScene(
+        checkSource(
+          'diagram "Payment retries preserve the order · One charge for each order confirmed" version=1\nnode a "Orders"\nsize a width=360 height=80\n',
+        ),
+      ),
+    );
+    expect(tight).toMatch(/<svg[^>]* width="440"/);
+    expect(tight.split('font-size="20"').length - 1).toBe(2);
   });
 
   it('allows one subtitle', () => {

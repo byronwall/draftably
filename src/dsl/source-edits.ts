@@ -16,6 +16,20 @@ export const isStatement = (line: SourceLine): line is Statement => line.kind ==
 
 export const statements = (doc: SourceDoc) => doc.lines.filter(isStatement);
 
+/** Shared by heading edits and the source embedded in an image copied during a resize. */
+export function diagramLine(doc: SourceDoc, title = '') {
+  let line = statements(doc).find(s => s.command === 'diagram');
+  if (!line) {
+    line = statement('diagram', [quoted(title)], [['version', bare(1)]]);
+    doc.lines.unshift(line, { kind: 'blank' });
+  }
+  return line;
+}
+
+export function setFrameWidth(doc: SourceDoc, width: number | undefined) {
+  setAttr(diagramLine(doc), 'width', width ? bare(Math.round(width)) : undefined);
+}
+
 export function statement(
   command: string,
   args: Word[],
