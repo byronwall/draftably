@@ -659,14 +659,17 @@ export function createLayout(s: DocumentPart & FileSessionPart & EditorPart & Sc
     s.doc.graph.groups.find(g => g.id === id)?.title ??
     id;
 
-  /** The boxes placed by hand in the Arrange panel's scope (the whole diagram for a loose one). */
+  /**
+   * The boxes placed by hand in the Arrange panel's scope (the whole diagram for a loose one). A
+   * box released in the open preview is no longer kept there, so it leaves the list.
+   */
   function placedHere(): Array<{ id: string; title: string }> {
     const scene = s.fileMode() ? s.fileScene() : null;
     if (!scene) return [];
-    return [...handPlacements(scene, arrangeScope() ?? 'root').keys()].map(id => ({
-      id,
-      title: placementTitle(id),
-    }));
+    const released = new Set(state.preview()?.file?.released);
+    return [...handPlacements(scene, arrangeScope() ?? 'root').keys()]
+      .filter(id => !released.has(id))
+      .map(id => ({ id, title: placementTitle(id) }));
   }
 
   /** The scene `source` draws: the open file's, or a fresh compile of a preview. */
