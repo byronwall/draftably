@@ -47,7 +47,6 @@ import { rootOf } from '../dom-root';
 import { toast } from '../toast';
 import type { EditorPart } from './editor';
 import type { DocumentPart } from './document';
-import { pageKey } from './deck';
 import type { FileSessionInfo, FileSessionPart } from './file-session';
 import type { ScenePart } from './scene';
 import type { SculptPart } from './sculpt';
@@ -451,7 +450,7 @@ export function createPointer(
         onLabel: !!edgeLabel,
         reorder:
           !e.shiftKey && s.editsGoToFile() && s.doc.layout.edges[objectId]?.row !== undefined
-            ? { file: s.shownFile(), page: eventPage() }
+            ? { file: s.shownFile(), page: s.eventPage() }
             : undefined,
       });
       s.selectItems([objectId], { add: e.shiftKey, toggle: e.shiftKey });
@@ -748,11 +747,6 @@ export function createPointer(
     };
   }
 
-  function eventPage() {
-    const page = s.deckPage();
-    return page && pageKey(page);
-  }
-
   /**
    * Where a dragged sequence event would land: its new neighbours, and a mark
    * across the lifelines between the two rows it would go between. Undefined at its own place.
@@ -799,7 +793,7 @@ export function createPointer(
         to = gap.after === undefined ? rest.length : rest.findIndex(e => e.id === gap.after);
       if (
         file !== s.fileSession() ||
-        page !== eventPage() ||
+        page !== s.eventPage() ||
         s.doc.layout.edges[id]?.row === undefined ||
         to < 0 ||
         rest[to - 1]?.id !== gap.before

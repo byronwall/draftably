@@ -441,10 +441,11 @@ it.each(['during', 'after'])(
         ...[...ids].map(id => `edge ${id} a -> b "${id}"`),
       ].join('\n') + '\n';
     // Drag r between p and q. A new x above p shifts the gap. An x inside it closes it.
-    for (const [changed, expected] of [
-      ['xpqr', 'xprq'],
-      ['pxqr', 'pxqr'],
-    ]) {
+    for (const [changed, expected, up] of [
+      ['xpqr', 'xprq', false],
+      ['pxqr', 'pxqr', false],
+      ['xpqr', 'xrpq', true],
+    ] as const) {
       const { puts } = serveCopies(false, sequence('pqr'));
       const s = await session();
       await s.openFileSession('a.draft');
@@ -467,11 +468,16 @@ it.each(['during', 'after'])(
       const redraw = s.receiveSource(sequence(changed));
       if (timing === 'after') await redraw;
       s.onPointerUp(null);
+      if (up) s.moveEvent(-1);
       await redraw;
       await settle(s);
       await s.settleSave();
       expect(puts.map(([, source]) => source)).toEqual(
-        changed === expected ? [] : [sequence(expected)],
+        up
+          ? [sequence('xprq'), sequence(expected)]
+          : changed === expected
+            ? []
+            : [sequence(expected)],
       );
       expect(s.currentSource()).toBe(sequence(expected));
       expect(s.doc.graph.edges.map(e => e.id)).toEqual([...expected]);

@@ -54,6 +54,7 @@ import {
   rowMoved,
 } from './canvas-text';
 import { toast } from '../toast';
+import { pageKey } from './deck';
 import type { ConfirmRequest } from '.';
 import type { EditorPart } from './editor';
 import type { DocumentPart } from './document';
@@ -853,13 +854,28 @@ export function createActions(
     left = was && now !== was ? { id, home: was, sig: eventSig(s.doc) } : undefined;
   }
 
-  /** Move the selected event one place up or down. The file refuses a move it can't keep. */
+  function eventPage() {
+    const page = s.deckPage();
+    return page && pageKey(page);
+  }
+
+  /** A shortcut after a drop belongs behind it, even while a new revision is drawing. */
   function moveEvent(by: -1 | 1) {
     const id = selectedEvent();
     if (!id) return;
-    moveEventBy(by < 0 ? 'Move message up' : 'Move message down', id, (d, home) =>
-      edits.moveEvent(d, id, by, home),
-    );
+    const page = eventPage(),
+      file = s.shownFile();
+    s.whenDrawn(() => {
+      if (
+        file !== s.fileSession() ||
+        page !== eventPage() ||
+        s.doc.layout.edges[id]?.row === undefined
+      )
+        return toast('The sequence changed. Move the message again.');
+      moveEventBy(by < 0 ? 'Move message up' : 'Move message down', id, (d, home) =>
+        edits.moveEvent(d, id, by, home),
+      );
+    });
     // The message is drawn again, so the canvas takes the keys for the next move.
     s.focusCanvas();
   }
@@ -1118,6 +1134,7 @@ export function createActions(
     addLegendRow: addLegendRowForSelection,
     addLegendLines,
     addLegendFamilies,
+    eventPage,
     moveEvent,
     moveEventTo,
     phaseBlocked,
