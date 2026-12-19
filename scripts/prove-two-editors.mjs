@@ -62,6 +62,38 @@ try {
     left0.source.includes('Left start') && right0.source.includes('Right start'),
   );
 
+  // SVG ids are page-wide: each editor must define and use its own.
+  const repeated = await page.evaluate(() => {
+    const ids = [...document.querySelectorAll('[id]')].map(e => e.id);
+    return ids.filter((id, i) => ids.indexOf(id) !== i);
+  });
+  check('no element id is drawn twice on the page', !repeated.length, repeated.join(' '));
+  /** The dot grid an editor's background paints with, and whether it is that editor's own. */
+  const dots = side =>
+    page.evaluate(side => {
+      const rect = document.querySelector(`#${side} rect[width="100%"][fill^="url(#"]`);
+      const grid = document.getElementById(rect.getAttribute('fill').slice(5, -1));
+      return { own: !!grid?.closest(`#${side}`), at: grid?.getAttribute('patternTransform') };
+    }, side);
+  const leftDots = await dots('left'),
+    rightDots = await dots('right');
+  await page.mouse.move(...center(await node('left', 'b')));
+  await page.mouse.wheel(0, -300);
+  await idle(0);
+  const leftZoomed = await dots('left'),
+    rightAfterZoom = await dots('right');
+  check(
+    "zooming Left moves Left's dot grid only",
+    leftDots.own &&
+      rightDots.own &&
+      leftZoomed.at !== leftDots.at &&
+      rightAfterZoom.at === rightDots.at,
+    `left ${leftDots.at} -> ${leftZoomed.at}, right ${rightDots.at} -> ${rightAfterZoom.at}`,
+  );
+  await page.evaluate(() => window.editors[0].session.fitView());
+  await idle(0);
+  await sleep(300);
+
   // Drag Left's node a down by 120 px.
   const from = center(await node('left', 'a'));
   await page.mouse.move(...from);
