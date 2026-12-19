@@ -374,11 +374,7 @@ it('does not save a legend row edit onto the row that took its index', async () 
     ['footnote "A"\nfootnote "B"\n', '@footnote:0', 'footnote "A"\nfootnote "A"\nfootnote "B"\n'],
     [twins, '@note:0', 'note "Same"\n'],
     // The copy count alone cannot distinguish deletion from a rewrite.
-    [
-      'note "Same"\nnote "Middle"\nnote "Same"\nnote "Last"\n',
-      '@note:0',
-      twins + 'note "Other"\n',
-    ],
+    ['note "Same"\nnote "Middle"\nnote "Same"\nnote "Last"\n', '@note:0', twins + 'note "Other"\n'],
     ['note "Check"\nnote "Later"\n', '@note:0', 'note "Check"\nnote "Check"\nnote "Later"\n'],
     [
       'note "Check"\nnote "Later"\n',
