@@ -1992,7 +1992,14 @@ function fitsAlone(deck: Deck, b: number, slide: Slide, block: DiagramBlock, sho
     memo.set(
       key,
       (async () => {
-        const made = viewOf(show, deck.model!, slide.id, []);
+        // A fix whose show line is an error when pasted (a collapse= its part does not show) fits
+        // nowhere.
+        let made: ReturnType<typeof viewOf>;
+        try {
+          made = viewOf(show, deck.model!, slide.id, []);
+        } catch {
+          return false;
+        }
         if (made.view.boxes > MAX_VIEW) return false;
         const part: DiagramBlock = {
           kind: 'diagram',
@@ -2163,7 +2170,9 @@ async function splitNote(
     if (await fits(parts))
       return `${stubs}show it on ${parts.length} slides: ${parts.map(line).join(' then ')}`;
   }
-  return `${stubs}show fewer boxes on each slide: no cut into ${last} runs or fewer fits at this size`;
+  return last
+    ? `${stubs}show fewer boxes on each slide: no cut into ${last} runs or fewer fits at this size`
+    : `${stubs}show fewer boxes on this slide`;
 }
 
 /** `crowded-view` for a view past `MAX_VIEW` boxes, which is never laid out: its size is estimated. */

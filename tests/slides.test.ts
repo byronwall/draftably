@@ -943,7 +943,12 @@ describe('views of a model', () => {
     // It prints a split, and each part of it, pasted as its own slide, fits.
     expect(lines.length).toBeGreaterThanOrEqual(2);
     expect(await paste(lines)).toEqual([]);
-  });
+    // A fix checked on a part that does not show a collapsed group is not an error in the deck.
+    const folded = await layoutDeck(
+      parseDeck(`${model}\nslide s1 "Folded"\nshow g0 g1 g2 collapse=g0\n`),
+    );
+    expect(folded.diagnostics.map(d => d.code)).toContain('crowded-view');
+  }, 20_000);
 
   it('takes DRAFTABLY_LABEL_FLOOR only as an integer from 16 to 24 (break-it C29)', () => {
     expect(['16', '18', '24'].map(readLabelFloor)).toEqual([16, 18, 24]);
