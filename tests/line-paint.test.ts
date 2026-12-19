@@ -310,15 +310,17 @@ it('keys on each part of a continued slide only the lines that part draws (#1074
   const parts = (await layoutDeck(parseDeck(source))).slides;
   expect(parts.map(l => l.name)).toEqual(['why', 'why~2']);
   for (const l of parts) {
-    const { doc, view, steps = [] } = l.blocks.find(
-        (x): x is PlacedDiagram => x.kind === 'diagram',
-      )!.drawn,
-      look = resolveAppearance(doc.appearance),
+    const {
+        doc,
+        view,
+        steps = [],
+      } = l.blocks.find((x): x is PlacedDiagram => x.kind === 'diagram')!.drawn,
+      look = resolveAppearance(doc!.appearance),
       worn = new Set<string>();
     for (const step of [undefined, ...l.steps])
-      for (const p of linePaints(stepDoc(doc, view, steps, step), look).values())
+      for (const p of linePaints(stepDoc(doc!, view, steps, step), look).values())
         if (p.by === 'color') worn.add(p.ink);
-    const keyed = (stepDoc(doc, view, steps).appearance.legend ?? []).map(e =>
+    const keyed = (stepDoc(doc!, view, steps).appearance.legend ?? []).map(e =>
       lineInk(look, e.color!, e.shade),
     );
     // Part 1 draws the rose retry line and keys it; part 2 draws no colored line and keys none.
