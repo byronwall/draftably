@@ -554,3 +554,25 @@ it('#968: Keep exact position never writes into another file opened after the dr
   expect(fs.puts.slice(puts)).toEqual([]);
   expect(fs.disk['b.draft'].source).toBe(three('Copy'));
 });
+
+it('#1157: Duplicate while an outside revision draws selects the copy it saved', async () => {
+  const fs = server(async () => Response.json({ revision: 'a3' }));
+  const s = await session();
+  await s.openFileSession('a.draft');
+  await settle(s);
+  s.setSelection(['a']);
+  // A second editor saves; its revision is still laying out when Duplicate runs.
+  fs.push(`${src('A on disk')}node b "From the other editor"\n`, 'a2');
+  expect(s.fileCompiling()).toBe(true);
+  s.duplicateSelection();
+  await settle(s);
+  await s.settleSave();
+  await settle(s);
+  const [copy] = s.selectedIds();
+  expect(s.selectedIds()).toHaveLength(1);
+  expect(copy).not.toBe('a');
+  expect(s.doc.graph.nodes.find(n => n.id === copy)?.title).toBe('A on disk');
+  // The copy is saved on top of the other editor's revision.
+  expect(fs.puts.at(-1)?.source).toContain('From the other editor');
+  expect(fs.puts[0]?.base).toBe('a2');
+});
