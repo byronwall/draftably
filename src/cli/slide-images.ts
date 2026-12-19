@@ -8,6 +8,7 @@
  *   and `check` says so (`image-format`). An SVG export keeps it, since browsers draw WebP.
  */
 import { createHash } from 'node:crypto';
+import { Budget } from '../model/budget';
 import { dataUri, type ImageInfo } from '../model/image-file';
 import type { ImageBlock, ImageHref } from '../dsl/slide-blocks';
 import type { Deck, Slide } from '../dsl/slides';
@@ -60,15 +61,14 @@ export const imagesOf = (slides: Slide[]) =>
  * Each distinct file is decoded once, so it counts once.
  */
 function pastBudget(kind: ExportKind, blocks: ImageBlock[]) {
-  const seen = new Set<string>();
-  let total = 0;
+  const budget = new Budget(DECODE_BUDGET),
+    seen = new Set<string>();
   for (const b of blocks) {
     if (!b.img) continue;
     const key = keyOf(b.img);
     if (seen.has(key)) continue;
     seen.add(key);
-    total += decoded(b.img, kind);
-    if (total > DECODE_BUDGET) return b;
+    if (budget.charge(decoded(b.img, kind)) === 'over') return b;
   }
 }
 
