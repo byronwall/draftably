@@ -454,18 +454,18 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
   const currentSource = () => localSource;
   let slideCache: { file: string; id: string; src: SlideSource | null } | undefined;
   /** On a deck, the shown slide's diagram as a source of its own; null on a print page. */
-  function slideText(): SlideSource | null {
+  function slideText(file = localSource): SlideSource | null {
     const page = deckPage();
     if (!page || (page.layout.panels && !page.panel)) return null;
     const id = page.panel ?? page.name.split('~')[0];
-    if (slideCache?.file !== localSource || slideCache.id !== id) {
+    if (slideCache?.file !== file || slideCache.id !== id) {
       let src: SlideSource | null = null;
       try {
-        src = slideSource(localSource, id, codeFiles);
+        src = slideSource(file, id, codeFiles);
       } catch (error) {
         if (!(error instanceof DslError)) throw error;
       }
-      slideCache = { file: localSource, id, src };
+      slideCache = { file, id, src };
     }
     return slideCache.src;
   }
@@ -474,6 +474,9 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
    * `toFile` turns an edited one back into the file.
    */
   const editSource = () => slideText()?.text ?? localSource;
+  /** A checked canvas edit updates timeline marks before layout. An invalid draft leaves them alone. */
+  let timelineFile = '';
+  const timelineSource = () => slideText(timelineFile)?.text ?? timelineFile;
   const toFile = (source: string) => slideText()?.splice(source) ?? source;
   /** A line of `editSource()` as the file writes it: on a slide, its root is `<slide>.diagram`. */
   const asWritten = (line: string) => {
@@ -688,6 +691,7 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
         return mapped !== id ? mapped : (pendingId(id, source) ?? id);
       });
       s.restoreDocument(projectScene(scene, viewState()), { keepCamera: true });
+      timelineFile = source;
       shownSource = source;
       undrawable = false;
       // The drawing on screen is now this file's, in the same batch as its projection.
@@ -1058,7 +1062,10 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
           delete e.branch;
           Object.assign(e, end);
         }
-        if (planned) adoptTimelines(d, planned, was!, id => editorIds.get(id) ?? id);
+        if (planned) {
+          adoptTimelines(d, planned, was!, id => editorIds.get(id) ?? id);
+          timelineFile = next;
+        }
       }),
     );
     batch(() => {
@@ -1070,10 +1077,12 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
     carryPending(next);
     setLocal(next);
     for (const [id, sourceId] of result.ids) pendingIds.set(id, sourceId);
-    void showSource(next, () => s.selectedIds().map(mapId), mapId).then(
-      drawn => drawn && checkDrops(drawn, next, drops),
-    );
     savedMessage = `${keptLabel()} · ${result.notes.length ? result.notes.join(' · ') : label}`;
+    // An automatic position correction is part of the duplicate, even if it takes a second save.
+    const duplicate = label === 'Duplicate selection' ? savedMessage : undefined;
+    void showSource(next, () => s.selectedIds().map(mapId), mapId).then(
+      drawn => drawn && checkDrops(drawn, next, drops, duplicate),
+    );
     const shownPage = () => {
         const on = deckPage();
         return on ? pageKey(on) : null;
@@ -1113,7 +1122,7 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
    * A `near` that does not draw an object where it was dropped is not what the drop asked for:
    * save its exact position instead, as part of the same edit.
    */
-  function checkDrops(scene: Scene, source: string, drops: Drop[]) {
+  function checkDrops(scene: Scene, source: string, drops: Drop[], duplicate?: string) {
     if (localSource !== source) return;
     const off = drops.filter(d => {
       const o = scene.byId.get(d.id);
@@ -1124,7 +1133,8 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
     state.setUndoStack(stack => [...stack.slice(0, -1), { ...stack.at(-1)!, after: next }]);
     carryPending(next);
     setLocal(next);
-    savedMessage = `${keptLabel()} · kept ${off.map(d => d.id).join(', ')} where dropped`;
+    savedMessage =
+      duplicate ?? `${keptLabel()} · kept ${off.map(d => d.id).join(', ')} where dropped`;
     savedAction = undefined;
     void showSource(next);
     void save();
@@ -1135,7 +1145,7 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
    * `message` describes it after "Saved ·" (or "Example only ·"). Resolves once the new revision
    * is on screen; false when the source was refused.
    */
-  async function commitSource(source: string, label: string, message: string) {
+  async function commitSource(source: string, label: string, message: string, select?: string[]) {
     let next;
     try {
       next = toFile(source);
@@ -1144,11 +1154,17 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
       toast(error.message);
       return false;
     }
-    return commitFile(next, label, message, source);
+    return commitFile(next, label, message, source, select);
   }
 
   /** Save a new version of the whole file as one undoable edit, checked first. */
-  async function commitFile(next: string, label: string, message: string, source = next) {
+  async function commitFile(
+    next: string,
+    label: string,
+    message: string,
+    source = next,
+    select?: string[],
+  ) {
     try {
       if (next === localSource) {
         toast('Nothing to change.');
@@ -1166,12 +1182,14 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
       );
       state.setRedoStack([]);
     });
+    // The new row only exists after layout. Delete must not act on the old selection meanwhile.
+    if (select) s.clearSelection();
     carryPending(next);
     setLocal(next);
     savedMessage = `${keptLabel()} · ${message}`;
     savedAction = undefined;
     void save();
-    await showSource(next);
+    await showSource(next, select);
     return true;
   }
 
@@ -1656,6 +1674,7 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
     exampleRestored,
     currentSource,
     editSource,
+    timelineSource,
     asWritten,
     toFile,
     placeFile,

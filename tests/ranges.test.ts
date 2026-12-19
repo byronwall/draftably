@@ -108,7 +108,7 @@ describe('code ranges', () => {
     );
     expect(scene.byId.get('sql')!.code!.ranges).toEqual([
       { name: 'from', from: 1, to: 2, color: 'red', label: 'from' },
-      { name: 'join', from: 2, to: 3, color: 'amber' },
+      { name: 'join', from: 2, to: 3, match: 'JOIN u', span: 2, color: 'amber' },
     ]);
     expect(scene.diagnostics.find(d => d.code === 'range-match')?.message).toMatch(
       /matches 2 lines of sql \(12, 13\)/,

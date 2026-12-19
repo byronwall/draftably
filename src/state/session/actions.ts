@@ -4,6 +4,7 @@
  */
 import { batch, createMemo, createSignal } from 'solid-js';
 import { unwrap } from 'solid-js/store';
+import { copyTimelineRow, pasteTimelineRow } from '../../dsl/copy-timeline';
 import {
   groupShadeFor,
   isBuiltInFamily,
@@ -963,9 +964,18 @@ export function createActions(
 
   let clipboard: edits.ClipboardFragment | null = null;
 
+  function selectedFragment() {
+    const part = edits.copyFragment(s.doc, s.selection());
+    if (s.fileMode() && s.selection().size === 1 && part.nodes.length === 1) {
+      const id = part.nodes[0].id;
+      if (onTimeline(s.doc, id)) part.timelineRow = copyTimelineRow(s.timelineSource(), id);
+    }
+    return part;
+  }
+
   function copySelection() {
     if (!s.selection().size) return null;
-    clipboard = edits.copyFragment(s.doc, s.selection());
+    clipboard = selectedFragment();
     toast(
       `Copied ${clipboard.nodes.length + clipboard.groups.length + clipboard.edges.length} objects`,
     );
@@ -974,20 +984,42 @@ export function createActions(
 
   const hasClipboard = () => !!clipboard;
 
-  function pasteFragment(part: edits.ClipboardFragment | null = clipboard) {
+  function pasteFragment(
+    part: edits.ClipboardFragment | null = clipboard,
+    label = 'Paste objects',
+  ) {
     if (!part || !edits.isClipboardFragment(part)) {
       toast('Copy some objects first, or import JSON.');
       return;
     }
+    if (part.timelineRow && s.fileMode()) {
+      const row = part.timelineRow;
+      s.prepareForEdit();
+      // A queued paste has no row to select yet. Delete must not remove the previous row.
+      if (s.fileCompiling()) s.clearSelection();
+      s.whenDrawn(() => {
+        const blocked = s.fileBlocked();
+        if (blocked) return toast(blocked);
+        try {
+          const { id, source } = pasteTimelineRow(s.editSource(), row);
+          const message = label === 'Duplicate selection' ? 'Duplicated selection' : 'Pasted row';
+          void s.commitSource(source, label, message, [id]);
+        } catch (error) {
+          toast(error instanceof Error ? error.message : String(error));
+        }
+      });
+      return;
+    }
     const result = edits.pasteFragment(s.doc, part);
-    s.transact('Paste objects', d => Object.assign(d, result.doc));
+    if (!s.transact(label, d => Object.assign(d, result.doc))) return;
     s.setSelection(result.selected);
+    // A file announces the action when the save succeeds, or explains why it was refused.
+    if (!s.editsGoToFile() && label === 'Duplicate selection') toast('Duplicated selection');
   }
 
   function duplicateSelection() {
     if (!s.selection().size) return;
-    pasteFragment(edits.copyFragment(s.doc, s.selection()));
-    toast('Duplicated selection');
+    pasteFragment(selectedFragment(), 'Duplicate selection');
   }
 
   // --- Whole documents -------------------------------------------------------------------------

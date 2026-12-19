@@ -5,6 +5,7 @@ import { checkSource } from '../src/dsl/compile';
 import { projectScene, visibleRects } from '../src/dsl/project';
 import { computeRoutes } from '../src/model/routes';
 import { normalize } from '../src/model/document';
+import { copyFragment, pasteFragment } from '../src/model/edits';
 import type { Diagram } from '../src/model/types';
 import { translateEdit } from '../src/dsl/translate';
 import { printSource, readSource } from '../src/dsl/syntax';
@@ -137,6 +138,34 @@ describe('cells', () => {
     // The ruler numbers each byte between the title band and the first row.
     expect(chrome.ruler!.ticks.map(t => t.label)).toEqual(['0', '1', '2', '3', '4', '5', '6', '7']);
     expect(at('magic').y - at('r').y).toBe(chrome.ruler!.y + chrome.ruler!.h);
+  });
+
+  it('uses a separate seam for each marker copy and stops when all are taken', () => {
+    let source = example('prompt-request');
+    const duplicate = () => {
+      const scene = checkSource(source),
+        before = projectScene(scene),
+        selection = ['cp'],
+        { doc: after } = pasteFragment(before, copyFragment(before, selection));
+      source = printSource(
+        translateEdit({
+          source: readSource(source),
+          scene,
+          before,
+          after,
+          label: 'Duplicate selection',
+          selection,
+        }).source,
+      );
+    };
+    // Four cells have five seams. The original marker stays before the new turn.
+    for (let i = 0; i < 4; i++) duplicate();
+    const scene = checkSource(source),
+      markers = scene.objects.filter(o => o.shape === 'marker');
+    expect(new Set(markers.map(o => o.x)).size).toBe(5);
+    const cp = scene.byId.get('cp')!;
+    expect(cp.x + cp.w / 2).toBe(scene.byId.get('turn')!.x);
+    expect(duplicate).toThrow('Every seam already has a marker');
   });
 
   it('writes an order line when a cell is dropped among the others, and a span from the inspector', () => {

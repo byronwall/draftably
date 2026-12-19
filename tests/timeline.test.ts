@@ -157,6 +157,21 @@ milestone m3 "Third" at=2025-01-12`).timelines![0];
       }
     }
     expect(tags.length).toBeGreaterThanOrEqual(3);
+
+    // A pasted milestone one day from a shared pole used to block every higher rail.
+    const near = checkSource(`layout root timeline width=640
+node a "A" from=2025-02-13 to=2025-11-23
+milestone m1 "v2.1.0" at=2025-11-13
+milestone m2 "v2.1.0" at=2025-11-14
+milestone m3 "v2.1.0" at=2025-11-14`).timelines![0];
+    const { m1, m2, m3 } = near.titles!;
+    expect(new Set([m1.y, m2.y, m3.y]).size).toBe(3);
+    for (const p of near.under) {
+      if (p.k !== 'line' || p.dash || p.x1 !== p.x2) continue;
+      for (const t of [m1, m2, m3]) {
+        if (t.y > p.y1) expect(p.x1 < t.x || p.x1 > t.x + t.w).toBe(true);
+      }
+    }
   });
 
   it('states the magnification the two panels really have', () => {

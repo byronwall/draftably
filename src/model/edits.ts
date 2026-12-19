@@ -1002,6 +1002,8 @@ export interface ClipboardFragment {
   styles: Record<string, NodeStyle>;
   /** The file's color definitions the copied objects use, so another file can draw them (#981). */
   colors?: ColorDefinition[];
+  /** A dated row or milestone keeps its source declaration, which the drawn node lacks. */
+  timelineRow?: string;
 }
 
 /** Copy the selection, including container contents and connections between copied shapes. */
@@ -1016,9 +1018,14 @@ export function copyFragment(doc: Diagram, selected: Iterable<string>): Clipboar
         .filter(([id]) => ids.has(id))
         .map(([id, v]) => [id, clone(v)]),
     );
+  const nodes = doc.graph.nodes.filter(n => ids.has(n.id)),
+    styles = pick(doc.styles),
+    families = new Set(Object.values(styles).map(s => s.color));
+  for (const e of edges) if (e.color) families.add(e.color);
+  for (const n of nodes) for (const r of n.code?.ranges ?? []) families.add(r.color);
   return {
     kind: 'diagram-studio/clipboard',
-    nodes: clone(doc.graph.nodes.filter(n => ids.has(n.id))),
+    nodes: clone(nodes),
     groups: clone(doc.graph.groups.filter(g => ids.has(g.id))),
     edges: clone(edges),
     layout: {
@@ -1027,14 +1034,8 @@ export function copyFragment(doc: Diagram, selected: Iterable<string>): Clipboar
       labels: pick(doc.layout.labels),
       containers: pick(doc.layout.containers),
     },
-    styles: pick(doc.styles),
-    colors: clone(
-      doc.appearance.colors.filter(
-        c =>
-          [...ids].some(id => doc.styles[id]?.color === c.family) ||
-          edges.some(e => e.color === c.family),
-      ),
-    ),
+    styles,
+    colors: clone(doc.appearance.colors.filter(c => families.has(c.family))),
   };
 }
 
@@ -1065,22 +1066,27 @@ export function pasteFragment(doc: Diagram, part: ClipboardFragment) {
     candidate.graph.groups.push(next);
     selected.push(next.id);
   }
+  const endpoints = new Set(candidate.graph.nodes.map(n => n.id));
+  // A boxed group can anchor a line. A sequence band or an unframed group cannot.
+  if (!candidate.layout.sequence)
+    for (const g of candidate.graph.groups) if (!g.frame) endpoints.add(g.id);
   const pastedEdges: string[] = [];
   for (const e of part.edges) {
     const from = ids.get(e.from) || e.from,
       to = ids.get(e.to) || e.to;
-    if (
-      !candidate.graph.nodes.some(n => n.id === from) ||
-      !candidate.graph.nodes.some(n => n.id === to)
-    )
-      continue;
-    candidate.graph.edges.push({ ...clone(e), id: ids.get(e.id)!, from, to });
-    pastedEdges.push(ids.get(e.id)!);
+    if (!endpoints.has(from) || !endpoints.has(to)) continue;
+    const next = { ...clone(e), id: ids.get(e.id)!, from, to };
+    if (e.replyTo) next.replyTo = ids.get(e.replyTo) ?? e.replyTo;
+    candidate.graph.edges.push(next);
+    pastedEdges.push(next.id);
   }
+  // Clipboard JSON uses ordinary objects, so a missing ID can name an inherited property.
+  const own = <T>(record: Record<string, T> | undefined, id: string) =>
+    record && Object.hasOwn(record, id) ? record[id] : undefined;
   const offset = 32;
   for (const [oldId, newId] of ids) {
     for (const key of ['nodes', 'edges', 'labels', 'containers'] as const) {
-      const value = part.layout?.[key]?.[oldId];
+      const value = own(part.layout?.[key], oldId);
       if (!value) continue;
       const copy = clone(value) as NodeLayout & EdgeLayout;
       if (key === 'nodes') {
@@ -1093,7 +1099,8 @@ export function pasteFragment(doc: Diagram, part: ClipboardFragment) {
         copy.waypoints = copy.waypoints.map(p => ({ x: p.x + offset, y: p.y + offset }));
       (candidate.layout[key] as Record<string, unknown>)[newId] = copy;
     }
-    if (part.styles?.[oldId]) candidate.styles[newId] = clone(part.styles[oldId]);
+    const style = own(part.styles, oldId);
+    if (style) candidate.styles[newId] = clone(style);
   }
   // A color the destination does not define comes with the paste; its own definition wins.
   const colors = candidate.appearance.colors;
