@@ -79,15 +79,25 @@ export async function layoutDeckView(
 
 /**
  * The page `name` names: a page, or a slide whose first part it is; else the first page. A name
- * from an older revision (a slide removed or renamed) falls back too. A print page comes with a
- * panel live: the one `name` names, else its first with a diagram.
+ * from an older revision (a slide removed or renamed) falls back too. A part of a continued slide
+ * (`runbook~3`) that an edit removed falls back to the slide's last part left. A print page comes
+ * with a panel live: the one `name` names, else its first with a diagram.
  */
 export function pageOf(view: DeckView, name: string | null | undefined): DeckPage {
   const page =
     view.pages.find(p => p.name === name) ??
     view.pages.find(p => p.layout.panels?.some(x => x.layout.name === name)) ??
+    lastPart(view, name) ??
     view.pages[0];
   return page.live?.find(p => p.panel === name) ?? page.live?.[0] ?? page;
+}
+
+/** The last page left of the slide that part `name` (`<slide>~<n>`) belonged to. */
+function lastPart(view: DeckView, name: string | null | undefined) {
+  const slide = name?.match(/^(.+)~\d+$/)?.[1];
+  return slide
+    ? view.pages.findLast(p => p.name === slide || p.name.startsWith(`${slide}~`))
+    : undefined;
 }
 
 /** The name that shows `page` again: its live panel's, or its own. */
