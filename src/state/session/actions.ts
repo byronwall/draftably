@@ -65,6 +65,13 @@ import type { CanvasTextPart } from './canvas-text';
 /** Inline-edit ids of the frame's title and subtitle; never valid object ids. */
 export const HEADING_EDIT = { title: textId('title'), subtitle: textId('subtitle') } as const;
 
+interface InlineDraft {
+  id: string;
+  value: string;
+  file: unknown;
+  rows: ReturnType<typeof textRows>;
+}
+
 export type CodeFields = { title: string; table: boolean; body: string; cells: string };
 
 /**
@@ -108,7 +115,7 @@ export function createActions(
 
   const [inlineDraft, setInlineDraft] = createSignal('');
   /** The open label edit: the object it edits (its id follows a source id map) and its value then. */
-  let inlineOpen: { id: string; value: string; file: unknown; rows?: string } | null = null;
+  let inlineOpen: InlineDraft | null = null;
   function openInline(id: string, value: string) {
     // Another file is opening: the drawing on screen is not the file a save would go to.
     if (s.shownFile() !== s.fileSession()) return toast('Still opening the file. Try again.');
@@ -326,10 +333,7 @@ export function createActions(
   }
 
   /** Save a finished label edit onto the object as the drawn source has it now. */
-  function saveInline(
-    opened: { id: string; value: string; file: unknown; rows?: string },
-    value: string,
-  ) {
+  function saveInline(opened: InlineDraft, value: string) {
     if (opened.file !== s.fileSession() || s.shownFile() !== s.fileSession())
       return toast('Another file is open now, so your label edit was not saved.');
     const id = opened.id,

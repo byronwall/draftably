@@ -40,12 +40,8 @@ export function textValue(d: Diagram, id: string): string | undefined {
   return d.layout.sequence?.phases.find(p => p.id === t.key)?.label;
 }
 
-/**
- * Where a note, footnote or legend row stands in its list: the rows above it, the row, the count,
- * and whether another row of the list is the same in every field. The id is an index, so a save
- * checks with `rowMoved` that it still names this row.
- */
-export function textRows(d: Diagram, id: string): string | undefined {
+/** A note, footnote or legend row has only an index. Keep its neighbours to check it on save. */
+export function textRows(d: Diagram, id: string) {
   const t = parseTextId(id);
   if (!t || !['note', 'footnote', 'legend'].includes(t.kind)) return;
   const list =
@@ -55,27 +51,33 @@ export function textRows(d: Diagram, id: string): string | undefined {
           ? d.appearance.footnotes
           : d.appearance.legend) ?? [],
     i = Number(t.key),
-    // The label is left out: the save compares it with the value the edit started from.
-    { label: _label, text: _text, ...rest } = (list[i] ?? {}) as { label?: string; text?: string };
-  return JSON.stringify({
+    entry = list[i];
+  if (!entry) return;
+  // The save checks the label separately. Only a match in every field counts as a copy.
+  const { label: _label, text: _text, ...rest } = entry as { label?: string; text?: string },
+    row = JSON.stringify(entry);
+  return {
     above: JSON.stringify(list.slice(0, i)),
     row: JSON.stringify(rest),
-    count: list.length,
-    dup: list.some((r, j) => j !== i && JSON.stringify(r) === JSON.stringify(list[i])),
-  });
+    below: list.slice(i + 1).map(r => JSON.stringify(r)),
+    copies: list.filter(r => JSON.stringify(r) === row).length,
+  };
 }
 
-/**
- * Whether the row a text id named at `opened` may be another row now: a row above it or the row
- * itself changed, or the count changed while another row was its exact copy, then or now. A copy
- * pasted above the row, or removed, reads the same as the row (#926).
- */
-export function rowMoved(opened: string | undefined, now: string | undefined) {
-  if (opened === now) return false;
-  if (!opened || !now) return true;
-  const a = JSON.parse(opened),
-    b = JSON.parse(now);
-  return a.above !== b.above || a.row !== b.row || (a.count !== b.count && (a.dup || b.dup));
+type TextRows = ReturnType<typeof textRows>;
+
+/** Could this index name a different row now? */
+export function rowMoved(opened: TextRows, now: TextRows) {
+  if (!opened || !now) return opened !== now;
+  if (opened.above !== now.above || opened.row !== now.row) return true;
+  const before = opened.below,
+    after = now.below;
+  if (before.length === after.length || (opened.copies <= 1 && now.copies <= 1)) return false;
+  // A pasted copy can take the edited row's index (#926). Allow one deletion below it only
+  // when every copy survived and the remaining rows match in order (#1055).
+  if (before.length !== after.length + 1 || opened.copies !== now.copies) return true;
+  const removed = before.findIndex((row, i) => row !== after[i]);
+  return after.some((row, i) => i >= removed && row !== before[i + 1]);
 }
 
 /**

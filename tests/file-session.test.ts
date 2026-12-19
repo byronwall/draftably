@@ -362,12 +362,19 @@ it('does not save a legend row edit onto the row that took its index', async () 
   expect(await race('note "First"\nnote "Second"\n', '@note:0', 'note "First"\n')).toContain(
     'note "Edited"',
   );
+  // Removing a different note between identical ones leaves both in order (#1055).
+  const twins = 'note "Same"\nnote "Same"\n';
+  expect(await race('note "Same"\nnote "Middle"\nnote "Same"\n', '@note:0', twins)).toContain(
+    'note "Edited"\nnote "Same"\n',
+  );
   // A row added above, the edited row or its twin removed, a twin copied next to it, or a copy
   // pasted above it with another row between (#926): refused.
   for (const [rows, id, next] of [
     ['note "First"\nnote "Second"\n', '@note:1', 'note "Zero"\nnote "First"\nnote "Second"\n'],
     ['footnote "A"\nfootnote "B"\n', '@footnote:0', 'footnote "A"\nfootnote "A"\nfootnote "B"\n'],
-    ['note "Same"\nnote "Same"\n', '@note:0', 'note "Same"\n'],
+    [twins, '@note:0', 'note "Same"\n'],
+    // The copy count alone cannot distinguish deletion from a rewrite.
+    ['note "Same"\nnote "Middle"\nnote "Same"\nnote "Last"\n', '@note:0', twins + 'note "Other"\n'],
     ['note "Check"\nnote "Later"\n', '@note:0', 'note "Check"\nnote "Check"\nnote "Later"\n'],
     [
       'note "Check"\nnote "Later"\n',
