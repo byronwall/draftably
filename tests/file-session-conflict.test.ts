@@ -268,6 +268,18 @@ it('#761: the start page link keeps a file with a held edit open, with its actio
   expect(await s.openFileSession('b.draft')).toBe(true);
 });
 
+it('#1020: Back past a held edit puts the open file back in the address bar', async () => {
+  server(conflictInA);
+  const s = await session();
+  const { go, pushState } = await shell(s);
+  await heldEditInA(s);
+  // Back: the browser shows the start page's address, then tells the page.
+  (location as { href: string }).href = 'http://draft.test/';
+  await go('http://draft.test/', { push: false });
+  expect(s.fileSession()?.file).toBe('a.draft');
+  expect(pushState).toHaveBeenCalledWith(null, '', 'http://draft.test/?file=a.draft');
+});
+
 const broken = 'diagram "Probe" version=1\nnode a "Mine\n';
 /** A server that takes every save and names its revisions s1, s2, … */
 const accepting = () => {
@@ -299,7 +311,7 @@ it('#762: an invalid Source draft fixed after an outside save is held, not saved
   expect(fs.puts.map(p => [p.source, p.base])).toEqual([[src('Mine'), 'a2']]);
 });
 
-it('#762: a Source draft still being drawn when the file changes is held at the next key', async () => {
+it('#762: a Source draft still being drawn when the file changes is held, not saved over it', async () => {
   const fs = accepting();
   const s = await session();
   await s.openFileSession('a.draft');
@@ -307,12 +319,11 @@ it('#762: a Source draft still being drawn when the file changes is held at the 
   const typed = s.typeSource(src('Mine'), 1);
   fs.push(src('Outside edit'), 'a2'); // arrives before the draft is drawn
   await typed;
-  await settle(s);
-  await s.typeSource(src('Mine too'), 1);
   await s.settleSave();
   await settle(s);
+  // Held at once (#1019), not left as a draft until the next key.
   expect(fs.puts).toEqual([]);
-  expect(s.conflictProposal()).toBe(src('Mine too'));
+  expect(s.conflictProposal()).toBe(src('Mine'));
   expect(s.currentSource()).toBe(src('Outside edit'));
 });
 

@@ -10,7 +10,8 @@ export function FileBanner() {
   const s = useDiagramSession();
   const failed = () => s.fileStatus() === 'failed';
   const visible = () =>
-    s.fileMode() && (!!s.sourceError() || !!s.conflictProposal() || s.fileOffline() || failed());
+    s.fileMode() &&
+    (!!s.sourceError() || s.conflictProposal() !== null || s.fileOffline() || failed());
   return (
     <Show when={visible()}>
       <div class="file-banner" role="status">
@@ -27,7 +28,7 @@ export function FileBanner() {
             </>
           )}
         </Show>
-        <Show when={s.conflictProposal()}>
+        <Show when={s.conflictProposal() !== null}>
           <span>The file changed on disk before your edit was saved.</span>
           <span class="file-banner-note">
             Showing the file. Your edit was kept aside; saving it replaces the newer file.

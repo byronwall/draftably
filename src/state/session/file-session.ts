@@ -327,16 +327,28 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
   let leaving = false;
   const leaveAgreed = () => leaving;
   const agreeToLeave = () => void (leaving = true);
-  /** An edit that is not on disk and needs the user: a held conflict or a failed save. */
+  /** The conflict's proposal: the edit held aside. Empty text is an edit too. */
   const held = () => state.sync().held;
-  const pendingEdit = () => held() !== null || state.sync().save === 'failed';
+  const conflictHeld = () => held() !== null;
+  /** A held conflict or a failed save: an edit the user must keep, retry or drop. */
+  const unresolved = () => conflictHeld() || state.sync().save === 'failed';
+  /**
+   * An edit that is not on disk and needs the user: a held conflict, a failed save, or Source
+   * text in a served file that stays a draft once it settles (it does not compile).
+   */
+  const pendingEdit = () => unresolved() || (!!state.info()?.file && sourceDraft() !== null);
   /**
    * Refuse to leave the open file while it has a pending edit, with a toast that says why. Every
-   * way to open something else in place asks this first, since a new session drops the edit.
+   * way to open something else in place asks this first, since a new session drops the edit. Ask
+   * it after `settleEdits`, so Source text still on its way has saved or been held.
    */
   function leaveBlocked() {
     if (!pendingEdit()) return false;
-    toast('Your last edit was not saved. Retry it or keep the file before opening another.');
+    toast(
+      unresolved()
+        ? 'Your last edit was not saved. Retry it or keep the file before opening another.'
+        : 'Your Source text has an error, so it was not saved. Fix or undo it before opening another.',
+    );
     return true;
   }
   /** The event stream is down: the toolbar may show a conflict or failure over it. */
@@ -860,12 +872,14 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
   /** Discard the edit that could not be saved and keep the file as it is on disk. */
   function keepDiskVersion() {
     void dispatch({ type: 'keep' });
+    // The user chose the file: Source text typed while the conflict showed goes with the edit.
+    setDraft(null);
   }
 
   /** Save the edit that could not be saved, replacing the newer file. */
   function saveProposalOverDisk() {
     const proposal = held();
-    if (!proposal) return;
+    if (proposal === null) return;
     setLocal(proposal);
     void showSource(proposal);
     state.setEdited(true);
@@ -887,14 +901,25 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
    * key: the panel sends its keys after a pause, in which another file can open or this one can
    * change on disk. Text typed in one file is never saved to another.
    */
-  async function typeSource(next: string, burst: number, from = sourceBase()) {
+  function typeSource(next: string, burst: number, from = sourceBase()) {
+    const typed = typeDraft(next, burst, from);
+    inFlight = typed.then(
+      () => {},
+      () => {},
+    );
+    return typed;
+  }
+  /** The Source text last sent, until it is saved, held or refused. */
+  let inFlight: Promise<void> = Promise.resolve();
+
+  async function typeDraft(next: string, burst: number, from: ReturnType<typeof sourceBase>) {
     const file = from.file;
     if (file !== state.info())
       return toast('Another file is open now, so your edit was not saved.');
     const ticket = ++typing;
     if (sourceDraft() === null) draftBase = from.version;
     setDraft(next);
-    if (held()) return;
+    if (conflictHeld()) return;
     if (next === localSource) {
       // Typed back to the committed source: drop the error the draft reported, and draw that
       // source again if a draft's drawing is on screen or on its way.
@@ -910,7 +935,12 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
       return;
     }
     const scene = await showSource(next);
-    if (!scene || ticket !== typing) return;
+    if (ticket !== typing) return;
+    // Another drawing (a change on disk) superseded this one before it showed: the text is still a
+    // valid draft, so draw it again and save or hold it as if it had just been typed.
+    if (!scene && !state.sourceError() && sourceDraft() === next)
+      return typeDraft(next, burst, from);
+    if (!scene) return;
     if (draftBase !== outside && state.info()?.file) {
       // The file changed on disk since this draft started, so the draft never saw that version.
       // Saved now, it would go out with the new revision and replace it with no 409. Hold it
@@ -918,7 +948,7 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
       await settleSave();
       // An older edit of ours that is held or failed needs the user first: only one edit can be
       // held, so the draft stays a draft until that one is resolved.
-      if (ticket !== typing || file !== state.info() || pendingEdit()) return;
+      if (ticket !== typing || file !== state.info() || unresolved()) return;
       batch(() => {
         void dispatch({ type: 'hold', text: next });
         setDraft(null);
@@ -990,7 +1020,7 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
       toast('Another file is opening, so your edit was not saved.');
       return false;
     }
-    if (held()) return snapBack('Keep the file or save your edit before editing again.');
+    if (conflictHeld()) return snapBack('Keep the file or save your edit before editing again.');
     if (pageLocked()) return snapBack('A print page edits in the source for now.');
     if (state.compiling()) {
       // A label typed right after adding a shape lands here; keep it rather than refuse it.
@@ -1223,7 +1253,7 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
   function fileBlocked(): string | null {
     if (state.sourceError()) return 'Fix the error in the file first.';
     if (fileUndrawn()) return 'Another file is opening. Try again in a moment.';
-    if (held()) return 'Keep the file or save your edit first.';
+    if (conflictHeld()) return 'Keep the file or save your edit first.';
     if (state.compiling()) return 'Still laying out the file. Try again in a moment.';
     if (!state.scene()) return 'The file has no valid drawing yet.';
     if (pageLocked()) return 'A print page edits in the source for now.';
@@ -1305,7 +1335,7 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
    */
   function reflowSelectedGroup(id: string) {
     const scene = state.scene();
-    if (!scene || state.sourceError() || held())
+    if (!scene || state.sourceError() || conflictHeld())
       return toast('The file cannot be changed right now.');
     const source = readSource(editSource()),
       count = reflowGroup(source, scene, id);
@@ -1315,7 +1345,7 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
   /** Remove the refinements the layout notes call stale, as `format --drop-stale` does. */
   function removeStaleLines() {
     const scene = state.scene();
-    if (!scene || state.sourceError() || held() || shownSource !== localSource)
+    if (!scene || state.sourceError() || conflictHeld() || shownSource !== localSource)
       return toast('The file cannot be changed right now.');
     // The scene's lines are the file's. On a deck, only the slide's own lines go: a model line
     // stale on this slide's view can still place a box on another.
@@ -1332,7 +1362,7 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
   }
 
   function historyStep(direction: 'undo' | 'redo') {
-    if (held() || state.sourceError()) return;
+    if (conflictHeld() || state.sourceError()) return;
     const from = direction === 'undo' ? state.undoStack : state.redoStack;
     const entry = from().at(-1);
     if (!entry) return;
@@ -1376,7 +1406,7 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
     }
     await useServedIconSets();
     // Edits made in the open file while this one was asked for are saved to it first.
-    await settleSave();
+    await settleEdits();
     // A save that failed or met a newer file keeps this file open, with its Retry or choice.
     if (ticket === opening && leaveBlocked()) return null;
     // A later open won the race: this file is not the one to show.
@@ -1410,6 +1440,12 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
   /** Wait for a save in flight, so leaving the file never drops an edit. */
   async function settleSave() {
     while (state.sync().save === 'saving') await new Promise(resolve => setTimeout(resolve, 20));
+  }
+
+  /** Wait for Source text on its way and the saves it starts: before leaving the file. */
+  async function settleEdits() {
+    await inFlight;
+    await settleSave();
   }
 
   /**
@@ -1713,6 +1749,7 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
     cancelOpen,
     prefetchFile,
     settleSave,
+    settleEdits,
     closeFileSession,
     openExampleSession,
     resetExample,
