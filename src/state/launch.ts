@@ -232,7 +232,7 @@ export async function go(url: string, { push = true } = {}) {
   activeSession().cancelOpen();
   activeSession().prepareForEdit();
   for (const handler of leaveHandlers) handler();
-  await activeSession().settleSave();
+  await activeSession().settleEdits();
   if (mine !== turn) return;
   if (file) {
     const switching = activeSession().fileSession()?.file !== file;
@@ -240,10 +240,13 @@ export async function go(url: string, { push = true } = {}) {
     if (opened === false) {
       // The reload replaces the open file: an edit made meanwhile lands first, and one that is
       // held or failed keeps the file on screen with its actions.
-      await activeSession().settleSave();
-      if (mine !== turn || activeSession().leaveBlocked()) return;
+      await activeSession().settleEdits();
+      if (mine !== turn) return;
+      if (activeSession().leaveBlocked()) return keepAddress(push);
       return location.assign(url);
     }
+    // A held edit kept the open file: Back or Forward still shows its address.
+    if (opened === null && mine === turn && activeSession().pendingEdit()) return keepAddress(push);
     // A later navigation opened another file first: that one owns the URL and the view.
     if (opened === null || activeSession().fileSession()?.file !== file) return;
     if (push) history.pushState(null, '', next.href);
@@ -257,13 +260,25 @@ export async function go(url: string, { push = true } = {}) {
     state.setView('file');
   } else {
     // The start page hides the file: a held or failed edit keeps it open, with its actions.
-    if (activeSession().leaveBlocked()) return;
+    if (activeSession().leaveBlocked()) return keepAddress(push);
     activeSession().closeFileSession();
     if (push) history.pushState(null, '', next.href);
     document.title = 'draftably';
     state.setView('start');
     void refreshWorkspace();
   }
+}
+
+/**
+ * Back or Forward that a held edit refused: the browser already shows the other address, so put
+ * the open file's back, or a reload would open that one and drop the edit.
+ */
+function keepAddress(push: boolean) {
+  const file = activeSession().fileSession()?.file;
+  if (push || !file) return;
+  const here = new URL(location.href);
+  here.search = `?file=${encodeURIComponent(file)}`;
+  history.pushState(null, '', here.href);
 }
 
 const isPlainClick = (e: MouseEvent) =>

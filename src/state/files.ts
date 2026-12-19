@@ -128,7 +128,7 @@ export async function openImageSource(file: File) {
  * which the example bar offers to save as a file.
  */
 export async function openDraftSource(source: string, fileName: string, message: string) {
-  await activeSession().settleSave();
+  await activeSession().settleEdits();
   // The source opens in place of the file, so a held or failed edit must be resolved first.
   if (activeSession().leaveBlocked()) return;
   // Named after the diagram's or deck's title, since a pasted image is just "image.png".
@@ -263,12 +263,10 @@ export async function openFile(file: File | undefined, replaceImageId: string | 
 
 let importRequest = 0;
 
-/** The open file has an edit that is not on disk: held, failed, or a Source draft not yet saved. */
+/** The open file has an edit that is not on disk (held, failed, a Source draft) or an error. */
 const importBlocked = () =>
   activeSession().pendingEdit() ||
-  (activeSession().fileMode() &&
-    !activeSession().exampleMode() &&
-    (!!activeSession().sourceError() || activeSession().sourceDraft() !== null));
+  (activeSession().fileMode() && !activeSession().exampleMode() && !!activeSession().sourceError());
 
 /** Convert before switching files; failed or cancelled imports leave the current work in place. */
 export async function importForeignText(text: string, name = '', { reviewed = false } = {}) {
