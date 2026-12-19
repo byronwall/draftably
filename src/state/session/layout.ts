@@ -725,7 +725,16 @@ export function createLayout(s: DocumentPart & FileSessionPart & EditorPart & Sc
    * edit, like Keep; on top of a preview it stays part of that preview. From the canvas bar, the
    * bar stays to show the boxes still kept.
    */
-  async function releasePlacements(ids: string[], fromBar = false): Promise<LayoutOutcome> {
+  function releasePlacements(ids: string[], fromBar = false): Promise<LayoutOutcome> {
+    // One at a time: a second Release reads the source the first wrote. Run at once, its layout
+    // job would cancel the first's, and its source would put the first box's line back.
+    const run = releases.then(() => releaseNow(ids, fromBar));
+    releases = run.catch(() => {});
+    return run;
+  }
+  let releases: Promise<unknown> = Promise.resolve();
+
+  async function releaseNow(ids: string[], fromBar: boolean): Promise<LayoutOutcome> {
     const blocked = s.fileBlocked();
     if (blocked) {
       toast(blocked);

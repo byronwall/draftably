@@ -221,6 +221,31 @@ it('keeps a box released in a Direction preview through the next Direction and K
   expect(await settled()).not.toContain('pin web');
 });
 
+it('#1049: a second Release before the first lands releases both boxes', async () => {
+  const fs = await import('node:fs');
+  const s = await session();
+  (document as { hidden?: boolean }).hidden = true;
+  const settled = async () => {
+    for (let i = 0; i < 200 && (s.fileCompiling() || s.layoutBusy()); i++)
+      await new Promise(resolve => setTimeout(resolve, 0));
+    return s.currentSource();
+  };
+  const checkout = fs.readFileSync('examples/checkout.draft', 'utf8');
+  await s.openExampleSession(
+    'two-pins',
+    'Two pins',
+    checkout + '\npin web x=20 y=30\npin mobile x=200 y=30\n',
+  );
+  await settled();
+  // Two clicks at once: the second starts while the first is still laying out.
+  const first = s.releasePlacements(['web']),
+    second = s.releasePlacements(['mobile']);
+  await Promise.all([first, second]);
+  const source = await settled();
+  expect(source).not.toContain('pin web');
+  expect(source).not.toContain('pin mobile');
+});
+
 it('draws one line when Connect writes over a table row line', async () => {
   const s = await session();
   const settled = async () => {
