@@ -1,4 +1,4 @@
-import { createMemo, createSignal, For, Show } from 'solid-js';
+import { For, onCleanup, Show } from 'solid-js';
 import { resolveAppearance } from '../../model/appearance';
 import { MIN_FRAME_WIDTH, type DiagramFrame } from '../../model/frame';
 import { headingLines, headingTypes } from '../../model/heading';
@@ -49,10 +49,8 @@ export function headingSlot(doc: Diagram, frame: DiagramFrame, key: Key) {
 export function Frame() {
   const s = useDiagramSession();
   const look = () => resolveAppearance(s.drawnAppearance());
-  const frame = createMemo(s.viewerFrame);
-  // Width while the right edge is dragged, before it is saved.
-  const [dragW, setDragW] = createSignal<number | null>(null);
-  const w = () => dragW() ?? frame().w;
+  const frame = s.viewerFrame;
+  onCleanup(() => s.setDragWidth(undefined));
   const lines = () =>
     headingLines(
       look(),
@@ -78,19 +76,19 @@ export function Frame() {
     e.stopPropagation();
     (e.currentTarget as Element).setPointerCapture(e.pointerId);
     start = s.screenToWorld(e.clientX, 0).x - (frame().x + frame().w);
-    setDragW(frame().w);
+    s.setDragWidth(frame().w);
   };
   const onEdgeMove = (e: PointerEvent) => {
-    if (dragW() === null) return;
+    if (s.dragWidth() === undefined) return;
     e.stopPropagation();
     const right = s.screenToWorld(e.clientX, 0).x - start;
-    setDragW(Math.max(frame().natural, MIN_FRAME_WIDTH, right - frame().x));
+    s.setDragWidth(Math.max(frame().natural, MIN_FRAME_WIDTH, Math.round(right - frame().x)));
   };
   const onEdgeUp = (e: PointerEvent) => {
-    const next = dragW();
-    if (next === null) return;
+    const next = s.dragWidth();
+    if (next === undefined) return;
     e.stopPropagation();
-    setDragW(null);
+    s.setDragWidth(undefined);
     // Back at the content's own width, the frame follows the content again.
     const width = next - frame().natural < 4 ? undefined : Math.round(next);
     if (width === s.doc.appearance.heading?.width) return;
@@ -104,13 +102,13 @@ export function Frame() {
   // On a deck page the slide is the frame: no page of its own, no heading and no width to drag.
   const deck = () => !!s.deckPage();
   return (
-    <g class="diagram-frame" classList={{ resizing: dragW() !== null }}>
+    <g class="diagram-frame" classList={{ resizing: s.dragWidth() !== undefined }}>
       <rect
         display={deck() ? 'none' : undefined}
         class="diagram-frame-page"
         x={frame().x}
         y={frame().y}
-        width={w()}
+        width={frame().w}
         height={frame().h}
         fill={look().canvas}
         // The UI's line color glares on a dark drawing; there the border is the drawing's own.
@@ -164,14 +162,14 @@ export function Frame() {
         role="separator"
         aria-orientation="vertical"
         aria-label="Frame width. Drag to widen the frame."
-        x={frame().x + w() - 6 / s.doc.camera.k}
+        x={frame().x + frame().w - 6 / s.doc.camera.k}
         y={frame().y}
         width={12 / s.doc.camera.k}
         height={frame().h}
         onPointerDown={onEdgeDown}
         onPointerMove={onEdgeMove}
         onPointerUp={onEdgeUp}
-        onPointerCancel={() => setDragW(null)}
+        onPointerCancel={() => s.setDragWidth(undefined)}
       />
     </g>
   );

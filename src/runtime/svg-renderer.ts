@@ -13,7 +13,7 @@ import {
 import { oldDoc, panelDoc, withoutMargins } from '../model/panels';
 import { countText, STACK_OFFSETS } from '../model/stack';
 import { measureText } from '../model/fonts';
-import { diagramFrame, type DiagramFrame } from '../model/frame';
+import { diagramFrame, drawingFrame, type DiagramFrame } from '../model/frame';
 import { headingMarkup } from '../model/heading';
 import { legendMarkup, markerMarkup } from '../model/legend';
 import { linePaints, routeBacking } from '../model/paint';
@@ -365,8 +365,7 @@ function cellsChromeMarkup(doc: Diagram, look: ResolvedAppearance, id: string, g
 }
 
 /** The connections' paths and label spots, routed around the document's own shapes. */
-function routesOf(doc: Diagram) {
-  const { vg, rects } = visibleRects(doc);
+function routesOf(doc: Diagram, { vg, rects } = visibleRects(doc)) {
   return computeRoutes(doc, vg, rects, { previous: [] }).routes;
 }
 
@@ -918,7 +917,11 @@ export function renderSvg(doc: Diagram, opts: SvgOptions = {}): string {
   if (opts.states) return statesSvg(doc, look, opts);
   // With `compare`, each version is its own panel drawn from the merged positions, so the panels
   // share one box and every unchanged object lines up across them.
-  const merged = compare ? routesOf(doc) : undefined,
+  const drawing = compare && visibleRects(doc),
+    merged = drawing && routesOf(doc, drawing),
+    // Both panel arrangements use the line breaks of the merged drawing on the canvas.
+    mergedWrap =
+      drawing && merged && drawingFrame(doc, drawing.vg, drawing.rects, merged)().heading.wrap,
     single = compare ? undefined : (opts.routes ?? routesOf(doc)),
     shared = merged ? [oldRoutes(doc, merged), merged] : [],
     { defs, marker } = markersFor(
@@ -964,6 +967,7 @@ export function renderSvg(doc: Diagram, opts: SvgOptions = {}): string {
         { x: x0, y: y0, w: areaW, h: areaH },
         notes,
         doc.appearance.footnotes,
+        mergedWrap,
       );
     return { stacked, spans, starts, areaH, frame, w: frame.w, h: frame.h };
   };
