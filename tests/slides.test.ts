@@ -923,6 +923,34 @@ describe('views of a model', () => {
     );
   });
 
+  it('prints only a crowded-view fix whose slides fit when pasted (#1025)', async () => {
+    // Three groups the chain runs through in turn: each group alone is still too big for a slide.
+    const model = ['group g0 "Group 0"', 'group g1 "Group 1"', 'group g2 "Group 2"']
+      .concat(Array.from({ length: 20 }, (_, i) => `node n${i} "Service ${i}" in=g${i % 3}`))
+      .concat(Array.from({ length: 19 }, (_, i) => `edge e${i} n${i} -> n${i + 1}`))
+      .join('\n');
+    const whole = await layoutDeck(parseDeck(`${model}\nslide s1 "Three groups"\nshow g0 g1 g2\n`)),
+      cut = whole.diagnostics.find(d => d.code === 'crowded-view')!.message,
+      lines = [...cut.matchAll(/`(show [^`]+)`/g)].map(m => m[1]);
+    const paste = async (ls: string[]) =>
+      (
+        await layoutDeck(
+          parseDeck(`${model}\n${ls.map((l, i) => `slide p${i} "Part ${i}"\n${l}`).join('\n')}\n`),
+        )
+      ).diagnostics.filter(d => d.code === 'crowded-view');
+    // The group fixes do not fit (`show g0 g2` is still crowded), so check does not print them.
+    expect((await paste(['show g0 g2', 'show g1'])).length).toBeGreaterThan(0);
+    expect(cut).not.toMatch(/collapse=|show g0 g2 and g1/);
+    // It prints a split, and each part of it, pasted as its own slide, fits.
+    expect(lines.length).toBeGreaterThanOrEqual(2);
+    expect(await paste(lines)).toEqual([]);
+    // A fix checked on a part that does not show a collapsed group is not an error in the deck.
+    const folded = await layoutDeck(
+      parseDeck(`${model}\nslide s1 "Folded"\nshow g0 g1 g2 collapse=g0\n`),
+    );
+    expect(folded.diagnostics.map(d => d.code)).toContain('crowded-view');
+  }, 20_000);
+
   it('takes DRAFTABLY_LABEL_FLOOR only as an integer from 16 to 24 (break-it C29)', () => {
     expect(['16', '18', '24'].map(readLabelFloor)).toEqual([16, 18, 24]);
     for (const v of ['8', '1', '-5', '0.1', '17.5', '25', 'abc', '', undefined])
