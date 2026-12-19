@@ -18,6 +18,7 @@ import {
 } from '../../dsl/layout-edits';
 import { compileWithout } from '../../dsl/conflicts';
 import { UnsupportedEdit } from '../../dsl/translate';
+import { DslError } from '../../dsl/syntax';
 import type { Scene } from '../../dsl/compile';
 import type {
   Diagram,
@@ -315,10 +316,12 @@ export function createLayout(s: DocumentPart & FileSessionPart & EditorPart & Sc
       try {
         projected = await s.projectSource(file.source);
       } catch (error) {
-        // On a slide, a change to a line its `show` draws belongs to the model.
-        if (!(error instanceof UnsupportedEdit)) throw error;
-        toast(error.message);
-        return { status: 'error', message: error.message };
+        // On a slide, a change to a line its `show` draws belongs to the model. A line the
+        // language refuses (Columns=2 on cells with a marker) says why, and nothing changes.
+        if (!(error instanceof UnsupportedEdit || error instanceof DslError)) throw error;
+        const message = error.message.replace(/^Line \d+: /, '');
+        toast(message);
+        return { status: 'error', message };
       }
       // `file.source` was written from `base`: saved over a newer text, it would undo that change.
       if (job !== thisJob || s.revision() !== startRevision || fileText() !== base)

@@ -223,6 +223,27 @@ it('keeps a box released in a Direction preview through the next Direction and K
   expect(await settled()).not.toContain('pin web');
 });
 
+it('says why Columns=2 cannot arrange cells with a marker, and changes nothing (#989)', async () => {
+  const fs = await import('node:fs');
+  const { toastMessage } = await import('../src/state/toast');
+  const s = await session();
+  (document as { hidden?: boolean }).hidden = true;
+  const settled = async () => {
+    for (let i = 0; i < 100 && (s.fileCompiling() || s.layoutBusy()); i++)
+      await new Promise(resolve => setTimeout(resolve, 0));
+    return s.currentSource();
+  };
+  const text = fs.readFileSync('examples/prompt-request.draft', 'utf8');
+  await s.openExampleSession('cells-marker', 'Cells marker', text);
+  await settled();
+  s.setSelection(['req']);
+  const why = 'A marker cuts one row or column of cells; req has 2 columns.';
+  expect(await s.previewShape({ columns: 2 })).toEqual({ status: 'error', message: why });
+  expect(toastMessage()?.text).toBe(why);
+  expect(s.layoutPreview()).toBeNull();
+  expect(await settled()).toBe(text);
+});
+
 it('#1049: a second Release before the first lands releases both boxes', async () => {
   const fs = await import('node:fs');
   const s = await session();
