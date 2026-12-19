@@ -28,7 +28,7 @@ import { draw, FITS, type Fit, type Metrics } from './variants';
 import { addsNote, cliVersion, staleSkills } from './skill';
 import { svgSize } from './png';
 import { linkNotes, schemeNote, schemeNotes, svgHref } from './links';
-import { budgetNotes, exportHref, imagesOf } from './slide-images';
+import { budgetNotes, deckImages, exportHref, slideImages } from './slide-images';
 import { updateNotice } from './update';
 import { printIcons, useInstalledIconSets } from './icon-sets';
 
@@ -546,7 +546,7 @@ async function checkDeck(file: string, source: string, tag: string, quiet: boole
             ? schemeNotes(b.model)
             : []),
       );
-  diagnostics.push(...budgetNotes(deck), ...deckConflicts(laid));
+  diagnostics.push(...budgetNotes(deck, laid.slides), ...deckConflicts(laid));
   const errors = diagnostics.filter(d => d.level === 'error'),
     warnings = diagnostics.filter(d => d.level === 'warning');
   for (const d of diagnostics) if (!quiet || d.level !== 'info') console.log(tag + describe(d));
@@ -791,19 +791,16 @@ export async function main(argv: string[]): Promise<number> {
           const sheet = option(rest, '--sheet');
           if (sheet) {
             if (target.slide) throw new UsageError('--sheet draws every slide; leave out #slide.');
-            const href = await exportHref('png', imagesOf(deck.slides));
+            const href = await exportHref('png', deckImages(deck));
             const { writePng } = await import('./png'),
               svg = deckSheetSvg(laid.slides, href),
               { w, h } = await writePng(svg, sheet, 0.25, embed(source), false);
             console.log(`Wrote ${sheet} (${w}×${h}, ${deckSize(laid.slides)}).`);
             return 0;
           }
-          // A slide's export draws, and so decodes, only its own images.
+          // A slide's export draws, and so decodes, only its own images and its panels'.
           const { layout, step } = pickLayout(laid, target.slide),
-            href = await exportHref(
-              option(rest, '--png') ? 'png' : 'svg',
-              imagesOf([layout.slide]),
-            ),
+            href = await exportHref(option(rest, '--png') ? 'png' : 'svg', slideImages(layout)),
             draw = () => renderSlideSvg(layout, step, href);
           if (await maybePng(draw, rest, embed(source), true, deck.page.print)) return 0;
           if (flag('--clipboard')) {

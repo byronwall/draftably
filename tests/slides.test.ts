@@ -1059,6 +1059,27 @@ describe('other blocks', () => {
     expect((await layoutDeck(deck)).diagnostics.map(d => d.code)).toContain('image-format');
   });
 
+  it('refuses a PNG cut short, in check as in every export (#1029)', async () => {
+    const png = Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+      'base64',
+    );
+    const problem = async (bytes: Uint8Array) =>
+      (
+        await layoutDeck(
+          parseDeck('slide s "A slide"\nimage src="a.png" alt="A dot"', files, {
+            'a.png': { bytes },
+          }),
+        )
+      ).diagnostics
+        .filter(d => d.level === 'error')
+        .map(d => d.message);
+    expect(await problem(png)).toEqual([]);
+    // Cut in its image data, and cut before IEND: the header still reads 1×1.
+    for (const cut of [png.subarray(0, 50), png.subarray(0, png.length - 12)])
+      expect(await problem(cut)).toEqual([expect.stringMatching(/a\.png" is cut short/)]);
+  });
+
   it('refuses a PDF whose images decode past the budget, from headers alone (break-it C6)', async () => {
     // 29 bytes that claim 7000×7000 (49 megapixels); byte 11, the background colour, tells
     // them apart.
@@ -1097,15 +1118,17 @@ describe('other blocks', () => {
       ).join('\n');
       return { name: 'gifs.draft', source, images };
     };
-    const notes = (d: ReturnType<typeof deckOf>) =>
-      budgetNotes(parseDeck(d.source, files, d.images)).map(n => `${n.level} ${n.message}`);
+    const notes = async (d: { source: string; images: Record<string, { bytes: Uint8Array }> }) => {
+      const deck = parseDeck(d.source, files, d.images);
+      return budgetNotes(deck, (await layoutDeck(deck)).slides).map(n => `${n.level} ${n.message}`);
+    };
     // Five distinct files: 245 megapixels, refused before any is decoded. `check` says so too.
     const started = performance.now();
     await expect(buildPdf([deckOf(5, true)])).rejects.toThrow(
       /past 200 megapixels, the budget of one export.*\[image-src\]/,
     );
     expect(performance.now() - started).toBeLessThan(5000);
-    expect(notes(deckOf(5, true))).toEqual([
+    expect(await notes(deckOf(5, true))).toEqual([
       expect.stringMatching(/^error .*a PDF of this deck decodes past 200 megapixels/),
       expect.stringMatching(/^warning .*inspect --sheet decodes past/),
     ]);
@@ -1116,12 +1139,28 @@ describe('other blocks', () => {
     // only the contact sheet, which decodes them all, is over.
     const photos = deckOf(5, true, 'jpg');
     expect((await buildPdf([photos])).pages).toBe(5);
-    expect(notes(photos)).toEqual([expect.stringMatching(/^warning .*inspect --sheet/)]);
+    expect(await notes(photos)).toEqual([expect.stringMatching(/^warning .*inspect --sheet/)]);
     // One run of many decks is one export (#1027): two decks of three files each fit alone, and
     // together they pass the budget. The error names the deck that did.
     const [a, b] = [deckOf(3, true), { ...deckOf(3, true, 'gif', 3), name: 'more.draft' }];
     expect((await buildPdf([a])).pages).toBe(3);
     await expect(buildPdf([a, b])).rejects.toThrow(/^more\.draft: .*past 200 megapixels/);
+    // A print page's PNG draws its panels' images: `check` counts them on the page, as the export
+    // does (#1029). Three panels of two files each: 98 megapixels a panel, 294 on the page.
+    const page = {
+      source: [
+        'page a1 columns=3',
+        ...[0, 1, 2].flatMap(p => [
+          `panel p${p} "Panel ${p}"`,
+          `image src="g${2 * p}.gif" alt="a"`,
+          `image src="g${2 * p + 1}.gif" alt="a"`,
+        ]),
+      ].join('\n'),
+      images: deckOf(6, true).images,
+    };
+    expect(await notes(page)).toContainEqual(
+      expect.stringMatching(/^error .*a PNG of slide \S+ decodes past 200 megapixels/),
+    );
     // Three PDFs: the default 5 s runs out on a loaded machine.
   }, 20_000);
 

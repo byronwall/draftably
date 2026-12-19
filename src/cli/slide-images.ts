@@ -11,7 +11,7 @@ import { createHash } from 'node:crypto';
 import { Budget } from '../model/budget';
 import { dataUri, type ImageInfo } from '../model/image-file';
 import type { ImageBlock, ImageHref } from '../dsl/slide-blocks';
-import type { Deck, Slide } from '../dsl/slides';
+import type { Deck, Slide, SlideLayout } from '../dsl/slides';
 import type { Diagnostic } from '../dsl/compile';
 import { fontFiles } from './raster-fonts';
 
@@ -56,6 +56,16 @@ function keyOf(img: ImageInfo) {
 export const imagesOf = (slides: Slide[]) =>
   slides.flatMap(s => s.blocks.filter((b): b is ImageBlock => b.kind === 'image'));
 
+/** The images an export of the whole deck draws (a PDF, a PPTX, the contact sheet). */
+export const deckImages = (deck: Deck) => imagesOf(deck.slides);
+
+/**
+ * The images a PNG of one laid slide draws: its own, and on a print page its panels'. A slide's
+ * export decodes these and `check` counts these, so the two agree (#1029).
+ */
+export const slideImages = (l: SlideLayout) =>
+  imagesOf([l.slide, ...(l.panels ?? []).map(p => p.layout.slide)]);
+
 /**
  * The image that takes an export of `kind` past `DECODE_BUDGET`, or undefined. `blocks` are the
  * images that export draws: a PDF and a contact sheet draw every slide's, a slide's PNG its own.
@@ -76,23 +86,26 @@ const pastMessage = (b: ImageBlock, what: string) =>
   `Image src="${b.src}" takes the images ${what} decodes past ${DECODE_BUDGET / 1e6} megapixels, the budget of one export. Use smaller images, or fewer.`;
 
 /**
- * `check`'s note for each export the budget refuses, so `check` and the export agree: an error
- * for the PDF and for a slide's PNG, a warning for the contact sheet (`inspect --sheet`), which
- * draws every slide's images at once.
+ * `check`'s note for each export the budget refuses, from the images each export draws, so
+ * `check` and the export agree: an error for the PDF and for a slide's or page's PNG, a warning
+ * for the contact sheet (`inspect --sheet`), which draws every slide's images at once. A continued
+ * slide's parts draw the same figures, so it gets one note.
  */
-export function budgetNotes(deck: Deck): Diagnostic[] {
+export function budgetNotes(deck: Deck, laid: SlideLayout[]): Diagnostic[] {
   const note = (
     level: Diagnostic['level'],
     b: ImageBlock | undefined,
     what: string,
     ids: string[],
   ) => (b ? [{ level, code: 'image-src', message: pastMessage(b, what), line: b.line, ids }] : []);
-  const all = imagesOf(deck.slides);
+  const all = deckImages(deck);
   return [
     ...note('error', pastBudget('pdf', all), 'a PDF of this deck', []),
-    ...deck.slides.flatMap(s =>
-      note('error', pastBudget('png', imagesOf([s])), `a PNG of slide ${s.id}`, [s.id]),
-    ),
+    ...laid
+      .filter((l, i) => laid.findIndex(o => o.slide.id === l.slide.id) === i)
+      .flatMap(l =>
+        note('error', pastBudget('png', slideImages(l)), `a PNG of slide ${l.name}`, [l.slide.id]),
+      ),
     ...note('warning', pastBudget('png', all), 'inspect --sheet', []),
   ];
 }

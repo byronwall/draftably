@@ -10,7 +10,7 @@ import zlib from 'node:zlib';
 import { FACES, type FaceId } from '../model/fonts';
 import type { ProseLayout, ProseRun } from '../model/prose';
 import { layoutDeck, parseDeck, type SlideLayout } from '../dsl/slides';
-import { exportHref, imagesOf } from './slide-images';
+import { deckImages, exportHref } from './slide-images';
 import { renderPng } from './png';
 import { renderSlideSvg } from './svg';
 import type { PdfInput } from './pdf';
@@ -218,7 +218,7 @@ export async function buildPptx(input: PdfInput) {
   const { w, h } = deck.page,
     k = SLIDE_W / w,
     slideH = Math.round(h * k),
-    href = await exportHref('png', imagesOf(deck.slides));
+    href = await exportHref('png', deckImages(deck));
   const files: [string, Uint8Array | string][] = [],
     media: string[] = [];
   const addMedia = (png: Uint8Array) => {
