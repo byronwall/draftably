@@ -119,3 +119,36 @@ it('#1155: a release after an outside change that left the width alone still sav
   expect(saved(puts)).toBe('850');
   expect(puts.at(-1)).toContain('node b');
 });
+
+it('#1156: Escape during a resize puts the width back and saves nothing', async () => {
+  const { s, puts, fire, right } = await open(src(700));
+  const x = right();
+  fire('pointerdown', x);
+  fire('pointermove', x + 150);
+  expect(s.isDragging()).toBe(true);
+  s.cancelGesture(); // what Escape runs mid-drag
+  expect(s.dragWidth()).toBeUndefined();
+  fire('pointerup', x + 150);
+  await settle(s);
+  await s.settleSave();
+  expect(s.doc.appearance.heading?.width).toBe(700);
+  expect(puts).toEqual([]);
+});
+
+it('#1156: a click on the edge of a drawing grown past its saved width keeps that width', async () => {
+  // A saved width under the drawing's own: the frame shows the drawing's width.
+  const wide = `${src(200)}${'bcdefgh'
+    .split('')
+    .map(id => `node ${id} "Box ${id}"\n`)
+    .join('')}`;
+  const { s, puts, fire, right } = await open(wide);
+  expect(s.doc.appearance.heading?.width).toBe(200);
+  expect(s.viewerFrame().w).toBeGreaterThan(200);
+  const x = right();
+  fire('pointerdown', x);
+  fire('pointerup', x);
+  await settle(s);
+  await s.settleSave();
+  expect(s.doc.appearance.heading?.width).toBe(200);
+  expect(puts).toEqual([]);
+});
