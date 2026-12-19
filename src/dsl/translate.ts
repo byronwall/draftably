@@ -1100,22 +1100,32 @@ export function planLineDrop(
   // Moving the leading box past a pin can leave the start of the line empty.
   // Use that room on the return drag before squeezing a gap down to MIN_GAP.
   if (origin && index === 0 && cursor === fixed[along]) cursor = Math.min(cursor, origin[along]);
-  const starts = slots.map(k => {
+  const spaced = slots.map(k => {
     if (pinned(k)) cursor = k[along];
     const start = cursor;
     cursor += k[size] + gap;
     return start;
   });
   // Pack back from the next pin if the slot needs room. Never move a pin or cross a group wall.
-  let refused: string | undefined;
-  if (origin) {
+  const pack = (space: number) => {
+    const starts = [...spaced];
+    let refused: string | undefined;
     for (let i = slots.length - 2; i >= 0; i--) {
       if (pinned(slots[i]) && pinned(slots[i + 1])) continue;
-      const end = starts[i + 1] - MIN_GAP - slots[i][size];
+      const end = starts[i + 1] - space - slots[i][size];
       if (starts[i] <= end + 0.5) continue;
       if (pinned(slots[i])) refused = 'The boxes do not fit between the pins.';
       else starts[i] = end;
     }
+    return { starts, refused };
+  };
+  let starts = spaced,
+    refused: string | undefined;
+  if (origin) {
+    // Keep the line's own gap while the free room before the pin allows it (X9).
+    const wide = pack(gap);
+    ({ starts, refused } =
+      !wide.refused && wide.starts[0] >= origin[along] - 0.5 ? wide : pack(MIN_GAP));
     if (scope !== 'root' && starts[0] < origin[along] - 0.5)
       refused = 'The boxes do not fit before the pin.';
   }

@@ -355,6 +355,29 @@ pin b ${axis}=${at}
     expect(back.scene.byId.get('a')![axis]).toBe(before.byId.get('a')![axis]);
   });
 
+  // X9: a box put back before a pin used to squeeze the line to 12 px with room free at its start.
+  it.each([
+    ['row', 'x', 400, 'stay a x=200 y=0\nstay d x=600 y=0', 385, [0, 200]],
+    ['column', 'y', 184, 'stay a x=0 y=92\nstay d x=0 y=276', 169, [0, 92]],
+  ] as const)(
+    'keeps the configured gap before a pin in a %s while the room allows',
+    (recipe, axis, pin, stays, to, [a, d]) => {
+      const source = `layout root ${recipe} gap=36
+node a "A"
+node c "C"
+node d "D"
+pin c ${axis}=${pin}
+order root a c d
+${stays}
+`;
+      const { scene } = edit(source, 'Move objects', ['d'], doc => {
+        doc.layout.nodes.d[axis] = to;
+      });
+      expect([scene.byId.get('a')![axis], scene.byId.get('d')![axis]]).toEqual([a, d]);
+      expect(scene.byId.get('c')![axis]).toBe(pin);
+    },
+  );
+
   it('orders a group wider than its siblings dragged past one in a column', () => {
     const column = `layout g column
 group g "G"
