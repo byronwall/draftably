@@ -1030,9 +1030,14 @@ export function createActions(
 
   function selectedFragment() {
     const part = edits.copyFragment(s.doc, s.selection());
-    if (s.fileMode() && s.selection().size === 1 && part.nodes.length === 1) {
-      const id = part.nodes[0].id;
-      if (onTimeline(s.doc, id)) part.timelineRow = copyTimelineRow(s.timelineSource(), id);
+    if (s.fileMode() && s.selection().size === 1) {
+      const [id] = s.selection();
+      // A dated row, or a whole timeline: only their source declarations have the dates.
+      const dated =
+        part.nodes.length === 1
+          ? onTimeline(s.doc, part.nodes[0].id)
+          : s.doc.layout.timelines?.some(t => t.scope === id);
+      if (dated) part.timelineRow = copyTimelineRow(s.timelineSource(), id);
     }
     return part;
   }

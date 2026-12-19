@@ -1002,7 +1002,10 @@ export interface ClipboardFragment {
   styles: Record<string, NodeStyle>;
   /** The file's color definitions the copied objects use, so another file can draw them (#981). */
   colors?: ColorDefinition[];
-  /** A dated row or milestone keeps its source declaration, which the drawn node lacks. */
+  /**
+   * A dated row or milestone, or a whole timeline, keeps its source declarations: the drawn
+   * nodes lack their dates.
+   */
   timelineRow?: string;
 }
 
