@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { alignTarget, seedGrid } from '../src/engines/layout/grid';
 import { hintTargets, normalizeIntent } from '../src/engines/layout/intent';
 import { layeredTarget, sketchCrossings } from '../src/engines/layout/layered';
@@ -7,7 +7,7 @@ import {
   settings as layoutSettings,
 } from '../src/engines/layout/settings';
 import { forest, shortestPaths, topology } from '../src/engines/layout/topology';
-import { bounds, hash, penetration } from '../src/engines/layout/util';
+import { bounds, hash, penetration, wait } from '../src/engines/layout/util';
 import { conflicts, parallelConflicts } from '../src/engines/routing/conflicts';
 import { standoffCost } from '../src/engines/routing/cost';
 import { atMost, below, bendsOf, blocked, compress } from '../src/engines/routing/geometry';
@@ -240,4 +240,15 @@ describe('routing helpers', () => {
       'Routing edgeGap must be a finite number',
     );
   });
+});
+
+it('yields without a timer in Node, so a long arrangement waits no millisecond per yield', async () => {
+  // `setTimeout(r, 0)` waits at least a millisecond in Node: thousands of yields made `check` on
+  // a large drawing wait seconds with nothing to do.
+  vi.useFakeTimers({ toFake: ['setTimeout'] });
+  try {
+    await wait();
+  } finally {
+    vi.useRealTimers();
+  }
 });

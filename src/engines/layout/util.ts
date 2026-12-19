@@ -4,7 +4,10 @@ export const copy = <T>(x: T): T => JSON.parse(JSON.stringify(x));
 export const clamp = (x: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, x));
 export const cmp = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 export const magnitude = (x: number, y: number) => Math.hypot(x, y);
-export const wait = () => new Promise(r => setTimeout(r, 0));
+// Node's `setTimeout(r, 0)` waits at least a millisecond; `setImmediate` yields without one.
+const later: (r: () => void) => unknown =
+  typeof setImmediate === 'function' ? setImmediate : r => setTimeout(r, 0);
+export const wait = () => new Promise<void>(r => later(r));
 
 export function bounds(items: Rect[]): Rect {
   if (!items.length) return { x: 0, y: 0, w: 1, h: 1 };
