@@ -23,7 +23,8 @@ const VECTOR_PX = 2048;
 /**
  * Pixels one export may decode, all its distinct images together: 200 megapixels, four files at
  * the 50-megapixel limit one image may claim. A header can claim 7000×7000 in 29 bytes, so the
- * budget is checked from the headers before anything is decoded.
+ * budget is checked from the headers before anything is decoded. One `pdf` run of many decks is
+ * one export: its decks share one budget (#1027).
  */
 export const DECODE_BUDGET = 200_000_000;
 
@@ -60,9 +61,8 @@ export const imagesOf = (slides: Slide[]) =>
  * images that export draws: a PDF and a contact sheet draw every slide's, a slide's PNG its own.
  * Each distinct file is decoded once, so it counts once.
  */
-function pastBudget(kind: ExportKind, blocks: ImageBlock[]) {
-  const budget = new Budget(DECODE_BUDGET),
-    seen = new Set<string>();
+function pastBudget(kind: ExportKind, blocks: ImageBlock[], budget = new Budget(DECODE_BUDGET)) {
+  const seen = new Set<string>();
   for (const b of blocks) {
     if (!b.img) continue;
     const key = keyOf(b.img);
@@ -100,10 +100,15 @@ export function budgetNotes(deck: Deck): Diagnostic[] {
 /**
  * How an export of `kind` draws the images of `blocks`, the images it draws (`imagesOf`). Each
  * distinct file is decoded at most once, and an export whose files would decode past
- * `DECODE_BUDGET` is refused before any is.
+ * `DECODE_BUDGET` is refused before any is. A run that exports several decks passes one `budget`
+ * to each call, so their images count together.
  */
-export async function exportHref(kind: ExportKind, blocks: ImageBlock[]): Promise<ImageHref> {
-  const past = pastBudget(kind, blocks);
+export async function exportHref(
+  kind: ExportKind,
+  blocks: ImageBlock[],
+  budget?: Budget,
+): Promise<ImageHref> {
+  const past = pastBudget(kind, blocks, budget);
   if (past) throw Error(`Line ${past.line}: ${pastMessage(past, 'this export')} [image-src]`);
   const { Resvg } = await import('@resvg/resvg-js'),
     cache = new Map<string, string | undefined>();

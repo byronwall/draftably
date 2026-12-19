@@ -1083,10 +1083,13 @@ describe('other blocks', () => {
       bytes[13] = k + 1;
       return bytes;
     };
-    const deckOf = (n: number, distinct: boolean, ext = 'gif') => {
+    const deckOf = (n: number, distinct: boolean, ext = 'gif', first = 0) => {
       const make = ext === 'gif' ? gif : jpeg,
         images = Object.fromEntries(
-          Array.from({ length: n }, (_, i) => [`g${i}.${ext}`, { bytes: make(distinct ? i : 0) }]),
+          Array.from({ length: n }, (_, i) => [
+            `g${i}.${ext}`,
+            { bytes: make(distinct ? first + i : 0) },
+          ]),
         );
       const source = Array.from(
         { length: n },
@@ -1114,6 +1117,11 @@ describe('other blocks', () => {
     const photos = deckOf(5, true, 'jpg');
     expect((await buildPdf([photos])).pages).toBe(5);
     expect(notes(photos)).toEqual([expect.stringMatching(/^warning .*inspect --sheet/)]);
+    // One run of many decks is one export (#1027): two decks of three files each fit alone, and
+    // together they pass the budget. The error names the deck that did.
+    const [a, b] = [deckOf(3, true), { ...deckOf(3, true, 'gif', 3), name: 'more.draft' }];
+    expect((await buildPdf([a])).pages).toBe(3);
+    await expect(buildPdf([a, b])).rejects.toThrow(/^more\.draft: .*past 200 megapixels/);
     // Three PDFs: the default 5 s runs out on a loaded machine.
   }, 20_000);
 

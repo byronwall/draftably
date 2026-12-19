@@ -27,7 +27,8 @@ import { formatSource } from '../dsl/syntax';
 import type { CodeFiles } from '../model/code-src';
 import { cliRootName, readCodeFiles, readImageFiles } from '../server/code-files';
 import type { ImageFiles } from '../model/image-file';
-import { exportHref, imagesOf } from './slide-images';
+import { Budget } from '../model/budget';
+import { DECODE_BUDGET, exportHref, imagesOf } from './slide-images';
 import { gitRoot } from '../server/file-session';
 import { FACES, type FaceId } from '../model/fonts';
 import { withState } from '../model/status';
@@ -151,14 +152,16 @@ interface Sheet {
 
 /** Each input's pages; throws naming the first file with errors, before anything is printed. */
 async function sheets(inputs: PdfInput[], opts: PdfOptions) {
-  const drawn = [];
+  // The run's decks decode their images into one PDF: one budget for all of them (#1027).
+  const pixels = new Budget(DECODE_BUDGET),
+    drawn = [];
   for (const input of inputs) {
     // Name the file, so the person exporting knows which one to fix or leave out.
     const fail = (lines: string[]) => {
       throw Error(`${input.name} has errors; fix them or leave it out. ${lines.join(' ')}`);
     };
     if (hasSlides(readSource(input.source))) {
-      drawn.push(await deckSheets(input, fail, opts));
+      drawn.push(await deckSheets(input, fail, opts, pixels));
       continue;
     }
     const scene = await compile(input.source, input.files).catch((e: Error) => fail([e.message]));
@@ -195,6 +198,7 @@ async function deckSheets(
   input: PdfInput,
   fail: (lines: string[]) => never,
   opts: Pick<PdfOptions, 'builds' | 'notes'>,
+  pixels: Budget,
 ) {
   const deck = (() => {
     try {
@@ -216,7 +220,9 @@ async function deckSheets(
     fail([`Limit: ${MAX_PAGES} pages in a PDF; the deck makes ${pages}. Use fewer build steps.`]);
   const title = deck.title || path.basename(input.name, '.draft'),
     { w, h } = deck.page,
-    href = await exportHref('pdf', imagesOf(deck.slides));
+    href = await exportHref('pdf', imagesOf(deck.slides), pixels).catch((e: Error) => {
+      throw Error(`${input.name}: ${e.message}`);
+    });
   // A print page shares the deck's title, so its panels' titles name it.
   const named = (l: (typeof laid.slides)[number], i: number) =>
     exact
