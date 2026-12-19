@@ -40,6 +40,8 @@ import {
 } from './editor';
 import { noteAnchor, noteSide } from '../../model/note';
 import { layoutShape } from '../../dsl/layout-edits';
+import { layoutView } from '../../dsl/compile';
+import { planLineDrop } from '../../dsl/translate';
 import { parseTextId } from './canvas-text';
 import { rootOf } from '../dom-root';
 import { toast } from '../toast';
@@ -649,16 +651,10 @@ export function createPointer(
       slot: drop?.slot,
       shift: g.lastDrop?.shift,
       lifted: g.roots,
-      refused: refusal(g),
+      refused: drop?.refused ?? refusal(g),
     });
   }
 
-  /**
-   * Where the dragged boxes would land when the scope under them keeps its children in one line
-   * (a `row`, a `column`, or the lanes of a swim-lane diagram): the slot they take, the mark in it,
-   * and how far each sibling slides to open that slot. A block of boxes lands as one, at the slot of
-   * its bounding box, as `reorderLine` saves it. The slot is the one `lineInsertion` returns.
-   */
   /** A scope's layout line, read once per drag: the source does not change under the pointer. */
   function shapeOf(g: Gesture, scope: string) {
     g.shapes ??= new Map();
@@ -712,70 +708,33 @@ export function createPointer(
               ? 'y'
               : null;
     if (!along) return undefined;
-    const across = along === 'x' ? 'y' : 'x',
-      size = (r: Rect, axis: 'x' | 'y') => (axis === 'x' ? r.w : r.h),
-      kids = [...s.doc.graph.groups, ...s.doc.graph.nodes]
-        .filter(o => (o.parentId ?? 'root') === scope && !g.moving!.has(o.id))
-        .flatMap(o => (rect(o.id) ? [{ ...rect(o.id), id: o.id }] : [])),
-      rects = roots.map(rect),
-      x = Math.min(...rects.map(r => r.x)),
-      y = Math.min(...rects.map(r => r.y)),
-      block: Rect = {
-        x,
-        y,
-        w: Math.max(...rects.map(r => r.x + r.w)) - x,
-        h: Math.max(...rects.map(r => r.y + r.h)) - y,
-      },
-      place = edits.lineInsertion(kids, block, along);
+    const scene = s.fileScene();
+    if (!scene || roots.some(r => s.doc.layout.nodes[r].pinned)) return undefined;
+    const place = planLineDrop(
+      layoutView(scene),
+      scope,
+      new Map(roots.map(r => [r, rect(r)])),
+      along,
+    );
     if (!place) return undefined;
-    const { line, index, band } = place,
-      before = line[index - 1],
-      after = line[index],
-      // Midway between the two neighbours, or just past the line's end.
-      at =
-        before && after
-          ? (before[along] + size(before, along) + after[along]) / 2
-          : before
-            ? before[along] + size(before, along) + 12
-            : after[along] - 12,
-      mark =
-        along === 'x'
-          ? { x1: at, y1: band.lo, x2: at, y2: band.hi }
-          : { x1: band.lo, y1: at, x2: band.hi, y2: at };
-    // The siblings stand as they would without the dragged boxes, the line's own gap apart, with
-    // room for the block at its slot. The line starts where it started, the block's old place included.
-    const gaps = line
-        .slice(1)
-        .map((k, i) => k[along] - line[i][along] - size(line[i], along))
-        .sort((p, q) => p - q),
-      gap = gaps.length ? Math.max(0, gaps[Math.floor(gaps.length / 2)]) : 24,
-      room = size(block, along) + gap,
-      home =
-        scope === (findObject(s.doc, g.id!)!.parentId ?? 'root') ? g.refRect![along] : Infinity;
-    let cursor = Math.min(line[0][along], home);
+    const { line, index, slot, starts, refused } = place;
     const shift: Record<string, { dx: number; dy: number }> = {};
-    let slotAt = cursor;
-    line.forEach((k, i) => {
-      if (i === index) {
-        slotAt = cursor;
-        cursor += room;
-      }
-      const d = cursor - k[along];
-      cursor += size(k, along) + gap;
-      if (Math.abs(d) < 0.5) return;
-      const move = along === 'x' ? { dx: d, dy: 0 } : { dx: 0, dy: d };
-      shift[k.id] = move;
-      if (isGroup(s.doc, k.id)) for (const c of descendants(s.doc, k.id)) shift[c] = move;
-    });
-    if (index === line.length) slotAt = cursor;
-    const cross = band.lo + (band.hi - band.lo - size(block, across)) / 2,
-      slot: Rect =
-        along === 'x'
-          ? { x: slotAt, y: cross, w: block.w, h: block.h }
-          : { x: cross, y: slotAt, w: block.w, h: block.h };
+    if (!refused)
+      line.forEach((k, i) => {
+        const d = starts[i] - k[along];
+        if (Math.abs(d) < 0.5) return;
+        const move = along === 'x' ? { dx: d, dy: 0 } : { dx: 0, dy: d };
+        shift[k.id] = move;
+        if (isGroup(s.doc, k.id)) for (const c of descendants(s.doc, k.id)) shift[c] = move;
+      });
+    const mark =
+      along === 'x'
+        ? { x1: slot.x, y1: slot.y, x2: slot.x, y2: slot.y + slot.h }
+        : { x1: slot.x, y1: slot.y, x2: slot.x + slot.w, y2: slot.y };
     return {
       mark,
-      slot,
+      slot: refused ? undefined : slot,
+      refused,
       shift: Object.keys(shift).length ? shift : undefined,
       key: `${scope}:${index}`,
     };
