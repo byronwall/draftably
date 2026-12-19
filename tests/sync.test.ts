@@ -270,6 +270,22 @@ const rows: [string, Sync, SyncEvent, string, Partial<Sync>, Effect[]][] = [
     [{ do: 'take', disk: B, announce: false }],
   ],
   [
+    'a restarted server is heard even when its clock count is lower',
+    at({ disk: { ...A, boot: 'run1' } }),
+    { type: 'report', disk: { ...B, seq: 1, boot: 'run2' } },
+    'A',
+    { disk: { ...B, seq: 1, boot: 'run2' } },
+    [{ do: 'take', disk: { ...B, seq: 1, boot: 'run2' }, announce: true }],
+  ],
+  [
+    'an older report of the same server run is still dropped',
+    at({ disk: { ...B, boot: 'run1' } }),
+    { type: 'report', disk: { ...A, boot: 'run1' } },
+    'B',
+    {},
+    [],
+  ],
+  [
     "the last file's save answers after another opened",
     at({ save: 'saving' }),
     {

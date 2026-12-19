@@ -110,6 +110,8 @@ export interface FileSessionInfo {
   images?: WireImages;
   /** The file server's count of changes when it read this (files only): see `sync.ts`. */
   seq?: number;
+  /** The file server's run that counted `seq` (files only). */
+  boot?: string;
 }
 
 export type FileStatus = 'saved' | 'saving' | 'invalid' | 'conflict' | 'failed' | 'offline';
@@ -556,8 +558,8 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
    * layout check must use what the sender sees.
    */
   let drawnImages: ImageFiles | undefined;
-  /** The `seq` of the server report the files were last taken from. */
-  let filesSeq = 0;
+  /** The `seq` and server run of the report the files were last taken from. */
+  let filesAt: { seq: number; boot?: string } = { seq: 0 };
   /**
    * Take the server's copy of the `src=` files; true when it differs from the one shown. A report
    * older than the one they were taken from is not: a save's answer can arrive after a newer event.
@@ -566,13 +568,15 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
     files,
     images,
     seq = 0,
+    boot,
   }: {
     files?: CodeFiles;
     images?: WireImages;
     seq?: number;
+    boot?: string;
   }) {
-    if (seq < filesSeq) return false;
-    filesSeq = seq;
+    if (seq < filesAt.seq && boot === filesAt.boot) return false;
+    filesAt = { seq, boot };
     const some = (o?: object) => !!o && Object.keys(o).length > 0,
       key = some(files) || some(images) ? JSON.stringify([files ?? {}, images ?? {}]) : '';
     if (key === codeFilesKey) return false;
@@ -857,7 +861,7 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
     if (res.status === 409)
       return dispatch({
         type: 'refused',
-        disk: { source: body.source, revision: body.revision, seq: body.seq },
+        disk: { source: body.source, revision: body.revision, seq: body.seq, boot: body.boot },
       });
     if (!res.ok) {
       toast(`Not saved: ${body.error ?? res.statusText}`);
@@ -865,7 +869,13 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
     }
     // The save may name another src= file; draw it once the server has read it.
     if (takeFiles(body)) void showSource(localSource);
-    return dispatch({ type: 'saved', sent: sending, revision: body.revision, seq: body.seq });
+    return dispatch({
+      type: 'saved',
+      sent: sending,
+      revision: body.revision,
+      seq: body.seq,
+      boot: body.boot,
+    });
   }
 
   /** The unsaved edit is held aside (the machine keeps it): show the newer file. */
@@ -1596,20 +1606,20 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
     // A page named in the URL belongs to the file the page opened with, not the next one.
     if (state.info()) setSlide({ name: null, step: 0 });
     state.setInfo(info);
-    filesSeq = 0;
+    filesAt = { seq: 0 };
     takeFiles(info);
     return dispatch({
       type: 'open',
-      disk: { source: info.source, revision: info.revision, seq: info.seq ?? 0 },
+      disk: { source: info.source, revision: info.revision, seq: info.seq ?? 0, boot: info.boot },
     });
   }
 
   /** The server reports the file: an event or a read. The sync machine drops an older report. */
   function onReport(report: FileSessionInfo & { seq: number }) {
-    const { source, revision, seq } = report;
+    const { source, revision, seq, boot } = report;
     // New `src=` files for the version on screen draw now; a newer version draws with them.
     if (takeFiles(report) && revision === diskRevision()) void showSource(localSource);
-    void dispatch({ type: 'report', disk: { source, revision, seq } });
+    void dispatch({ type: 'report', disk: { source, revision, seq, boot } });
   }
 
   let fileEvents: EventSource | null = null;

@@ -428,7 +428,9 @@ watches its folder (so rename-based saves are seen), streams changes as server-s
 writes saves atomically. A save based on an older revision is refused with 409, and invalid
 source with 422. Every report of the file (an event, a read, a save's answer, a 409) carries a
 `seq` that rises with each change; the editor applies a report only when its `seq` is newer than
-the last one it applied, so a late reply never puts an older file on screen.
+the last one it applied, so a late reply never puts an older file on screen. Each report also
+carries the server run's `boot` id: a report from a new run is always newer, since a restarted
+server's clock, and so its first `seq`, can be behind the last run's.
 `state/session/file-session.ts` is the browser side: it detects a session at startup, switches
 browser storage off, and projects each valid revision into the document. What it holds against
 the disk (the save, a held conflict, a report heard during a save) is one state machine,
