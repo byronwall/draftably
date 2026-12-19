@@ -2186,8 +2186,10 @@ warning line 50: Slide all: show draws 13 boxes; at slide type (20 px labels) th
 ```
 
 When the view has a group to collapse, the fix names it. When it has none (a long chain, a wide
-row, or one group with no groups inside), the fix cuts the boxes in order along their edges into
-as many parts as the drawing is too large for, and prints the lines to write. Each part starts
+row, or one group with no groups inside), or when no group fix fits, the fix cuts the boxes in
+order along their edges into as many parts as the drawing is too large for, and prints the lines
+to write. `check` lays out each printed part as its own slide first, and prints only a fix whose
+parts all fit. When no cut fits, it says so and asks for fewer boxes on each slide. Each part starts
 with the box the one before it ended on, so the reader keeps their place. When the view is not a
 simple chain, each line also has `context=1`, so an edge between two parts draws on each as a
 stub. `check` warns `edge-unshown` when an edge of the model joins boxes the deck shows and no

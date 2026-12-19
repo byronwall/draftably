@@ -61,7 +61,15 @@ import type { Diagram, Rect } from '../model/types';
 import { renderSvg } from '../runtime/svg-renderer';
 import { CONTEXT_FADE, withState } from '../model/status';
 import { styleOf } from '../model/graph';
-import { MAX_VIEW, membersOf, readShow, viewOf, type ModelSource, type View } from './views';
+import {
+  MAX_VIEW,
+  membersOf,
+  readShow,
+  viewOf,
+  type ModelSource,
+  type Show,
+  type View,
+} from './views';
 import {
   BLOCK_WORDS,
   bleedImage,
@@ -1893,7 +1901,9 @@ export async function layoutSlide(
     if (diagram?.view && o.id === diagram.id) {
       // A view that does not fit says which part to show instead.
       if (!crowded && pick.c.drawn)
-        diagnostics.push(crowdedNote(slide, name, diagram, pick.c.drawn, regionOf(page, h)));
+        diagnostics.push(
+          await crowdedNote(deck, pick.b, slide, name, diagram, pick.c.drawn, regionOf(page, h)),
+        );
       crowded = true;
     } else
       diagnostics.push({
@@ -1968,14 +1978,61 @@ export async function layoutSlide(
  * slide type and the room there is, and a fix: collapse the largest group, or split the groups
  * between two slides.
  */
-function crowdedNote(
+/**
+ * Whether a `show` fits a slide of its own at body step `b`: the check `crowded-view` makes, run
+ * on a fix before `check` prints it (#1025). Kept per slide and show, so a fit search runs once.
+ */
+const partFits = new WeakMap<Slide, Map<string, Promise<boolean>>>();
+
+function fitsAlone(deck: Deck, b: number, slide: Slide, block: DiagramBlock, show: Show) {
+  if (!partFits.has(slide)) partFits.set(slide, new Map());
+  const memo = partFits.get(slide)!,
+    key = `${b}|${show.ids.join(' ')}|${show.collapse.join(',')}|${show.context}`;
+  if (!memo.has(key))
+    memo.set(
+      key,
+      (async () => {
+        const made = viewOf(show, deck.model!, slide.id, []);
+        if (made.view.boxes > MAX_VIEW) return false;
+        const part: DiagramBlock = {
+          kind: 'diagram',
+          id: block.id,
+          model: parseModel({ lines: [...slide.parts.shared, ...made.lines] }),
+          line: block.line,
+          view: made.view,
+        };
+        const alone: Slide = {
+          ...slide,
+          view: made.view,
+          blocks: [part],
+          states: [],
+          build: undefined,
+          links: [],
+        };
+        const r = await fitAt(deck, alone, b);
+        return !!r.fit;
+      })(),
+    );
+  return memo.get(key)!;
+}
+
+/**
+ * `crowded-view`: a view that does not fit at the floor. It names the boxes, the size they need,
+ * and a fix: collapse the largest group, show the groups on two slides, or show the boxes in
+ * runs. Each fix it prints fits at `b` on a slide of its own, so pasting it ends the warning; when
+ * none does, it says so (#1025).
+ */
+async function crowdedNote(
+  deck: Deck,
+  b: number,
   slide: Slide,
   name: string,
   block: DiagramBlock,
   d: { w: number; h: number; label: number; scene: Scene },
   region: Rect,
-): Diagnostic {
+): Promise<Diagnostic> {
   const m = block.model,
+    view = slide.view!,
     boxes = d.scene.objects.filter(o => o.type === 'node').length,
     nodes = (id: string) => membersOf(m, id).filter(o => o.type === 'node').length,
     groups = m.objects
@@ -1989,19 +2046,41 @@ function crowdedNote(
     halves[k].push(g.id);
     sizes[k] += nodes(g.id);
   }
+  const shown = (ids: string[], collapse: string[] = view.collapse): Show => ({
+      ids,
+      collapse,
+      focus: [],
+      context: view.context,
+      map: false,
+      line: view.line,
+    }),
+    fits = async (...shows: Show[]) => {
+      for (const sh of shows) if (!(await fitsAlone(deck, b, slide, block, sh))) return false;
+      return true;
+    };
   // One group shown: collapse the groups inside it, and give each its own slide.
   const inner = top.length === 1 ? groups.filter(o => o.parent === top[0].id) : [];
-  const fixes =
-    top.length >= 2
-      ? [
-          `collapse=${groups[0].id} (${nodes(groups[0].id)} boxes as one)`,
-          `show ${halves[0].join(' ')} and ${halves[1].join(' ')} on two slides`,
-        ]
-      : inner.length
-        ? [
-            `collapse=${inner.map(g => g.id).join(',')}, then show ${inner.length > 1 ? `each of ${inner.map(g => g.id).join(', ')}` : inner[0].id} on its own slide`,
-          ]
-        : [splitNote(slide, d, region)];
+  const fixes: string[] = [];
+  if (top.length >= 2) {
+    if (await fits(shown(view.ids, [...view.collapse, groups[0].id])))
+      fixes.push(`collapse=${groups[0].id} (${nodes(groups[0].id)} boxes as one)`);
+    if (await fits(shown(halves[0]), shown(halves[1])))
+      fixes.push(`show ${halves[0].join(' ')} and ${halves[1].join(' ')} on two slides`);
+  } else if (inner.length) {
+    const folded = inner.map(g => g.id);
+    if (
+      await fits(shown(view.ids, [...view.collapse, ...folded]), ...folded.map(id => shown([id])))
+    )
+      fixes.push(
+        `collapse=${folded.join(',')}, then show ${inner.length > 1 ? `each of ${folded.join(', ')}` : folded[0]} on its own slide`,
+      );
+  }
+  if (!fixes.length)
+    fixes.push(
+      await splitNote(slide, d, region, ids =>
+        fits(...ids.map(x => ({ ...shown(x.ids, x.collapse), context: x.context }))),
+      ),
+    );
   return {
     level: 'warning',
     code: 'crowded-view',
@@ -2013,18 +2092,19 @@ function crowdedNote(
 
 /**
  * A view with no group to collapse, cut in rank order: its shown boxes sorted by their step along
- * the edges (sources first), in as many runs as the drawing is too large for the space, each run
- * starting with the box the one before it ended on, so the reader keeps their place. A drawing
- * grows about in proportion to its boxes, so the count comes from the size: the larger of how far
- * it overflows on its worse side and how far its area does, with room to spare: a part's drawing
- * folds where the whole did, so it shrinks less than its count of boxes.
+ * the edges (sources first), in runs, each run starting with the box the one before it ended on,
+ * so the reader keeps their place. A drawing grows about in proportion to its boxes, so the first
+ * count tried comes from the size: the larger of how far it overflows on its worse side and how
+ * far its area does, with room to spare. Each count is checked with `fits`, the fit search on
+ * each run as a slide of its own, and the fewest runs that all fit are printed (#1025).
  */
 const SPLIT_ROOM = 1.5;
 
-function splitNote(
+async function splitNote(
   slide: Slide,
   d: { w: number; h: number; label: number; scene: Scene },
   region: Rect,
+  fits: (parts: Array<{ ids: string[]; collapse: string[]; context: number }>) => Promise<boolean>,
 ) {
   const view = slide.view!,
     boxes = d.scene.objects.filter(
@@ -2053,21 +2133,37 @@ function splitNote(
     ),
     room = { w: region.w - 2 * d.label, h: region.h - 2 * d.label },
     over = Math.max(d.w / room.w, d.h / room.h, (d.w * d.h) / (room.w * room.h)),
-    k = Math.max(2, Math.min(Math.ceil(over * SPLIT_ROOM), Math.floor(order.length / 2))),
-    size = Math.ceil((order.length + k - 1) / k),
-    parts: Scene['objects'][] = [];
-  for (let i = 0; i < order.length - 1; i += size - 1)
-    parts.push(order.slice(i, Math.min(order.length, i + size)));
+    most = Math.floor(order.length / 2),
+    first = Math.max(2, Math.min(Math.ceil(over * SPLIT_ROOM), most));
   // Runs share their end boxes, so a chain keeps every edge. Any other edge joins two runs, and
   // `context=1` draws it on each as a stub to the box the other run shows.
   const at = new Map(order.map((o, i) => [o.id, i])),
     chain = edges.every(e => Math.abs(at.get(e.source)! - at.get(e.target)!) === 1);
-  const line = (part: Scene['objects']) => {
-    const shown = part.map(o => o.id),
-      folded = shown.filter(id => view.collapsed.has(id));
-    return `\`show ${shown.join(' ')}${folded.length ? ` collapse=${folded.join(',')}` : ''}${chain ? '' : ' context=1'}\``;
+  const runs = (k: number) => {
+    const size = Math.ceil((order.length + k - 1) / k),
+      parts: Scene['objects'][] = [];
+    for (let i = 0; i < order.length - 1; i += size - 1)
+      parts.push(order.slice(i, Math.min(order.length, i + size)));
+    return parts.map(part => {
+      const shown = part.map(o => o.id);
+      return {
+        ids: shown,
+        collapse: shown.filter(id => view.collapsed.has(id)),
+        context: chain ? 0 : 1,
+      };
+    });
   };
-  return `${stubs}show it on ${parts.length} slides: ${parts.map(line).join(' then ')}`;
+  const line = (p: { ids: string[]; collapse: string[]; context: number }) =>
+    `\`show ${p.ids.join(' ')}${p.collapse.length ? ` collapse=${p.collapse.join(',')}` : ''}${chain ? '' : ' context=1'}\``;
+  let last = 0;
+  for (let k = first; k <= most; k++) {
+    const parts = runs(k);
+    if (parts.length === last) continue;
+    last = parts.length;
+    if (await fits(parts))
+      return `${stubs}show it on ${parts.length} slides: ${parts.map(line).join(' then ')}`;
+  }
+  return `${stubs}show fewer boxes on each slide: no cut into ${last} runs or fewer fits at this size`;
 }
 
 /** `crowded-view` for a view past `MAX_VIEW` boxes, which is never laid out: its size is estimated. */
