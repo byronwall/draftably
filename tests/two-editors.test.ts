@@ -121,3 +121,22 @@ it('two editors on one page draw no element id twice', async () => {
   expect(ids.length).toBeGreaterThan(2);
   expect(ids.filter((id, i) => ids.indexOf(id) !== i)).toEqual([]);
 });
+
+it('Space held in one editor ends when the user moves to the other', async () => {
+  const { handleCanvasKey, handleKeyUp } = await import('../src/state/canvas-keyboard');
+  const { editors, left, right } = await pair();
+  const key = (type: string, host: Element) => {
+    const e = new KeyboardEvent(type, { code: 'Space', key: ' ', bubbles: true });
+    Object.defineProperty(e, 'target', { value: host });
+    return e;
+  };
+  const [leftHost, rightHost] = editors.map(e => sessionOf(e).canvasElement()!);
+  setActiveSession(left);
+  handleCanvasKey(key('keydown', leftHost));
+  expect(left.spaceHeld()).toBe(true);
+  // A press in the other editor makes it active; Space comes up there.
+  setActiveSession(right);
+  handleKeyUp(key('keyup', rightHost));
+  expect(left.spaceHeld()).toBe(false);
+  expect(right.spaceHeld()).toBe(false);
+});
