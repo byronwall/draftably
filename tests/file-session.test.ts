@@ -217,6 +217,8 @@ it('keeps a box released in a Direction preview through the next Direction and K
   await s.releasePlacements(['web']);
   await s.previewShape({ direction: 'right' });
   expect(s.layoutPreview()?.file?.source).not.toContain('pin web');
+  // #1048: the Arrange list shows what the preview keeps, not the released box.
+  expect(s.placedHere().map(b => b.id)).not.toContain('web');
   s.acceptPreview();
   expect(await settled()).not.toContain('pin web');
 });
