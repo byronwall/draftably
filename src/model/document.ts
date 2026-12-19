@@ -261,6 +261,8 @@ export function normalize(input: unknown): Diagram {
       id: e.id,
       from: e.from,
       to: e.to,
+      ...(validId(e.fromRange) ? { fromRange: e.fromRange } : {}),
+      ...(validId(e.toRange) ? { toRange: e.toRange } : {}),
       label: e.label || '',
       ...(typeof e.was === 'string' ? { was: e.was } : {}),
       directed: e.directed !== false,
