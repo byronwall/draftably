@@ -15,7 +15,8 @@ export async function tryLayouts(
   const removeLines = readSource(source).lines.flatMap(line =>
     line.kind === 'statement' &&
     line.line > slide.line &&
-    (line.command === 'layout' || line.command === 'order')
+    line.command === 'layout' &&
+    line.args[0]?.value === slide.id
       ? [line.line]
       : [],
   );

@@ -85,13 +85,26 @@ describe('cli', () => {
       'config fit=strict',
       'slide walk "Steps"',
       'layout walk row',
+      'text intro <<MD',
+      'Start here',
+      'MD',
+      'node a "Client"',
+      'node b "Server"',
+      'edge send a -> b "send"',
+      'layout walk.diagram sequence',
       ...Array.from({ length: 8 }, (_, i) => 'stat s' + i + ' "42" "things"'),
+      'order walk intro walk.diagram',
+      'build by=block',
     ].join('\n');
     const file = write('steps.draft', source);
     const fit = JSON.parse((await run('inspect', file, '--try-layouts', '--json')).out).fit;
     expect(fs.readFileSync(file, 'utf8')).toBe(source);
     expect(fit.fits).toBe(false);
-    expect(fit.suggestion).toBeTruthy();
+    expect(fit.suggestion.removeLines).toEqual([5]);
+    const overflow = fit.trials[0].overflow.find((o: { id: string }) => o.id === 'intro');
+    expect(overflow.side).toBe('wide');
+    expect(overflow.required).toBeGreaterThan(overflow.available);
+    expect(overflow.required - overflow.available).toBeCloseTo(overflow.px);
     const changed =
       source
         .split('\n')
@@ -101,6 +114,16 @@ describe('cli', () => {
       (fit.suggestion.append ?? '');
     const replay = write('proposed.draft', changed);
     expect((await run('check', replay)).code).toBe(0);
+    let svg = '';
+    vi.spyOn(process.stdout, 'write').mockImplementation(chunk => {
+      svg += String(chunk);
+      return true;
+    });
+    await run('inspect', replay, '--svg', '--no-source');
+    expect(svg).toContain('sequence-panel');
+    svg = '';
+    await run('inspect', replay + '#walk@1', '--svg', '--no-source');
+    expect(svg).toContain('Start here');
     expect(JSON.parse((await run('inspect', replay, '--try-layouts', '--json')).out).fit.fits).toBe(
       true,
     );

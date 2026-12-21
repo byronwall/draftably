@@ -587,8 +587,8 @@ edge e1 orders -> db "write first"
 - For a single-slide file, run `draftably inspect card.draft --try-layouts --json`. Check
   `fit.fits` even if export succeeded. Each trial reports overflow, the smallest text size and
   clipping. Add `--at-width 360 --min-text 12` to require every text role to reach 12 px.
-  If a suggestion exists, review the listed layout and order lines with the author before
-  removing them and appending the suggested directive. The command leaves the source alone.
+  If a suggestion exists, review the listed slide layout lines with the author before
+  removing them and appending the suggested directive. Diagram layouts and block order stay intact.
 - Run `draftably inspect deck.draft#why --at-width 360 --min-text 12 --json` to check a slide at
   its displayed width. Read `readability.text` for each role's smallest exported size in pixels,
   `belowMinimum` for small type and `clipped` for blocks outside the page. Choose the threshold
