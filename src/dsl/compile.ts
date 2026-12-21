@@ -318,6 +318,34 @@ function withMeasuredRoom(m: Model | false, build: (needs?: Record<string, Size>
     m.layouts.some(l => l.scope === 'root' && !['flow', 'lanes'].includes(l.algorithm))
   )
     return scene;
+  // A fan can split the gap along the straight branch. A lane handoff can
+  // lose the space beside its vertical leg to the lane title.
+  const lanes = m.layouts.some(l => l.scope === 'root' && l.algorithm === 'lanes');
+  const seen = new Set<string>(),
+    forks = new Set<string>();
+  for (const e of m.edges) {
+    if (seen.has(e.source)) forks.add(e.source);
+    seen.add(e.source);
+  }
+  if (
+    !m.edges.some(e => {
+      if (!e.label || (!lanes && !forks.has(e.source))) return false;
+      const a = scene.byId.get(e.source),
+        b = scene.byId.get(e.target);
+      if (!a || !b) return false;
+      const { w, h } = edgeLabelSize(e.label, scene.look);
+      const dx = Math.abs(a.x + a.w / 2 - b.x - b.w / 2),
+        dy = Math.abs(a.y + a.h / 2 - b.y - b.h / 2);
+      const xGap = dx - (a.w + b.w) / 2,
+        yGap = dy - (a.h + b.h) / 2;
+      if (lanes) return a.parent !== b.parent && xGap < w + ROOM_BESIDE;
+      return (
+        (dx <= w / 2 && yGap > 0 && yGap < 2 * (h + ROOM_BESIDE)) ||
+        (dy <= h / 2 && xGap > 0 && xGap < 2 * (w + ROOM_BESIDE))
+      );
+    })
+  )
+    return scene;
   const look = resolveAppearance(m.appearance),
     measure = (s: Scene) => {
       const doc = projectScene(s),
