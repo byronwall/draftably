@@ -37,6 +37,71 @@ const good = write(
   bad = write('set/bad.draft', 'diagram "Bad" version=1\nnode a "A"\nedge e a -> zz\n');
 
 describe('cli', () => {
+  it('counts only visible captions and separates badges from page titles', async () => {
+    const read = async (id: string) =>
+      JSON.parse(
+        (
+          await run(
+            'inspect',
+            'examples/slides/' + id,
+            '--at-width',
+            '360',
+            '--min-text',
+            '8',
+            '--json',
+          )
+        ).out,
+      ).readability;
+    expect((await read('card.draft')).text).not.toContainEqual(
+      expect.objectContaining({ role: 'caption' }),
+    );
+    const floor = await read('floor.draft');
+    expect(floor.belowMinimum).toEqual([expect.objectContaining({ role: 'caption', px: 3.75 })]);
+    expect(floor.text).toContainEqual(expect.objectContaining({ role: 'title', px: 10.5 }));
+    const numbers = await read('deck.draft#numbers');
+    const failed = (t: { block: string }) => t.block === 'failed';
+    const delta = { block: 'failed', role: 'stat-delta', px: 7.5 };
+    expect(numbers.text.filter(failed)).toEqual(
+      expect.arrayContaining([
+        { block: 'failed', role: 'stat-value', px: 36 },
+        delta,
+        { block: 'failed', role: 'stat-label', px: 10.5 },
+      ]),
+    );
+    expect(numbers.belowMinimum.filter(failed)).toEqual([delta]);
+    for (const n of [1, 2]) expect((await read('deck.draft#refunds@' + n)).step).toBe(n);
+    const step = await read('why.draft#why@1');
+    expect(step.step).toBe(1);
+    // The nested diagram has a 1:1 viewport and 32 px nodes on a 1920 px slide.
+    expect(step.text).toContainEqual(
+      expect.objectContaining({ role: 'node', px: (32 * 360) / 1920 }),
+    );
+    expect(step.text).toContainEqual(expect.objectContaining({ role: 'badge' }));
+  });
+  it('reports the exported type at the display width even without a body block', async () => {
+    const deck = write(
+      'amount.draft',
+      'deck "Loan"\npage 1200x1500\nslide due "Price"\nstat fee "38" "tokens due"\n',
+    );
+    let svg = '';
+    vi.spyOn(process.stdout, 'write').mockImplementation(chunk => {
+      svg += String(chunk);
+      return true;
+    });
+    expect((await run('inspect', deck, '--svg', '--no-source')).code).toBe(0);
+    const sizes = Array.from(svg.matchAll(/<text [^>]*font-size="([0-9.]+)"/g), m => Number(m[1]));
+    expect(sizes.length).toBeGreaterThan(1);
+    const { out } = await run('inspect', deck, '--at-width', '360', '--min-text', '100', '--json');
+    const report = JSON.parse(out).readability;
+    expect(report.smallest).toBeCloseTo((Math.min(...sizes) * 360) / 1200);
+    expect(report.belowMinimum).toContainEqual(
+      expect.objectContaining({ block: 'fee', role: 'stat-label' }),
+    );
+    expect(report.text).toContainEqual(
+      expect.objectContaining({ block: 'fee', role: 'stat-value' }),
+    );
+    expect((await run('inspect', deck, '--at-width', '0')).code).toBe(1);
+  });
   it('refuses a deck in compare and vary, and copies a deck page with --clipboard', async () => {
     const deck = write(
       'deck/deck.draft',

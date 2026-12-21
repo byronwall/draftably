@@ -584,6 +584,10 @@ edge e1 orders -> db "write first"
   11 pt, a heading stays with its first block, and a diagram, image, stat row, quote or table row
   never splits. `config fit=strict` keeps it to one page.
 - Up to three `subtitle` lines above the first panel draw under the deck title, in the title band.
+- Run `draftably inspect deck.draft#why --at-width 360 --min-text 12 --json` to check a slide at
+  its displayed width. Read `readability.text` for each role's smallest exported size in pixels,
+  `belowMinimum` for small type and `clipped` for blocks outside the page. Choose the threshold
+  for your readers. Text inside imported images is outside this check.
 - Run `draftably inspect file.draft --max-pages 3 --json` for a document. Compare `pageCount` with
   `maxPages`. Use `firstBeyond` to locate the first excess block. Inspect all pages, including
   continuations. Positions use page pixels from the top left. Table rows stay whole and diagram

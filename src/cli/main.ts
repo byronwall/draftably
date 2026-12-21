@@ -2,6 +2,7 @@
  * draftably command line: check, format and inspect `.draft` files, or edit them in the viewer.
  * Built with `vite build --ssr` so it shares the editor's model code; run it with `pnpm draftably`.
  */
+import { readability } from './readability';
 import { pageReport } from './page-report';
 import { directionNotes } from './direction-note';
 import { penaltyNotes } from './penalty-note';
@@ -79,6 +80,8 @@ Commands:
                             the first slide; --json prints its geometry. A poster or document
                             draws a page (#p2, or #<panel> for the page that holds it) at
                             --dpi (150 by default, at most 60 million pixels).
+  inspect <deck.draft#slide> --at-width <px> [--min-text <px>] [--json]
+                            Measure the smallest exported text by block and role.
   inspect <document.draft> --max-pages <n> [--json]
                             Show all PDF page locations and the first block past page n.
   inspect <deck.draft> --sheet <out.png>
@@ -785,6 +788,19 @@ export async function main(argv: string[]): Promise<number> {
       case 'inspect': {
         const target = slideTarget(file);
         const limit = option(rest, '--max-pages');
+        const pixels = (flag: string) => {
+          const raw = option(rest, flag);
+          if (raw === undefined) return undefined;
+          const n = Number(raw);
+          if (!Number.isFinite(n) || n <= 0)
+            throw new UsageError(flag + ' needs a positive pixel size.');
+          return n;
+        };
+        const width = pixels('--at-width'),
+          minText = pixels('--min-text');
+        if (width !== undefined)
+          rejectUnknown(rest, ['--json', '--at-width', '--min-text'], ['--at-width', '--min-text']);
+        else if (minText !== undefined) throw new UsageError('--min-text requires --at-width.');
         if (limit !== undefined) {
           rejectUnknown(rest, ['--json', '--max-pages'], ['--max-pages']);
           if (
@@ -840,9 +856,15 @@ export async function main(argv: string[]): Promise<number> {
             return 0;
           }
           if (flag('--svg')) process.stdout.write(withSource(draw(), source));
-          else console.log(JSON.stringify(slideGeometry(layout), null, flag('--json') ? 0 : 2));
+          else {
+            const geometry = slideGeometry(layout);
+            if (width !== undefined)
+              geometry.readability = await readability(layout, step, width, minText);
+            console.log(JSON.stringify(geometry, null, flag('--json') ? 0 : 2));
+          }
           return 0;
         }
+        if (width !== undefined) throw new UsageError('--at-width requires a slide or page.');
         if (limit !== undefined) throw new UsageError('--max-pages requires a document.');
         const source = await read(file),
           scene = await compile(source, codeFiles(file!, source)),
