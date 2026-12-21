@@ -1,0 +1,36 @@
+name: Changelog preview
+
+on:
+  pull_request:
+    types: [opened, labeled, synchronize, edited, reopened]
+
+permissions:
+  contents: read
+
+jobs:
+  preview:
+    if: contains(github.event.pull_request.labels.*.name, 'changelog')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Compare the old and new drawings
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          PR: ${{ github.event.number }}
+        run: node scripts/changelog.ts preview "$BASE" HEAD "$PR"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: changelog-${{ github.event.number }}
+          path: tmp/changelog-preview/
+          if-no-files-found: error

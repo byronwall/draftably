@@ -147,3 +147,32 @@ Do not run `pnpm release` during normal development; it publishes with your curr
 GitHub Actions runs `pnpm release:check` before publishing.
 The package check requires public metadata and runs each built executable with `--help`.
 The release gate tests the packed runtime in a fresh temporary install.
+
+## Visual changelog
+
+Add the `changelog` label to feature a PR in [the docs](https://draftably.dev/docs/changelog/).
+A maintainer or an agent can choose a change. The label is independent of the package version bump.
+Skip routine fixes. Use the label for a new diagram kind, an important language feature or a visible layout improvement.
+
+1. Give the PR a short title that names the benefit. Write the first paragraph of the changeset for a diagram author.
+2. Run `gh pr edit NUMBER --add-label changelog`. Open **Changelog preview** in the PR checks.
+3. Download the artifact and open `entry.md` with the two PNGs beside it. Check the drawing, captions and text.
+   Edit the PR title, description or source to refresh the preview. Remove the label before merge to opt out.
+
+The preview and the release use the same selection order.
+
+- For a specific example, commit `docs/changelog/<topic>/after.draft`. Both versions render that file.
+  If you introduce new syntax, add `before.draft` beside it with the old syntax.
+  For two files, put a short caption in the first line of each as a `#` comment.
+- Otherwise, the first consecutive pair of GitHub PNG attachments whose descriptions start with
+  **Before** and **After** supplies the images. Give each one a descriptive caption after that word.
+- Otherwise, both versions render the public examples. The first different pair wins, with edited examples first.
+  If none differ, the preview warns and the entry has text only. Supply a focused example for a visual change.
+
+To preview locally, run `node scripts/changelog.ts preview origin/main HEAD NUMBER` after committing.
+For a stacked PR, substitute its base branch for `origin/main`. The preview lives in `tmp/changelog-preview/`.
+
+When Changesets prepares **Version Packages**, it checks labeled merges on main, including stacked PRs.
+It compares each merge with its first parent. The docs use UTC merge dates and skip PRs already cited.
+Check the generated Markdown and images in that PR. The existing deployment publishes them after npm.
+A late label takes effect the next time Changesets prepares a version PR. Removing a label does not erase a published entry.
