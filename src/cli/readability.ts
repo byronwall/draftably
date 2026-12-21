@@ -9,7 +9,7 @@ export async function readability(
 ) {
   const { JSDOM } = await import('jsdom');
   const dom = new JSDOM(
-    slideSvg(layout, '', step, () => ''),
+    slideSvg(layout, '', step, () => 'image'),
     { contentType: 'image/svg+xml' },
   );
   try {
@@ -34,11 +34,34 @@ export async function readability(
       const owner = panel ? panels.find(p => p.name === panel)! : layout;
       const id = el.closest('[data-block]')?.getAttribute('data-block');
       const b = owner.blocks.find(b => b.id === id);
+      const link = el.closest('[data-link]')?.getAttribute('data-link');
+      const badge = el.closest('[data-badge]');
+      const bleed =
+        !id && el.getAttribute('text-anchor') === 'end'
+          ? owner.blocks.find(x => x.kind === 'image' && x.fit === 'bleed')
+          : undefined;
+      let block = id;
       const y = Number(el.closest('[y]')?.getAttribute('y'));
       const object = el.closest('[data-id]')?.getAttribute('data-id');
       let role: string = b?.kind ?? 'title';
       if (el.hasAttribute('data-footer')) role = 'footer';
-      else if (!b && owner.subtitle && y >= owner.subtitle.y) role = 'subtitle';
+      else if (badge) {
+        role = 'badge';
+        block ??= owner.blocks.find(x => x.kind === 'diagram')?.id;
+      } else if (link) {
+        role = 'edge';
+        block = link;
+      } else if (bleed) {
+        role = 'caption';
+        block = bleed.id;
+      } else if (b?.kind === 'stat') {
+        role =
+          y >= b.y + b.labelY
+            ? 'stat-label'
+            : el.hasAttribute('dominant-baseline')
+              ? 'stat-value'
+              : 'stat-delta';
+      } else if (!b && owner.subtitle && y >= owner.subtitle.y) role = 'subtitle';
       else if (b?.kind === 'text') role = y < b.y + b.bodyY ? 'heading' : 'body';
       else if (b?.kind === 'table') role = y < b.y + b.top ? 'caption' : 'cell';
       else if (b?.kind === 'image') role = 'caption';
@@ -58,14 +81,15 @@ export async function readability(
           );
       }
       px = Number(px.toPrecision(8));
-      const block = id ?? role,
-        key = JSON.stringify([panel, block, role]);
+      block ??= role;
+      const key = JSON.stringify([panel, block, role]);
       if (px < (text.get(key)?.px ?? Infinity)) text.set(key, { panel, block, role, px });
     }
     const sizes = [...text.values()];
     const smallest = sizes.length ? Math.min(...sizes.map(t => t.px)) : null;
     return {
       page: layout.name,
+      step: step === undefined ? undefined : step + 1,
       width,
       smallest,
       minText,

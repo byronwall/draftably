@@ -37,6 +37,20 @@ const good = write(
   bad = write('set/bad.draft', 'diagram "Bad" version=1\nnode a "A"\nedge e a -> zz\n');
 
 describe('cli', () => {
+  it('counts only visible captions and separates badges from page titles', async () => {
+    const read = async (id: string) =>
+      JSON.parse((await run('inspect', 'examples/slides/' + id, '--at-width', '360', '--json')).out)
+        .readability;
+    expect((await read('card.draft')).text).not.toContainEqual(
+      expect.objectContaining({ role: 'caption' }),
+    );
+    expect((await read('floor.draft')).text).toContainEqual(
+      expect.objectContaining({ role: 'caption' }),
+    );
+    const step = await read('why.draft#why@1');
+    expect(step.step).toBe(1);
+    expect(step.text).toContainEqual(expect.objectContaining({ role: 'badge' }));
+  });
   it('reports the exported type at the display width even without a body block', async () => {
     const deck = write(
       'amount.draft',
@@ -53,7 +67,12 @@ describe('cli', () => {
     const { out } = await run('inspect', deck, '--at-width', '360', '--min-text', '100', '--json');
     const report = JSON.parse(out).readability;
     expect(report.smallest).toBeCloseTo((Math.min(...sizes) * 360) / 1200);
-    expect(report.belowMinimum).toContainEqual(expect.objectContaining({ block: 'fee' }));
+    expect(report.belowMinimum).toContainEqual(
+      expect.objectContaining({ block: 'fee', role: 'stat-label' }),
+    );
+    expect(report.text).toContainEqual(
+      expect.objectContaining({ block: 'fee', role: 'stat-value' }),
+    );
     expect((await run('inspect', deck, '--at-width', '0')).code).toBe(1);
   });
   it('refuses a deck in compare and vary, and copies a deck page with --clipboard', async () => {
