@@ -1,3 +1,4 @@
+import { pageReport } from '../src/cli/page-report';
 import zlib from 'node:zlib';
 import fs from 'node:fs';
 import { afterAll, describe, expect, it } from 'vitest';
@@ -1534,6 +1535,17 @@ edge charge orders -> payments "authorize"
       b = await layoutDeck(parseDeck(source, files, images));
     expect(a.diagnostics.filter(d => d.level !== 'info')).toEqual([]);
     expect(a.slides).toHaveLength(3);
+    const report = pageReport(a, 2),
+      last = b.slides[2].panels![0].layout;
+    expect(report.firstBeyond).toMatchObject({
+      page: 3,
+      panel: last.name,
+      id: last.slide.blocks[0].id,
+      y: last.blocks.find(b => b.id === last.slide.blocks[0].id)!.y,
+    });
+    expect(pageReport(a, 3).firstBeyond).toBeNull();
+    for (const p of report.pages.flatMap(page => page.panels))
+      for (const block of p.blocks) if ('rows' in block) expect(block.rows?.[0].header).toBe(true);
     expect(b.slides.map(l => l.panels!.map(p => p.layout.name))).toEqual(
       a.slides.map(l => l.panels!.map(p => p.layout.name)),
     );
