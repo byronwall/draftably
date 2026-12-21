@@ -1,5 +1,99 @@
 # draftably
 
+## 0.28.0
+
+### Minor Changes
+
+- efe4903: Edit unit grids, capacity, occupants and waiting counts in the file inspector.
+- 18a9e11: Show counted objects, occupancy and waiting items in native diagrams.
+- cecf173: Explain icons and embedded pictures with labeled entries in a diagram key.
+
+### Patch Changes
+
+- 4f0c348: Releasing the frame's edge no longer writes over a frame width another editor saved during the drag.
+- 2ebe4ae: Escape during a frame edge drag now puts the width back, and a plain click on the edge no longer clears a saved width.
+- 5e182a7: Wrap titles to the current frame during resize and keep the same lines in comparison exports.
+- d3b53ad: Escape drops a picked slide block even while a heading save redraws.
+- 5d8da82: The editor's save, reload and conflict state now runs on one state machine; nothing changes on screen.
+- f923889: A print panel's diagram that is too large for its panel draws smaller to stay inside it, and check says the label size it draws at
+- b69d296: Changing the whole diagram's layout type or direction keeps the nudges and other refinements inside a nested group that has its own layout line.
+- 7922d56: Keep exact position works in a diagram file again, and never saves into another file opened after the drop
+- 7f8420b: The Editor opens a .draft file, and pasted draftably source (a diagram or a deck) opens as a diagram instead of a list of shape titles
+- a4cca38: A continued slide's key lists, on each part, only the colored lines that part draws
+- 78ac91a: Duplicate or Paste while another editor's change is still drawing now lands on that change and selects the copy.
+- 29718cf: compare and vary refuse slide and page files with their own message; inspect --clipboard copies a deck's slide or page; the render-markdown Action takes page= and warns when a fence draws only the first of several pages
+- f3a11f1: Two editors with the same text no longer change each other's icons, folded groups or lanes when one redraws.
+- ea310ef: check prints a crowded-view fix only when its slides fit at slide type; when none fits, it says so
+- 6ac8685: An open Code or label draft no longer saves onto a different object that took its object's id after the file removed it.
+- 55227b6: A line's label gets room where the drawing left none: the layout now measures labels on the routed drawing, moves a crossed or stranded label to a clear spot beside its line, and widens only the gap of a label that still has none.
+- d4c1db6: A file edit that is not on disk is always kept: an empty held edit can be saved, Source text with an error blocks leaving the file, Back over a held edit keeps the file's address, and closing the page asks first.
+- a189ccc: An Arrange setting the language refuses, such as Columns=2 on cells with a marker, now says why instead of doing nothing.
+- d7d4d81: A file whose first source has an error opens with nothing drawn and the error named, instead of the previous diagram; an edit on the canvas while the source has an error is put back
+- 2426b3c: Learn how to draw checkout capacity, boarding queues and release checks with six unit chart examples.
+- bbebc9a: A timeline row deleted while the last edit still compiles leaves the drawing at once, with its bar, title and links.
+- 296fb66: Editor copies of a diagram keep IDs such as **proto** and constructor as plain keys, as a loaded file does.
+- e4e8c4c: Add legend row with a colored line selected adds a line row in that line's color.
+- 2581784: A save in one editor tab now reaches every other tab open on the same file, and never echoes back to the tab that saved
+- ccc4429: Holding Space in one editor and then pressing in another no longer leaves the first editor in pan mode.
+- f51c5be: A late reply from the file server no longer puts an older file or picture on screen: a save's answer after a newer picture, a reconnect read after Undo, or a re-read after Save my edit.
+- ef276d9: In a layout preview, the Arrange list no longer shows boxes you already released.
+- a03a7be: A document diagram that moves to the next page takes its heading with it
+- a3c2059: Duplicate or Copy of a whole timeline keeps the dates on all its rows and milestones, and its dependency lines.
+- c5b7174: Keep on a layout preview no longer saves over a change made to the file meanwhile; the preview closes instead
+- 6d01012: In the editor, a `build by=block` step that hides a slide's diagram now hides it on the canvas too, with its hit targets, as the CLI and the export draw the page.
+- eafbdd1: Try interactive unit charts for checkout capacity and boarding priority in the diagram guide.
+- b74da5d: In a `cells` group with an empty slot, a cell above the empty slot now takes its lines through its bottom side. Before, its line started outside the group's outline at another cell's port, and every line into that cell came back blocked.
+- 362f678: A long `cells` group header now wraps to the width of its cells, up to three lines, instead of widening every cell to fit it on one line.
+- 982f228: `check` and the exports now count a slide's images from one place. A print page's PNG counts its panels' images against the 200-megapixel decode budget (before, it counted none and decoded them all), and `check` reports that page. A PNG cut short is an error in `check` and in every export, instead of an image the PDF drops with a stderr line.
+- caebd9c: Rebuilding a group that may not grow no longer puts a collapsed subgroup outside the frame. The rebuild's reorder now measures the collapsed card, not the subgroup's expanded size.
+- e83c5ac: On a compact drawing, a line now takes a clear shortcut instead of a detour more than 1.3 times as long, even when the shortcut saves less than half the default crossing cost. The saving a shortcut needs now shrinks with the gap between the line's two boxes.
+- 74faf09: In a Compare of an org chart or mind map, each panel now draws a line's arrowhead as that version's own file does. A line that becomes or stops being a reporting line or branch keeps its old head in Before. A labeled second line beside a mind-map branch stays a cross-link, as in the newer file.
+- eb63967: Keep copied fields, code ranges, sequence replies and group connections intact. Report duplicate results after saving.
+- 039de86: A drawing whose detour pass shortens a line routes faster: the label check finishes the run without that pass from the routes it had before the pass, instead of routing every line again. Drawings do not change.
+- 5836fb9: A shortcut found by the detour pass no longer runs a line through another line's label. When the shortened routes cross a label, the drawing keeps the routes without the detour pass if those cross fewer labels.
+- 6c71690: Dragging a box past a pinned sibling in a row or column now keeps the pin in place and saves the order shown during the drag.
+- 6f6cfd9: Shortening a continued slide until the part on screen goes keeps the editor on that slide's last part, not the deck cover.
+- 69e6ca2: Two editors on one page no longer share SVG ids: each draws its own dot grid, arrowheads, image clips and icons.
+- e5f461c: `mv` points `[x](@id)` references in slide text at the new id, and `rm` keeps only their words.
+- 6ffbc98: An edit made on the last file's drawing while the next file opens is refused, not saved to the next file.
+- bee33ff: A `{#k}` inside a fenced code sample in a slide text block is sample text, not an anchor, so two of them are no longer a duplicate-anchor error.
+- 35dbd7a: A folded flow no longer pushes a late input forward to the next band when the box it feeds is pulled back to the band before. The input now stays beside that box, and its arrow no longer runs backward across the fold.
+- dbc4a9e: A line into a group member no longer runs down the inside of the group's frame, beside its title, a few px from the border.
+- f52e971: `draftably report` hides a bare `count=` word such as `count=many`, the way it hides label text.
+- 5f57929: Under `engine=grid`, a chain of boxes too long for one line now folds into rows that each read left to right, the way `layered` folds, instead of stepping down the page as a staircase.
+- a00e544: A step dropped outside every swim lane now stays in its original lane. Drag it into another lane to move it.
+- 21b5776: Under a `maxRouteWork` limit, the search for a detached label's leader now charges the label share of that limit. Once the share runs out, a label is drawn without a leader and the render reports rough routing. Drawings without a limit do not change.
+- 99d53d3: Swimlanes with no `direction`: a line from the lane above into a diamond now enters the diamond's near tip, as it does with `direction=right`, instead of looping round through the lane below.
+- c9bf440: `check`, `inspect` and renders in Node finish sooner on drawings with a long arrangement: the layout yields with `setImmediate` there, so each yield no longer waits a millisecond. Drawings do not change.
+- b032c63: "Add legend rows" now writes a color row at the shade the colored objects draw, so a family the file defines only at another shade (for example `basil shade=600`) gets a row the file accepts.
+- 465b938: A timeline milestone's tag now starts at its rule, with a thin pole joining them, so each tag reads as its rule's even when milestones are a few days apart. Tags that would cover another tag's pole move up a rail.
+- 71f12cd: A box placed `near` another keeps the wider label gap when a held box beside the pair is no nearer at the wider gap than at the plain one. A label on that line stays on its arrow after a drag moves another box beside the pair.
+- 1b40d69: An inline edit of a note, footnote or legend row now saves when another writer deletes a different row between two identical ones.
+- 15dd5f9: An inline edit of a note, footnote or legend row is refused, not saved onto the wrong row, when another writer pastes a copy of that row above it during the edit.
+- 8b68df5: A drag released or canceled after another editor saved the file no longer writes over that save or draws the older version back. The editor shows the file as saved and asks you to drag again.
+- 3a10924: In an org chart, a tall label on a reporting line into a row, a compact stack, or a row under assistants now sits on its own line, and no other line runs through it.
+- ae7051f: Internal: the wider group-title obstacle from #1079 now follows the title-band setting, so the engine parity check against the v7 reference passes again. Drawings do not change.
+- 425bb45: Pasting objects that use a file-defined color (`theme-color basil shade=600 …`) into a file that does not define it now adds the `theme-color` line with the objects, in one undo step, instead of refusing the paste with "Unknown color basil".
+- a26f96b: `draftably pdf` over several decks now counts their images against one 200-megapixel decode budget for the whole run, not one per deck. A run whose decks together pass it is refused before any image is decoded, and the error names the deck that passed it.
+- 53fba4e: A plain line whose route crosses a dark group fill now gets the canvas casing a colored line gets there, with its arrowheads and label plate, so it and its label stay readable. Lines on light fills do not change.
+- 119b07b: Two Release clicks in quick succession now release both boxes. Before, the second click could put the first box's placement back.
+- df4af2d: Report a problem now checks a deck's layout with the pictures on screen. Before, a picture that changed while a save was in flight could make the check say the layout was unchanged when it had changed.
+- 73587e9: A reported diagram whose sender moved only a line's label now marks only that label on the report image, not the whole unmoved line.
+- 0f175c2: `draftably report --mark <id>` boxes an object of a `compare` diagram, where its first panel draws it.
+- 55b2270: A link between two rows on the same side of one card is no longer drawn as blocked when another card stands closer than a stub and a clearance. When the gap holds a clearance, the line's U runs midway between the two cards.
+- ada1d0a: When a file changes during a sequence drag, the message stays between the two events shown in the preview. The editor cancels the drop if that gap closes.
+- 77696ee: Arrows from slide text to a box now spend from the deck's `maxRouteWork` limit, as the deck's diagrams do. A deck whose arrows run past the limit reports unfinished routing. Drawings without a limit do not change.
+- 45d9f67: A label on a line between two soft groups stacked down the page now fits between their tints: the gap grows by the label's room instead of sharing it with the tints.
+- 1f75de1: A hub box that fans out to a group in a row or column now also grows to the group's size when a short item with no lines stands between them, or when the hub is pinned and the grown box overlaps no other pinned box. Its lines then run straight.
+- 6382b04: A line to a slide's context stub stays faded on a build step whose state focuses it, instead of drawing at full strength.
+- 34046fb: The editor no longer ignores file changes after `draftably open` restarts with a clock set back. Each report now names the server run, and a report from a new run always applies.
+- 7bce180: Exporting a selection from a slide with Transparent on now leaves out the slide's page color, as a whole-page Transparent export does.
+- 765168c: In a mind map or org chart, Reconnect onto a topic that keeps its parent now saves the line as a cross-link (`constraint=false`), and Quick extend writes an older plain cross-link into the extended topic as `constraint=false`, so neither edit takes a topic from its branch.
+- 91fcec1: `vary --apply` with no `--out` refuses when a later run wrote to another folder, and names that folder.
+- 0b9e6e0: A viewer opened at a slide's build step (`page: 'why@1'`) now walks that slide's steps with Next and Previous before it turns to the next slide. The render result gains `steps`, the drawn page's build step count. A deck opened without a step turns whole slides, as before.
+- 5c0f508: Internal: routing, label placement and the CLI's image decode limit now count work through one `Budget` object. Drawings, checks and exports do not change.
+- acc6b01: Write every SVG and page through one XML escape that drops control characters, so a code body with ESC or backspace exports an SVG that opens. A slide table row wider than its header is now an error.
+
 ## 0.27.0
 
 ### Minor Changes
