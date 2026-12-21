@@ -64,7 +64,8 @@ import {
   SOFT_PAD,
   contentOrigin,
 } from './frame';
-import { projectScene } from './project';
+import { projectScene, visibleRects } from './project';
+import { computeRoutes, lackingLabels } from '../model/routes';
 import { arrangeMindmap, withMindmaps } from './mindmap';
 import { arrangeOrgchart, chartEdges, orgPlans, withOrgcharts } from './orgchart';
 import { legendNotes, settleLegendShades } from './legend-notes';
@@ -180,7 +181,9 @@ export async function compile(source: string, files?: CodeFiles): Promise<Scene>
 /** A slide's diagram (`src/dsl/slides.ts`): a model the slide layer changed, compiled as `compile` does. */
 export async function compileParsed(m: Model): Promise<Scene> {
   const own = withOrgcharts(withMindmaps(m));
-  return withIcons(await compileFit(own), own);
+  // A slide compiles its diagram at up to 120 sizes and routes a few (`MAX_ROUTED`): measured label
+  // room would route every one of them.
+  return withIcons(await compileFit(own, false), own);
 }
 
 /**
@@ -243,18 +246,21 @@ const iconUses = (m: Model) => [
   ),
 ];
 
-async function compileFit(m: Model): Promise<Scene> {
+async function compileFit(m: Model, measured = true): Promise<Scene> {
   const root = m.layouts.find(l => l.scope === 'root' && l.fit);
-  if (!root?.fit) return compileModel(m);
+  if (!root?.fit) return compileModel(m, measured);
   // `fit=`: lay the drawing out each way it can read and fold, and keep the one whose shape is
   // closest to the target. The file as written goes first, so it wins a tie.
   const target = FITS[root.fit],
     tried: Array<{ scene: Scene; label: string; off: number }> = [];
   for (const variant of fitVariants(root)) {
-    const scene = await compileModel({
-      ...m,
-      layouts: m.layouts.map(l => (l === root ? { ...l, ...variant.layout } : l)),
-    });
+    const scene = await compileModel(
+      {
+        ...m,
+        layouts: m.layouts.map(l => (l === root ? { ...l, ...variant.layout } : l)),
+      },
+      measured,
+    );
     tried.push({ scene, label: variant.label, off: Math.abs(Math.log(aspectOf(scene) / target)) });
   }
   const best = tried.reduce((a, b) => (b.off < a.off - 0.01 ? b : a));
@@ -278,13 +284,91 @@ async function compileFit(m: Model): Promise<Scene> {
   return best.scene;
 }
 
-function compileModel(m: Model) {
+function compileModel(m: Model, measured = true) {
   const flat = dissolved(m),
     room = widestLabels(flat);
   return engineArrangement(room).then(arranged =>
-    withOldOrder(sequenced(withSoftGroups(ownLabels(layoutModel(room, arranged), flat), m))),
+    withMeasuredRoom(measured && room, needs =>
+      withOldOrder(
+        sequenced(
+          withSoftGroups(
+            ownLabels(layoutModel(needs ? { ...room, labelNeeds: needs } : room, arranged), flat),
+            m,
+          ),
+        ),
+      ),
+    ),
   );
 }
+
+/**
+ * Label room measured on the routed drawing (#973, #890). The layout sizes each gap for its label
+ * before any line is routed, so it cannot see a run that splits the gap. So: lay out, route, and
+ * list the labels that lack room (`lackingLabels`: another line through the label, or the label
+ * off its own line). Each one's gap then holds the label on either side of a line through its
+ * middle (`ROOM_BESIDE`), and the drawing is laid out and routed once more. The second drawing is
+ * kept only when fewer labels lack room and no more of them have a line through them. So a
+ * drawing where every label has room never changes, and one extra layout is the most this costs.
+ */
+function withMeasuredRoom(m: Model | false, build: (needs?: Record<string, Size>) => Scene): Scene {
+  const scene = build();
+  if (
+    !m ||
+    !m.edges.some(e => e.label) ||
+    m.layouts.some(l => l.scope === 'root' && !['flow', 'lanes'].includes(l.algorithm))
+  )
+    return scene;
+  // A fan can split the gap along the straight branch. A lane handoff can
+  // lose the space beside its vertical leg to the lane title.
+  const lanes = m.layouts.some(l => l.scope === 'root' && l.algorithm === 'lanes');
+  const seen = new Set<string>(),
+    forks = new Set<string>();
+  for (const e of m.edges) {
+    if (seen.has(e.source)) forks.add(e.source);
+    seen.add(e.source);
+  }
+  if (
+    !m.edges.some(e => {
+      if (!e.label || (!lanes && !forks.has(e.source))) return false;
+      const a = scene.byId.get(e.source),
+        b = scene.byId.get(e.target);
+      if (!a || !b) return false;
+      const { w, h } = edgeLabelSize(e.label, scene.look);
+      const dx = Math.abs(a.x + a.w / 2 - b.x - b.w / 2),
+        dy = Math.abs(a.y + a.h / 2 - b.y - b.h / 2);
+      const xGap = dx - (a.w + b.w) / 2,
+        yGap = dy - (a.h + b.h) / 2;
+      if (lanes) return a.parent !== b.parent && xGap < w + ROOM_BESIDE;
+      return (
+        (dx <= w / 2 && yGap > 0 && yGap < 2 * (h + ROOM_BESIDE)) ||
+        (dy <= h / 2 && xGap > 0 && xGap < 2 * (w + ROOM_BESIDE))
+      );
+    })
+  )
+    return scene;
+  const look = resolveAppearance(m.appearance),
+    measure = (s: Scene) => {
+      const doc = projectScene(s),
+        { vg, rects } = visibleRects(doc);
+      return lackingLabels(computeRoutes(doc, vg, rects, { previous: [] }).routes);
+    },
+    crossed = (l: Array<{ crossed: boolean }>) => l.filter(x => x.crossed).length;
+  const lacking = measure(scene),
+    needs: Record<string, Size> = {};
+  for (const { id } of lacking) {
+    const label = m.edges.find(e => e.id === id)?.label;
+    if (!label) continue;
+    const { w, h } = edgeLabelSize(label, look);
+    needs[id] = { w: 2 * (w + ROOM_BESIDE), h: 2 * (h + ROOM_BESIDE) };
+  }
+  if (!Object.keys(needs).length) return scene;
+  const grown = build(needs),
+    left = measure(grown);
+  return left.length < lacking.length && crossed(left) <= crossed(lacking) ? grown : scene;
+}
+
+/** Room a label needs beside a line through its gap: 4 from the box, 8 from the line. */
+const ROOM_BESIDE = 12;
 
 /**
  * In a comparison, each line's label as the wider of its new and old text. Before draws the old
@@ -355,8 +439,16 @@ function fitVariants(root: ModelLayout) {
 export function checkSource(source: string, files?: CodeFiles): Scene {
   const m = withOrgcharts(withMindmaps(parseModel(source, files)));
   const flat = dissolved(m);
-  return withOldOrder(
-    sequenced(withSoftGroups(ownLabels(layoutModel(widestLabels(flat)), flat), m)),
+  const room = widestLabels(flat);
+  return withMeasuredRoom(room, needs =>
+    withOldOrder(
+      sequenced(
+        withSoftGroups(
+          ownLabels(layoutModel(needs ? { ...room, labelNeeds: needs } : room), flat),
+          m,
+        ),
+      ),
+    ),
   );
 }
 
@@ -1250,7 +1342,13 @@ interface LabelRoom {
   w: number;
   h: number;
   direct?: boolean;
+  /** Room measured on the routed drawing (`withMeasuredRoom`): the gap's least size, across and down. */
+  need?: Size;
 }
+
+/** The room a label needs along a gap between columns, and one between rows. */
+const roomAcross = (r: LabelRoom) => Math.max(r.w, r.need?.w ?? 0),
+  roomDown = (r: LabelRoom) => Math.max(r.h, r.need?.h ?? 0);
 
 function labelRoom(a: string, b: string, label: string, look: ResolvedAppearance): LabelRoom {
   const size = edgeLabelSize(label, look);
@@ -1272,7 +1370,7 @@ function roomBetween(
   let room = Math.max(gap, tints);
   for (const r of rooms)
     if ((r.a === a && r.b === b) || (r.a === b && r.b === a))
-      room = Math.max(room, across ? r.w : besideTints(r.h, tints));
+      room = Math.max(room, across ? roomAcross(r) : besideTints(roomDown(r), tints));
   return room;
 }
 
@@ -2343,7 +2441,9 @@ function packed(
       if (rank.get(up) === i && rank.get(down) === i + 1)
         after = Math.max(
           after,
-          right ? r.w : besideTints(r.h, softRoom(by.get(up)!.soft, by.get(down)!.soft, true)),
+          right
+            ? roomAcross(r)
+            : besideTints(roomDown(r), softRoom(by.get(up)!.soft, by.get(down)!.soft, true)),
         );
     }
     at += Math.max(...layer.map(major)) + after;
@@ -2368,7 +2468,7 @@ function withLabelRoom(
   for (const r of rooms) {
     const [a, b] = start(r.a) <= start(r.b) ? [r.a, r.b] : [r.b, r.a],
       free = start(b) - end(a),
-      need = axis === 'right' ? r.w : r.h;
+      need = axis === 'right' ? roomAcross(r) : roomDown(r);
     // Siblings that overlap on the axis sit side by side; their edge doesn't cross a rank gap.
     if (free >= 0 && free < need) cuts.set(end(a), Math.max(cuts.get(end(a)) ?? 0, need - free));
   }
@@ -2695,7 +2795,9 @@ function baseLayout(
         if (rank.get(up) === i && rank.get(down) === i + 1)
           after = Math.max(
             after,
-            axis === 'right' ? r.w : besideTints(r.h, softRoom(chainOf(up), chainOf(down), true)),
+            axis === 'right'
+              ? roomAcross(r)
+              : besideTints(roomDown(r), softRoom(chainOf(up), chainOf(down), true)),
           );
       }
       at += Math.max(...layer.map(major)) + after;
@@ -3763,6 +3865,8 @@ function layoutPass(
       ports = Math.max(m.routing.portGap ?? 16, m.routing.edgeGap ?? 16);
     const laneEnd = new Map<string, number>(),
       laneFloor: number[] = [],
+      // Where a rank may start so a handoff's label, measured short of room, fits beside its leg.
+      needFloor = new Map<number, number>(),
       // Where a rank may start for its handoff to cross a lane's title band beside the title.
       titleFloor: number[] = [],
       trailingGap: number[] = [];
@@ -3847,7 +3951,7 @@ function layoutPass(
           );
         }
       }
-      const start = Math.ceil(Math.max(earliest, laneFloor[i]));
+      const start = Math.ceil(Math.max(earliest, laneFloor[i], needFloor.get(i) ?? 0));
       starts.push(start);
       const end = start + longest[i];
       nextRank = end + rankGap;
@@ -3862,6 +3966,12 @@ function layoutPass(
         const room = labelRoom('', '', e.label, look);
         const clear = end + (right ? room.w : room.h);
         nextRank = Math.max(nextRank, clear);
+        // A handoff's leg leaves the middle of its card: the label needs its room from there on.
+        if (m.labelNeeds?.[e.id])
+          needFloor.set(
+            Math.max(a, b),
+            Math.max(needFloor.get(Math.max(a, b)) ?? 0, clear - longest[i] / 2),
+          );
         if (laneOf.get(source) !== laneOf.get(target)) continue;
         const earlierLane = laneOf.get(source)!;
         laneEnd.set(earlierLane, Math.max(laneEnd.get(earlierLane)!, clear));
@@ -4414,11 +4524,19 @@ function layoutPass(
         b = immediate(e.target, scope);
       if (!e.label || !a || !b || a === b) return [];
       const own = labelRoom(a, b, e.label, look);
-      const direct = e.source === a && e.target === b;
-      if (ref === look) return [{ ...own, direct }];
+      const direct = e.source === a && e.target === b,
+        need = m.labelNeeds?.[e.id];
+      if (ref === look) return [{ ...own, direct, need }];
       const r = labelRoom(a, b, e.label, ref);
       return [
-        { a, b, direct, w: Math.max(r.w, own.w - LABEL_RUN), h: Math.max(r.h, own.h - LABEL_RUN) },
+        {
+          a,
+          b,
+          direct,
+          need,
+          w: Math.max(r.w, own.w - LABEL_RUN),
+          h: Math.max(r.h, own.h - LABEL_RUN),
+        },
       ];
     });
     // In a mind map only a link out to a topic off the tree crosses a gap that may widen.
@@ -4545,7 +4663,8 @@ function layoutPass(
             rooms,
           )
         : new Set<LabelRoom>();
-      const base = laidOut(rooms.filter(r => !pockets.has(r)));
+      // A label measured short of room on the routed drawing found no pocket there.
+      const base = laidOut(rooms.filter(r => r.need || !pockets.has(r)));
       let fold: Fold | undefined;
       if (
         engine

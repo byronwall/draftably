@@ -328,6 +328,12 @@ const CORNER = 5;
  * is weighed against it: two lines through the text, or a line through it at a turn.
  */
 const CROSSED = 10;
+/**
+ * The most a rescue spot may cost: beside the line (`OFF_LINE`) with a line or a box near it, or a
+ * group border under it. A spot with a line against it, a mark or a turn under it, or outside the
+ * label's group is no rescue.
+ */
+const RESCUE_COST = 4;
 
 function labelSpots(
   label: string,
@@ -337,6 +343,8 @@ function labelSpots(
   avoid: LabelAvoid,
   wrap?: number,
   work?: Budget,
+  /** Also try spots beside an upright run of a solid line (`placeEdgeLabels` rescue). */
+  aside = false,
 ) {
   const { w, h } = edgeLabelSize(label, look, false, wrap),
     spots: LabelSpot[] = [];
@@ -497,7 +505,13 @@ function labelSpots(
       shift = h / 2 - 6,
       offsets = flat
         ? [0, -(h / 2 + 4), h / 2 + 4, ...clear, ...(shift > 8 ? [-shift, shift] : [])]
-        : [0, -(h - 4), h - 4, ...beside(a, b), ...(avoid.dashed ? [-(w / 2 + 6), w / 2 + 6] : [])],
+        : [
+            0,
+            -(h - 4),
+            h - 4,
+            ...beside(a, b),
+            ...(avoid.dashed || aside ? [-(w / 2 + 6), w / 2 + 6] : []),
+          ],
       steps = Math.max(2, Math.ceil(len / 6));
     local = nearOf(a, b, offsets, flat);
     // An odd number of steps skips the exact center. In a narrow gap that can
@@ -534,6 +548,44 @@ function labelSpots(
  */
 const spend = (work: Budget | undefined, n: number) =>
   !!work && work.charge(n) === 'over' && (work.skip(), true);
+
+/**
+ * Whether a label at `r` lacks room: it stands more than half its height off its own line
+ * (`points`), or another line (`others`) runs through it, or within `pad` of it.
+ */
+function lacksRoom(r: Rect, points: Point[], others: Point[][], pad = -1) {
+  const off = Math.min(
+    Infinity,
+    ...points.slice(1).map((b, k) => {
+      const a = points[k];
+      return Math.hypot(
+        Math.max(0, r.x - Math.max(a.x, b.x), Math.min(a.x, b.x) - (r.x + r.w)),
+        Math.max(0, r.y - Math.max(a.y, b.y), Math.min(a.y, b.y) - (r.y + r.h)),
+      );
+    }),
+  );
+  const g = grown(r, pad);
+  return (
+    off > r.h / 2 ||
+    others.some(route => route.some((q, k) => k && segmentHits(route[k - 1], q, g)))
+  );
+}
+
+/**
+ * The routes whose label lacks room on the routed drawing (see `lacksRoom`), and whether a line
+ * runs through it.
+ */
+export function lackingLabels(routes: Array<Pick<DrawnRoute, 'id' | 'points' | 'label'>>) {
+  return routes.flatMap(r => {
+    const l = r.label;
+    if (!l) return [];
+    const others = routes.filter(o => o !== r).map(o => o.points);
+    const box = { x: l.x - l.w / 2, y: l.y - l.h / 2, w: l.w, h: l.h };
+    return lacksRoom(box, r.points, others)
+      ? [{ id: r.id, crossed: lacksRoom(box, [box, box], others) }]
+      : [];
+  });
+}
 
 /** One edge label for `placeEdgeLabels`: its text, its route, and what it should keep clear of. */
 export interface LabelJob {
@@ -661,6 +713,37 @@ export function placeEdgeLabels(
       chosen.splice(0, chosen.length, ...saved[0]);
       costs.splice(0, costs.length, ...saved[1]);
     }
+  }
+  // Rescue: a label that ended with another line through it, or off its own line,
+  // takes a clear spot on or beside its line when one exists: beside an upright run too, and in a
+  // narrower wrap. A label that has room where it is never moves, so only these labels change.
+  const lacks = (i: number, s: EdgeLabelBox, pad: number) =>
+    lacksRoom(rectOf(i, s), jobs[i].points, jobs[i].avoid?.routes ?? [], pad);
+  for (const i of order) {
+    const j = jobs[i];
+    if (out()) break;
+    if (!chosen[i] || j.dx || j.dy || !lacks(i, chosen[i]!, -1)) continue;
+    const others = othersOf(i),
+      full = edgeLabelLines(j.label, look).length;
+    let best: LabelSpot | null = null;
+    for (const wrap of [undefined, ...LABEL_NARROW_WRAPS]) {
+      const at = labelSpots(j.label, j.points, obstacles, look, j.avoid ?? {}, wrap, work, true),
+        extra = wrap ? edgeLabelLines(j.label, look, false, wrap).length - full : 0;
+      if (wrap && (at.w >= prepared[i].w - 8 || extra <= 0)) continue;
+      for (const s of at.spots) {
+        const c = s.cost + extra;
+        if (
+          c > RESCUE_COST + extra ||
+          (best && (c > best.cost || (c === best.cost && s.score <= best.score)))
+        )
+          continue;
+        if (others.some(o => overlaps(rectOf(i, s), o, s.h)) || lacks(i, s, 3)) continue;
+        best = { ...s, cost: c };
+      }
+    }
+    if (!best) continue;
+    const { cost: _cost, score: _score, ...spot } = best;
+    chosen[i] = spot as EdgeLabelBox;
   }
   return chosen.map((c, i) => ({
     ...c!,

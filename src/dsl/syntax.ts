@@ -526,6 +526,8 @@ export interface Model {
   edges: ModelEdge[];
   layouts: ModelLayout[];
   hints: Hint[];
+  /** Set by the compiler: room a line's label was measured to need on the routed drawing, by edge id. */
+  labelNeeds?: Record<string, { w: number; h: number }>;
   /** Router settings from a `routing` statement. */
   routing: Partial<RoutingSettings>;
   /** Theme, overrides and color definitions from `theme` and `theme-color` statements. */
