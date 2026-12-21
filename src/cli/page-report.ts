@@ -8,21 +8,25 @@ export function pageReport(laid: DeckLayout, maxPages: number) {
     const page = i + 1;
     const panels = sheet.panels!.map(({ layout, x, y, w, h }) => {
       const panel = layout.name;
-      const blocks = layout.blocks.map(b => {
-        const box = { page, panel, id: b.id, kind: b.kind, x: b.x, y: b.y, w: b.w, h: b.h };
-        const problem = (reason: string) => issues.push({ page, panel, block: b.id, reason });
-        if (b.y + b.h > sheet.region.y + sheet.region.h + 0.5) problem('past-page-foot');
-        if (b.kind === 'text' && b.heading && !b.body.lines.length)
-          problem('heading-without-content');
-        if (b.kind === 'table') {
-          const rows = b.rows.slice(1).map(r => ({ y: b.y + r.y, h: r.h }));
-          if (rows.some(r => r.y + r.h > sheet.page.h)) problem('row-past-page');
-          return { ...box, rows };
-        }
-        if (b.kind === 'diagram')
-          return { ...box, legendRows: b.scene.model.appearance.legend?.length ?? 0 };
-        return box;
-      });
+      // Placement can emit side-by-side text first. Follow the panel's reading order.
+      const order = new Map(layout.slide.blocks.map((b, i) => [b.id, i]));
+      const blocks = [...layout.blocks]
+        .sort((a, b) => order.get(a.id)! - order.get(b.id)!)
+        .map(b => {
+          const box = { page, panel, id: b.id, kind: b.kind, x: b.x, y: b.y, w: b.w, h: b.h };
+          const problem = (reason: string) => issues.push({ page, panel, block: b.id, reason });
+          if (b.y + b.h > sheet.region.y + sheet.region.h + 0.5) problem('past-page-foot');
+          if (b.kind === 'text' && b.heading && !b.body.lines.length)
+            problem('heading-without-content');
+          if (b.kind === 'table') {
+            const rows = b.rows.map((r, i) => ({ header: i === 0, y: b.y + r.y, h: r.h }));
+            if (rows.some(r => r.y + r.h > sheet.page.h)) problem('row-past-page');
+            return { ...box, rows };
+          }
+          if (b.kind === 'diagram')
+            return { ...box, legendRows: b.scene.model.appearance.legend?.length ?? 0 };
+          return box;
+        });
       if (layout.title && !blocks.length)
         issues.push({ page, panel, reason: 'heading-without-content' });
       return { panel, x, y, w, h, blocks };

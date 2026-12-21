@@ -1540,10 +1540,12 @@ edge charge orders -> payments "authorize"
     expect(report.firstBeyond).toMatchObject({
       page: 3,
       panel: last.name,
-      id: last.blocks[0].id,
-      y: last.blocks[0].y,
+      id: last.slide.blocks[0].id,
+      y: last.blocks.find(b => b.id === last.slide.blocks[0].id)!.y,
     });
     expect(pageReport(a, 3).firstBeyond).toBeNull();
+    for (const p of report.pages.flatMap(page => page.panels))
+      for (const block of p.blocks) if ('rows' in block) expect(block.rows?.[0].header).toBe(true);
     expect(b.slides.map(l => l.panels!.map(p => p.layout.name))).toEqual(
       a.slides.map(l => l.panels!.map(p => p.layout.name)),
     );
