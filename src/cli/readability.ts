@@ -47,7 +47,7 @@ export async function readability(
       let px = (size * width) / layout.page.w;
       for (
         let svg = el.closest('svg');
-        svg && svg !== doc.documentElement;
+        svg?.parentElement;
         svg = svg.parentElement?.closest('svg') ?? null
       ) {
         const box = svg.getAttribute('viewBox')?.split(/[ ,]+/).map(Number);
