@@ -586,7 +586,8 @@ edge e1 orders -> db "write first"
 - Up to three `subtitle` lines above the first panel draw under the deck title, in the title band.
 - For a single-slide file, run `draftably inspect card.draft --try-layouts --json`. Check
   `fit.fits` even if export succeeded. Each trial reports overflow, the smallest text size and
-  clipping. Add `--at-width 360 --min-text 12` to require every text role to reach 12 px.
+  clipping. For `scope: "stack"`, the heights cover the whole column. Read `block` for the named block’s height and remaining space.
+  Add `--at-width 360 --min-text 12` to require every text role to reach 12 px.
   If a suggestion exists, review the listed slide layout lines with the author before
   removing them and appending the suggested directive. Diagram layouts and block order stay intact.
 - Run `draftably inspect deck.draft#why --at-width 360 --min-text 12 --json` to check a slide at

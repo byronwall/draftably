@@ -1598,7 +1598,7 @@ interface Candidate {
   arrangement: Arrangement;
   blocks: Placed[];
   /** Blocks that do not fit: by how much, along which side. */
-  over: Array<{ id: string; px: number; available: number; side: 'tall' | 'wide' }>;
+  over: Array<{ id: string; px: number; available: number; side: 'tall' | 'wide'; stack?: true }>;
   /** Share of the content area no block covers. */
   white: number;
   /** A text column beside the diagram holds fewer than `MEASURE_CHARS` characters a line. */
@@ -2401,7 +2401,13 @@ async function arrange(
       put(f, dx, y0 + (small ? 0 : (band - f.h) / 2));
       for (const p of stack.placed)
         if (stack.h > region.h)
-          over.push({ id: p.id, px: stack.h - region.h, available: region.h, side: 'tall' });
+          over.push({
+            id: p.id,
+            stack: true,
+            px: stack.h - region.h,
+            available: region.h,
+            side: 'tall',
+          });
       if (f.h > region.h)
         over.push({ id: f.id, px: f.h - region.h, available: region.h, side: 'tall' });
     } else if (mode === 'text-above') {
@@ -2550,7 +2556,13 @@ async function arrange(
       }
       if (total > region.h) {
         const last = slots.at(-1)!;
-        over.push({ id: last.id, px: total - region.h, available: region.h, side: 'tall' });
+        over.push({
+          id: last.id,
+          stack: true,
+          px: total - region.h,
+          available: region.h,
+          side: 'tall',
+        });
       }
     }
     // A word, a marker or a stat's value wider than its column runs past it: that is overflow too.

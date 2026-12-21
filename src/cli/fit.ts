@@ -48,7 +48,21 @@ export async function tryLayouts(
           null,
         ),
         overflow: result.slides.flatMap(l =>
-          (l.overflow ?? []).map(o => ({ ...o, required: o.available + o.px })),
+          (l.overflow ?? []).map(({ stack, id, ...size }) => {
+            const required = size.available + size.px;
+            if (!stack) return { id, ...size, required };
+            const block = l.blocks.find(b => b.id === id)!;
+            return {
+              scope: 'stack',
+              ...size,
+              required,
+              block: {
+                id,
+                required: block.h,
+                available: Math.max(0, l.region.y + l.region.h - block.y),
+              },
+            };
+          }),
         ),
         clipped: pages.flatMap(p => p.clipped),
         belowMinimum: pages.flatMap(p => p.belowMinimum ?? []),

@@ -78,6 +78,26 @@ describe('cli', () => {
     );
     expect(step.text).toContainEqual(expect.objectContaining({ role: 'badge' }));
   });
+  it('separates the height of a column from its last block', async () => {
+    const file = write(
+      'column.draft',
+      [
+        'deck "Stack"',
+        'page 1200x1500',
+        'config fit=strict',
+        'slide s "Stack"',
+        'layout s column',
+        ...[1, 2, 3].flatMap(i => ['text b' + i + ' <<MD', ...Array(8).fill('- Text'), 'MD']),
+      ].join('\n'),
+    );
+    const { blocks, fit } = JSON.parse((await run('inspect', file, '--try-layouts', '--json')).out);
+    const [column] = fit.trials[0].overflow;
+    expect(column.scope).toBe('stack');
+    expect(column.block.id).toBe('b3');
+    expect(Math.round(column.block.required)).toBe(blocks[2].h);
+    expect(column.block.required - column.block.available).toBeCloseTo(column.px);
+    expect(column.required).toBeGreaterThan(2 * blocks[2].h);
+  });
   it('tests alternative arrangements without changing source or treating exported overflow as a fit', async () => {
     const source = [
       'deck "Steps"',
