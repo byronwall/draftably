@@ -146,6 +146,48 @@ describe('cli', () => {
   });
 });
 
+it('reports the first table in reading order and includes each repeated header', async () => {
+  const file = write(
+    'guide.draft',
+    [
+      'deck "Guide"',
+      'page 7.5x6in document',
+      'panel lead "Intro"',
+      'text <<MD',
+      ...Array(7).fill('- A first point.'),
+      'MD',
+      'panel compare "Rules"',
+      'table rules <<T',
+      '| Tag | Morning |',
+      '| --- | --- |',
+      '| Blue | Check soil |',
+      '| Other | Water |',
+      'T',
+      'text <<MD',
+      'Keep tags until moving the plants.',
+      'MD',
+      'panel more "Data"',
+      'table data <<T',
+      '| Name | Count |',
+      '| --- | --- |',
+      ...Array(30).fill('| Pot | 1 |'),
+      'T',
+    ].join('\n'),
+  );
+  const report = JSON.parse((await run('inspect', file, '--max-pages', '1', '--json')).out);
+  expect(report.firstBeyond).toMatchObject({ page: 2, panel: 'compare~2', id: 'rules' });
+  let parts = 0;
+  for (const page of report.pages)
+    for (const panel of page.panels)
+      for (const block of panel.blocks) {
+        if (block.kind !== 'table') continue;
+        expect(block.rows[0].header).toBe(true);
+        expect(block.rows[1].header).toBe(false);
+        if (block.id === 'data') parts++;
+      }
+  expect(parts).toBeGreaterThan(1);
+});
+
 describe('indented members', () => {
   // The repro from draftably#856: members indented as in YAML, none with in=.
   const source =
