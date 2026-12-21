@@ -78,6 +78,76 @@ describe('cli', () => {
     );
     expect(step.text).toContainEqual(expect.objectContaining({ role: 'badge' }));
   });
+  it('separates the height of a column from its last block', async () => {
+    const file = write(
+      'column.draft',
+      [
+        'deck "Stack"',
+        'page 1200x1500',
+        'config fit=strict',
+        'slide s "Stack"',
+        'layout s column',
+        ...[1, 2, 3].flatMap(i => ['text b' + i + ' <<MD', ...Array(8).fill('- Text'), 'MD']),
+      ].join('\n'),
+    );
+    const { blocks, fit } = JSON.parse((await run('inspect', file, '--try-layouts', '--json')).out);
+    const [column] = fit.trials[0].overflow;
+    expect(column.scope).toBe('stack');
+    expect(column.block.id).toBe('b3');
+    expect(Math.round(column.block.required)).toBe(blocks[2].h);
+    expect(column.block.required - column.block.available).toBeCloseTo(column.px);
+    expect(column.required).toBeGreaterThan(2 * blocks[2].h);
+  });
+  it('tests alternative arrangements without changing source or treating exported overflow as a fit', async () => {
+    const source = [
+      'deck "Steps"',
+      'page 1200x1500',
+      'config fit=strict',
+      'slide walk "Steps"',
+      'layout walk row',
+      'text intro <<MD',
+      'Start here',
+      'MD',
+      'node a "Client"',
+      'node b "Server"',
+      'edge send a -> b "send"',
+      'layout walk.diagram sequence',
+      ...Array.from({ length: 8 }, (_, i) => 'stat s' + i + ' "42" "things"'),
+      'order walk intro walk.diagram',
+      'build by=block',
+    ].join('\n');
+    const file = write('steps.draft', source);
+    const fit = JSON.parse((await run('inspect', file, '--try-layouts', '--json')).out).fit;
+    expect(fs.readFileSync(file, 'utf8')).toBe(source);
+    expect(fit.fits).toBe(false);
+    expect(fit.suggestion.removeLines).toEqual([5]);
+    const overflow = fit.trials[0].overflow.find((o: { id: string }) => o.id === 'intro');
+    expect(overflow.side).toBe('wide');
+    expect(overflow.required).toBeGreaterThan(overflow.available);
+    expect(overflow.required - overflow.available).toBeCloseTo(overflow.px);
+    const changed =
+      source
+        .split('\n')
+        .filter((_, i) => !fit.suggestion.removeLines.includes(i + 1))
+        .join('\n') +
+      '\n' +
+      (fit.suggestion.append ?? '');
+    const replay = write('proposed.draft', changed);
+    expect((await run('check', replay)).code).toBe(0);
+    let svg = '';
+    vi.spyOn(process.stdout, 'write').mockImplementation(chunk => {
+      svg += String(chunk);
+      return true;
+    });
+    await run('inspect', replay, '--svg', '--no-source');
+    expect(svg).toContain('sequence-panel');
+    svg = '';
+    await run('inspect', replay + '#walk@1', '--svg', '--no-source');
+    expect(svg).toContain('Start here');
+    expect(JSON.parse((await run('inspect', replay, '--try-layouts', '--json')).out).fit.fits).toBe(
+      true,
+    );
+  });
   it('reports the exported type at the display width even without a body block', async () => {
     const deck = write(
       'amount.draft',
