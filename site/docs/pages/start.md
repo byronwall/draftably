@@ -11,6 +11,7 @@ Draftably turns short text into laid-out diagrams: write the boxes and lines, an
   finished diagrams with their source.
 - **Pick a diagram kind.** [Swim lanes](#swim-lanes), [sequence diagrams](#sequence-diagrams) and
   [cells](#cells) for grids and bit layouts.
+- **See what changed.** Compare drawings in the [Changelog](#changelog).
 
 ## Work with files
 
