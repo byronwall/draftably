@@ -1067,9 +1067,9 @@ export function createActions(
     // must not remove the previous selection.
     if (s.fileCompiling()) s.clearSelection();
     s.whenDrawn(() => {
+      const blocked = s.fileMode() && s.fileBlocked();
+      if (blocked) return toast(blocked);
       if (part.timelineRow && s.fileMode()) {
-        const blocked = s.fileBlocked();
-        if (blocked) return toast(blocked);
         try {
           const { id, source } = pasteTimelineRow(s.editSource(), part.timelineRow);
           const message = label === 'Duplicate selection' ? 'Duplicated selection' : 'Pasted row';
@@ -1079,7 +1079,13 @@ export function createActions(
         }
         return;
       }
-      const result = edits.pasteFragment(s.doc, part);
+      let result;
+      try {
+        result = edits.pasteFragment(s.doc, part);
+      } catch (error) {
+        toast(error instanceof Error ? error.message : String(error));
+        return;
+      }
       if (!s.transact(label, d => Object.assign(d, result.doc))) return;
       s.setSelection(result.selected);
       // A file announces the action when the save succeeds, or explains why it was refused.

@@ -68,7 +68,14 @@ export function projectScene(scene: Scene, view: ViewState = {}): Diagram {
       ...(o.icon ? { icon: o.icon } : {}),
       ...(o.iconPos ? { iconPos: o.iconPos } : {}),
       ...(o.chart
-        ? { chart: clone(o.chart), ...(o.beforeChart ? { beforeChart: clone(o.beforeChart) } : {}) }
+        ? {
+            units: clone(o.units!),
+            on: o.on,
+            overflowOf: o.overflowOf,
+            freeOf: o.freeOf,
+            chart: clone(o.chart),
+            ...(o.beforeChart ? { beforeChart: clone(o.beforeChart) } : {}),
+          }
         : {}),
       ...(o.qr ? { qr: structuredClone(o.qr) } : {}),
       ...(o.count !== undefined ? { count: o.count } : {}),

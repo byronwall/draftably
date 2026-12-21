@@ -1,4 +1,5 @@
 import { createEffect, createSignal, For, Match, on, Show, Switch, type JSX } from 'solid-js';
+import { toast } from '../state/toast';
 import * as edits from '../model/edits';
 import {
   ancestors,
@@ -662,6 +663,222 @@ const STATUS_OPTIONS = [
 ] as const;
 
 /** The stack badge: a number from 2 up, or a short word such as `N`; empty is none. */
+function UnitFields(props: { id: string }) {
+  const s = useDiagramSession();
+  const n = () => findNode(s.doc, props.id)!;
+  const u = () => n().units;
+  const [open, setOpen] = createSignal(false);
+  type Style = import('../dsl/units').UnitStyle;
+  const patch = (values: Parameters<typeof edits.setObjectField>[2]) =>
+    s.transact('Edit units', d => edits.setObjectField(d, props.id, values));
+  const update = (values: Partial<Style>) => {
+    const id = props.id,
+      base = { ...u() },
+      keys = Object.keys(values) as (keyof Style)[];
+    s.whenDrawn(() => {
+      const now = findNode(s.doc, id)?.units;
+      if (!now || keys.some(k => now[k] !== base[k]))
+        return toast('These units changed. Check the current values and try again.');
+      s.transact('Edit units', d => edits.setObjectField(d, id, { units: { ...now, ...values } }));
+    });
+  };
+  const derived = () => n().overflowOf || n().freeOf;
+  const role = () =>
+    !u()
+      ? 'badge'
+      : n().on
+        ? 'on:' + n().on
+        : n().freeOf
+          ? 'free:' + n().freeOf
+          : n().overflowOf
+            ? 'overflow:' + n().overflowOf
+            : 'grid';
+  const choices = () => {
+    const opts: [string, string][] = [
+      ['badge', 'Count badge'],
+      ['grid', 'Unit grid'],
+    ];
+    const nodes = s.doc.graph.nodes;
+    if (n().chart?.resource) return opts.slice(1);
+    if (typeof n().count === 'string') return opts.slice(0, 1);
+    const queued = (id: string) => nodes.some(x => x.id !== props.id && x.overflowOf === id);
+    if (
+      n().on &&
+      !nodes.some(x => x.id !== props.id && x.on === n().on) &&
+      nodes.some(x => x.overflowOf === n().on || x.freeOf === n().on)
+    )
+      return [[role(), 'On ' + findNode(s.doc, n().on!)?.title] as [string, string]];
+
+    const keepOccupant = queued(props.id);
+    if (keepOccupant) opts.length = 0;
+    for (const other of s.doc.graph.nodes) {
+      if (
+        other.id === props.id ||
+        other.overflowOf ||
+        other.freeOf ||
+        other.qr ||
+        other.icon ||
+        styleOf(s.doc, other.id).shape !== 'box'
+      )
+        continue;
+      if (
+        !other.on &&
+        other.parentId === n().parentId &&
+        !other.units?.icon &&
+        (!keepOccupant || !queued(other.id))
+      )
+        opts.push(['on:' + other.id, 'On ' + other.title]);
+      if (keepOccupant || n().wasCount !== undefined) continue;
+      const conflict = other.on
+        ? queued(other.on)
+        : nodes.some(x => x.on === other.id && queued(x.id));
+      if ((other.chart?.resource || other.on) && !queued(other.id) && !conflict)
+        opts.push(['overflow:' + other.id, 'Overflow of ' + other.title]);
+      if (other.chart?.resource) opts.push(['free:' + other.id, 'Free on ' + other.title]);
+    }
+    return opts;
+  };
+  const choose = (value: string) => {
+    const target = props.id,
+      previous = role();
+    s.whenDrawn(() => {
+      if (
+        findNode(s.doc, target) !== n() ||
+        !findNode(s.doc, target) ||
+        role() !== previous ||
+        !choices().some(([v]) => v === value)
+      )
+        return toast('The unit source changed. Select it again.');
+      applyRole(value);
+    });
+  };
+  const applyRole = (value: string) => {
+    const [kind, id] = value.split(':');
+    const { shape, icon, color, shade, size } = u() ?? {};
+    const units =
+      kind === 'badge'
+        ? undefined
+        : kind === 'on'
+          ? { line: 0, shape, icon, color, shade, size }
+          : kind === 'overflow' && findNode(s.doc, id)?.chart?.resource
+            ? {
+                line: 0,
+                columns: u()?.columns,
+                extent: u()?.extent,
+                gap: u()?.gap,
+                size,
+                caption: u()?.caption,
+              }
+            : (u() ?? { line: 0 });
+    patch({
+      units,
+      on: kind === 'on' ? id : undefined,
+      freeOf: kind === 'free' ? id : undefined,
+      overflowOf: kind === 'overflow' ? id : undefined,
+      ...(kind === 'free' || kind === 'overflow' || (kind === 'badge' && Number(n().count) < 2)
+        ? { count: undefined }
+        : {}),
+    });
+  };
+  const look = () => resolveAppearance(s.doc.appearance);
+  const combined = () => n().overflowOf && findNode(s.doc, n().overflowOf!)?.chart?.resource;
+  return (
+    <Disclosure
+      title="Units"
+      open={open()}
+      onToggle={setOpen}
+      summary={choices().find(([k]) => k === role())?.[1]}
+    >
+      <SelectField label="Display" value={role()} options={choices()} onChange={choose} />
+      <Show when={u()}>
+        <Show when={n().chart?.resource}>
+          <p>Each outline holds one item. Extra items wait.</p>
+        </Show>
+        <Show when={!derived()} fallback={<p>Calculated count · {n().chart?.count}</p>}>
+          <CountField id={props.id} />
+        </Show>
+        <Show when={!combined()}>
+          <SelectField
+            label="Mark"
+            value={u()?.shape ?? ''}
+            options={[
+              ['', 'Default'],
+              ['circle', 'Circle'],
+              ['box', 'Box'],
+              ['diamond', 'Diamond'],
+            ]}
+            onChange={v => update({ shape: (v || undefined) as Style['shape'], icon: undefined })}
+          />
+          <Show when={!n().chart?.resource}>
+            <TextField
+              label="Mark icon"
+              value={u()?.icon ?? ''}
+              onCommit={v => update({ icon: v.trim() || undefined, shape: undefined })}
+            />
+          </Show>
+          <SelectField
+            label="Mark color"
+            value={u()?.color ?? ''}
+            options={[['', 'Default'], ...Array.from(look().families.keys(), k => [k, k] as const)]}
+            onChange={v => update({ color: v || undefined, shade: undefined })}
+          />
+          <Show when={u()?.color}>
+            {family => (
+              <SelectField
+                label="Shade"
+                value={String(u()?.shade ?? '')}
+                options={[
+                  ['', 'Default'],
+                  ...shadesOf(look(), family()).map(v => [String(v), String(v)] as const),
+                ]}
+                onChange={v => update({ shade: v ? (Number(v) as Shade) : undefined })}
+              />
+            )}
+          </Show>
+        </Show>
+        <div class="fields-2">
+          <For
+            each={(['size', 'gap', 'columns', 'extent'] as const).filter(
+              k => !n().on || k === 'size',
+            )}
+          >
+            {key => (
+              <Field label={key[0].toUpperCase() + key.slice(1)}>
+                <input
+                  inputmode="numeric"
+                  value={u()?.[key] ?? ''}
+                  onKeyDown={fieldKeys(() => u()?.[key])}
+                  onChange={e => {
+                    const v = e.currentTarget.value.trim();
+                    if (v && !/^\d+$/.test(v)) {
+                      e.currentTarget.value = String(u()?.[key] ?? '');
+                      return;
+                    }
+                    update({
+                      [key]: v ? Number(v) : undefined,
+                      ...(key === 'extent' && !v ? { caption: undefined } : {}),
+                    });
+                  }}
+                />
+              </Field>
+            )}
+          </For>
+        </div>
+        <Show when={u()?.extent !== undefined}>
+          <SelectField
+            label="Caption"
+            value={u()?.caption ?? 'count'}
+            options={[
+              ['count', 'Count'],
+              ['ratio', 'Count of total'],
+            ]}
+            onChange={v => update({ caption: v })}
+          />
+        </Show>
+      </Show>
+    </Disclosure>
+  );
+}
 function CountField(props: { id: string }) {
   const s = useDiagramSession();
   const value = () => findNode(s.doc, props.id)?.count;
@@ -673,7 +890,12 @@ function CountField(props: { id: string }) {
         onChange={e => {
           const raw = e.currentTarget.value.trim(),
             count = /^\d+$/.test(raw) ? Number(raw) : raw;
-          if (raw && !(typeof count === 'number' ? count >= 2 : /^[A-Za-z]{1,8}$/.test(count))) {
+          if (
+            raw &&
+            !(typeof count === 'number'
+              ? count >= (findNode(s.doc, props.id)?.units ? 0 : 2)
+              : !findNode(s.doc, props.id)?.units && /^[A-Za-z]{1,8}$/.test(count))
+          ) {
             e.currentTarget.value = String(value() ?? '');
             return;
           }
@@ -829,7 +1051,18 @@ function ObjectInspector(props: { id: string }) {
           </Disclosure>
         </Show>
         <Show when={s.fileMode() && !container() && ['box', 'text'].includes(style().shape)}>
-          <QrField id={props.id} />
+          <Show when={!findNode(s.doc, props.id)?.units}>
+            <QrField id={props.id} />
+          </Show>
+          <Show
+            when={
+              style().shape === 'box' &&
+              !findNode(s.doc, props.id)?.qr &&
+              !findNode(s.doc, props.id)?.icon
+            }
+          >
+            <UnitFields id={props.id} />
+          </Show>
         </Show>
         {/* Rare fields stay folded until used; the summary says what is set. */}
         <Show when={s.fileMode()}>
@@ -863,7 +1096,7 @@ function ObjectInspector(props: { id: string }) {
                 Open
               </button>
             </div>
-            <Show when={!container()}>
+            <Show when={!container() && !findNode(s.doc, props.id)?.units}>
               <CountField id={props.id} />
             </Show>
             <ChangeFields id={props.id} />

@@ -445,8 +445,10 @@ function fitVariants(root: ModelLayout) {
  * Check source synchronously: every error `compile` can report, without running layout engines
  * (they never add errors). Engine-governed scopes keep their built-in recipe in the result.
  */
-export function checkSource(source: string, files?: CodeFiles): Scene {
-  const m = withOrgcharts(withMindmaps(parseModel(source, files)));
+export function checkSource(source: string | Model, files?: CodeFiles): Scene {
+  const m = withOrgcharts(
+    withMindmaps(typeof source === 'string' ? parseModel(source, files) : source),
+  );
   const flat = dissolved(m);
   const room = widestLabels(flat);
   return withMeasuredRoom(room, needs =>
