@@ -422,6 +422,11 @@ export function viewOf(
         if (whole) out.push(s);
         break;
       case 'legend': {
+        // A standalone symbol is independent of the view's family and line filters.
+        if (s.args.length === 3 && ['icon', 'image'].includes(s.args[0].value)) {
+          out.push(s);
+          break;
+        }
         // A color's entry stays when a drawn object wears the color. Otherwise only a line can
         // wear it: it waits until every line is placed (below), and the slide decides by paint.
         const family =

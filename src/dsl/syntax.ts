@@ -13,6 +13,8 @@ import {
   HEX_COLOR,
   isBuiltInFamily,
   LEGEND_LINES,
+  isLegendImage,
+  ICON_KEY_SHADE,
   OVERRIDE_LIMITS,
   SHADES,
   THEME_IDS,
@@ -1510,6 +1512,27 @@ export function parseModel(
         break;
       }
       case 'legend': {
+        const kind = args[0]?.value;
+        if (args.length === 3 && !args[0].quoted && (kind === 'icon' || kind === 'image')) {
+          allow(kind === 'icon' ? ['color', 'shade'] : []);
+          const value = args[1].value;
+          const label = text(args[2]);
+          assert(args[2].quoted && label.trim(), 'A legend entry needs its meaning in quotes.');
+          if (kind === 'icon')
+            assert(ICON_NAME.test(value), 'Expected legend icon database "Data store".');
+          else
+            assert(
+              args[1].quoted && isLegendImage(value),
+              'Use a quoted PNG or JPEG data URL. The editor can convert GIF and WebP.',
+            );
+          const paint = lineColor();
+          once(['legend', kind, value, paint.color, paint.shade].join(':'));
+          (m.appearance.legend ??= []).push(
+            kind === 'icon' ? { icon: value, label, ...paint } : { image: value, label },
+          );
+          m.legendLines.push(line);
+          break;
+        }
         if (args[0]?.value === 'line' && !args[0].quoted) {
           // `legend line dashed "meaning"`: a short connection in that style, then its meaning.
           count(3);
@@ -2135,7 +2158,12 @@ function validateReferences(m: Model) {
     );
   };
   (m.appearance.legend ?? []).forEach((e, i) =>
-    known(e.family ?? e.color, e.shade, NODE_SHADE, m.legendLines[i]),
+    known(
+      e.family ?? e.color,
+      e.shade,
+      e.icon && !e.family ? ICON_KEY_SHADE : NODE_SHADE,
+      m.legendLines[i],
+    ),
   );
   for (const e of m.edges) known(e.color, e.shade, NODE_SHADE, e.line);
   for (const o of m.objects) {

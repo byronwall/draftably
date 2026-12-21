@@ -396,10 +396,15 @@ export function translateEdit(input: EditInput): EditResult {
     e => {
       const st = e.line
         ? statement('legend', [bare('line'), bare(e.line), quoted(e.label)])
-        : statement('legend', [bare(e.family!), quoted(e.label)]);
+        : e.image
+          ? statement('legend', [bare('image'), quoted(e.image), quoted(e.label)])
+          : e.icon && !e.family
+            ? statement('legend', [bare('icon'), bare(e.icon), quoted(e.label)])
+            : statement('legend', [bare(e.family!), quoted(e.label)]);
+      if (e.family && e.icon) setAttr(st, 'icon', bare(e.icon));
       if (e.line && e.head) setAttr(st, 'head', bare(e.head));
       if (e.line && e.tail) setAttr(st, 'tail', bare(e.tail));
-      if (e.line && e.color) setAttr(st, 'color', bare(e.color));
+      if (e.color) setAttr(st, 'color', bare(e.color));
       if (e.shade !== undefined && (!e.line || e.color)) setAttr(st, 'shade', bare(e.shade));
       addRow(st);
     },
