@@ -928,6 +928,7 @@ export type Placed =
   PlacedText | PlacedDiagram | PlacedStat | PlacedQuote | PlacedTable | PlacedImage;
 
 export interface SlideLayout {
+  overflow?: Candidate['over'];
   id: string;
   page: Pick<Page, 'w' | 'h' | 'kind'>;
   look: ResolvedAppearance;
@@ -1597,7 +1598,7 @@ interface Candidate {
   arrangement: Arrangement;
   blocks: Placed[];
   /** Blocks that do not fit: by how much, along which side. */
-  over: Array<{ id: string; px: number; side: 'tall' | 'wide' }>;
+  over: Array<{ id: string; px: number; available: number; side: 'tall' | 'wide' }>;
   /** Share of the content area no block covers. */
   white: number;
   /** A text column beside the diagram holds fewer than `MEASURE_CHARS` characters a line. */
@@ -1979,6 +1980,7 @@ export async function layoutSlide(
     ...(h.title ? { title: { layout: h.title, x: f.x, y: headY } } : {}),
     ...(h.sub ? { subtitle: { layout: h.sub, x: f.x, y: headY + h.titleH + h.subGap } } : {}),
     blocks: bleed ? [bleedImage(bleed, page, h.t), ...pick.c.blocks] : pick.c.blocks,
+    ...(pick.c.over.length ? { overflow: pick.c.over } : {}),
     arrangement: pick.c.arrangement,
     tight: pick.tight,
     work: { compiles: work.compiles, routed: work.routed },
@@ -2367,7 +2369,8 @@ async function arrange(
     /** The figure in a slot: the diagram as drawn, an image fitted to it, a table at its width. */
     const figureIn = (w: number, h: number) => {
       const f = figure!.kind === 'diagram' ? drawingOf() : measureOther(figure as OtherBlock, w, h);
-      if ('wide' in f && f.wide > 0) over.push({ id: f.id, px: f.wide, side: 'wide' });
+      if ('wide' in f && f.wide > 0)
+        over.push({ id: f.id, px: f.wide, available: w, side: 'wide' });
       return f;
     };
     const stackAt = (placed: Array<Omit<PlacedText, 'x' | 'y'>>, x: number, y: number) => {
@@ -2387,7 +2390,7 @@ async function arrange(
         stack = textStack(Math.max(tw, minText)),
         f = small ? figureIn(first.w, Math.min(region.h, stack.h)) : first,
         dw = f.w;
-      if (tw < minText) over.push({ id: f.id, px: minText - tw, side: 'wide' });
+      if (tw < minText) over.push({ id: f.id, px: minText - tw, available: tw, side: 'wide' });
       cramped = tw < t.body * EM_PER_CHAR * MEASURE_CHARS;
       const band = Math.max(stack.h, f.h),
         y0 = region.y + (small ? 0 : Math.max(0, (region.h - band) * lift)),
@@ -2397,8 +2400,10 @@ async function arrange(
       stackAt(stack.placed, tx, y0 + (small ? 0 : (band - stack.h) / 2));
       put(f, dx, y0 + (small ? 0 : (band - f.h) / 2));
       for (const p of stack.placed)
-        if (stack.h > region.h) over.push({ id: p.id, px: stack.h - region.h, side: 'tall' });
-      if (f.h > region.h) over.push({ id: f.id, px: f.h - region.h, side: 'tall' });
+        if (stack.h > region.h)
+          over.push({ id: p.id, px: stack.h - region.h, available: region.h, side: 'tall' });
+      if (f.h > region.h)
+        over.push({ id: f.id, px: f.h - region.h, available: region.h, side: 'tall' });
     } else if (mode === 'text-above') {
       const stack = textStack(measure),
         room = region.h - stack.h - sp.stack,
@@ -2412,8 +2417,9 @@ async function arrange(
         region.x + (f.kind === 'table' ? 0 : Math.max(0, (region.w - f.w) / 2)),
         y0 + stack.h + sp.stack,
       );
-      if (f.w > region.w) over.push({ id: f.id, px: f.w - region.w, side: 'wide' });
-      if (f.h > room) over.push({ id: f.id, px: f.h - room, side: 'tall' });
+      if (f.w > region.w)
+        over.push({ id: f.id, px: f.w - region.w, available: region.w, side: 'wide' });
+      if (f.h > room) over.push({ id: f.id, px: f.h - room, available: room, side: 'tall' });
     } else if (mode === 'row') {
       const n = slots.length,
         dw = d ? Math.min(d.w, region.w * 0.6) : 0,
@@ -2434,21 +2440,24 @@ async function arrange(
       for (const b of slots) {
         if (b.kind === 'diagram') {
           put(drawingOf(), x, y0 + (band - d!.h) / 2);
-          if (d!.w > dw) over.push({ id: b.id, px: d!.w - dw, side: 'wide' });
+          if (d!.w > dw) over.push({ id: b.id, px: d!.w - dw, available: dw, side: 'wide' });
           x += dw + sp.column;
         } else {
           const p = placed[i];
           // Cards in a row stand as tall as the tallest.
           put(p.kind === 'text' && rowCards ? { ...p, h: band } : p, x, y0);
-          if (p.h > region.h) over.push({ id: b.id, px: p.h - region.h, side: 'tall' });
-          if ('wide' in p && p.wide > 0) over.push({ id: b.id, px: p.wide, side: 'wide' });
+          if (p.h > region.h)
+            over.push({ id: b.id, px: p.h - region.h, available: region.h, side: 'tall' });
+          if ('wide' in p && p.wide > 0)
+            over.push({ id: b.id, px: p.wide, available: tw, side: 'wide' });
           i++;
           x += tw + sp.column;
         }
       }
       if (tw < minText && texts.length)
-        over.push({ id: texts[0].id, px: minText - tw, side: 'wide' });
-      if (d && d.h > region.h) over.push({ id: diagram!.id, px: d.h - region.h, side: 'tall' });
+        over.push({ id: texts[0].id, px: minText - tw, available: tw, side: 'wide' });
+      if (d && d.h > region.h)
+        over.push({ id: diagram!.id, px: d.h - region.h, available: region.h, side: 'tall' });
     } else {
       // A stack of bands, in block order: text at a readable measure, a row of stats across the
       // width, the diagram and pictures centred. Pictures share the height the rest leave.
@@ -2529,27 +2538,27 @@ async function arrange(
           put(p, x, y);
           h = Math.max(h, p.h);
           if (p.w > region.w && b.kind !== 'stat')
-            over.push({ id: b.id, px: p.w - region.w, side: 'wide' });
+            over.push({ id: b.id, px: p.w - region.w, available: region.w, side: 'wide' });
           const wide = (p as { wide?: number }).wide ?? 0;
-          if (wide > 0) over.push({ id: b.id, px: wide, side: 'wide' });
+          if (wide > 0) over.push({ id: b.id, px: wide, available: p.w - wide, side: 'wide' });
           // A picture squeezed under a readable size is overflow too.
           if (b.kind === 'image' && p.h < t.body * 3)
-            over.push({ id: b.id, px: t.body * 3 - p.h, side: 'tall' });
+            over.push({ id: b.id, px: t.body * 3 - p.h, available: p.h, side: 'tall' });
         });
         y +=
           h + sp.stack + (row[0].kind === 'stat' || row[0].kind === 'quote' ? sp.stack * 0.6 : 0);
       }
       if (total > region.h) {
         const last = slots.at(-1)!;
-        over.push({ id: last.id, px: total - region.h, side: 'tall' });
+        over.push({ id: last.id, px: total - region.h, available: region.h, side: 'tall' });
       }
     }
     // A word, a marker or a stat's value wider than its column runs past it: that is overflow too.
     for (const b of blocks) {
       if (b.kind === 'text' && b.body.w + 2 * b.pad > b.w + 0.5)
-        over.push({ id: b.id, px: b.body.w + 2 * b.pad - b.w, side: 'wide' });
+        over.push({ id: b.id, px: b.body.w + 2 * b.pad - b.w, available: b.w, side: 'wide' });
       if (b.kind === 'stat' && statInk(b) > b.w + 0.5)
-        over.push({ id: b.id, px: statInk(b) - b.w, side: 'wide' });
+        over.push({ id: b.id, px: statInk(b) - b.w, available: b.w, side: 'wide' });
     }
     const covered = blocks.map(inked).reduce((sum, b) => sum + b.w * b.h, 0),
       // A panel is as tall as its blocks: the best is the shortest.

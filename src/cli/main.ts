@@ -2,6 +2,7 @@
  * draftably command line: check, format and inspect `.draft` files, or edit them in the viewer.
  * Built with `vite build --ssr` so it shares the editor's model code; run it with `pnpm draftably`.
  */
+import { tryLayouts } from './fit';
 import { readability } from './readability';
 import { pageReport } from './page-report';
 import { directionNotes } from './direction-note';
@@ -82,6 +83,8 @@ Commands:
                             --dpi (150 by default, at most 60 million pixels).
   inspect <deck.draft#slide> --at-width <px> [--min-text <px>] [--json]
                             Measure the smallest exported text by block and role.
+  inspect <single-slide.draft> --try-layouts [--at-width <px> --min-text <px>] [--json]
+                            Try automatic, row and column arrangements without editing the file.
   inspect <document.draft> --max-pages <n> [--json]
                             Show all PDF page locations and the first block past page n.
   inspect <deck.draft> --sheet <out.png>
@@ -798,9 +801,15 @@ export async function main(argv: string[]): Promise<number> {
         };
         const width = pixels('--at-width'),
           minText = pixels('--min-text');
-        if (width !== undefined)
-          rejectUnknown(rest, ['--json', '--at-width', '--min-text'], ['--at-width', '--min-text']);
-        else if (minText !== undefined) throw new UsageError('--min-text requires --at-width.');
+        const trying = flag('--try-layouts');
+        if (width !== undefined || trying)
+          rejectUnknown(
+            rest,
+            ['--json', '--at-width', '--min-text', '--try-layouts'],
+            ['--at-width', '--min-text'],
+          );
+        if (minText !== undefined && width === undefined)
+          throw new UsageError('--min-text requires --at-width.');
         if (limit !== undefined) {
           rejectUnknown(rest, ['--json', '--max-pages'], ['--max-pages']);
           if (
@@ -816,8 +825,18 @@ export async function main(argv: string[]): Promise<number> {
             path = target.path!;
           if (!hasSlides(readSource(source)))
             throw new UsageError(`${path} has no slides; inspect it without #${target.slide}.`);
-          const deck = parseDeck(source, codeFiles(path, source), imageFiles(path, source)),
+          const code = codeFiles(path, source),
+            images = imageFiles(path, source),
+            parse = (draft: string) => parseDeck(draft, code, images);
+          const deck = parse(source),
             laid = await layoutDeck(deck);
+          if (
+            trying &&
+            (deck.slides.length !== 1 ||
+              laid.slides[0].panels ||
+              (target.slide && target.slide !== deck.slides[0].id))
+          )
+            throw new UsageError('--try-layouts requires one complete slide.');
           if (limit !== undefined) {
             if (deck.page.kind !== 'document')
               throw new UsageError('--max-pages requires a document.');
@@ -860,10 +879,13 @@ export async function main(argv: string[]): Promise<number> {
             const geometry = slideGeometry(layout);
             if (width !== undefined)
               geometry.readability = await readability(layout, step, width, minText);
+            if (trying)
+              geometry.fit = await tryLayouts(source, laid, parse, width ?? layout.page.w, minText);
             console.log(JSON.stringify(geometry, null, flag('--json') ? 0 : 2));
           }
           return 0;
         }
+        if (trying) throw new UsageError('--try-layouts requires a slide.');
         if (width !== undefined) throw new UsageError('--at-width requires a slide or page.');
         if (limit !== undefined) throw new UsageError('--max-pages requires a document.');
         const source = await read(file),

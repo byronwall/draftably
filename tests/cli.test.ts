@@ -78,6 +78,33 @@ describe('cli', () => {
     );
     expect(step.text).toContainEqual(expect.objectContaining({ role: 'badge' }));
   });
+  it('tests alternative arrangements without changing source or treating exported overflow as a fit', async () => {
+    const source = [
+      'deck "Steps"',
+      'page 1200x1500',
+      'config fit=strict',
+      'slide walk "Steps"',
+      'layout walk row',
+      ...Array.from({ length: 8 }, (_, i) => 'stat s' + i + ' "42" "things"'),
+    ].join('\n');
+    const file = write('steps.draft', source);
+    const fit = JSON.parse((await run('inspect', file, '--try-layouts', '--json')).out).fit;
+    expect(fs.readFileSync(file, 'utf8')).toBe(source);
+    expect(fit.fits).toBe(false);
+    expect(fit.suggestion).toBeTruthy();
+    const changed =
+      source
+        .split('\n')
+        .filter((_, i) => !fit.suggestion.removeLines.includes(i + 1))
+        .join('\n') +
+      '\n' +
+      (fit.suggestion.append ?? '');
+    const replay = write('proposed.draft', changed);
+    expect((await run('check', replay)).code).toBe(0);
+    expect(JSON.parse((await run('inspect', replay, '--try-layouts', '--json')).out).fit.fits).toBe(
+      true,
+    );
+  });
   it('reports the exported type at the display width even without a body block', async () => {
     const deck = write(
       'amount.draft',
