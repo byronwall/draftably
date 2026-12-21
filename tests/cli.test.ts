@@ -37,6 +37,25 @@ const good = write(
   bad = write('set/bad.draft', 'diagram "Bad" version=1\nnode a "A"\nedge e a -> zz\n');
 
 describe('cli', () => {
+  it('reports the exported type at the display width even without a body block', async () => {
+    const deck = write(
+      'amount.draft',
+      'deck "Loan"\npage 1200x1500\nslide due "Price"\nstat fee "38" "tokens due"\n',
+    );
+    let svg = '';
+    vi.spyOn(process.stdout, 'write').mockImplementation(chunk => {
+      svg += String(chunk);
+      return true;
+    });
+    expect((await run('inspect', deck, '--svg', '--no-source')).code).toBe(0);
+    const sizes = Array.from(svg.matchAll(/<text [^>]*font-size="([0-9.]+)"/g), m => Number(m[1]));
+    expect(sizes.length).toBeGreaterThan(1);
+    const { out } = await run('inspect', deck, '--at-width', '360', '--min-text', '100', '--json');
+    const report = JSON.parse(out).readability;
+    expect(report.smallest).toBeCloseTo((Math.min(...sizes) * 360) / 1200);
+    expect(report.belowMinimum).toContainEqual(expect.objectContaining({ block: 'fee' }));
+    expect((await run('inspect', deck, '--at-width', '0')).code).toBe(1);
+  });
   it('refuses a deck in compare and vary, and copies a deck page with --clipboard', async () => {
     const deck = write(
       'deck/deck.draft',
