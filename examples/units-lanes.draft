@@ -1,0 +1,20 @@
+diagram "Support and engineering workload"
+# Follow support tickets across teams with counted icons and shapes.
+subtitle "Engineering fixed two of the three escalations."
+group support "Support"
+group eng "Engineering"
+node incoming "received" count=12 in=support
+units incoming columns=6 shape=box size=18 gap=8 color=blue
+node resolved "closed" count=9 in=support
+units resolved columns=5 size=18 icon=check color=teal
+node tickets "escalated" count=3 in=eng
+units tickets columns=3 shape=diamond size=18 gap=6 color=violet
+node merged "fixed" count=2 in=eng
+units merged columns=2 icon=check size=18 color=teal
+node one "investigating" count=1 in=eng
+units one columns=1 icon=search size=18 color=orange
+edge receive incoming -> resolved
+edge escalation incoming -> tickets
+edge patch tickets -> merged
+edge pending tickets -> one
+layout root lanes direction=right
