@@ -637,6 +637,8 @@ show platform data like=plat focus=api,orders,db
 
 ## Unit charts
 
+Try the interactive [capacity and priority examples](https://draftably.dev/docs/unit-charts).
+
 Use `legend icon user "Ticket holder" color=blue shade=700` to explain an icon without a swatch.
 Use `legend image "data:…" "meaning"` for an embedded base64 PNG or JPEG.
 

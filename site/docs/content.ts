@@ -62,7 +62,7 @@ const GROUPS: [string, string[]][] = [
       'emphasis-states',
     ],
   ],
-  ['Diagram kinds', ['swim-lanes', 'sequence-diagrams', 'timelines', 'cells']],
+  ['Diagram kinds', ['swim-lanes', 'sequence-diagrams', 'timelines', 'cells', 'unit-charts']],
   ['Layout', ['layout-engines', 'routing', 'layout-tools']],
   [
     'Embed in an app',
