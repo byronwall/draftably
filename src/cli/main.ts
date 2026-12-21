@@ -2,6 +2,7 @@
  * draftably command line: check, format and inspect `.draft` files, or edit them in the viewer.
  * Built with `vite build --ssr` so it shares the editor's model code; run it with `pnpm draftably`.
  */
+import { pageReport } from './page-report';
 import { directionNotes } from './direction-note';
 import { penaltyNotes } from './penalty-note';
 import fs from 'node:fs';
@@ -78,6 +79,8 @@ Commands:
                             the first slide; --json prints its geometry. A poster or document
                             draws a page (#p2, or #<panel> for the page that holds it) at
                             --dpi (150 by default, at most 60 million pixels).
+  inspect <document.draft> --max-pages <n> [--json]
+                            Show all PDF page locations and the first block past page n.
   inspect <deck.draft> --sheet <out.png>
                             Draw every slide of a deck on one contact sheet.
   outline <deck.draft>      Print each slide's title, subtitle and say lines, and its steps;
@@ -781,6 +784,17 @@ export async function main(argv: string[]): Promise<number> {
       }
       case 'inspect': {
         const target = slideTarget(file);
+        const limit = option(rest, '--max-pages');
+        if (limit !== undefined) {
+          rejectUnknown(rest, ['--json', '--max-pages'], ['--max-pages']);
+          if (
+            target.slide ||
+            !/^\d+$/.test(limit) ||
+            !Number.isSafeInteger(Number(limit)) ||
+            Number(limit) < 1
+          )
+            throw new UsageError('--max-pages requires a whole document and a positive integer.');
+        }
         if (target.slide || (file && hasSlides(readSource(await read(file))))) {
           const source = await read(target.path),
             path = target.path!;
@@ -788,6 +802,14 @@ export async function main(argv: string[]): Promise<number> {
             throw new UsageError(`${path} has no slides; inspect it without #${target.slide}.`);
           const deck = parseDeck(source, codeFiles(path, source), imageFiles(path, source)),
             laid = await layoutDeck(deck);
+          if (limit !== undefined) {
+            if (deck.page.kind !== 'document')
+              throw new UsageError('--max-pages requires a document.');
+            console.log(
+              JSON.stringify(pageReport(laid, Number(limit)), null, flag('--json') ? 0 : 2),
+            );
+            return 0;
+          }
           const sheet = option(rest, '--sheet');
           if (sheet) {
             if (target.slide) throw new UsageError('--sheet draws every slide; leave out #slide.');
@@ -821,6 +843,7 @@ export async function main(argv: string[]): Promise<number> {
           else console.log(JSON.stringify(slideGeometry(layout), null, flag('--json') ? 0 : 2));
           return 0;
         }
+        if (limit !== undefined) throw new UsageError('--max-pages requires a document.');
         const source = await read(file),
           scene = await compile(source, codeFiles(file!, source)),
           doc = drawnState(projectScene(scene), option(rest, '--state')),

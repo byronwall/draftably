@@ -584,6 +584,10 @@ edge e1 orders -> db "write first"
   11 pt, a heading stays with its first block, and a diagram, image, stat row, quote or table row
   never splits. `config fit=strict` keeps it to one page.
 - Up to three `subtitle` lines above the first panel draw under the deck title, in the title band.
+- Run `draftably inspect file.draft --max-pages 3 --json` for a document. Compare `pageCount` with
+  `maxPages`. Use `firstBeyond` to locate the first excess block. Inspect all pages, including
+  continuations. Positions use page pixels from the top left. Table rows stay whole and diagram
+  legends travel inside the diagram. Check `issues` and `diagnostics` even when the page count fits.
 - `outline` lists each page's panels; `inspect file.draft --png out.png` draws a page at 150 dpi
   (`--dpi` up to the 60-million-pixel limit); `#panel` draws the page that holds it; the PDF page
   has the true paper size. `image-dpi` warns under 150 dpi at the printed size.
