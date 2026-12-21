@@ -72,6 +72,10 @@ describe('cli', () => {
     for (const n of [1, 2]) expect((await read('deck.draft#refunds@' + n)).step).toBe(n);
     const step = await read('why.draft#why@1');
     expect(step.step).toBe(1);
+    // The nested diagram has a 1:1 viewport and 32 px nodes on a 1920 px slide.
+    expect(step.text).toContainEqual(
+      expect.objectContaining({ role: 'node', px: (32 * 360) / 1920 }),
+    );
     expect(step.text).toContainEqual(expect.objectContaining({ role: 'badge' }));
   });
   it('reports the exported type at the display width even without a body block', async () => {
