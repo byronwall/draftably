@@ -12,6 +12,7 @@ import type { Spot, Status } from './status';
 import type { PlacedTimeline } from './timeline';
 import type { IconData } from './iconify';
 import type { TableRow } from './table';
+import type { UnitChart } from '../dsl/units';
 import type { QrSpec } from './qr';
 
 export type ShapeKind =
@@ -47,6 +48,8 @@ export interface DiagramNode {
   iconPos?: 'left' | 'top';
   /** A QR code of this text, from `qr=`, drawn as a square over the title. */
   qr?: QrSpec;
+  chart?: UnitChart;
+  beforeChart?: UnitChart;
   /** How many things this box stands for, or a symbol such as `N`; drawn as a stack with a badge. */
   count?: number | string;
   /** A cell's columns (or units), or `var` for a field of variable length. */
@@ -122,6 +125,7 @@ export interface DiagramEdge {
   toRange?: string;
   /** Drawn from a table row's `-> table.column`; the source has no `edge` line for it. */
   inferred?: true;
+  unitTie?: true;
   /** `color=`: the family its line, ends and label draw in; the theme's line color when unset. */
   color?: ColorKey;
   /** `shade=` with `color=`: the shade of that family; 500 when unset. */

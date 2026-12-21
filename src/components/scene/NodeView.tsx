@@ -11,6 +11,7 @@ import { measureText } from '../../model/fonts';
 import { linkMark } from '../../model/link';
 import type { Diagram, NodeLayout, Side } from '../../model/types';
 import { codeLayout } from '../../model/code';
+import { unitMarkup } from '../../model/unit-chart';
 import { qrAccent, qrInks, qrMarkup } from '../../model/qr';
 import { DiagramIcon, SceneGlyph } from '../Icon';
 import { LinkMarkView } from './LinkMark';
@@ -110,7 +111,9 @@ export function NodeView(props: NodeViewProps) {
   };
   /** Width of the `count` badge on the top-right corner, which the link mark steps left of. */
   const badgeWidth = () =>
-    node().count ? measureText(countText(node().count!), look().annotation) + 12 : 0;
+    !node().chart && node().count
+      ? measureText(countText(node().count!), look().annotation) + 12
+      : 0;
   /** Cells share their borders, so their corners are square and they cast no shadow. */
   const cell = () => isCell(props.doc, props.id);
   const radius = () => (cell() ? 0 : look().radius);
@@ -182,7 +185,7 @@ export function NodeView(props: NodeViewProps) {
           rx={ringRadius()}
         />
       </Show>
-      <Show when={node().count && style().shape !== 'text'}>
+      <Show when={!node().chart && node().count && style().shape !== 'text'}>
         <For each={STACK_OFFSETS}>
           {d => (
             <g transform={`translate(${d},${d})`}>
@@ -313,14 +316,36 @@ export function NodeView(props: NodeViewProps) {
       <Show
         when={isTableRow(props.doc, props.id) && node().row}
         fallback={
-          <NodeTitle
-            label={label()}
-            look={look()}
-            fill={inside() ? color().ink : look().text}
-            detailFill={inside() ? detailInk(look(), color()) : look().muted}
-            strike={paint().strike}
-            fade={paint().inkFade}
-          />
+          <Show
+            when={node().chart}
+            fallback={
+              <NodeTitle
+                label={label()}
+                look={look()}
+                fill={inside() ? color().ink : look().text}
+                detailFill={inside() ? detailInk(look(), color()) : look().muted}
+                strike={paint().strike}
+                fade={paint().inkFade}
+              />
+            }
+          >
+            {chart => (
+              <g
+                pointer-events="none"
+                // The shared SVG writer escapes labels and uses compiler-owned marks.
+                // eslint-disable-next-line solid/no-innerhtml
+                innerHTML={unitMarkup(
+                  chart(),
+                  node().title,
+                  { ...box(), x: 0, y: 0 },
+                  look(),
+                  color().ink,
+                  props.doc.icons,
+                  (props.idPrefix ?? '') + props.id,
+                )}
+              />
+            )}
+          </Show>
         }
       >
         {row => (
@@ -345,7 +370,7 @@ export function NodeView(props: NodeViewProps) {
           canvas={look().canvas}
         />
       </Show>
-      <Show when={node().count}>
+      <Show when={!node().chart && node().count}>
         {count => {
           const text = () => countText(count()),
             w = () => measureText(text(), look().annotation) + 12,
