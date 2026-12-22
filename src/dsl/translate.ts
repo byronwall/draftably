@@ -1121,7 +1121,11 @@ export function planLineDrop(
 ) {
   const siblings = scene.objects.filter(o => o.parent === scope),
     kids = siblings.filter(o => !moved.has(o.id)),
-    pins = new Map(scene.model.hints.flatMap(h => (h.type === 'pin' ? [[h.id, h] as const] : [])));
+    // Swim lanes are placed by their order alone: a pin on one has no effect.
+    lanes = scope === 'root' && recipeOf(source, scope) === 'lanes',
+    pins = new Map(
+      scene.model.hints.flatMap(h => (h.type === 'pin' && !lanes ? [[h.id, h] as const] : [])),
+    );
   if (!kids.length) return false;
   if ([...moved.keys()].some(id => pins.has(id))) return null;
   const block = rectUnion([...moved.values()]),
@@ -1203,10 +1207,10 @@ export function planLineDrop(
             .map(s => s.args[0].value);
   return {
     ...{ line, index, slot, starts, block, pins, origin, refused, order },
-    /** Whether the drop changes the line's order. If not, it saves a position: there is no slot. */
+    /** Whether the drop changes the line's order. */
     changed: !same(current, order),
-    /** Whether every dropped box was in this line before the drag. */
-    own: dropped.every(id => siblings.some(o => o.id === id)),
+    /** Whether the boxes land where they are dropped: same line, same order. Lanes snap back. */
+    free: !lanes && same(current, order) && dropped.every(id => siblings.some(o => o.id === id)),
   };
 }
 

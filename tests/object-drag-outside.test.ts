@@ -200,3 +200,49 @@ it('a drag that keeps the order shows no slot, because it saves where it lands',
   expect(s.drag()!.slot).toBeUndefined();
   expect(s.drag()!.insertion).toBeUndefined();
 });
+
+it('a soft group shows no slot or refusal, because its boxes save where they land', async () => {
+  const { s, center, grab, puts } = await open(`diagram "Probe" version=1
+node a "A"
+group g "G" frame=soft
+node g1 "G1" in=g
+node g2 "G2" in=g
+node b "B"
+node c "C"
+layout root column gap=20
+pin b x=0 y=400
+pin c x=0 y=560
+`);
+  s.toggleCollapse('g');
+  const release = grab('g', { x: center('g').x, y: 490 }, true),
+    { slot, refused } = s.drag()!;
+  await release();
+  expect({ slot, refused }).toEqual({ slot: undefined, refused: undefined });
+  expect(puts.at(-1)).toContain('stay g1');
+});
+
+it('swim lanes drop by order alone, even when one holds a pin', async () => {
+  const lanes = `diagram "Probe" version=1
+group a "A"
+node a1 "A1" in=a
+group b "B"
+node b1 "B1" in=b
+group c "C"
+node c1 "C1" in=c
+group d "D"
+node d1 "D1" in=d
+layout root lanes
+`;
+  const pair = await open(`${lanes}pin a x=0 y=0\n`);
+  pair.s.selectItems(['a', 'b']);
+  await pair.grab('a', { x: pair.center('a').x, y: pair.center('d').y + 200 }, true)();
+  expect(pair.puts.at(-1)).toContain('order root c d a b');
+
+  // A small move keeps the order, so the preview shows the lane going back to its place.
+  const one = await open(lanes),
+    { x, y } = one.center('a'),
+    release = one.grab('a', { x: x + 20, y }, true),
+    slot = { ...one.s.drag()!.slot! };
+  await release();
+  expect(slot.x).toBe(drawn(one.s, 'a').x);
+});

@@ -709,6 +709,8 @@ export function createPointer(
     if (!s.editsGoToFile() || s.doc.layout.sequence) return undefined;
     const roots = g.roots!;
     if (roots.some(r => isCell(s.doc, r))) return undefined;
+    // A soft group is not a box in the line: the release places its members where they are dropped.
+    if (s.doc.graph.groups.some(x => x.frame && roots.includes(x.id))) return undefined;
     // The size the release saves: a file lays out a collapsed group in full (#1182).
     const rect = (o: string): Rect => s.doc.layout.nodes[o],
       scopes = new Set(
@@ -750,7 +752,7 @@ export function createPointer(
     if (!place) return undefined;
     const { line, index, slot, starts, refused } = place;
     // A drop that keeps the order is saved where it lands, so it has no slot to show.
-    if (!refused && !place.changed && place.own) return undefined;
+    if (!refused && place.free) return undefined;
     const shift: Record<string, { dx: number; dy: number }> = {};
     if (!refused)
       line.forEach((k, i) => {
