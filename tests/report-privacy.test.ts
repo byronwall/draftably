@@ -248,7 +248,8 @@ describe('a report from a browser', () => {
     editor.step = 0;
     expect((await handoff('main')).slide).toBe(slideIn('why', garbled));
     expect((await handoff('other')).slide).toBe('why');
-  });
+    // Four handoffs of a whole deck take about 5 s on a CI runner.
+  }, 20_000);
 
   it('prepares the Playground handoff with hidden IDs, geometry, and site attribution', async () => {
     const before = SOURCE + 'size ledger width=203 height=91\n';

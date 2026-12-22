@@ -520,6 +520,16 @@
   transform: translate(-50%, -50%);
 }
 
+/* The first box goes where the pointer is, so the hint's words must not catch the click. An error
+   keeps its text selectable. */
+.empty-canvas:not([role='alert']) {
+  pointer-events: none;
+}
+
+.empty-canvas :is(button, a) {
+  pointer-events: auto;
+}
+
 .empty-canvas h2 {
   color: var(--text);
   font-size: 20px;

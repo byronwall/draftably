@@ -125,6 +125,10 @@ interface SourceStep {
 }
 /** The id of the blank draft that New opens: a scratch copy with no example behind it. */
 export const DRAFT_ID = 'untitled';
+/** The scratch copy of a diagram from a link or the Playground. */
+export const SHARED_ID = 'shared';
+/** A bundled example, not a diagram someone wrote. */
+const isExample = (id?: string) => id !== DRAFT_ID && id !== SHARED_ID;
 
 type Routes = { fingerprint: string; result: RoutingResult };
 interface Compiled {
@@ -322,7 +326,7 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
   /** True while an example is open: edits are kept in this browser only. */
   const exampleMode = () => !!state.info()?.example;
   /** What a scratch copy is called on screen. */
-  const scratchName = () => (state.info()?.example === DRAFT_ID ? 'Draft' : 'Example');
+  const scratchName = () => (isExample(state.info()?.example) ? 'Example' : 'Draft');
   /** The example has edits that are not in any file. */
   const exampleEdited = () => exampleMode() && state.undoStack().length > 0;
   /** The user already agreed to leave the page, so the browser need not ask again. */
@@ -1517,7 +1521,7 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
     source: string,
     key = `example:${id}`,
   ) {
-    document.title = `${id === DRAFT_ID ? title : `Example: ${title}`} · draftably`;
+    document.title = `${isExample(id) ? `Example: ${title}` : title} · draftably`;
     scratchKey = key;
     const kept = readScratch()[key]?.source;
     const restored = kept != null && kept !== source;
