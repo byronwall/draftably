@@ -25,7 +25,6 @@ import { FileOrderSwitch, FileTime, FolderHeading } from './FilesPanel';
 import { Icon } from './Icon';
 import './start.css';
 import {
-  ago,
   baseName,
   folderOf,
   groupByFolder,
@@ -63,9 +62,7 @@ export function StartScreen(props: { variant: 'page' | 'dialog' }) {
             when={workspace()}
             fallback={
               <span class="start-where">
-                {s.exampleMode()
-                  ? 'Scratch copy · not on disk'
-                  : 'Browser copy · saved on this device'}
+                {s.exampleMode() ? 'Scratch copy, not saved to disk' : 'Saved in this browser'}
               </span>
             }
           >
@@ -78,8 +75,7 @@ export function StartScreen(props: { variant: 'page' | 'dialog' }) {
           </Show>
           <span class="grow" />
           <button type="button" class="button small" onClick={() => runCommand('import-diagram')}>
-            <Icon name="folder" />
-            Import text diagram…
+            Import a diagram
           </button>
           <AppNav />
           <Show when={props.variant === 'dialog'}>
@@ -238,7 +234,6 @@ function FolderFiles() {
                       <span class="start-file-title">{file.title || file.path}</span>
                       <span class="start-file-path">{file.path}</span>
                     </span>
-                    <span class="start-file-time">{ago(file.modified)}</span>
                   </a>
                 </li>
               )}
@@ -263,9 +258,7 @@ function FolderHome() {
   return (
     <div class="start-home">
       <div class="start-toolbar">
-        <h2>
-          Diagrams <span class="count">{workspace()?.files.length}</span>
-        </h2>
+        <h2>Diagrams</h2>
         <input
           class="start-search"
           type="search"
@@ -322,9 +315,7 @@ function FolderHome() {
         </Show>
       </Show>
       <details class="start-more-examples">
-        <summary>
-          Examples <span class="start-hint">Scratch copies for learning the language</span>
-        </summary>
+        <summary>Examples</summary>
         <ExampleGallery />
       </details>
     </div>
@@ -367,9 +358,7 @@ function Examples() {
     <section class="start-section start-examples">
       <div class="start-section-head">
         <h2>Examples</h2>
-        <span class="start-hint">
-          Opens a scratch copy. Nothing is written to disk unless you save it as a file.
-        </span>
+        <span class="start-hint">Each opens as a copy. Save it as a file to keep it.</span>
       </div>
       <ExampleGallery />
     </section>
@@ -381,9 +370,6 @@ const ExampleGallery = () => (
     <For each={EXAMPLES}>{example => <ExampleCard example={example} />}</For>
   </ul>
 );
-
-const nesting = (depth: number) =>
-  depth === 0 ? 'Flat' : `${depth} level${depth === 1 ? '' : 's'} deep`;
 
 const thumbnails = new Map<string, string>();
 let turn = Promise.resolve();
@@ -435,10 +421,6 @@ function ExampleCard(props: { example: ExampleInfo }) {
         </span>
         <span class="start-example-title">{props.example.title}</span>
         <span class="start-example-summary">{props.example.summary}</span>
-        <span class="start-example-meta">
-          {nesting(props.example.depth)} · {props.example.groups} containers · {props.example.nodes}{' '}
-          shapes
-        </span>
       </a>
     </li>
   );

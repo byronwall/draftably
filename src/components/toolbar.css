@@ -130,10 +130,6 @@
   vertical-align: -1px;
 }
 
-.save-status.on-disk {
-  color: var(--success);
-}
-
 .save-status.in-example {
   color: var(--warning);
   font-weight: 600;

@@ -587,6 +587,7 @@ function HelpMenu() {
           )}
         </For>
       </Submenu>
+      <p class="menu-heading">Version {__DRAFTABLY_BUILD__.version}</p>
       <ReportItem />
     </>
   );

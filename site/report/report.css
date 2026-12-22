@@ -211,7 +211,8 @@
 
 .report-side p.report-elsewhere {
   padding: 6px 8px;
-  border-left: 3px solid #2563eb;
+  border-radius: 6px;
+  background: #eff4ff;
   color: var(--text);
 }
 

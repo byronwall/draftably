@@ -1,38 +1,42 @@
-import { Show } from 'solid-js';
+import { For, Show } from 'solid-js';
 import { findNode } from '../model/graph';
 import { FileNotes } from './FileNotes';
 import { type Tool } from '../state/session/editor';
 import { ancestors } from '../model/graph';
 import { useDiagramSession } from './session-context';
 
-const HINTS: Record<Tool, string> = {
-  brush: 'Hover previews · drag paints · [ / ] radius · Alt restores · Space pans',
-  select: 'Drag shapes to edit · background pans · Shift drag selects',
-  pan: 'Drag to pan · wheel zooms · Shift + wheel pans · V to edit',
-  connect: 'Connect: choose source, then target · Esc to stop',
-  container: 'Drag to draw a container around shapes',
-  box: 'Click or drag to add a rectangle',
-  diamond: 'Click or drag to add a diamond',
-  circle: 'Click or drag to add an ellipse',
-  text: 'Click to add text',
+/** Each tool's gestures, one phrase per gesture. */
+const HINTS: Record<Tool, string[]> = {
+  brush: [
+    'Hover to preview',
+    'Drag to paint',
+    '[ or ] for radius',
+    'Alt to restore',
+    'Space to pan',
+  ],
+  select: ['Drag a shape to move it', 'Drag the background to pan', 'Shift-drag to select'],
+  pan: ['Drag to pan', 'Scroll to zoom', 'V to edit'],
+  connect: ['Choose a shape, then its target', 'Esc to stop'],
+  container: ['Drag to draw a container around shapes'],
+  box: ['Click or drag to add a rectangle'],
+  diamond: ['Click or drag to add a diamond'],
+  circle: ['Click or drag to add an ellipse'],
+  text: ['Click to add text'],
 };
-
-const BUILD = __DRAFTABLY_BUILD__;
-const version = `v${BUILD.version}${BUILD.commit ? ` · ${BUILD.commit.slice(0, 7)}` : ''}`;
 
 const count = (n: number, noun: string) => `${n} ${noun}${n === 1 ? '' : 's'}`;
 
 export function StatusBar() {
   const s = useDiagramSession();
-  const counts = () => {
-    const vg = s.visibleScene();
-    return `${count(vg.nodes.length, 'shape')} · ${count(vg.edges.length, 'connection')}${s.selection().size ? ` · ${s.selection().size} selected` : ''}`;
-  };
   const hint = () => {
-    if (s.drag()?.resizingContainer) return 'Resizing container only · contents stay in place';
+    if (s.drag()?.resizingContainer)
+      return ['Resizing the container', 'Its contents stay in place'];
     const from = s.connectFrom();
     if (s.tool() === 'connect' && from)
-      return `Connect from ${findNode(s.doc, from.id)?.title || 'shape'} → choose target or empty space · Esc to stop`;
+      return [
+        `Choose what ${findNode(s.doc, from.id)?.title || 'the shape'} connects to, or an empty space`,
+        'Esc to stop',
+      ];
     return HINTS[s.tool()];
   };
   const pinnedCount = () =>
@@ -45,16 +49,20 @@ export function StatusBar() {
     if (s.layoutBusy()) return 'Arranging…';
     const blocked = s.blockedRouteIds().length;
     if (blocked) return count(blocked, 'obstructed route');
-    if (pinnedCount()) return `${pinnedCount()} pinned · P to toggle`;
+    if (pinnedCount()) return `${pinnedCount()} pinned, P to toggle`;
     const r = s.layoutReport();
     if (r)
-      return `${r.mode === 'journey' ? 'Timeline step ' + r.selectedStep : r.mode === 'rebuild' ? 'Rebuild' : 'Pass'} · ${r.name} · ${r.maxDisplacement}px max move`;
-    return 'Tab extends · L improves · Alt R reroutes';
+      return `${r.mode === 'journey' ? 'Timeline step ' + r.selectedStep : r.mode === 'rebuild' ? 'Rebuild' : 'Pass'}: ${r.name}, ${r.maxDisplacement}px max move`;
+    return 'L to tidy';
   };
   return (
     <footer class="statusbar">
-      <span>{counts()}</span>
-      <span class="status-hint">{hint()}</span>
+      <span class="status-hint">
+        <Show when={s.selection().size}>
+          <span>{s.selection().size} selected</span>
+        </Show>
+        <For each={hint()}>{phrase => <span>{phrase}</span>}</For>
+      </span>
       <Show
         when={s.fileMode()}
         fallback={
@@ -65,7 +73,6 @@ export function StatusBar() {
       >
         <FileNotes />
       </Show>
-      <span class="status-version">{version}</span>
     </footer>
   );
 }

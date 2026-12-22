@@ -88,8 +88,6 @@
   color: var(--muted);
   font-size: var(--text-xs);
   font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
 }
 
 .start-section-head {
@@ -197,12 +195,6 @@
   color: var(--muted);
   font: var(--text-xs) var(--mono);
   overflow-wrap: anywhere;
-}
-
-.start-file-time {
-  flex: none;
-  color: var(--muted);
-  font-size: var(--text-xs);
 }
 
 .start-gallery {

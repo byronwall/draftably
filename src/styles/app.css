@@ -540,8 +540,6 @@ input[type='range'] {
   color: var(--muted);
   font-size: 10px;
   font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
 }
 
 .pill {
@@ -1261,7 +1259,6 @@ button.folder-heading:hover {
 
 .slide-row.current {
   background: var(--pressed);
-  box-shadow: inset 2px 0 var(--ink);
 }
 
 .slide-row-n {
@@ -1314,7 +1311,6 @@ button.folder-heading:hover {
    every row below moves. */
 .file-row.current {
   background: var(--pressed);
-  box-shadow: inset 2px 0 var(--ink);
 }
 
 .file-row-title {
@@ -1334,13 +1330,9 @@ button.folder-heading:hover {
 
 .file-time {
   flex: none;
-  color: var(--muted);
+  color: var(--success);
   font-size: var(--text-xs);
   font-variant-numeric: tabular-nums;
-}
-
-.file-time.changed {
-  color: var(--success);
 }
 
 /* Objects tree */
@@ -1365,7 +1357,6 @@ button.folder-heading:hover {
 
 .tree-row.active {
   background: var(--pressed);
-  box-shadow: inset 2px 0 var(--ink);
 }
 
 .tree-toggle,
@@ -1484,8 +1475,6 @@ button.folder-heading:hover {
   color: var(--muted);
   font-size: 10px;
   font-weight: 650;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
 }
 
 .inspector-section > summary:hover {
@@ -1572,7 +1561,6 @@ button.folder-heading:hover {
   color: var(--text);
   font-size: 10px;
   font-weight: 700;
-  text-transform: uppercase;
 }
 
 .intent-entry {
@@ -1835,19 +1823,15 @@ button.folder-heading:hover {
 }
 
 .statusbar .status-hint {
+  display: flex;
   flex: 1;
+  gap: var(--space-4);
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .statusbar .warning {
   color: var(--danger);
-}
-
-.statusbar .status-version {
-  padding-right: 8px;
-  opacity: 0.75;
-  font-variant-numeric: tabular-nums;
 }
 
 .toast {
