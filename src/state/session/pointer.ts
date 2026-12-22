@@ -707,14 +707,22 @@ export function createPointer(
 
   function lineDrop(g: Gesture) {
     if (!s.editsGoToFile() || s.doc.layout.sequence) return undefined;
-    const roots = g.roots!;
+    // A soft group is not a box in the line. Alone, its members are saved where they are dropped;
+    // beside another box, they take room in the line with it.
+    const soft = new Set(s.doc.graph.groups.filter(x => x.frame).map(x => x.id));
+    if (g.roots!.every(r => soft.has(r))) return undefined;
+    const members = (id: string): string[] =>
+        soft.has(id)
+          ? [...s.doc.graph.groups, ...s.doc.graph.nodes]
+              .filter(o => o.parentId === id)
+              .flatMap(o => members(o.id))
+          : [id],
+      roots = g.roots!.flatMap(members);
     if (roots.some(r => isCell(s.doc, r))) return undefined;
-    // A soft group is not a box in the line: the release places its members where they are dropped.
-    if (s.doc.graph.groups.some(x => x.frame && roots.includes(x.id))) return undefined;
     // The size the release saves: a file lays out a collapsed group in full (#1182).
     const rect = (o: string): Rect => s.doc.layout.nodes[o],
       scopes = new Set(
-        roots.map(
+        g.roots!.map(
           r =>
             (g.keepParent
               ? findObject(s.doc, r)!.parentId

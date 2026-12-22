@@ -1290,7 +1290,8 @@ function placeSelection(
   const titleOf = (id: string) =>
     [...after.graph.nodes, ...after.graph.groups].find(o => o.id === id)?.title || id;
   let keptLane = false,
-    keptStep = false;
+    keptStep = false,
+    keptSwim = false;
   // Objects whose drop was saved as structure (an order or a container), which need no anchors.
   const structural = new Set<string>(),
     // Whether a row or column's order was rewritten by this drop (null: the drop left the line).
@@ -1419,7 +1420,8 @@ function placeSelection(
       notes.push(is.pinned ? `Pinned ${titleOf(id)}` : `Released the pin on ${titleOf(id)}`);
     } else if (moved && now) {
       clearPosition(source, sourceId);
-      if (is.pinned) {
+      // A swim lane drops by its order, so its pin has no effect and does not hold it (X6).
+      if (is.pinned && !(swim && sid(parentOf(id)) === 'root')) {
         addRefinement(
           source,
           statement(
@@ -1476,7 +1478,11 @@ function placeSelection(
           reordered.set(scope, changed);
           if (changed === null) return false;
           // An unchanged place in the same line falls through, so a small move is still saved.
-          if (!changed && !parentChanged) return false;
+          if (!changed && !parentChanged) {
+            // A swim lane has no other place to go: nothing is saved.
+            keptSwim = swim && scope === 'root';
+            return keptSwim;
+          }
           // The line places the scope's children again, so their soft positions go.
           const members = new Set(scene.objects.filter(o => o.parent === scope).map(o => o.id));
           members.add(sourceId);
@@ -1623,6 +1629,8 @@ function placeSelection(
     throw new UnsupportedEdit(
       'Lanes place each step by its connections. Drop it in another lane to move it there.',
     );
+  if (keptSwim && !notes.length)
+    throw new UnsupportedEdit('A lane keeps its place. Drag it past a neighbor to reorder.');
   if (keptLane && !notes.length)
     throw new UnsupportedEdit(
       'A participant stays in its lane. Drag it past a neighbor to reorder.',
