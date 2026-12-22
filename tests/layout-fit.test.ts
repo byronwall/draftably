@@ -83,6 +83,7 @@ it('does not take a much larger drawing for a slightly closer shape', () => {
     sprawl = at(4227, 2070),
     tried = [at(1735, 1129), fold, sprawl, at(213, 3478)];
   expect(closestShape(tried, 2)).toBe(fold);
-  // A clearly closer shape is worth the room.
-  expect(closestShape([at(300, 900), sprawl], 2)).toBe(sprawl);
+  // A different shape is no reason to give up a closer one, however small it is.
+  const across = at(916, 268);
+  expect(closestShape([across, at(164, 701)], 1)).toBe(across);
 });

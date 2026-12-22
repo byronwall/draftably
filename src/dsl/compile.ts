@@ -424,7 +424,8 @@ function aspectOf(scene: Scene) {
  */
 export function closestShape<T extends Size>(tried: T[], target: number): T {
   const off = (t: T) => Math.abs(Math.log(t.w / t.h / target)),
-    roomy = (t: T) => tried.some(o => off(o) < off(t) + 0.3 && t.w * t.h > 2 * o.w * o.h);
+    alike = (a: T, b: T) => Math.abs(Math.log(a.w / a.h / (b.w / b.h))) < 0.3,
+    roomy = (t: T) => tried.some(o => alike(o, t) && t.w * t.h > 2 * o.w * o.h);
   return tried.filter(t => !roomy(t)).reduce((a, b) => (off(b) < off(a) - 0.01 ? b : a));
 }
 
