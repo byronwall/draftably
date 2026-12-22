@@ -9,6 +9,9 @@ A `.draft` file is plain text that compiles to a laid-out diagram. You declare o
 and connections; automatic layout places them. The same file always draws the same picture, so
 edit the source, never coordinates you guessed.
 
+**If color carries meaning, include a legend on that diagram.** Every diagram, slide and export
+explains its own colors, because a reader can see it without the page around it.
+
 Run the CLI with `npx draftably` (or `draftably` if installed globally, or `pnpm draftably`
 inside the draftably repo). It needs Node 22.21 or later.
 
@@ -24,8 +27,16 @@ Dense layouts can require a fresh full route to verify quality.
 ## Workflow
 
 1. **Plan the model.** List the boxes, the containers they belong to, and the connections. Pick
-   short stable IDs (`api`, `orders_db`) and human labels (`"Orders DB"`).
+   short stable IDs (`api`, `orders_db`) and human labels (`"Orders DB"`). Decide what color says,
+   if anything: who does the step, its status, its cost, the kind of thing. Give each meaning one
+   color, and use the same color for it in every diagram of the set.
 2. **Write the file** with declarations first, then edges, then `layout` lines.
+   **Write the legend with the colors.** If color carries meaning, this file needs
+   `legend <color> "meaning"` for each meaningful box color, and
+   `legend line solid "meaning" color=<color>` for each meaningful line color.
+   Name the meaning ("Automated", "Done by a person"), not the
+   color. Do it in each file of a set: a legend in one file does not explain the next one. See
+   [Colors and their legend](#colors-and-their-legend).
    **Diagram text is prose.** The title, subtitle, labels and notes are what a reader sees first.
    Before you render a diagram for other readers, apply the user's writing-style or voice
    guidance to that text, if they have it. Keep the text concrete: name the actual process or
@@ -93,6 +104,11 @@ engine=layered,flow --try rank-gap` sweeps exact values (12 at most; `same as v1
    takes a crossing when its detour runs past 1.3 times a clear route that crosses, but it can
    still detour where that route would run close to a card or along another line:
    `crossing-detour` names the line and what one crossing saves.
+   **Look at each export for its legend.** Open the image of every diagram and slide you deliver.
+   For each color, find the row under the drawing that says what it means. If you need the chat,
+   the surrounding page or another diagram to know, add the row. A clean `check` does not prove
+   this: with no `legend` line at all, `check` cannot tell meaning from decoration and says
+   nothing. It warns `legend-missing` only after the file has its first color or line row.
 6. **Hand it to the user:** `npx draftably open diagram.draft` serves an editor (default port
    5180, use the URL on its `Viewer:` line). Edits made in the viewer are written back to the
    file, and edits to the file show in the viewer at once. If a viewer already serves the folder,
@@ -218,6 +234,39 @@ Themes: `drafting` (the default), `fieldnotes`, `signal` (color-blind-safe), `in
 `theme-color` line or a color on the `theme` line keeps its colors on every page. A `theme` line may also set `padding-x=`, `padding-y=`, `radius=`, `title-font=sans|serif|mono` and
 `annotation-font=`. Padding and fonts change node sizes and so the layout; colors never move
 anything. Hex colors go in double quotes (`fill="#405D48"`), since `#` starts a comment.
+
+### Colors and their legend
+
+Here blue and teal say who does a step, and red marks a refusal. Each has a row, so the
+exported picture explains itself:
+
+```text
+diagram "Refund requests" version=1
+subtitle "A person approves each refund the policy allows"
+
+node intake "Read request" color=blue
+node rules "Check policy" color=blue
+node review "Review refund" color=teal
+node pay "Send refund" color=blue
+node refuse "Send refusal" color=blue
+
+edge read intake -> rules
+edge allow rules -> review "allowed"
+edge approve review -> pay
+edge deny rules -> refuse "not allowed" color=red
+
+legend blue "Automated"
+legend teal "Done by a person"
+legend line solid "Refund refused" color=red
+
+layout root flow direction=right
+```
+
+- Remove all three `legend` lines and `check` reports nothing, but no reader can tell who does what.
+  Remove only the teal row and it warns `legend-missing`.
+- Color with no meaning needs no row: one highlighted box whose label says why, or the branch
+  colors of a mind map. If two boxes differ in color and a reader could ask why, that is meaning.
+- `slate` and `stone` are neutral and need no row.
 
 ### Layout engines
 
@@ -584,6 +633,8 @@ edge e1 orders -> db "write first"
   11 pt, a heading stays with its first block, and a diagram, image, stat row, quote or table row
   never splits. `config fit=strict` keeps it to one page.
 - Up to three `subtitle` lines above the first panel draw under the deck title, in the title band.
+- `draftably inspect deck.draft#why --json` exits 1 and lists `errors` when `check` rejects that
+  slide. An export (`--svg`, `--png`) still draws it and prints the error on stderr.
 - For a single-slide file, run `draftably inspect card.draft --try-layouts --json`. Check
   `fit.fits` even if export succeeded. Each trial reports overflow, the smallest text size and
   clipping. For `scope: "stack"`, the heights cover the whole column. Read `block` for the named block’s height and remaining space.
@@ -706,7 +757,8 @@ See `examples/units-checkout.draft` and `examples/units-seats.draft`.
   - Give the most common role a pale shade (100–200) and save strong shades for the few
     things that should stand out. `amber` and `orange` at 400–500 are bright fills with dark
     text, good for one highlight.
-  - Say what each color means with one `legend family "meaning"` line per accent color; the
+  - Say what each color means with one `legend family "meaning"` line per accent color, in every
+    file and slide that uses it; the
     viewer and exports draw them as a key under the drawing. A key that names some colors and
     not others misleads, so give every accent color a row (`check` warns `legend-missing`). The
     swatch draws what the family's nodes draw unless the line sets `shade=`: 500 when a node
@@ -800,7 +852,8 @@ text="https://draftably.dev"`, or `wifi=`/`password=`, or `contact=`. It lays ou
 - About 5–30 nodes per diagram reads well. Split very large systems into several files.
 - When editing an existing file, keep its IDs and any `stay`/`near`/`pin` lines the user's viewer
   edits wrote; add new statements rather than rewriting the file.
-- Always run `check` after editing and fix what it reports before handing the file back.
+- Always run `check` after editing and fix what it reports before handing the file back. Then look
+  at each exported picture once more: every color that means something has a legend row on it.
 - Not supported yet: views, checkpoints, edge bends, label positions and images. `view`,
   `snapshot` and `box` statements are errors.
 

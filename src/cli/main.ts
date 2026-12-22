@@ -19,7 +19,15 @@ import type { Diagram } from '../model/types';
 import { canonicalGeometry, projectScene } from '../dsl/project';
 import { DslError, formatSource, readSource } from '../dsl/syntax';
 import { deckConflicts } from '../dsl/conflicts';
-import { hasSlides, layoutDeck, parseDeck, pickLayout, type SlideLayout } from '../dsl/slides';
+import {
+  hasSlides,
+  layoutDeck,
+  parseDeck,
+  pickLayout,
+  type Deck,
+  type DeckLayout,
+  type SlideLayout,
+} from '../dsl/slides';
 import { viewSummary } from '../dsl/views';
 import { embedSvgSource, isImageName, readImageSource } from '../model/embed';
 import { inlineSources } from '../dsl/inline-sources';
@@ -544,7 +552,19 @@ async function checkFile(
  */
 async function checkDeck(file: string, source: string, tag: string, quiet: boolean) {
   const deck = parseDeck(source, codeFiles(file, source), imageFiles(file, source)),
-    laid = await layoutDeck(deck);
+    laid = await layoutDeck(deck),
+    diagnostics = deckNotes(deck, laid);
+  const errors = diagnostics.filter(d => d.level === 'error'),
+    warnings = diagnostics.filter(d => d.level === 'warning');
+  for (const d of diagnostics) if (!quiet || d.level !== 'info') console.log(tag + describe(d));
+  console.log(
+    `${tag}${errors.length ? 'Problems' : warnings.length ? 'Warnings' : 'OK'}: ${deckSize(laid.slides)}.`,
+  );
+  return errors.length ? 1 : 0;
+}
+
+/** Everything `check` says about a laid-out deck. */
+function deckNotes(deck: Deck, laid: DeckLayout) {
   const diagnostics: Diagnostic[] = [...laid.diagnostics];
   for (const slide of deck.slides)
     for (const b of slide.blocks)
@@ -556,13 +576,22 @@ async function checkDeck(file: string, source: string, tag: string, quiet: boole
             : []),
       );
   diagnostics.push(...budgetNotes(deck, laid.slides), ...deckConflicts(laid));
-  const errors = diagnostics.filter(d => d.level === 'error'),
-    warnings = diagnostics.filter(d => d.level === 'warning');
-  for (const d of diagnostics) if (!quiet || d.level !== 'info') console.log(tag + describe(d));
-  console.log(
-    `${tag}${errors.length ? 'Problems' : warnings.length ? 'Warnings' : 'OK'}: ${deckSize(laid.slides)}.`,
+  return diagnostics;
+}
+
+/** The errors `check` reports on a deck, without those that are only about its other pages. */
+function pageErrors(deck: Deck, laid: DeckLayout, page: SlideLayout) {
+  const partsOf = (l: SlideLayout) => [l, ...(l.panels ?? []).map(p => p.layout)],
+    here = new Set(partsOf(page).map(l => l.slide.id)),
+    other = laid.slides.flatMap(partsOf).filter(l => !here.has(l.slide.id)),
+    others = new Set(other.map(l => l.slide.id)),
+    theirs = new Set(other.flatMap(l => l.diagnostics));
+  return deckNotes(deck, laid).filter(
+    d =>
+      d.level === 'error' &&
+      !theirs.has(d) &&
+      (d.ids.some(id => here.has(id)) || !d.ids.some(id => others.has(id))),
   );
-  return errors.length ? 1 : 0;
 }
 
 /** `10 slides, 14 pages`: slides, and pages when build steps add some. */
@@ -858,7 +887,11 @@ export async function main(argv: string[]): Promise<number> {
           // A slide's export draws, and so decodes, only its own images and its panels'.
           const { layout, step } = pickLayout(laid, target.slide),
             href = await exportHref(option(rest, '--png') ? 'png' : 'svg', slideImages(layout)),
-            draw = () => renderSlideSvg(layout, step, href);
+            draw = () => renderSlideSvg(layout, step, href),
+            errors = pageErrors(deck, laid, layout);
+          // The JSON report holds them; beside a drawing they go to stderr, so stdout stays whole.
+          if (flag('--svg') || flag('--png') || flag('--clipboard'))
+            for (const d of errors) console.error(describe(d));
           if (await maybePng(draw, rest, embed(source), true, deck.page.print)) return 0;
           if (flag('--clipboard')) {
             const svg = draw(),
@@ -881,7 +914,10 @@ export async function main(argv: string[]): Promise<number> {
               geometry.readability = await readability(layout, step, width, minText);
             if (trying)
               geometry.fit = await tryLayouts(source, laid, parse, width ?? layout.page.w, minText);
+            if (errors.length) geometry.errors = errors;
             console.log(JSON.stringify(geometry, null, flag('--json') ? 0 : 2));
+            // The report is a verdict; a drawing of a slide that does not fit is still a drawing.
+            return errors.length ? 1 : 0;
           }
           return 0;
         }

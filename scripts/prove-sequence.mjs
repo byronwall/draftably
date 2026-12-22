@@ -3,7 +3,7 @@
  * End-to-end proof for editing a sequence diagram's messages with the keyboard.
  *
  * Opens a copy of examples/checkout-sequence.draft through `pnpm draftably open` and drives the
- * real editor in Chromium. One click selects a message; every step after it is a key press. It
+ * real editor in Chromium. A click selects a message; every edit is a key press. It
  * checks that Tab adds a message and puts the caret in its label, and that a moved message keeps
  * the selection and the keys, so a second move needs no click. Screenshots go to
  * tmp/proof-sequence/.
@@ -81,7 +81,7 @@ try {
   // Open the Inspector, where a new message gets its label.
   if (!(await page.locator('[role="complementary"][aria-label="Inspector"]').count()))
     await page.locator('button[aria-label="Inspector"]').first().click();
-  // The last click of the proof: select the call "charge card". Keys do the rest.
+  // Select the call "charge card". Keys do the rest until the refused move.
   const line = await page.locator('[data-id="m5"] .edge-hit').first().boundingBox();
   await page.mouse.click(line.x + line.width / 3, line.y + line.height / 2);
   check('a click selects the message', (await selected(page)) === 'm5', await selected(page));
@@ -156,19 +156,45 @@ try {
   check('the selection is still on it', (await selected(page)) === 'm12', await selected(page));
   await proof.shot('2-moved.png');
 
-  // 4. A move the file cannot keep changes nothing and leaves the keys where they were.
-  const bytes = read();
-  await page.keyboard.press('Alt+ArrowDown');
-  await page.keyboard.press('Alt+ArrowDown');
-  await page.keyboard.press('Alt+ArrowDown');
-  check('moves inside the phase saved', await settled(page));
+  // 4. A message moved out of its phase's run leaves it, and between two messages of the next
+  // phase it joins that one (docs/DSL.md).
+  const phases = () =>
+    [...read().matchAll(/^phase (\S+) "[^"]*" (.+)$/gm)].map(m => `${m[1]}: ${m[2]}`);
+  const inPhase = id =>
+    phases()
+      .filter(p => p.split(' ').includes(id))
+      .map(p => p.split(':')[0]);
+  check('it starts in its own phase', inPhase('m12').join() === 'charge', phases().join('; '));
+  for (let i = 0; i < 3; i++) {
+    await page.keyboard.press('Alt+ArrowDown');
+    check(`move ${i + 1} down saved`, await settled(page));
+  }
+  check(
+    'three moves down put it between two messages of the next phase',
+    events() === 'm1 m2 m3 m4 m5 m11 m6 m7 m8 m12 m9 m10',
+    events(),
+  );
+  check(
+    'it left its phase and joined the next one',
+    inPhase('m12').join() === 'confirm',
+    phases().join('; '),
+  );
+
+  // 5. A move the file cannot keep changes nothing and leaves the keys where they were: the reply
+  // m6 stays below the call it answers, m5.
+  const reply = await page.locator('[data-id="m6"] .edge-hit').first().boundingBox();
+  await page.mouse.click(reply.x + reply.width / 3, reply.y + reply.height / 2);
+  check('a click selects the reply', (await selected(page)) === 'm6', await selected(page));
+  await page.keyboard.press('Alt+ArrowUp');
+  check('a move that stays below the call is saved', await settled(page));
+  check('the reply is right below its call', / m5 m6 m11 /.test(events()), events());
   const last = read();
-  await page.keyboard.press('Alt+ArrowDown');
+  await page.keyboard.press('Alt+ArrowUp');
   await sleep(400);
-  check('a move that would split a phase is refused', read() === last && last !== bytes, events());
+  check('a move that would put a reply above its call is refused', read() === last, events());
   check(
     'the refused move keeps the selection',
-    (await selected(page)) === 'm12',
+    (await selected(page)) === 'm6',
     await selected(page),
   );
 } catch (error) {

@@ -6,10 +6,23 @@ const REPORTS = ['compare.md', 'coverage.md', 'review.html', 'review.pdf'];
 /** The folders of renders a compare run writes, one per side. */
 export const SIDES = ['base', 'head'];
 
+/**
+ * True when a base render failed only because the base's `check` refused lines of the source. The
+ * working tree draws the same source, so the base's language is older than the drawing: it has no
+ * "before". Any other failure (a crash, a layout error) is a broken baseline.
+ */
+export const baseCannotRead = r => {
+  const errors = (r.error ?? '').split('\n').filter(l => /^error\s/.test(l));
+  return errors.length > 0 && errors.every(l => /^error\s+Line \d+[:,]/.test(l));
+};
+
 export async function baselineCache(dir, render, load) {
   const valid = () => {
     try {
-      return fs.existsSync(path.join(dir, 'summary.md')) && !load(dir).some(r => r.error);
+      return (
+        fs.existsSync(path.join(dir, 'summary.md')) &&
+        !load(dir).some(r => r.error && !baseCannotRead(r))
+      );
     } catch {
       return false;
     }
@@ -22,7 +35,7 @@ export async function baselineCache(dir, render, load) {
       let errors;
       try {
         errors = load(dir)
-          .filter(r => r.error)
+          .filter(r => r.error && !baseCannotRead(r))
           .map(r => `${r.slug ?? ''}/${r.file ?? ''}: ${r.error}`)
           .join('\n');
       } catch {

@@ -22,6 +22,8 @@
  * usual output; the working tree's summary carries each render's base defect index) and
  * `<out>/compare.md`, which is also printed. Each run works in its own `<out>.run-*` folder and
  * replaces `<out>` with it when done, so two runs that share `--out` never mix results.
+ * A drawing the base ref's language can't read has no "before": the report lists it, and no mean or
+ * gate rule counts it.
  * A render that fails on the working tree makes the run exit 1: the report lists the failures and
  * gives no means, gate or review. A run that fails leaves no `<out>/base` or `<out>/head`, so a
  * later check never reads part of a result.
@@ -33,6 +35,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
   assertResults,
+  baseCannotRead,
   baselineCache,
   publishRun,
   runDir,
@@ -312,7 +315,7 @@ for (const set of sets)
   loaded[set.name] = { base: load(path.join(outDir, 'base', set.name)), head: load(headOut(set)) };
 const baseErrors = sets.flatMap(set =>
   loaded[set.name].base
-    .filter(r => r.error)
+    .filter(r => r.error && !baseCannotRead(r))
     .map(r => `${set.name}/${r.slug}/${r.file}: ${r.error}`),
 );
 if (baseErrors.length) {
@@ -336,6 +339,20 @@ if (headErrors.length) {
   fs.writeFileSync(path.join(outDir, 'compare.md'), report + '\n');
   console.log(`\n${report}\n\nWrote ${shown(path.join(outDir, 'compare.md'))}`);
   process.exit(1);
+}
+// A drawing that uses words the base's language lacks has no "before": leave it out of both sides,
+// so no mean or gate rule counts it, and list it in the report.
+const added = [];
+for (const set of sets) {
+  const both = loaded[set.name];
+  const unread = new Set(both.base.filter(baseCannotRead).map(r => `${r.slug} ${r.file}`));
+  const kept = r => !unread.has(`${r.slug} ${r.file}`);
+  added.push(
+    ...both.head
+      .filter(r => !kept(r))
+      .map(r => `- ${set.name}/${r.slug} ${r.file}: DI ${r.defectIndex}`),
+  );
+  loaded[set.name] = { base: both.base.filter(kept), head: both.head.filter(kept) };
 }
 if (optionAudit) {
   optionAudit.writeCoverage(
@@ -463,6 +480,13 @@ for (const set of sets) {
       ...(moved.length > 15 ? ['', `…and ${moved.length - 15} more renders changed.`] : []),
     );
 }
+if (added.length)
+  lines.push(
+    '',
+    `**Not compared:** ${added.length} drawing(s) use words that ${short} can't read, so they have no "before".`,
+    '',
+    ...added,
+  );
 lines.push(...details);
 
 // ---------- gates ----------

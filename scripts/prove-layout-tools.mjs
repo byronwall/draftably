@@ -129,16 +129,19 @@ try {
   check('timeline step wrote positions', read() !== before && stays(read()) > 0);
   await matches(page, 'timeline step');
 
-  // 4. Brush: one stroke across the middle of the drawing.
+  // 4. Brush: one stroke through the Fulfilment boxes, right to left. It starts and ends clear of
+  // the brush's own panel, which covers the left of the canvas.
   before = read();
   await page.keyboard.press('1');
   await page.keyboard.press('w');
-  const canvas = await page.locator('.canvas').boundingBox();
-  const y = canvas.y + canvas.height / 2;
-  await page.mouse.move(canvas.x + canvas.width * 0.3, y);
+  const box = id => page.locator(`.node[data-id="${id}"]`).first().boundingBox();
+  const [from, to] = [await box('notify'), await box('charge')];
+  const at = b => [b.x + b.width / 2, b.y + b.height / 2];
+  const [[x0, y0], [x1, y1]] = [at(from), at(to)];
+  await page.mouse.move(x0, y0);
   await page.mouse.down();
   for (let i = 1; i <= 16; i++)
-    await page.mouse.move(canvas.x + canvas.width * (0.3 + i * 0.02), y);
+    await page.mouse.move(x0 + ((x1 - x0) * i) / 16, y0 + ((y1 - y0) * i) / 16);
   await page.mouse.up();
   check('brush stroke saved', await settled(page, before));
   await page.keyboard.press('w');

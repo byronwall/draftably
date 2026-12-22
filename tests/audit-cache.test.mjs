@@ -14,6 +14,38 @@ import {
   unknownSlugs,
 } from '../scripts/lib/audit-cache.mjs';
 
+test('a base that cannot read a newer drawing keeps its other results', async () => {
+  const cache = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'audit-cache-test-')), 'cache');
+  const load = at => JSON.parse(fs.readFileSync(path.join(at, 'metrics.json'), 'utf8'));
+  const write = error => async () => {
+    fs.mkdirSync(cache, { recursive: true });
+    fs.writeFileSync(path.join(cache, 'summary.md'), 'summary');
+    fs.writeFileSync(
+      path.join(cache, 'metrics.json'),
+      JSON.stringify([
+        { slug: 'a', defectIndex: 1 },
+        { slug: 'b', error },
+      ]),
+    );
+  };
+  // The CLI's report, then the audit's own line about the failed command.
+  await baselineCache(
+    cache,
+    write('error   Line 6: Unknown statement units.\nCommand failed'),
+    load,
+  );
+  assert.equal(load(cache).length, 2);
+  fs.rmSync(cache, { recursive: true });
+  await assert.rejects(
+    baselineCache(
+      cache,
+      write('error   Line 6: Unknown statement units.\nerror   a overlaps b'),
+      load,
+    ),
+    /Baseline contains render errors/,
+  );
+});
+
 test('failed base removes invalid cache; retry rerenders', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'audit-cache-test-'));
   const cache = path.join(dir, 'cache');

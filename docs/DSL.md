@@ -2539,7 +2539,9 @@ most that wide. The CLI draws the PNG itself with the bundled fonts, so it needs
 `inspect` uses the Editor's own router and the same font tables, so its geometry matches the
 Editor. `inspect --svg` draws with the file's theme and embeds its fonts.
 
-For a deck, `inspect file.draft#slide` draws that slide. See [Slides](#slides).
+For a deck, `inspect file.draft#slide` draws that slide. See [Slides](#slides). When `check` reports
+an error on that slide, the JSON lists it under `errors` and `inspect` exits 1. `--svg`, `--png` and
+`--clipboard` still write the drawing, print the error on stderr and exit 0.
 
 ### skill
 
