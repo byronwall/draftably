@@ -129,16 +129,18 @@ try {
   check('timeline step wrote positions', read() !== before && stays(read()) > 0);
   await matches(page, 'timeline step');
 
-  // 4. Brush: one stroke across the middle of the drawing.
+  // 4. Brush: one stroke through the boxes of the Order core, wherever the layout put them.
   before = read();
   await page.keyboard.press('1');
   await page.keyboard.press('w');
-  const canvas = await page.locator('.canvas').boundingBox();
-  const y = canvas.y + canvas.height / 2;
-  await page.mouse.move(canvas.x + canvas.width * 0.3, y);
+  const box = id => page.locator(`.node[data-id="${id}"]`).first().boundingBox();
+  const [first, last] = [await box('validate'), await box('charge')];
+  const y = first.y + first.height / 2,
+    x0 = first.x - 20,
+    dx = (last.x - x0) / 16;
+  await page.mouse.move(x0, y);
   await page.mouse.down();
-  for (let i = 1; i <= 16; i++)
-    await page.mouse.move(canvas.x + canvas.width * (0.3 + i * 0.02), y);
+  for (let i = 1; i <= 16; i++) await page.mouse.move(x0 + dx * i, y);
   await page.mouse.up();
   check('brush stroke saved', await settled(page, before));
   await page.keyboard.press('w');

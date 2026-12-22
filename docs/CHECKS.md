@@ -409,6 +409,8 @@ per set, the issue kinds whose counts changed, and the renders that moved most.
   (`--out` to change it). Each run works in its own `<out>.run-*` folder and replaces `<out>`
   with it at the end, so two runs that share `--out` don't mix results; the last to finish wins.
 - `--only` fails when a slug names no drawing in the selected sets.
+- A drawing that uses words the base ref can't read has no "before". The report lists it under
+  **Not compared**, and no mean or gate rule counts it. Any other base failure stops the run.
 - A working-tree render that fails makes the run exit 1. The report then lists the failures and
   gives no means, gate or review. A run that fails leaves no `base/` or `head/` in `--out`, so a
   later check never reads part of a result.
