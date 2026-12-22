@@ -480,6 +480,23 @@ stay worker x=176 y=0 weight=8`);
     expect(across(false)).toBe(true);
   });
 
+  it('steps beside a short dashed line rather than over the frame it leaves', () => {
+    const own = [
+        { x: 100, y: 100 },
+        { x: 200, y: 100 },
+      ],
+      frame = { x: 99, y: 0, w: 2, h: 200 },
+      box = { x: 200, y: 70, w: 160, h: 60 },
+      r = rectOf(
+        placeEdgeLabel('keep a copy', own, [box], [], undefined, {
+          dashed: true,
+          borders: [frame],
+        }),
+      );
+    expect(r.x).toBeGreaterThan(101);
+    expect(r.y > 100 || r.y + r.h < 100).toBe(true);
+  });
+
   it('shifts off-centre on an upright segment to clear a line running alongside', () => {
     // Two lines leave one box 16px apart; the label stays crossed by its own line only.
     const own = [
