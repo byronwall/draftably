@@ -376,6 +376,9 @@ function labelSpots(
     w: Math.max(1, w - 16),
     h: ink,
   });
+  // On a short dashed line, a label over the group's frame hides where the line starts. Beside the
+  // line (`OFF_LINE`) both show, so that must cost less.
+  const frameCost = avoid.dashed && points.length === 2 ? OFF_LINE + 1 : 2;
   const cost = (p: Point, clearText = false) => {
     const r = box(p),
       text = textOf(p),
@@ -399,7 +402,7 @@ function labelSpots(
       else if (!shared && hits(touch)) c += 2;
       else if (!shared && hits(near)) c += 1;
     }
-    for (const b of avoid.borders ?? []) if (overlaps(r, b, 2)) c += 2;
+    for (const b of avoid.borders ?? []) if (overlaps(r, b, 2)) c += frameCost;
     for (const m of avoid.marks ?? []) if (overlaps(r, m, 1)) c += 5;
     if (avoid.home && !contains(grown(avoid.home, -2), r)) c += 4;
     // A label pressed against a box reads as part of it; a spot a little further along is clearer.
