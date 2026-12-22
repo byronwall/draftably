@@ -194,8 +194,71 @@ export function DiagramView(props: {
     { x: number; y: number; vx: number; vy: number; moved: boolean; id: string | null } | undefined;
   let move: Move | undefined;
   const [moving, setMoving] = createSignal(false);
+  // Touch never moves a shape: one finger pans, two pan and pinch-zoom. A tap still picks.
+  const fingers = new Map<number, { x: number; y: number }>();
+  let tap: { id: string | null; moved: boolean } | undefined;
+  let pinch: { d: number; cx: number; cy: number; v: View } | undefined;
+  const startPinch = () => {
+    const [a, b] = [...fingers.values()];
+    const box = frame.getBoundingClientRect();
+    pinch = {
+      d: Math.hypot(a.x - b.x, a.y - b.y) || 1,
+      cx: (a.x + b.x) / 2 - box.left,
+      cy: (a.y + b.y) / 2 - box.top,
+      v: view(),
+    };
+  };
+  const touchDown = (e: PointerEvent) => {
+    frame.setPointerCapture(e.pointerId);
+    fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (fingers.size === 1) tap = { id: idAt(e.target), moved: false };
+    else {
+      if (tap) tap.moved = true;
+      startPinch();
+    }
+    const v = view();
+    drag = { x: e.clientX, y: e.clientY, vx: v.x, vy: v.y, moved: true, id: null };
+  };
+  const touchMove = (e: PointerEvent) => {
+    const f = fingers.get(e.pointerId);
+    if (!f) return;
+    f.x = e.clientX;
+    f.y = e.clientY;
+    if (tap && Math.hypot(e.clientX - drag!.x, e.clientY - drag!.y) > 8) tap.moved = true;
+    if (fingers.size >= 2 && pinch) {
+      const [a, b] = [...fingers.values()];
+      const box = frame.getBoundingClientRect();
+      const cx = (a.x + b.x) / 2 - box.left;
+      const cy = (a.y + b.y) / 2 - box.top;
+      const k = clamp(pinch.v.k * (Math.hypot(a.x - b.x, a.y - b.y) / pinch.d));
+      const r = k / pinch.v.k;
+      setView({ k, x: cx - (pinch.cx - pinch.v.x) * r, y: cy - (pinch.cy - pinch.v.y) * r });
+    } else if (drag && tap?.moved) {
+      setView(v => ({
+        ...v,
+        x: drag!.vx + e.clientX - drag!.x,
+        y: drag!.vy + e.clientY - drag!.y,
+      }));
+    }
+  };
+  const touchUp = (e: PointerEvent) => {
+    if (!fingers.delete(e.pointerId)) return;
+    pinch = undefined;
+    if (fingers.size === 0) {
+      if (tap && !tap.moved && e.type === 'pointerup') props.onPick(tap.id);
+      tap = undefined;
+      drag = undefined;
+    } else {
+      // A finger lifted: the one left carries on as a pan from where it is.
+      const [rest] = [...fingers.values()];
+      const v = view();
+      drag = { x: rest.x, y: rest.y, vx: v.x, vy: v.y, moved: true, id: null };
+      if (fingers.size >= 2) startPinch();
+    }
+  };
   const onDown = (e: PointerEvent) => {
     if (e.button !== 0 || (e.target as Element).closest('.diagram-tools')) return;
+    if (e.pointerType === 'touch') return touchDown(e);
     const id = idAt(e.target);
     frame.setPointerCapture(e.pointerId);
     if (id && props.drop && !props.stale && props.scene?.byId.has(id)) {
@@ -217,6 +280,7 @@ export function DiagramView(props: {
     drag = { x: e.clientX, y: e.clientY, vx: v.x, vy: v.y, moved: false, id };
   };
   const onMove = (e: PointerEvent) => {
+    if (e.pointerType === 'touch') return touchMove(e);
     if (move) {
       const k = view().k;
       move.dx = (e.clientX - move.x) / k;
@@ -280,9 +344,9 @@ export function DiagramView(props: {
       onWheel={onWheel}
       onPointerDown={onDown}
       onPointerMove={onMove}
-      onPointerUp={() => void onUp()}
-      onPointerCancel={() => void onUp()}
-      onPointerLeave={() => !move && props.onHover(null)}
+      onPointerUp={e => (e.pointerType === 'touch' ? touchUp(e) : void onUp())}
+      onPointerCancel={e => (e.pointerType === 'touch' ? touchUp(e) : void onUp())}
+      onPointerLeave={e => e.pointerType !== 'touch' && !move && props.onHover(null)}
       onDblClick={e => {
         if (!idAt(e.target)) fit();
       }}
