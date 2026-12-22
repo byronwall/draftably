@@ -1,0 +1,24 @@
+{
+  "map": "docs/journeys/first-diagram.yaml",
+  "stamped": "2026-12-22T15:01:00+00:00",
+  "map_hash": "a9e306352c498dcd0768911a8b5a2bb540cb5c4e78b402a91a5b235c2536eee8",
+  "commit": "68bec408493b69910654575279e3080b523a3e05",
+  "files": {
+    "site/SiteNav.tsx": "d4116fac45936c5ddb1fe1b79971ebfad1340892ceea4742d4f0af66be4588e0",
+    "site/landing/Landing.tsx": "f095d42046db1fb68afe4d09b2d4422159216bbe5c86e1254f324c65e1357fd9",
+    "site/play/ImportNotice.tsx": "488a7a2c33b0d7c5addd432834455f80ebbe236144278a5c3b8eb37514d09feb",
+    "site/play/Playground.tsx": "6e1413fc29b6eeceb935135765bba867fc7f9c0832c229eb0a052f2a5526f69a",
+    "src/App.tsx": "a7e6f6eff5a75123b02945d47c93024997317649b57a832de507689589ced5b8",
+    "src/components/Dialogs.tsx": "2802f898fb719e6c51351b4f969d420962e0a3123430ec4c8abeb5a677501dbd",
+    "src/components/ExampleBar.tsx": "01dd41c52ab8da680cb71f355f54fec15e03d8daeca92733407f01bc32cce541",
+    "src/components/ExportDialog.tsx": "c247522c2bacdbb2d124e212dfccef9b0c058307c42d0fa4ec77ba6bac060378",
+    "src/components/StartScreen.tsx": "8db5da28ee4f8aee0818376ce2cf42285d0a31c4e070b6b3054068e4e9884040",
+    "src/components/Toolbar.tsx": "27e107f951a47b42e00e7b6926711bd54e572150763f56535bd1feda18cedaab",
+    "src/components/canvas/Canvas.tsx": "c1e76a4813ae4d1afdae48ce7e199cb0971a9711fd9bd428cfc2f5dc4849e9b8",
+    "src/dsl/syntax.ts": "1c5011dcf13339825832f71c9264275d84b921064b55f8fb06f8c584baf9ddad",
+    "src/state/commands.ts": "8b2f3b57c6b56b2333af434bf713b1b7c2384d77cd92dedc30b6f1a7b14282ee",
+    "src/state/session/actions.ts": "8f323d70b8f5dff4abfff7850536f0898552ec8f50c6cafe67883ff51583ac1f",
+    "src/state/session/file-session.ts": "52df00fac2ff8e3614f474e1c35a7757d0e07913c1cf6eab595f1e027623a0d1"
+  },
+  "proposals": {}
+}
