@@ -43,6 +43,7 @@ import { MIN_FRAME_WIDTH } from '../../model/frame';
 import { layoutShape } from '../../dsl/layout-edits';
 import { layoutView } from '../../dsl/compile';
 import { planLineDrop } from '../../dsl/translate';
+import { readSource, type SourceDoc } from '../../dsl/syntax';
 import { parseTextId } from './canvas-text';
 import { rootOf } from '../dom-root';
 import { toast } from '../toast';
@@ -104,6 +105,8 @@ interface Gesture {
   /** The last slot a line drop showed, so the siblings' slide is not set again while it stands. */
   lastDrop?: { key: string; shift?: DragFeedback['shift'] };
   shapes?: Map<string, ReturnType<typeof layoutShape>>;
+  /** The source the drag started on, read once for the same reason. */
+  source?: SourceDoc;
   doubleCandidate?: boolean;
   /** An edge click that started on the connection's label. */
   onLabel?: boolean;
@@ -704,12 +707,22 @@ export function createPointer(
 
   function lineDrop(g: Gesture) {
     if (!s.editsGoToFile() || s.doc.layout.sequence) return undefined;
-    const roots = g.roots!;
+    // A soft group is not a box in the line. Alone, its members are saved where they are dropped;
+    // beside another box, they take room in the line with it.
+    const soft = new Set(s.doc.graph.groups.filter(x => x.frame).map(x => x.id));
+    if (g.roots!.every(r => soft.has(r))) return undefined;
+    const members = (id: string): string[] =>
+        soft.has(id)
+          ? [...s.doc.graph.groups, ...s.doc.graph.nodes]
+              .filter(o => o.parentId === id)
+              .flatMap(o => members(o.id))
+          : [id],
+      roots = g.roots!.flatMap(members);
     if (roots.some(r => isCell(s.doc, r))) return undefined;
-    const rect = (o: string): Rect =>
-        isGroup(s.doc, o) ? g.frames!.get(o)! : s.doc.layout.nodes[o],
+    // The size the release saves: a file lays out a collapsed group in full (#1182).
+    const rect = (o: string): Rect => s.doc.layout.nodes[o],
       scopes = new Set(
-        roots.map(
+        g.roots!.map(
           r =>
             (g.keepParent
               ? findObject(s.doc, r)!.parentId
@@ -735,8 +748,10 @@ export function createPointer(
               : null;
     if (!along) return undefined;
     const scene = s.fileScene();
-    if (!scene || roots.some(r => s.doc.layout.nodes[r].pinned)) return undefined;
+    if (!scene) return undefined;
+    g.source ??= readSource(s.editSource());
     const place = planLineDrop(
+      g.source,
       layoutView(scene),
       scope,
       new Map(roots.map(r => [r, rect(r)])),
@@ -744,6 +759,8 @@ export function createPointer(
     );
     if (!place) return undefined;
     const { line, index, slot, starts, refused } = place;
+    // A drop that keeps the order is saved where it lands, so it has no slot to show.
+    if (!refused && place.free) return undefined;
     const shift: Record<string, { dx: number; dy: number }> = {};
     if (!refused)
       line.forEach((k, i) => {
