@@ -145,7 +145,9 @@ function NewDiagram() {
             <p class="start-hint">
               {s.exampleMode()
                 ? 'Opens a blank draft. The diagram kept in this browser stays as it is.'
-                : 'Replaces the diagram kept in this browser. Undo restores it.'}
+                : s.keepsWork()
+                  ? 'Replaces the diagram kept in this browser. Undo restores it.'
+                  : 'Opens an empty canvas. Your work is kept in this browser.'}
             </p>
             <button type="submit" class="button primary">
               <Icon name="plus" />

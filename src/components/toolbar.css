@@ -69,7 +69,8 @@
 }
 
 /* The active drawing tool is the one strong mark in the bar: solid ink, as if inked in. */
-.toolbar [aria-label='Drawing tools'] .button[aria-pressed='true'] {
+.toolbar [aria-label='Drawing tools'] .button[aria-pressed='true'],
+.toolbar [aria-label='Drawing tools'] .button[aria-pressed='true']:hover:not(:disabled) {
   background: var(--ink);
   color: var(--ink-on);
 }

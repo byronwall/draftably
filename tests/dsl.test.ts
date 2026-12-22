@@ -146,6 +146,31 @@ describe('compile', () => {
     expect(parseModel('node a "Says \\"hi\\""').objects[0].label).toBe('Says "hi"');
   });
 
+  it('says how to write a bare arrow, with fixes that compile when followed', () => {
+    const errorOf = (source: string) => {
+      try {
+        checkSource(source);
+      } catch (error) {
+        return (error as Error).message;
+      }
+      return '';
+    };
+    let lines = ['Browser -> API', 'edge API -> Database'];
+    for (let step = 0; step < 5 && errorOf(lines.join('\n')); step++) {
+      const [, line, fix] = /^Line (\d+): .*: ((?:edge|node) .+?)\.?$/.exec(
+        errorOf(lines.join('\n')),
+      )!;
+      if (fix.startsWith('edge')) lines[Number(line) - 1] = fix;
+      else lines = [fix, ...lines];
+    }
+    const model = parseModel(lines.join('\n'));
+    expect(model.objects.map(o => o.id).sort()).toEqual(['API', 'Browser', 'Database']);
+    expect(model.edges.map(e => [e.source, e.target])).toEqual([
+      ['Browser', 'API'],
+      ['API', 'Database'],
+    ]);
+  });
+
   it('takes a count as a number or a short symbol', () => {
     const counts = parseModel('node a "A" count=12\nnode b "B" count=N').objects.map(o => o.count);
     expect(counts).toEqual([12, 'N']);

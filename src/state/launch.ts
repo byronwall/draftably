@@ -14,7 +14,7 @@ import { decodeSource, encodeSource } from '../lib/source-hash';
 import { readImportedSource } from '../import/scratch';
 import { findExample } from '../model/examples';
 import type { WorkspaceFile, WorkspaceInfo } from '../server/workspace';
-import { DRAFT_ID } from './session/file-session';
+import { DRAFT_ID, SHARED_ID } from './session/file-session';
 import { activeSession } from './active-session';
 import { setWorkspace, workspace } from './workspace';
 
@@ -172,7 +172,7 @@ async function chooseLaunch(): Promise<LaunchMode> {
   const shared = await decodeSource(location.hash);
   if (shared != null) {
     const title = /^diagram\s+"([^"]*)"/m.exec(shared)?.[1] || 'Shared diagram';
-    const id = params.has('new') ? DRAFT_ID : 'shared';
+    const id = params.has('new') ? DRAFT_ID : SHARED_ID;
     await activeSession().openExampleSession(id, title, shared, location.hash.slice(1));
     return 'example';
   }
