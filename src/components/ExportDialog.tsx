@@ -82,7 +82,8 @@ export function ExportDialog() {
   const [busy, setBusy] = createSignal(false);
   const [error, setError] = createSignal('');
   const picked = s.selection().size;
-  const [onlySelection, setOnlySelection] = createSignal(picked > 0);
+  // The last shape or line drawn is still selected, so one object is not a choice of what to export.
+  const [onlySelection, setOnlySelection] = createSignal(picked > 1);
   // A whole slide draws as the CLI draws it: its own page color, and no diagram heading.
   const slide = () => !!s.deckPage() && !onlySelection();
   const pdf = pdfState();
