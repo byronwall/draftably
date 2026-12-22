@@ -98,6 +98,40 @@ describe('cli', () => {
     expect(column.block.required - column.block.available).toBeCloseTo(column.px);
     expect(column.required).toBeGreaterThan(2 * blocks[2].h);
   });
+  it('fails inspect on a slide that check rejects, and passes the deck’s other slides', async () => {
+    // Fits the page, but only at a body size under the deck's, which strict fit refuses (#1192).
+    const points = (n: number) =>
+      Array.from({ length: n }, (_, i) => `- Point ${i + 1} of the list on this slide`).join('\n');
+    const deck = write(
+      'strict.draft',
+      [
+        'deck "Strict"',
+        'config fit=strict',
+        ...[1, 2, 3].flatMap(i => [`slide s${i} "Short"`, 'text <<MD', points(2), 'MD']),
+        'slide long "Long"',
+        'text <<MD',
+        points(14),
+        'MD',
+      ].join('\n'),
+    );
+    const check = await run('check', deck);
+    expect(check.code).toBe(1);
+    expect(check.out).toContain('Slide long fits only at body');
+    const long = await run('inspect', `${deck}#long`, '--json');
+    expect(long.code).toBe(1);
+    const [error] = JSON.parse(long.out).errors;
+    expect(error).toMatchObject({ code: 'overflow', ids: ['long'] });
+    expect(check.out).toContain(error.message);
+    const short = await run('inspect', `${deck}#s1`, '--json');
+    expect(short.code).toBe(0);
+    expect(JSON.parse(short.out).errors).toBeUndefined();
+    // A drawing of the slide is still written, with the error beside it.
+    const png = path.join(dir, 'long.png'),
+      drawn = await run('inspect', `${deck}#long`, '--png', png);
+    expect(drawn.code).toBe(0);
+    expect(drawn.out).toContain(error.message);
+    expect(fs.existsSync(png)).toBe(true);
+  });
   it('tests alternative arrangements without changing source or treating exported overflow as a fit', async () => {
     const source = [
       'deck "Steps"',

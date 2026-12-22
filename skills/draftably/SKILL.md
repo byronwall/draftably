@@ -584,6 +584,8 @@ edge e1 orders -> db "write first"
   11 pt, a heading stays with its first block, and a diagram, image, stat row, quote or table row
   never splits. `config fit=strict` keeps it to one page.
 - Up to three `subtitle` lines above the first panel draw under the deck title, in the title band.
+- `draftably inspect deck.draft#why --json` exits 1 and lists `errors` when `check` rejects that
+  slide. An export (`--svg`, `--png`) still draws it and prints the error on stderr.
 - For a single-slide file, run `draftably inspect card.draft --try-layouts --json`. Check
   `fit.fits` even if export succeeded. Each trial reports overflow, the smallest text size and
   clipping. For `scope: "stack"`, the heights cover the whole column. Read `block` for the named block’s height and remaining space.
