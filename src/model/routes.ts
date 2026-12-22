@@ -315,6 +315,8 @@ const OFF_LINE = 2;
  * `labelRoom` sizes the gap for.
  */
 const OWN_RUN = 12;
+/** Drops a spot over a group's frame below every spot of equal cost: more than any score. */
+const OVER_FRAME = 1e6;
 /**
  * What a label spot costs for hiding a corner of a line: as much as another line through its text,
  * since the reader loses the path either way (#907). It is charged once for the label's own line and
@@ -376,9 +378,6 @@ function labelSpots(
     w: Math.max(1, w - 16),
     h: ink,
   });
-  // On a short dashed line, a label over the group's frame hides where the line starts. Beside the
-  // line (`OFF_LINE`) both show, so that must cost less.
-  const frameCost = avoid.dashed && points.length === 2 ? OFF_LINE + 1 : 2;
   const cost = (p: Point, clearText = false) => {
     const r = box(p),
       text = textOf(p),
@@ -402,7 +401,7 @@ function labelSpots(
       else if (!shared && hits(touch)) c += 2;
       else if (!shared && hits(near)) c += 1;
     }
-    for (const b of avoid.borders ?? []) if (overlaps(r, b, 2)) c += frameCost;
+    for (const b of avoid.borders ?? []) if (overlaps(r, b, 2)) c += 2;
     for (const m of avoid.marks ?? []) if (overlaps(r, m, 1)) c += 5;
     if (avoid.home && !contains(grown(avoid.home, -2), r)) c += 4;
     // A label pressed against a box reads as part of it; a spot a little further along is clearer.
@@ -475,6 +474,10 @@ function labelSpots(
     if (points.length !== 2) return 0;
     return Math.max(0, run(a, b)) + Math.max(0, run(b, a) - ARROW_REACH) < 2 * OWN_RUN ? 3 : 0;
   };
+  // On a straight dashed line, a label over a group's frame hides where the line starts. Beside the
+  // line costs the same (`OFF_LINE`) and shows both, so of equal spots the clear one wins.
+  const overFrame = (r: Rect) =>
+    !!avoid.dashed && points.length === 2 && !!avoid.borders?.some(b => overlaps(r, b, 2));
   // A spot costs two steps, and one more per 16 boxes and lines it is tested against.
   const step = 2 + ((lines.length + obstacles.length) >> 4);
   // The lines near one segment's spots (#830): every box `cost` tests a spot against lies within
@@ -535,7 +538,12 @@ function labelSpots(
           ...(wrap ? { wrap } : {}),
           cost: crowding + (Math.abs(offset) > (flat ? shift : w / 2) ? OFF_LINE : 0),
           // Prefer long level segments, the middle of a segment, on the line, then above it.
-          score: base - Math.abs(t - 0.5) * len * 0.5 - Math.abs(offset) * 3 + (offset < 0 ? 1 : 0),
+          score:
+            base -
+            Math.abs(t - 0.5) * len * 0.5 -
+            Math.abs(offset) * 3 +
+            (offset < 0 ? 1 : 0) -
+            (overFrame(box(p)) ? OVER_FRAME : 0),
         });
       }
     }
