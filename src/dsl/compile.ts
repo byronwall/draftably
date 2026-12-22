@@ -261,7 +261,7 @@ async function compileFit(m: Model, measured = true): Promise<Scene> {
   // `fit=`: lay the drawing out each way it can read and fold, and keep the one whose shape is
   // closest to the target. The file as written goes first, so it wins a tie.
   const target = FITS[root.fit],
-    tried: Array<{ scene: Scene; label: string; off: number }> = [];
+    tried: Array<{ scene: Scene; label: string; w: number; h: number }> = [];
   for (const variant of fitVariants(root)) {
     const scene = await compileModel(
       {
@@ -270,9 +270,9 @@ async function compileFit(m: Model, measured = true): Promise<Scene> {
       },
       measured,
     );
-    tried.push({ scene, label: variant.label, off: Math.abs(Math.log(aspectOf(scene) / target)) });
+    tried.push({ scene, label: variant.label, ...sizeOf(scene) });
   }
-  const best = tried.reduce((a, b) => (b.off < a.off - 0.01 ? b : a));
+  const best = closestShape(tried, target);
   best.scene.diagnostics.push({
     level: 'info',
     code: 'fit',
@@ -404,13 +404,28 @@ function ownLabels(scene: Scene, m: Model): Scene {
   };
 }
 
-/** Width over height of a scene's top-level objects. */
-function aspectOf(scene: Scene) {
+/** The size of a scene's top-level objects together. */
+function sizeOf(scene: Scene): Size {
   const top = scene.objects.filter(o => o.parent === 'root');
-  return (
-    (Math.max(...top.map(o => o.x + o.w)) - Math.min(...top.map(o => o.x))) /
-    (Math.max(...top.map(o => o.y + o.h)) - Math.min(...top.map(o => o.y)))
-  );
+  return {
+    w: Math.max(...top.map(o => o.x + o.w)) - Math.min(...top.map(o => o.x)),
+    h: Math.max(...top.map(o => o.y + o.h)) - Math.min(...top.map(o => o.y)),
+  };
+}
+
+function aspectOf(scene: Scene) {
+  const { w, h } = sizeOf(scene);
+  return w / h;
+}
+
+/**
+ * The drawing whose shape is closest to `target`; the first one wins a tie. A drawing more than
+ * twice the size of one with nearly the same shape is out: its extra space holds nothing (#1181).
+ */
+export function closestShape<T extends Size>(tried: T[], target: number): T {
+  const off = (t: T) => Math.abs(Math.log(t.w / t.h / target)),
+    roomy = (t: T) => tried.some(o => off(o) < off(t) + 0.3 && t.w * t.h > 2 * o.w * o.h);
+  return tried.filter(t => !roomy(t)).reduce((a, b) => (off(b) < off(a) - 0.01 ? b : a));
 }
 
 /** The ways `fit=` tries a root layout: as written, then each reading direction, folding or not. */
