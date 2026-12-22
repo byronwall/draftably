@@ -1107,16 +1107,23 @@ function recipeOf(source: SourceDoc, scope: string) {
   return s?.args[1]?.value ?? (scope === 'root' ? 'flow' : 'column');
 }
 
-/** The slot and sibling positions shown during a drag and saved on release, in world coordinates. */
+/**
+ * The slot and sibling positions shown during a drag and saved on release, in world coordinates.
+ * False or null when the drop is a plain move. A selection that holds a pinned box is one: the pin
+ * goes where it was dropped, not to a slot, and the boxes moved with it keep their distance (#1183).
+ */
 export function planLineDrop(
+  source: SourceDoc,
   scene: Scene,
   scope: string,
   moved: Map<string, Rect>,
   along: 'x' | 'y',
 ) {
   const siblings = scene.objects.filter(o => o.parent === scope),
-    kids = siblings.filter(o => !moved.has(o.id));
+    kids = siblings.filter(o => !moved.has(o.id)),
+    pins = new Map(scene.model.hints.flatMap(h => (h.type === 'pin' ? [[h.id, h] as const] : [])));
   if (!kids.length) return false;
+  if ([...moved.keys()].some(id => pins.has(id))) return null;
   const block = rectUnion([...moved.values()]),
     place = lineInsertion(kids, block, along);
   if (!place) return null;
@@ -1124,19 +1131,20 @@ export function planLineDrop(
     across = along === 'x' ? 'y' : 'x',
     size = along === 'x' ? 'w' : 'h',
     crossSize = along === 'x' ? 'h' : 'w',
-    pins = new Map(scene.model.hints.flatMap(h => (h.type === 'pin' ? [[h.id, h] as const] : []))),
     fixed = line.find(k => pins.has(k.id)),
     // A theme can shift all content inside a frame. Measure stays relative to the pin itself.
     origin = fixed && { x: fixed.x - pins.get(fixed.id)!.x, y: fixed.y - pins.get(fixed.id)!.y },
-    gaps = line
+    // Measured with the dragged boxes in place: the hole they leave is not the line's gap.
+    whole = [...siblings].sort((p, q) => p[along] - q[along]),
+    gaps = whole
       .slice(1)
-      .map((k, i) => k[along] - line[i][along] - line[i][size])
+      .map((k, i) => k[along] - whole[i][along] - whole[i][size])
       .sort((p, q) => p - q),
     // A pin may be far from the automatic line. Its distance says nothing about the line's gap.
     gap = fixed
       ? Math.max(MIN_GAP, layoutFor(scene.model, scope).gap)
       : gaps.length
-        ? Math.max(0, gaps[Math.floor(gaps.length / 2)])
+        ? Math.max(0, gaps[Math.floor((gaps.length - 1) / 2)])
         : 24,
     slots = [...line.slice(0, index), { ...block, id: null }, ...line.slice(index)],
     pinned = (k: (typeof slots)[number]) => k.id !== null && pins.has(k.id);
@@ -1180,7 +1188,26 @@ export function planLineDrop(
   };
   starts.splice(index, 1);
   if (origin && scope !== 'root') slot[across] = Math.max(origin[across], slot[across]);
-  return { line, index, slot, starts, block, pins, origin, refused };
+  const order = line.map(o => o.id),
+    dropped = [...moved].sort((p, q) => p[1][along] - q[1][along]).map(([o]) => o);
+  order.splice(index, 0, ...dropped);
+  // With pins the drawing may read in a different order from the declarations or the order line.
+  const written = statements(source).find(s => s.command === 'order' && s.args[0]?.value === scope),
+    members = new Set(order),
+    current = origin
+      ? whole.map(o => o.id)
+      : written
+        ? written.args.slice(1).map(a => a.value)
+        : statements(source)
+            .filter(s => isDeclaration(s) && members.has(s.args[0].value))
+            .map(s => s.args[0].value);
+  return {
+    ...{ line, index, slot, starts, block, pins, origin, refused, order },
+    /** Whether the drop changes the line's order. If not, it saves a position: there is no slot. */
+    changed: !same(current, order),
+    /** Whether every dropped box was in this line before the drag. */
+    own: dropped.every(id => siblings.some(o => o.id === id)),
+  };
 }
 
 /**
@@ -1202,35 +1229,22 @@ function reorderLine(
   along: 'x' | 'y',
   lineDrop: { place?: string; stays: Map<string, Point> },
 ): boolean | null {
-  const place = planLineDrop(scene, scope, moved, along);
+  const place = planLineDrop(source, scene, scope, moved, along);
   if (!place) return place;
   if (place.refused) throw new UnsupportedEdit(place.refused);
-  const order = place.line.map(o => o.id);
-  const block = [...moved].sort((p, q) => p[1][along] - q[1][along]).map(([o]) => o);
-  order.splice(place.index, 0, ...block);
-  const title = (id: string) => scene.byId.get(id)?.label || id,
-    names = block.map(title).join(', '),
+  const { order, changed } = place,
+    title = (id: string) => scene.byId.get(id)?.label || id,
+    names = order
+      .slice(place.index, place.index + moved.size)
+      .map(title)
+      .join(', '),
     prev = order[place.index - 1],
-    next = order[place.index + block.length];
+    next = order[place.index + moved.size];
   lineDrop.place = prev
     ? `Moved ${names} after ${title(prev)}`
     : next
       ? `Moved ${names} before ${title(next)}`
       : `Moved ${names}`;
-  // With pins the drawing may read in a different order from the declarations or the order line.
-  const written = statements(source).find(s => s.command === 'order' && s.args[0]?.value === scope),
-    members = new Set(order),
-    current = place.origin
-      ? scene.objects
-          .filter(o => o.parent === scope)
-          .sort((a, b) => a[along] - b[along])
-          .map(o => o.id)
-      : written
-        ? written.args.slice(1).map(a => a.value)
-        : statements(source)
-            .filter(s => isDeclaration(s) && members.has(s.args[0].value))
-            .map(s => s.args[0].value);
-  const changed = !same(current, order);
   const { origin } = place;
   if (origin && changed) {
     // Reordering alone would put the unpinned boxes back in their automatic slots.

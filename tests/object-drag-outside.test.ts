@@ -60,11 +60,12 @@ async function open(source: string) {
     return { x: r.x + r.w / 2, y: r.y + r.h / 2 };
   };
   // The canvas handlers read the target's data, the client point and the button.
-  const event = (id: string, p: { x: number; y: number }) => {
-    const c = s.doc.camera;
+  const event = (id: string, p: { x: number; y: number }, altKey = false) => {
+    const c = s.doc.camera,
+      kind = s.doc.graph.groups.some(g => g.id === id) ? 'group' : 'node';
     return {
       target: {
-        closest: (q: string) => (q === '[data-kind]' ? { dataset: { id, kind: 'node' } } : null),
+        closest: (q: string) => (q === '[data-kind]' ? { dataset: { id, kind } } : null),
         getRootNode: () => document,
       },
       currentTarget: { setPointerCapture() {} },
@@ -72,15 +73,16 @@ async function open(source: string) {
       clientY: p.y * c.k + c.y,
       pointerId: 1,
       button: 0,
+      altKey,
       preventDefault() {},
     } as unknown as PointerEvent;
   };
   /** Hold `id`, move it to `to`, and give back the release. */
-  const grab = (id: string, to: { x: number; y: number }) => {
-    s.onPointerDown(event(id, center(id)));
-    s.onPointerMove(event(id, to));
+  const grab = (id: string, to: { x: number; y: number }, altKey = false) => {
+    s.onPointerDown(event(id, center(id), altKey));
+    s.onPointerMove(event(id, to, altKey));
     return async () => {
-      s.onPointerUp(event(id, to));
+      s.onPointerUp(event(id, to, altKey));
       await settle(s);
       await s.settleSave();
     };
@@ -128,4 +130,73 @@ it('a release with no outside save still saves the move', async () => {
   const release = grab('link', center('opens'));
   await release();
   expect(puts.at(-1)).toMatch(/^node link "Link to incident" in=customer$/m);
+});
+
+// The release saves what the preview showed.
+
+const drawn = (s: DiagramSession, id: string) => s.fileScene()!.byId.get(id)!;
+
+it('#1182: a collapsed group is saved where its preview fits, and not where it is refused', async () => {
+  const source = `diagram "Probe" version=1
+node a "A"
+group g "G"
+node g1 "G1" in=g
+node g2 "G2" in=g
+node b "B"
+node c "C"
+node d "D"
+layout root column gap=20
+pin b x=0 y=400
+pin c x=0 y=600
+`;
+  const seen = { refused: 0, saved: 0 };
+  for (const y of [60, 240, 420, 500, 560, 640, 700]) {
+    const { s, puts, center, grab } = await open(source);
+    s.toggleCollapse('g');
+    s.selectItems(['a', 'g']);
+    const release = grab('a', { x: center('a').x, y }),
+      { refused, slot } = s.drag()!;
+    await release();
+    if (refused) {
+      seen.refused++;
+      expect({ y, puts }).toEqual({ y, puts: [] });
+    } else if (slot) {
+      seen.saved++;
+      expect({ y, at: Math.min(drawn(s, 'a').y, drawn(s, 'g').y) }).toEqual({ y, at: slot.y });
+    }
+  }
+  expect(seen.refused).toBeGreaterThan(0);
+  expect(seen.saved).toBeGreaterThan(0);
+});
+
+it.each([true, false])(
+  '#1183: a pinned box and a free box dragged together stay together (Alt %s)',
+  async alt => {
+    const { s, puts, center, grab } = await open(`${plain}layout root column gap=20
+pin b x=0 y=120
+`);
+    const a = center('a');
+    s.selectItems(['a', 'b']);
+    const release = grab('a', { x: a.x, y: a.y + 400 }, alt);
+    expect(s.drag()!.slot).toBeUndefined();
+    await release();
+    expect(puts.at(-1)).toContain('pin b x=0 y=520');
+    expect([drawn(s, 'a').y, drawn(s, 'b').y]).toEqual([400, 520]);
+  },
+);
+
+it('a pair dragged along a row lands in the slot the preview showed', async () => {
+  const { s, center, grab } = await open(`${plain}node d "D"\nlayout root row gap=20\n`);
+  s.selectItems(['b', 'c']);
+  const release = grab('b', { x: center('d').x + 100, y: center('d').y }),
+    slot = { ...s.drag()!.slot! };
+  await release();
+  expect(drawn(s, 'b').x).toBe(slot.x);
+});
+
+it('a drag that keeps the order shows no slot, because it saves where it lands', async () => {
+  const { s, center, grab } = await open(`${plain}layout root row gap=20\n`);
+  grab('b', { x: center('b').x, y: center('b').y + 12 });
+  expect(s.drag()!.slot).toBeUndefined();
+  expect(s.drag()!.insertion).toBeUndefined();
 });

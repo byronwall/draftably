@@ -355,7 +355,7 @@ pin b ${axis}=${at}
     const before = checkSource(source);
     const a = projectScene(before).layout.nodes.a;
     a[axis] = at + 6;
-    const drop = planLineDrop(before, 'root', new Map([['a', a]]), axis);
+    const drop = planLineDrop(readSource(source), before, 'root', new Map([['a', a]]), axis);
     if (!drop) throw Error('Expected an insertion slot');
     const { scene, text } = edit(source, 'Move objects', ['a'], d => {
       d.layout.nodes.a = a;
