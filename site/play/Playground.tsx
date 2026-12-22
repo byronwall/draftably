@@ -511,6 +511,16 @@ export function Playground() {
     if (!(e.target as Element).closest('.menu-wrap')) setMenu(false);
   };
   onMount(() => document.addEventListener('pointerdown', closeMenu));
+  // Cmd/Ctrl+Z right after a drag undoes it without a click in the source first. Inside the
+  // source (or any field) the editor's own undo runs.
+  const undoKey = (e: KeyboardEvent) => {
+    if (e.key.toLowerCase() !== 'z' || e.shiftKey || !(e.metaKey || e.ctrlKey)) return;
+    if ((e.target as Element).closest?.('.cm-editor, input, textarea, select')) return;
+    e.preventDefault();
+    editor?.undo();
+  };
+  onMount(() => document.addEventListener('keydown', undoKey));
+  onCleanup(() => document.removeEventListener('keydown', undoKey));
   onCleanup(() => document.removeEventListener('pointerdown', closeMenu));
 
   // The download menu follows the menu-button pattern: arrows move between items, and Escape or
@@ -728,6 +738,10 @@ export function Playground() {
           </button>
         </div>
       </header>
+      <p class="play-intro">
+        <b>draftably</b> draws a diagram from a plain-text file. Edit the text, drag the boxes, or
+        let a coding agent edit the same file.
+      </p>
 
       <Show when={reportBusy() || reportOffer() || reportError()}>
         <dialog
@@ -1059,6 +1073,14 @@ export function Playground() {
                 </ul>
               </Show>
             </nav>
+          </Show>
+          <Show when={written().length}>
+            <button type="button" class="tool diagram-undo" onClick={() => editor?.undo()}>
+              <svg viewBox="0 0 16 16" aria-hidden="true">
+                <path d="M6 3.5 2.5 7 6 10.5M3 7h6.5a3.5 3.5 0 0 1 0 7H7" />
+              </svg>
+              Undo
+            </button>
           </Show>
           <DiagramView
             svg={shown()}

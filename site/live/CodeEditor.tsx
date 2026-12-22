@@ -5,7 +5,7 @@ import {
   type Completion,
   type CompletionContext,
 } from '@codemirror/autocomplete';
-import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
+import { defaultKeymap, history, historyKeymap, indentWithTab, undo } from '@codemirror/commands';
 import { lintGutter, setDiagnostics, type Diagnostic as LintDiagnostic } from '@codemirror/lint';
 import { highlightSelectionMatches, searchKeymap } from '@codemirror/search';
 import { EditorState, RangeSetBuilder, StateEffect, StateField } from '@codemirror/state';
@@ -47,6 +47,8 @@ export interface EditorApi {
   /** Put the cursor at the start of a line and scroll it into view. */
   goto(line: number): void;
   focus(): void;
+  /** Undo the last edit, whichever pane has focus. */
+  undo(): void;
   /** Rewrite the source in the parser's canonical layout; false when it does not parse. */
   format(): boolean;
 }
@@ -421,6 +423,7 @@ export function CodeEditor(props: {
         requestAnimationFrame(() => view?.focus());
       },
       focus: () => view?.focus(),
+      undo: () => void (view && undo(view)),
       format,
     });
   });
