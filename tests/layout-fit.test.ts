@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { compile, type Scene } from '../src/dsl/compile';
+import { closestShape, compile, type Scene } from '../src/dsl/compile';
 
 // A long chain: reading right it is very wide, reading down very tall.
 const chain = (fit: string) =>
@@ -74,4 +74,16 @@ describe('a layout line that goes wrong', () => {
     );
     expect(aspect(scene)).toBeGreaterThan(1);
   });
+});
+
+// The sizes the 19-box graph of #1181 is tried at.
+it('does not take a much larger drawing for a slightly closer shape', () => {
+  const at = (w: number, h: number) => ({ w, h }),
+    fold = at(2018, 1112),
+    sprawl = at(4227, 2070),
+    tried = [at(1735, 1129), fold, sprawl, at(213, 3478)];
+  expect(closestShape(tried, 2)).toBe(fold);
+  // A different shape is no reason to give up a closer one, however small it is.
+  const across = at(916, 268);
+  expect(closestShape([across, at(164, 701)], 1)).toBe(across);
 });
