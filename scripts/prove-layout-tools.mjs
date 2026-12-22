@@ -129,18 +129,19 @@ try {
   check('timeline step wrote positions', read() !== before && stays(read()) > 0);
   await matches(page, 'timeline step');
 
-  // 4. Brush: one stroke through the boxes of the Order core, wherever the layout put them.
+  // 4. Brush: one stroke through the Fulfilment boxes, right to left. It starts and ends clear of
+  // the brush's own panel, which covers the left of the canvas.
   before = read();
   await page.keyboard.press('1');
   await page.keyboard.press('w');
   const box = id => page.locator(`.node[data-id="${id}"]`).first().boundingBox();
-  const [first, last] = [await box('validate'), await box('charge')];
-  const y = first.y + first.height / 2,
-    x0 = first.x - 20,
-    dx = (last.x - x0) / 16;
-  await page.mouse.move(x0, y);
+  const [from, to] = [await box('notify'), await box('charge')];
+  const at = b => [b.x + b.width / 2, b.y + b.height / 2];
+  const [[x0, y0], [x1, y1]] = [at(from), at(to)];
+  await page.mouse.move(x0, y0);
   await page.mouse.down();
-  for (let i = 1; i <= 16; i++) await page.mouse.move(x0 + dx * i, y);
+  for (let i = 1; i <= 16; i++)
+    await page.mouse.move(x0 + ((x1 - x0) * i) / 16, y0 + ((y1 - y0) * i) / 16);
   await page.mouse.up();
   check('brush stroke saved', await settled(page, before));
   await page.keyboard.press('w');
