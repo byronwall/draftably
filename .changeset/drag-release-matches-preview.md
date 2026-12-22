@@ -1,5 +1,6 @@
 ---
 'draftably': patch
+'@draftably/runtime': patch
 '@draftably/editor': patch
 ---
 
