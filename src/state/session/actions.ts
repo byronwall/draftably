@@ -39,7 +39,7 @@ import {
   onTimeline,
   selectionRoots,
 } from '../../model/graph';
-import { loadSample } from '../../model/samples';
+import { DEFAULT_SAMPLE, loadSample } from '../../model/samples';
 import type { LegendLine } from '../../model/appearance';
 import type { Diagram, IntentPlacement, IntentRole, Point, Rect, Side } from '../../model/types';
 import { type Tool } from './editor';
@@ -1158,19 +1158,29 @@ export function createActions(
   const confirm = (request: ConfirmRequest) =>
     s.options.confirm ? s.options.confirm(request) : request.onConfirm();
 
+  /** The diagram kept in this browser holds work: it is not empty and not the first-visit sample. */
+  function keepsWork() {
+    const { title, graph } = s.doc;
+    if (!graph.nodes.length && !graph.groups.length) return false;
+    const sample = loadSample(DEFAULT_SAMPLE);
+    return JSON.stringify([title, graph]) !== JSON.stringify([sample.title, sample.graph]);
+  }
+
   function newDocument() {
+    const open = () => openDocument(edits.emptyDiagram(), { label: 'New diagram' });
+    if (!keepsWork()) return open();
     confirm({
       title: 'New diagram?',
       message:
         'The current diagram is saved in this browser. Starting a new diagram replaces it. Undo can restore it until you close this page.',
       confirmLabel: 'New diagram',
-      onConfirm: () => openDocument(edits.emptyDiagram(), { label: 'New diagram' }),
+      onConfirm: open,
     });
   }
 
   function openSample(id: string) {
     const load = () => openDocument(loadSample(id), { label: 'Load example' });
-    if (!s.doc.graph.nodes.length && !s.doc.graph.groups.length) return load();
+    if (!keepsWork()) return load();
     confirm({
       title: 'Open example?',
       message:
@@ -1184,6 +1194,7 @@ export function createActions(
     setInlineDraft,
     setToolInterceptor,
     setTool,
+    keepsWork,
     startInlineEdit,
     finishInlineEdit,
     codeEditId,
