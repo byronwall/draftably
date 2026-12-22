@@ -19,6 +19,16 @@ import { MenuBar } from './MenuBar';
 import './toolbar.css';
 import { useDiagramSession } from './session-context';
 
+/**
+ * Pick a tool by its button. Connect then waits for both shapes, as its tip says: the shape just
+ * drawn is still selected, and starting from it would point the line backwards. The C key starts
+ * from the selection, for a keyboard flow.
+ */
+function pickTool(s: ReturnType<typeof useDiagramSession>, tool: Tool) {
+  s.setTool(tool);
+  if (tool === 'connect') s.setConnectFrom(null);
+}
+
 type ToolInfo = [Tool, string, string, string, string];
 
 const NAV_TOOLS: ToolInfo[] = [
@@ -154,7 +164,7 @@ export function Toolbar() {
           class="button ghost"
           aria-pressed={s.tool() === 'connect'}
           disabled={locked()}
-          onClick={() => s.setTool(s.tool() === 'connect' ? 'select' : 'connect')}
+          onClick={() => pickTool(s, s.tool() === 'connect' ? 'select' : 'connect')}
         >
           <Icon name="connect" />
           Connect
@@ -199,7 +209,7 @@ function ToolButtons(props: { tools: ToolInfo[]; disabled: boolean }) {
           hint={hint}
           pressed={s.tool() === id}
           disabled={props.disabled}
-          onClick={() => s.setTool(id)}
+          onClick={() => pickTool(s, id)}
         />
       )}
     </For>
