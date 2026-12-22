@@ -13,7 +13,6 @@ jobs:
   baseline:
     runs-on: ubuntu-latest
     outputs:
-      sha: ${{ steps.lookup.outputs.sha }}
       run: ${{ steps.lookup.outputs.run }}
     steps:
       - uses: actions/checkout@v4
@@ -30,12 +29,10 @@ jobs:
           while read -r run sha; do
             if git merge-base --is-ancestor "$sha" HEAD; then
               echo "run=$run" >> "$GITHUB_OUTPUT"
-              echo "sha=$sha" >> "$GITHUB_OUTPUT"
               exit 0
             fi
           done < "$RUNNER_TEMP/healthy"
-          echo "sha=$(git rev-parse HEAD^)" >> "$GITHUB_OUTPUT"
-          echo 'First healthy baseline pending. Comparing with the parent commit.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'No earlier healthy sweep. The bench has nothing to compare with.' >> "$GITHUB_STEP_SUMMARY"
 
   check-suite:
     name: check / ${{ matrix.suite }}
@@ -254,7 +251,6 @@ jobs:
           path: tmp/nightly/
 
   diagram-review:
-    needs: baseline
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -268,10 +264,14 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec playwright-core install --with-deps chromium
-      - name: Compare diagram quality with the last healthy sweep
-        env:
-          base: ${{ needs.baseline.outputs.sha }}
+      - name: Compare diagram quality with the accepted baseline
         run: |
+          file=scripts/ci/diagram-review-baseline
+          base=$(cat "$file" || true)
+          if ! [[ "$base" =~ ^[0-9a-f]{40}$ ]] || ! git cat-file -e "$base^{commit}"; then
+            echo "::error::$file must hold one line: the full sha of a commit in this repository."
+            exit 1
+          fi
           echo "Compare commits: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/$base...$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
           echo "Reproduce at \`$GITHUB_SHA\` with \`pnpm audit:compare --base $base --gate --review\`." >> "$GITHUB_STEP_SUMMARY"
           pnpm audit:compare --base "$base" --gate --review
@@ -313,7 +313,7 @@ jobs:
           job_failures "$GITHUB_RUN_ID" > "$RUNNER_TEMP/current-jobs"
           {
             echo "## Nightly review at \`$GITHUB_SHA\`"
-            echo "The diagram-review summary compares outputs to the last healthy sweep. Download its artifact for the drawings. The bench summary lists measurements against budgets."
+            echo "The diagram-review summary compares outputs to the commit in scripts/ci/diagram-review-baseline. Download its artifact for the drawings. The bench summary lists measurements against budgets."
             echo
             if [[ ! -s "$RUNNER_TEMP/current-jobs" ]]; then echo 'No failed jobs reported.'; fi
             if [[ -n "$previous" ]]; then echo "Previous sweep: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$previous"; fi
