@@ -87,6 +87,7 @@ export function ReportPage() {
       if (source != null) return void take(source, mine);
       setProblem(file.type.startsWith('image/') ? NOT_CARRIED : unreadableFile(file.name));
     } catch (error) {
+      if (mine !== ticket) return;
       if (!(error instanceof ImportCancelled))
         setProblem(error instanceof Error ? error.message : String(error));
     }
