@@ -60,6 +60,10 @@ function rememberEntry(source: string, url = entryUrl()) {
   history.replaceState({ ...history.state, draftablyPlay: { url, source } }, '', url);
 }
 
+const START = findExample('checkout') ?? EXAMPLES[0];
+/** The first diagram on a phone: read down, it fits a narrow screen at about twice the size. */
+const PHONE_START = START.source.replace(/^layout root flow\b/m, '$& direction=down');
+
 /** The source to start from: a handed-over file, the URL, the saved draft, then checkout. */
 async function startingSource() {
   // A file dropped or pasted on another page, handed over by the site shell.
@@ -71,13 +75,13 @@ async function startingSource() {
   if (fromUrl) return fromUrl;
   const draft = readDraft();
   if (draft) return { id: 'draft', source: draft };
-  const ex = findExample('checkout') ?? EXAMPLES[0];
-  return { id: ex.id, source: ex.source };
+  const phone = matchMedia('(max-width: 500px)').matches;
+  return { id: START.id, source: phone ? PHONE_START : START.source };
 }
 
 /** Source the visitor wrote or changed, as opposed to an example as it ships. */
 const isCustom = (text: string) =>
-  !!text.trim() && text !== BLANK && !EXAMPLES.some(e => e.source === text);
+  !!text.trim() && text !== BLANK && text !== PHONE_START && !EXAMPLES.some(e => e.source === text);
 
 const titleOf = (source: string) =>
   /^(?:diagram|deck)\s+"([^"]*)"/m.exec(source)?.[1] || 'Untitled diagram';
