@@ -83,7 +83,8 @@ describe('local source resolution', () => {
 describe('diagram errors name the file, line and reason', () => {
   const emitAsset = async (a: { fileName: string }) => ({ url: `https://x.test/${a.fileName}` });
   const body = 'diagram "T"\nnode a "A"\nedge e a -> ';
-  const expected = 'docs/page.md:6: Wrong number of arguments for edge.';
+  const expected =
+    'docs/page.md:6: Wrong number of arguments for edge. Write: edge id source -> target "label".';
 
   it('fails the remark plugin with file, line and reason', async () => {
     const tree = {

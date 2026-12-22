@@ -2409,14 +2409,27 @@ mark {
 }
 
 .play-status > span:first-child {
+  flex: none;
+  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* The fix is at the end of the message, so an error wraps and is never cut. */
+.play-status.is-error {
+  height: auto;
+  min-height: 34px;
+  padding-block: 8px;
+  white-space: normal;
+  /* Shows -> as typed, not as an arrow glyph. */
+  font-feature-settings: 'calt' 0;
 }
 
 .play-hint {
   margin-left: auto;
   color: var(--faint);
-  flex: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .play-status.is-error .play-hint {

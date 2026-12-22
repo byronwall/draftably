@@ -792,8 +792,14 @@ export function parseModel(
       for (const key of attrs.keys())
         assert(allowed.includes(key), `Unknown ${command} attribute: ${key}.`);
     };
-    const count = (lo: number, hi = lo) =>
-      assert(args.length >= lo && args.length <= hi, `Wrong number of arguments for ${command}.`);
+    const count = (lo: number, hi = lo, usage = '') =>
+      assert(
+        args.length >= lo && args.length <= hi,
+        `Wrong number of arguments for ${command}.${usage && ` ${usage}`}`,
+      );
+    const isArrow = (w: Word | undefined) => w?.value === '->' && !w.quoted;
+    /** The edge someone meant by `a -> b`. Its id comes from both ends, so a fix for each line is unique. */
+    const edgeFor = (a: string, b: string) => `edge ${a}-${b} ${a} -> ${b}`;
     const id = (w: Word | undefined) => {
       assert(
         w && !w.quoted && ID.test(w.value),
@@ -1059,7 +1065,7 @@ export function parseModel(
         const code = command === 'node' && attrs.get('shape')?.value === 'code';
         // A code node's quoted label is an optional caption.
         if (code) count(1, 2);
-        else count(2);
+        else count(2, 2, `Write: ${command} id "Label".`);
         assert(
           !s.body || code || command === 'group',
           'Only a code node or a group takes a body. Add shape=code, or remove the <<TAG body.',
@@ -1236,7 +1242,9 @@ export function parseModel(
         break;
       }
       case 'edge': {
-        count(4, 5);
+        if (args.length === 3 && isArrow(args[1]))
+          fail(`An edge starts with its own id: ${edgeFor(args[0].value, args[2].value)}`);
+        count(4, 5, 'Write: edge id source -> target "label".');
         allow([
           'kind',
           'from',
@@ -1251,10 +1259,7 @@ export function parseModel(
           'color',
           'shade',
         ]);
-        assert(
-          args[2]?.value === '->' && !args[2].quoted,
-          'Edges use: edge id source -> target "label".',
-        );
+        assert(isArrow(args[2]), 'Edges use: edge id source -> target "label".');
         const eid = id(args[0]);
         assert(!edgeIds.has(eid), `Duplicate edge id ${eid}.`);
         edgeIds.add(eid);
@@ -1784,7 +1789,12 @@ export function parseModel(
         fail(`${command} statements are not supported yet. Remove them to open this file.`);
         break;
       default:
-        fail(`Unknown statement ${command}.`);
+        fail(
+          `Unknown statement ${command}.` +
+            (isArrow(args[0]) && args[1]
+              ? ` To connect two nodes, write: ${edgeFor(command, args[1].value)}`
+              : ''),
+        );
     }
   }
 
@@ -2108,7 +2118,7 @@ function validateReferences(m: Model) {
   const missing = (id: string) => {
     const dot = id.lastIndexOf('.'),
       o = dot > 0 ? by.get(id.slice(0, dot)) : undefined;
-    if (!o?.code) return `Unknown node/group ${id}.`;
+    if (!o?.code) return `Unknown node/group ${id}. Add it with: node ${id} "${id}".`;
     const names = o.code.ranges?.map(r => r.name) ?? [];
     return `Unknown range ${id}: ${o.id} ${names.length ? `has ${names.join(', ')}` : 'has no ranges'}. Name it with range ${id} lines=a-b.`;
   };
