@@ -1,0 +1,455 @@
+# The basic jobs a new person must finish in draftably.
+# Schema and rules: https://github.com/byronwall/srcly/blob/main/docs/journeys/README.md
+map: first-diagram
+title: draftably, first diagram
+subtitle: Draw one, write one, bring one over, change an example, and find it again
+modalities:
+  - click
+  - type
+verbs:
+  - Click
+  - Type
+  - Paste
+  - Read
+  - Choose
+  - Recall
+context:
+  A new person on draftably.dev, in a 1280 by 800 window, with nothing saved in the browser. Each p is an
+  estimate from the odds table for a person who has been told about each feature once. It is not a measurement.
+  Each note says what one agent saw when it walked the job on 22 December 2026.
+groups:
+  site: draftably.dev
+  editor: The editor
+surfaces:
+  landing:
+    title: Landing page
+    group: site
+    controls:
+      - Open the editor
+      - Playground
+    files:
+      - site/landing/Landing.tsx
+      - site/SiteNav.tsx
+  playground:
+    title: Playground
+    group: site
+    controls:
+      - Copy link
+      - Download
+      - Open in the editor
+      - Format
+      - Outline
+    note: Source on the left, the drawing on the right, one status line for problems.
+    files:
+      - site/play/Playground.tsx
+      - site/play/ImportNotice.tsx
+      - src/dsl/syntax.ts
+  start:
+    title: Start screen
+    group: editor
+    controls:
+      - Blank diagram
+      - Import text diagram…
+      - Examples
+    note: Opens by itself on a first visit only. It does not list scratch copies that hold edits.
+    files:
+      - src/components/StartScreen.tsx
+  canvas:
+    title: Canvas
+    group: editor
+    controls:
+      - Rectangle
+      - Connect
+      - Tidy
+      - Paste Mermaid or DOT
+      - Start screen…
+    files:
+      - src/components/Toolbar.tsx
+      - src/components/canvas/Canvas.tsx
+      - src/state/commands.ts
+      - src/state/session/actions.ts
+      - src/App.tsx
+  export:
+    title: Export dialog
+    group: editor
+    controls:
+      - Scale
+      - Background
+      - Only the selection
+    files:
+      - src/components/ExportDialog.tsx
+  import:
+    title: Import text diagram
+    group: editor
+    controls:
+      - Open as new draft
+    files:
+      - src/components/Dialogs.tsx
+  example:
+    title: An example, open as a scratch copy
+    group: editor
+    controls:
+      - Download .draft
+      - Reset
+      - Where is my work saved?
+    note: A bar over the canvas says that edits stay in this browser.
+    files:
+      - src/components/ExampleBar.tsx
+      - src/state/session/file-session.ts
+transitions:
+  - from: landing
+    to: start
+    label: Open the editor
+  - from: landing
+    to: playground
+    label: Playground
+  - from: landing
+    to: canvas
+    label: Open the editor
+  - from: start
+    to: canvas
+    label: Blank diagram
+  - from: start
+    to: import
+    label: Import text diagram…
+  - from: start
+    to: example
+    label: an example card
+  - from: canvas
+    to: export
+    label: Export PNG…
+  - from: canvas
+    to: import
+    label: Paste Mermaid or DOT
+  - from: canvas
+    to: start
+    label: Start screen…
+  - from: example
+    to: export
+    label: the export menu
+  - from: example
+    to: start
+    label: close the example
+  - from: import
+    to: canvas
+    label: Open as new draft
+  - from: playground
+    to: canvas
+    label: Open in the editor
+gaps:
+  - The browser copy holds one diagram
+  - An edited example is not listed anywhere
+  - The Connect button starts from the selected shape
+scenarios:
+  - id: draw_and_export
+    title: Draw two boxes and a line, and export a picture
+    who: A shop manager who needs one picture for a document today
+    question: Can I draw our order steps and put them in my document?
+    expect:
+      - value: A PNG with both boxes and a line from the first to the second
+        where: the downloads folder
+    paths:
+      - name: Draw with the toolbar
+        kind: click
+        steps:
+          - at: start
+            via:
+              - landing
+            verbs:
+              - Click
+            do: Open the editor
+            see: The start screen, with Blank diagram and the examples
+            p: 0.95
+            why: A visible button in the person's words.
+          - at: canvas
+            verbs:
+              - Click
+            do: Blank diagram
+            see: An empty canvas with a hint in the middle
+            p: 0.95
+            why: The one dark button on the screen.
+          - at: canvas
+            verbs:
+              - Click
+            do: Rectangle, then a place on the canvas, twice
+            see: A box with its label open for typing
+            p: 0.85
+            why: An icon with a tooltip. A told, visible mark.
+          - at: canvas
+            verbs:
+              - Click
+            do: Connect, then the first box, then the second box
+            see: A line between the boxes
+            p: 0.4
+            why:
+              The box drawn last is still selected, so the line starts there. The first click finishes a line
+              that points backwards. Only the status bar says so.
+            outcome: wrong-result
+            cite: src/state/session/actions.ts::setTool
+          - at: export
+            verbs:
+              - Click
+            do: Export PNG… in the Export menu
+            see: A preview of the whole diagram
+            p: 0.85
+            why: A secondary control with the person's word on it.
+          - at: export
+            verbs:
+              - Click
+            do: Export PNG
+            p: 0.95
+            why: The one dark button in the dialog.
+      - name: Drag from a port
+        kind: click
+        steps:
+          - at: start
+            via:
+              - landing
+            verbs:
+              - Click
+            do: Open the editor
+            p: 0.95
+            why: A visible button in the person's words.
+          - at: canvas
+            verbs:
+              - Click
+            do: Blank diagram
+            p: 0.95
+            why: The one dark button on the screen.
+          - at: canvas
+            verbs:
+              - Click
+            do: Rectangle, then a place on the canvas, twice
+            p: 0.85
+            why: An icon with a tooltip. A told, visible mark.
+          - at: canvas
+            verbs:
+              - Click
+            do: drag a dot on the first box to the second box
+            p: 0.7
+            why: A drag done before. The dots show on a selected box.
+            hidden: drag
+            told: the dots on a selected box
+          - at: export
+            verbs:
+              - Click
+            do: Export PNG… in the Export menu
+            p: 0.85
+            why: A secondary control with the person's word on it.
+          - at: export
+            verbs:
+              - Click
+            do: Export PNG
+            p: 0.95
+            why: The one dark button in the dialog.
+    wrong_turns:
+      - at: canvas
+        turn: Clicks the first box after Connect
+        cost: The line is done, backwards, and looks finished
+    note:
+      Walked once. The first try gave a backwards line and a picture of the line alone. The picture, an icon
+      that vanished, a dead area in the middle of the canvas and a needless warning are fixed since.
+  - id: write_and_share
+    title: Type a small diagram and send a link
+    who: A developer who writes Mermaid at work and tries draftably in a break
+    question: Can I type two arrows and send the drawing to a colleague?
+    expect:
+      - value: A link that opens the same drawing
+        where: the clipboard
+    paths:
+      - name: Type in the Playground
+        kind: type
+        steps:
+          - at: playground
+            via:
+              - landing
+            verbs:
+              - Click
+            do: Playground
+            see: A working example with its source
+            p: 0.95
+            why: The first link in the header.
+          - at: playground
+            verbs:
+              - Type
+            do: Browser -> API over the example text
+            see: A red line under the text and the line to write in the status line
+            p: 0.65
+            why: This is how other languages write it. Here it is an error, and the message gives the line to write.
+            outcome: friction
+          - at: playground
+            verbs:
+              - Type
+            do: the edge and node lines that the messages give
+            p: 0.85
+            why: Each message ends with a line to copy. It takes one message for each line.
+          - at: playground
+            verbs:
+              - Click
+            do: Copy link
+            p: 0.95
+            why: A visible button in the person's words. Its icon turns into a tick.
+    wrong_turns:
+      - at: playground
+        turn: Copies the link while the source has an error
+        cost: The link opens with the same error
+    note:
+      Walked once. The message was "Unknown statement Browser." and gave no way on. It names the line to write
+      since.
+  - id: bring_mermaid
+    title: Turn a Mermaid chart into an editable diagram
+    who: A developer with a chart in a README
+    question: Can I bring this chart over without drawing it again?
+    expect:
+      - value: The same boxes, lines and labels, open for editing
+        where: the canvas
+    paths:
+      - name: Paste in the Playground
+        kind: type
+        steps:
+          - at: playground
+            via:
+              - landing
+            verbs:
+              - Click
+            do: Playground
+            p: 0.95
+            why: The first link in the header.
+          - at: playground
+            verbs:
+              - Paste
+            do: the chart over the example text
+            see: Converted from Mermaid, with Undo convert
+            p: 0.85
+            why: Nothing on the page says that it takes Mermaid. The paste converts by itself.
+          - at: canvas
+            verbs:
+              - Click
+            do: Open in the editor
+            p: 0.95
+            why: The one filled button in the header.
+      - name: Import in the editor
+        kind: click
+        steps:
+          - at: start
+            via:
+              - landing
+            verbs:
+              - Click
+            do: Open the editor
+            p: 0.95
+            why: A visible button in the person's words.
+          - at: import
+            verbs:
+              - Click
+            do: Import text diagram…
+            p: 0.65
+            why: The label does not say Mermaid. The same dialog on an empty canvas is behind Paste Mermaid or DOT.
+          - at: import
+            verbs:
+              - Paste
+            do: the chart
+            see: The drawing beside the text
+            p: 0.95
+            why: A large empty box with the cursor in it.
+          - at: canvas
+            verbs:
+              - Click
+            do: Open as new draft
+            p: 0.95
+            why: The one dark button in the dialog.
+    note: Walked once by the first path. This is a flow to protect.
+  - id: change_an_example
+    title: Change an example and keep it
+    who: A new team lead who wants an architecture picture without a blank page
+    question: Can I start from this one, put our names in, and keep it?
+    expect:
+      - value: A .draft file with the new names
+        where: the downloads folder
+    paths:
+      - name: Open an example, rename, download
+        kind: click
+        steps:
+          - at: start
+            via:
+              - landing
+            verbs:
+              - Click
+            do: Open the editor
+            p: 0.95
+            why: A visible button in the person's words.
+          - at: example
+            verbs:
+              - Choose
+            do: an example card
+            p: 0.85
+            why:
+              Pictures with titles. The first row holds an org chart, a footnote demo and a mind map. The architecture
+              example is further down.
+          - at: example
+            verbs:
+              - Type
+            do: a new name after a double-click on a box
+            p: 0.85
+            why: A double-click to edit is common, and the Label box is on the right.
+          - at: example
+            verbs:
+              - Click
+            do: Download .draft
+            p: 0.85
+            why: A small button in the bar that says edits stay in this browser.
+    note: Walked once. The bar says where the work is, so this works.
+  - id: find_it_next_week
+    title: Come back next week to the changed example
+    who: The same team lead, on Monday, in the same browser
+    question: Where is the diagram I changed on Friday?
+    expect:
+      - value: The changed example, with its new names
+        where: the start screen
+    paths:
+      - name: Look on the start screen
+        kind: click
+        steps:
+          - at: start
+            via:
+              - landing
+              - canvas
+            verbs:
+              - Click
+            do: Open the editor, then Start screen…
+            p: 0.65
+            why: The start screen does not open again by itself.
+          - at: start
+            verbs:
+              - Read
+            do: the list of my diagrams
+            p: 0.05
+            why:
+              There is no list. The edits are in this browser, under the example they came from, and nothing
+              says so.
+            outcome: blocked
+            cite: src/components/StartScreen.tsx::Examples
+      - name: Open the same example again
+        kind: click
+        steps:
+          - at: start
+            via:
+              - landing
+              - canvas
+            verbs:
+              - Click
+            do: Open the editor, then Start screen…
+            p: 0.65
+            why: The start screen does not open again by itself.
+          - at: example
+            verbs:
+              - Recall
+            do: which example it was, and open its card
+            see: The edits come back
+            p: 0.3
+            why: Recall with no cue. The card shows the original drawing, not the edits.
+            hidden: unmarked
+            told: false
+    note:
+      'Walked once. The start screen showed the examples and no sign of the edited one. No proposal here fixes
+      this: it needs a list of what the browser holds.'
