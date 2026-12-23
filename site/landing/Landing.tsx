@@ -89,8 +89,9 @@ export function Landing() {
           <h1>Diagrams used to be a drag.</h1>
           <div class="hero-head">
             <div>
+              <p class="hero-kicker">Now you write them. Drag only if you want to.</p>
               <p class="hero-sub">
-                Architecture, flows, sequences, state machines and schemas, laid out from text. Drag
+                Architecture, flows, sequences, state machines and schemas, laid out from text. Move
                 a box and the file gets readable lines.
               </p>
             </div>
