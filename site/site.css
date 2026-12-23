@@ -239,15 +239,6 @@ main {
   margin: 10px 0 22px;
 }
 
-.hero-kicker {
-  margin: 0;
-  color: var(--accent);
-  font-size: clamp(20px, 2.1vw, 28px);
-  font-weight: 700;
-  line-height: 1.2;
-  letter-spacing: -0.025em;
-}
-
 .hero-sub {
   max-width: 640px;
   margin: 8px 0 0;
