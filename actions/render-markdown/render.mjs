@@ -49,8 +49,21 @@ function render(source, { state, page }) {
 
 /** How many pages a deck fence draws (slides, continued slides, print pages); 1 for a diagram. */
 function pageCount(source) {
-  if (!/^\s*(slide|panel)\b/m.test(source)) return 1;
-  const head = run(['outline', join(temp, 'fence.draft')]).split('\n')[0];
+  // A `<<TAG` body is code or table rows: a `panel:` or `slide` line in one does not make a deck.
+  const statements = source
+    .replace(/\r/g, '')
+    .replace(
+      /^(?![ \t]*(?:#|\/\/))(.*\s<<([A-Za-z_]\w*)[ \t]*(?:(?:#|\/\/).*)?)$[\s\S]*?^[ \t]*\2[ \t]*$/gm,
+      '$1',
+    );
+  if (!/^\s*(slide|panel)\b/m.test(statements)) return 1;
+  let head;
+  try {
+    head = run(['outline', join(temp, 'fence.draft')]).split('\n')[0];
+  } catch {
+    // The count only feeds a warning, and the image is already drawn.
+    return 1;
+  }
   // `Checkout · 15 slides, 20 pages`, `Deck · 2 slides`, `Handout · 3 pages, 6 panels`.
   return Number((/(\d+) pages?\b/.exec(head) ?? /(\d+) slides?\b/.exec(head))?.[1] ?? 1);
 }

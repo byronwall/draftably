@@ -894,12 +894,13 @@ export async function main(argv: string[]): Promise<number> {
             for (const d of errors) console.error(describe(d));
           if (await maybePng(draw, rest, embed(source), true, deck.page.print)) return 0;
           if (flag('--clipboard')) {
-            const svg = draw(),
+            // The PNG takes `--png`'s image links: resvg draws no WebP. The SVG text keeps it.
+            const png = renderSlideSvg(layout, step, await exportHref('png', slideImages(layout))),
               { copyToClipboard } = await import('./png'),
-              scale = pngScale(rest, svg, true, deck.page.print),
+              scale = pngScale(rest, png, true, deck.page.print),
               { w, h } = await copyToClipboard(
-                svg,
-                withSource(svg, source),
+                png,
+                withSource(draw(), source),
                 scale,
                 embed(source),
                 false,
@@ -1141,7 +1142,10 @@ export async function main(argv: string[]): Promise<number> {
           import('./pptx'),
           import('./pdf'),
         ]);
-        const { bytes, slides } = await buildPptx(pdfInputs([file])[0]);
+        const input = pdfInputs([file])[0];
+        if (!hasSlides(readSource(input.source)))
+          throw new UsageError(`${file} has no slide lines; pptx reads a deck.`);
+        const { bytes, slides } = await buildPptx(input);
         fs.writeFileSync(path.resolve(out), bytes);
         console.log(`Wrote ${out} (${slides} slide${slides === 1 ? '' : 's'}).`);
         return 0;

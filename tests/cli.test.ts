@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -234,6 +235,65 @@ describe('cli', () => {
       expect(copied.mock.calls[0][2]).toBe(1);
       expect(copied.mock.calls[0][1]).toContain('draftably');
     }
+  });
+
+  it('keeps a WebP out of the clipboard PNG and in its SVG text', async () => {
+    fs.mkdirSync(path.join(dir, 'webp'), { recursive: true });
+    fs.writeFileSync(
+      path.join(dir, 'webp/a.webp'),
+      Buffer.from(
+        'RIFF\x1a\0\0\0WEBPVP8L\x0d\0\0\0\x2f\0\0\0\x10\x07\x10\x11\x11\x88\x88\xfe\x07\0',
+        'latin1',
+      ),
+    );
+    const deck = write('webp/deck.draft', 'slide s "A slide"\nimage src="a.webp" alt="A dot"\n');
+    copied.mockClear();
+    expect(await run('inspect', deck, '--clipboard')).toMatchObject({ code: 0 });
+    // resvg draws no WebP, so the PNG draws the labelled placeholder that `--png` draws.
+    expect(copied.mock.calls[0][0]).not.toContain('data:image/webp');
+    expect(copied.mock.calls[0][1]).toContain('data:image/webp');
+  });
+
+  it('refuses a diagram in pptx', async () => {
+    const plain = write('pptx/plain.draft', 'node a "A"\n'),
+      out = path.join(dir, 'pptx/plain.pptx');
+    expect(await run('pptx', plain, '-o', out)).toMatchObject({
+      code: 1,
+      out: expect.stringContaining('has no slide lines; pptx reads a deck.'),
+    });
+    expect(fs.existsSync(out)).toBe(false);
+  });
+
+  it('render-markdown draws a diagram whose body has a slide word', () => {
+    // A stand-in draftably: it draws, counts the two-slide fence, and fails `outline` otherwise.
+    const bin = write(
+      'action/bin.cjs',
+      `#!/usr/bin/env node
+const [command, file] = process.argv.slice(2);
+if (command !== 'outline') console.log('<svg/>');
+else if (require('fs').readFileSync(file, 'utf8').includes('slide two')) console.log('D · 2 slides');
+else process.exit(1);
+`,
+    );
+    fs.chmodSync(bin, 0o755);
+    const fence = (body: string) => '```draft\n' + body + '\n```\n';
+    const doc = write(
+      'action/doc.md',
+      fence('node cfg "theme.yaml" shape=code lang=yaml <<Y\npanel:\nY') +
+        fence('group talks "talks" <<T\nslide   int\nT') +
+        // A deck word outside a body still asks for the count, whose failure keeps the drawing.
+        fence('slide one "One"') +
+        fence('slide one "One"\nslide two "Two"'),
+    );
+    const run = spawnSync(process.execPath, ['actions/render-markdown/render.mjs', bin, doc], {
+      encoding: 'utf8',
+    });
+    expect(run.status).toBe(0);
+    expect(run.stderr.match(/::warning .*This fence has \d+/g)).toEqual([
+      expect.stringContaining('has 2'),
+    ]);
+    for (const n of [1, 2, 3, 4])
+      expect(fs.existsSync(path.join(dir, `action/doc-${n}.svg`))).toBe(true);
   });
 
   it('compare reads a src= file only for the first file, never for the second source', async () => {

@@ -141,7 +141,12 @@ leaves every `mermaid` fence alone. [Switch from Mermaid](#from-mermaid) has the
 
 `mode="interactive"` adds zoom, pan and the keyboard outline over the static image. It publishes
 the diagram source in a JSON file, so use it only when the source can be public. Give the plugin
-an `interactive` bridge:
+an `interactive` bridge. The client entry below imports the viewer's styles from the runtime, so
+install it too:
+
+```sh
+pnpm add @draftably/markdown @draftably/runtime
+```
 
 ```js
 interactive: {
