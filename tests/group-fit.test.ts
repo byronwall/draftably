@@ -2,6 +2,9 @@ import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { LayoutLab } from '../src/engines/layout-engine';
+import { SculptLab } from '../src/engines/sculpt-engine';
+import { visibleProxy } from '../src/model/graph';
+import type { Diagram } from '../src/model/types';
 import { compile, type Scene } from '../src/dsl/compile';
 import { GROUP_INSET, GROUP_TITLE_CHROME } from '../src/dsl/frame';
 import { writeArrangement } from '../src/dsl/layout-edits';
@@ -168,6 +171,238 @@ describe('fixed frames', () => {
         expect(r.y + r.h, `${algorithm} ${id}`).toBeLessThanOrEqual(g.y + g.h - 24 + 0.5);
       }
     }
+  });
+});
+
+describe('collapsed groups', () => {
+  const template = JSON.parse(
+    readFileSync(path.join(__dirname, '../src/samples/guided-process.json'), 'utf8'),
+  );
+  const rect = (x: number, y: number, w: number, h: number) => ({ x, y, w, h, pinned: false });
+  const kids = [1, 2, 3, 4, 5, 6].map(i => 'n' + i);
+  const at = (x: number, y: number) =>
+    Object.fromEntries(kids.map((k, i) => [k, rect(x, y + i * 70, 120, 44)]));
+  /** `parents` gives each object's group; groups are the names in `groups`. */
+  const make = (
+    parents: Record<string, string | null>,
+    groups: string[],
+    links: [string, string][],
+    collapsed: string[],
+    nodes: Record<string, ReturnType<typeof rect>>,
+  ): Diagram => ({
+    ...template,
+    graph: {
+      nodes: Object.keys(parents)
+        .filter(id => !groups.includes(id))
+        .map(id => ({ ...template.graph.nodes[0], id, title: id, parentId: parents[id] })),
+      groups: groups.map(id => ({ id, title: id, parentId: parents[id] })),
+      edges: links.map(([from, to]) => ({ id: from + to, from, to })),
+    },
+    collapsed,
+    layout: {
+      ...template.layout,
+      intent: {},
+      edges: {},
+      containers: Object.fromEntries(groups.map(id => [id, { padding: 24, direction: 'inherit' }])),
+      nodes,
+    },
+  });
+  const inside = (group: string) => Object.fromEntries(kids.map(k => [k, group]));
+  const ends = { p: rect(100, 300, 120, 44), q: rect(800, 300, 120, 44) };
+  const flat = (end: string) =>
+    make(
+      { x: null, ...inside('x'), p: null, q: null },
+      ['x'],
+      [
+        ['p', end],
+        [end, 'q'],
+      ],
+      ['x'],
+      {
+        x: rect(400, 100, 210, 496),
+        ...at(440, 152),
+        ...ends,
+      },
+    );
+  const nested = (collapsed: string[]) =>
+    make(
+      { x: null, y: 'x', ...inside('y'), p: null, q: null },
+      ['x', 'y'],
+      [
+        ['p', 'n6'],
+        ['n6', 'q'],
+      ],
+      collapsed,
+      { x: rect(400, 100, 320, 600), y: rect(424, 152, 260, 500), ...at(460, 204), ...ends },
+    );
+  const inG = make({ g: null, a: 'g', b: 'g', ...inside('b') }, ['g', 'b'], [], ['b'], {
+    g: rect(100, 100, 260, 202),
+    a: rect(124, 152, 120, 44),
+    b: rect(124, 220, 210, 496),
+    ...at(160, 272),
+  });
+  const middle = (r: { y: number; h: number }) => r.y + r.h / 2;
+
+  it.each([
+    ['a link to a hidden member', flat('n6'), 'x'],
+    ['a link to the group', flat('x'), 'x'],
+    ['a link into the inner group of a collapsed group', nested(['x']), 'x'],
+    ['a link into two collapsed levels', nested(['x', 'y']), 'x'],
+  ])('levels both neighbours with the card: %s', async (_, doc, id) => {
+    for (const algorithm of ['boundary-align', 'compound-spring', 'compound-flow'] as const) {
+      const out = await LayoutLab.compute(doc, {
+        algorithm,
+        direction: 'RIGHT',
+        mode: 'rebuild',
+        scope: 'all',
+        growContainers: true,
+      });
+      const nodes = out.document.layout.nodes,
+        card = nodes[id].y + 29;
+      expect(Math.abs(middle(nodes.p) - card), `${algorithm} p`).toBeLessThan(1);
+      expect(Math.abs(middle(nodes.q) - card), `${algorithm} q`).toBeLessThan(1);
+    }
+  });
+
+  it('grows a group around the card of a collapsed subgroup, not its open frame', async () => {
+    for (const { id: algorithm } of LayoutLab.algorithms)
+      for (const growContainers of [true, false]) {
+        const out = await LayoutLab.compute(inG, {
+          algorithm,
+          direction: 'RIGHT',
+          mode: 'rebuild',
+          scope: 'container',
+          containerId: 'g',
+          growContainers,
+        });
+        const { g, a, b } = out.document.layout.nodes,
+          content = Math.max(a.y + a.h, b.y + 58);
+        // The frame only grows: it ends at its old edge or one padding below the lowest card.
+        expect(g.y + g.h, algorithm).toBeCloseTo(
+          growContainers ? Math.max(302, content + 24) : 302,
+          1,
+        );
+        if (!growContainers)
+          expect(out.report.warnings.join(), algorithm).not.toContain('extend beyond a frame');
+      }
+  });
+
+  it('lays out the drawing the same whatever a collapsed group hides', async () => {
+    // The same drawing, with the stored frame at card size and the members inside the card.
+    const squeeze = (doc: Diagram) => {
+      const c: Diagram = structuredClone(doc),
+        nodes = c.layout.nodes;
+      for (const id of Object.keys(nodes)) {
+        const shown = visibleProxy(c, id),
+          r = doc.layout.nodes[shown],
+          w = Math.min(r.w, 210);
+        if (shown !== id) Object.assign(nodes[id], { x: r.x + w / 2 - 1, y: r.y + 28, w: 2, h: 2 });
+        else if (c.collapsed.includes(id)) Object.assign(nodes[id], { w, h: 58 });
+      }
+      return c;
+    };
+    const hinted = flat('n6');
+    hinted.layout.intent = { end: { id: 'n6', placement: 'bottom-right' } };
+    // A line inside the card is not drawn, so it has no direction to keep or break.
+    const linked = flat('n6');
+    linked.graph.edges.push({ ...linked.graph.edges[0], id: 'in', from: 'n6', to: 'n1' });
+    const { report } = await LayoutLab.compute(linked, { algorithm: 'layered', mode: 'rebuild' });
+    expect([report.directedEdges, report.backwardEdges]).toEqual([2, 0]);
+    // A branch of a centered start takes its side by size, so its size must be the card's.
+    const centered = make(
+      { s: null, x: null, a: 'x', z: 'x', b: null, c: null },
+      ['x'],
+      [
+        ['s', 'a'],
+        ['s', 'b'],
+        ['s', 'c'],
+      ],
+      ['x'],
+      {
+        s: rect(400, 300, 120, 44),
+        x: rect(700, 0, 210, 400),
+        a: rect(740, 60, 120, 200),
+        z: rect(740, 300, 120, 44),
+        b: rect(700, 450, 120, 100),
+        c: rect(700, 600, 120, 44),
+      },
+    );
+    centered.layout.intent = { start: { id: 's', placement: 'center' } };
+    // The card is one branch 58 px high, so b goes to the other side and c to the card's, however
+    // many members the lines inside the card reach.
+    const forked = make(
+      { s: null, x: null, a: 'x', e: 'x', f: 'x', b: null, c: null },
+      ['x'],
+      [
+        ['s', 'a'],
+        ['s', 'b'],
+        ['s', 'c'],
+        ['a', 'e'],
+        ['a', 'f'],
+      ],
+      ['x'],
+      {
+        s: rect(400, 300, 120, 44),
+        x: rect(700, 0, 210, 400),
+        a: rect(740, 60, 120, 44),
+        e: rect(740, 160, 120, 44),
+        f: rect(740, 260, 120, 44),
+        b: rect(700, 450, 120, 126),
+        c: rect(700, 600, 120, 44),
+      },
+    );
+    forked.layout.intent = { start: { id: 's', placement: 'center' } };
+    const fork = await LayoutLab.compute(forked, {
+      algorithm: 'tree',
+      direction: 'RIGHT',
+      mode: 'rebuild',
+    });
+    expect([fork.report.directedEdges, fork.report.backwardEdges]).toEqual([3, 0]);
+    for (const doc of [flat('n6'), flat('x'), nested(['x']), nested(['y']), inG, hinted, centered])
+      for (const { id: algorithm } of LayoutLab.algorithms)
+        for (const [mode, direction] of [
+          ['rebuild', 'RIGHT'],
+          ['rebuild', 'DOWN'],
+          ['pass', 'RIGHT'],
+        ] as const) {
+          const options = {
+              algorithm,
+              mode,
+              direction,
+              scope: 'all',
+              growContainers: true,
+              trace: true,
+            } as const,
+            [a, b] = await Promise.all([doc, squeeze(doc)].map(d => LayoutLab.compute(d, options)));
+          for (const id of Object.keys(doc.layout.nodes)) {
+            if (visibleProxy(doc, id) !== id) continue;
+            const { x, y } = b.document.layout.nodes[id],
+              p = a.document.layout.nodes[id];
+            expect(Math.hypot(p.x - x, p.y - y), `${algorithm} ${mode} ${id}`).toBeLessThan(0.01);
+          }
+          expect(a.report.after, `${algorithm} ${mode}`).toEqual(b.report.after);
+          expect(a.report.warnings, `${algorithm} ${mode}`).toEqual(b.report.warnings);
+          expect(a.report.backwardEdges).toBe(b.report.backwardEdges);
+          expect(a.trace!.map(f => f.iteration)).toEqual(b.trace!.map(f => f.iteration));
+        }
+  });
+
+  it('brushes a shape toward the card it links to, not a hidden member', () => {
+    const doc = flat('n6');
+    // p is level with the card, and n6 is 395 px below it.
+    doc.layout.nodes.p = rect(40, 107, 120, 44);
+    const out = SculptLab.dab(doc, { mode: 'tidy', point: { x: 100, y: 129 }, strength: 100 });
+    expect(out.moved).toContain('p');
+    expect(out.document.layout.nodes.p.y).toBeCloseTo(107, 3);
+    doc.layout.nodes.q = rect(860, 107, 120, 44);
+    const other = SculptLab.dab(doc, { mode: 'tidy', point: { x: 920, y: 129 }, strength: 100 });
+    expect(other.moved).toContain('q');
+    expect(other.document.layout.nodes.q.y).toBeCloseTo(107, 3);
+    // Beside the hidden part of the open frame there is nothing to bump into.
+    doc.layout.nodes.p = rect(275, 400, 120, 44);
+    const free = SculptLab.dab(doc, { mode: 'tidy', point: { x: 335, y: 422 }, strength: 100 });
+    expect(free.document.layout.nodes.p.x).toBeGreaterThan(281);
+    expect(free.attenuation).toBe(1);
   });
 });
 

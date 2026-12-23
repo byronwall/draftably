@@ -6,7 +6,7 @@ import { bounds, clamp, hash, magnitude, midpoint } from './util.ts';
 
 /** The force on each item for one tick, by ID; `degree` is the weight of the links behind it. */
 export function tickForces(scene: Scene, batch: Batch) {
-  const { s, pos, parent, compound } = scene,
+  const { s, card, parent, compound } = scene,
     {
       items,
       byId,
@@ -116,8 +116,8 @@ export function tickForces(scene: Scene, batch: Batch) {
   }
   if (compound)
     for (const e of boundaryLinks) {
-      const a = pos[e.from],
-        b = pos[e.to];
+      const a = card(e.from),
+        b = card(e.to);
       if (!a || !b) continue;
       const ca = midpoint(a),
         cb = midpoint(b);

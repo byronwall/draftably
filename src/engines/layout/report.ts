@@ -31,6 +31,9 @@ export function finish(
       inheritedDirection,
       fixed,
       visible,
+      proxy,
+      padded,
+      card,
       metrics,
       before,
       trace,
@@ -68,7 +71,7 @@ export function finish(
   }
   for (const n of entities.values())
     if (parent(n.id) && visible(n.id)) {
-      const p = pos[n.id],
+      const p = padded(n.id),
         frame = pos[parent(n.id)!],
         pad = doc.layout.containers[parent(n.id)!]?.padding || 24;
       if (
@@ -99,9 +102,10 @@ export function finish(
   let backwardEdges = 0,
     directedEdges = 0;
   for (const e of globalTopology.forward) {
-    const a = pos[e.from],
-      b = pos[e.to];
-    if (!a || !b) continue;
+    const a = card(e.from),
+      b = card(e.to);
+    // A link inside one collapsed group is not drawn, so it runs in no direction.
+    if (!a || !b || proxy(e.from) === proxy(e.to)) continue;
     // A link that changes band in a folded grid runs back by design.
     let wrapped = false;
     for (let p: string | null | undefined = e.from; p && !wrapped; p = parent(p))
@@ -129,9 +133,10 @@ export function finish(
         ' forward-order conflict(s) remain; pins, frames, hierarchy directions or the movement budget can constrain placement.',
     );
   const intentReport = hintsOf(intent).map(([role, hint]) => {
-    const items = child(parent(hint.id)).map(n => ({ id: n.id, ...pos[n.id] })),
-      q = hintTargets(items, { [role]: hint }).get(hint.id),
-      p = midpoint(pos[hint.id]),
+    const id = proxy(hint.id),
+      items = child(parent(id)).map(n => ({ id: n.id, ...padded(n.id) })),
+      q = hintTargets(items, { [role]: { ...hint, id } }).get(id),
+      p = midpoint(card(id)),
       error = q ? magnitude(p.x - q.x, p.y - q.y) : 0;
     return {
       role,

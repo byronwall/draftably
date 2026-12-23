@@ -1,4 +1,4 @@
-import type { DiagramGroup, DiagramNode, Direction, NodeLayout } from '../../model/types.ts';
+import type { DiagramGroup, DiagramNode, Direction } from '../../model/types.ts';
 import type {
   Diagram,
   LayoutIntent,
@@ -12,6 +12,7 @@ import type {
 
 /** A shape or group ID, or nothing for the top level. */
 export type ParentId = string | null | undefined;
+import { cards } from '../cards.ts';
 import { topology } from './topology.ts';
 import { bounds, clamp, cmp, copy, magnitude, midpoint, penetration } from './util.ts';
 
@@ -68,15 +69,11 @@ export function createScene(input: Diagram, doc: Diagram, s: Settings, opts: Lay
     return false;
   };
   const fixed = (id: string) => branch(id) || (groups.has(id) && descend(id).some(direct));
-  const visible = (id: string) => {
-    for (let p = parent(id); p; p = parent(p)) if (doc.collapsed.includes(p)) return false;
-    return true;
-  };
-  const padded = (id: string): NodeLayout => {
-    const p = pos[id];
-    if (doc.collapsed.includes(id)) return { ...p, w: Math.min(p.w, 210), h: 58 };
-    return p;
-  };
+  const { visible, proxy, drawn, card: cardIn } = cards(doc);
+  /** The box of a visible object as drawn: a collapsed group is its card. */
+  const padded = (id: string) => drawn(id, pos[id]);
+  /** The box a link that ends on `id` reaches: the card of its outermost collapsed group, or its own. */
+  const card = (id: string) => cardIn(pos, id);
   const run: Run = {
     batchCount: 0,
     totalIterations: 0,
@@ -117,7 +114,7 @@ export function createScene(input: Diagram, doc: Diagram, s: Settings, opts: Lay
   }
   function resizeAuto(id: string) {
     if (!s.growContainers || fixed(id) || !child(id).length) return;
-    const b = bounds(child(id).map(n => pos[n.id])),
+    const b = bounds(child(id).map(n => padded(n.id))),
       r = pos[id],
       p = doc.layout.containers[id]?.padding || 24;
     const right = Math.max(r.x + r.w, b.x + b.w + p),
@@ -145,8 +142,8 @@ export function createScene(input: Diagram, doc: Diagram, s: Settings, opts: Lay
     const b = bounds(roots.map(n => padded(n.id)));
     let length = 0;
     for (const e of doc.graph.edges) {
-      const a = pos[e.from],
-        b = pos[e.to];
+      const a = card(e.from),
+        b = card(e.to);
       if (a && b) {
         const ca = midpoint(a),
           cb = midpoint(b);
@@ -178,10 +175,10 @@ export function createScene(input: Diagram, doc: Diagram, s: Settings, opts: Lay
     if (!force)
       for (const n of entities.values())
         if (parent(n.id) && visible(n.id)) {
-          const p = pos[n.id],
+          const p = padded(n.id),
             f = pos[parent(n.id)!],
             pad = doc.layout.containers[parent(n.id)!]?.padding || 24;
-          const o = original[n.id],
+          const o = drawn(n.id, original[n.id]),
             of = original[parent(n.id)!];
           const spill = (p: Rect, f: Rect) =>
             Math.max(0, f.x + pad - p.x) +
@@ -234,7 +231,9 @@ export function createScene(input: Diagram, doc: Diagram, s: Settings, opts: Lay
     branch,
     fixed,
     visible,
+    proxy,
     padded,
+    card,
     move,
     resizeAuto,
     metrics,

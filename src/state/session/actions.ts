@@ -695,7 +695,11 @@ export function createActions(
     // and needs no translation, recompile or save.
     // The scene draws quick routes and has the worker route it in full.
     if (s.editsGoToFile()) s.mutate(d => edits.toggleCollapsed(d, id));
-    else s.transact('Toggle container', d => edits.toggleCollapsed(d, id));
+    else
+      s.transact('Toggle container', d => {
+        edits.toggleCollapsed(d, id);
+        if (!isCollapsed(d, id)) edits.makeRoom(d, id);
+      });
     animateToggle(id, before);
   }
 

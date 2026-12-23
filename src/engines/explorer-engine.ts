@@ -3,6 +3,7 @@
  * The engine is DOM-free and runs in a worker or in Node-based tests.
  */
 import type { Diagram, LayoutAlgorithmId, LayoutIntent } from '../model/types.ts';
+import { cards } from './cards.ts';
 import { LayoutLab } from './layout-engine.ts';
 import type { LayoutReport, LayoutScope } from './layout-engine.ts';
 import { RouteLab } from './routing-engine.ts';
@@ -199,27 +200,17 @@ function specs(config: ComparisonConfig): CandidateSpec[] {
 }
 /** The scene as the router sees it: collapsed groups stand in for their members. */
 function sceneInput(doc: Diagram): RouteInput {
-  const by = new Map([...doc.graph.nodes, ...doc.graph.groups].map(n => [n.id, n]));
-  function ancestors(id: string) {
-    const list: string[] = [];
-    for (let p = by.get(id)?.parentId; p; p = by.get(p)?.parentId) list.push(p);
-    return list;
-  }
-  function proxy(id: string) {
-    let p = id;
-    for (const a of ancestors(id)) if (doc.collapsed.includes(a)) p = a;
-    return p;
-  }
+  const { proxy, visible, drawn } = cards(doc);
   const nodes = doc.graph.nodes
-    .filter(n => proxy(n.id) === n.id)
+    .filter(n => visible(n.id))
     .map(n => ({ ...n, ...doc.layout.nodes[n.id], shape: doc.styles[n.id]?.shape || 'box' }));
   const groups = doc.graph.groups
-    .filter(g => !ancestors(g.id).some(p => doc.collapsed.includes(p)))
-    .map(g => {
-      const r = doc.layout.nodes[g.id],
-        collapsed = doc.collapsed.includes(g.id);
-      return { ...g, ...r, ...(collapsed ? { w: Math.min(r.w, 210), h: 58 } : {}), collapsed };
-    });
+    .filter(g => visible(g.id))
+    .map(g => ({
+      ...g,
+      ...drawn(g.id, doc.layout.nodes[g.id]),
+      collapsed: doc.collapsed.includes(g.id),
+    }));
   // A timeline draws its own lines between rows; the router never sees them.
   const onChart = new Set((doc.layout.timelines ?? []).flatMap(t => t.edges));
   const edges = doc.graph.edges

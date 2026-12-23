@@ -2,12 +2,36 @@ import type { Diagram, Direction } from '../../model/types.ts';
 import { arrange } from './arrange.ts';
 import { normalizeIntent } from './intent.ts';
 import { finish } from './report.ts';
-import { createScene } from './scene.ts';
+import { createScene, type Scene } from './scene.ts';
 import { seedHierarchy } from './seed.ts';
 import { settings } from './settings.ts';
+import { topology } from './topology.ts';
 import { bilateralTarget } from './trees.ts';
 import type { LayoutOptions, LayoutResult, Settings } from './types.ts';
 import { copy } from './util.ts';
+
+/**
+ * Which side of a centred start each shape is on, from the tree the drawing shows: a collapsed
+ * group is one branch the size of its card, and the shapes it hides are on its side.
+ */
+function drawnSides({ doc, s, intent, proxy, card }: Scene) {
+  const { nodes, edges } = doc.graph,
+    items = [...new Set(nodes.map(n => proxy(n.id)))].map(id => ({ id, ...card(id) })),
+    start = { ...intent.start!, id: proxy(intent.start!.id) },
+    end = intent.end && { ...intent.end, id: proxy(intent.end.id) },
+    t = topology(
+      items,
+      edges.map(e => ({ ...e, from: proxy(e.from), to: proxy(e.to) })),
+      end && end.id !== start.id ? { start, end } : { start },
+    );
+  bilateralTarget(items, t, s);
+  return new Map(
+    nodes.flatMap(n => {
+      const side = t.branchSides?.get(proxy(n.id));
+      return side === undefined ? [] : [[n.id, side] as const];
+    }),
+  );
+}
 
 /**
  * Lays out a copy of `input`. A pass moves boxes at most `maxMove` from where they are; a rebuild
@@ -25,8 +49,7 @@ export async function compute(input: Diagram, opts: LayoutOptions = {}): Promise
     authoredRootId = s.rootId;
   if (intent.start) s.rootId = intent.start.id;
   const scene = createScene(input, doc, s, opts),
-    { run, compound, globalTopology, pos, groups, entities, child, parent, inheritedDirection } =
-      scene,
+    { run, compound, globalTopology, groups, entities, child, parent, inheritedDirection } = scene,
     { branch, descend, captureTrace } = scene,
     { warnings } = run;
   const scope = opts.scope || 'all',
@@ -34,12 +57,7 @@ export async function compute(input: Diagram, opts: LayoutOptions = {}): Promise
   if (!['all', 'selection', 'container', 'neighbourhood'].includes(scope))
     throw Error('Invalid layout scope.');
   captureTrace('Your arrangement', true);
-  if (intent.start?.placement === 'center')
-    bilateralTarget(
-      doc.graph.nodes.map(n => ({ ...n, ...pos[n.id] })),
-      globalTopology,
-      s,
-    );
+  if (intent.start?.placement === 'center') globalTopology.branchSides = drawnSides(scene);
   if (globalTopology.feedback.size)
     warnings.add(
       globalTopology.feedback.size +
