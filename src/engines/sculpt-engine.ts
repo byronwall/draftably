@@ -3,6 +3,7 @@
  * A brush changes a local goal, not the definition of global graph quality.
  */
 import type { Diagram, LayoutSettings, NodeGeometry, Point, Rect } from '../model/types.ts';
+import { cards } from './cards.ts';
 import { LayoutLab } from './layout-engine.ts';
 import type { LayoutMetrics, LayoutOptions, LayoutReport, TraceFrame } from './layout-engine.ts';
 
@@ -118,7 +119,7 @@ function index(doc: Diagram) {
     by,
     groups,
     parents,
-    visible: (id: string) => !parents(id).some(id => doc.collapsed.includes(id)),
+    ...cards(doc),
     locked: (id: string) =>
       [id, ...parents(id)].some(
         id =>
@@ -169,7 +170,7 @@ function violationPairs(doc: Diagram, nodes: NodeGeometry) {
       const a = visible[i],
         b = visible[j];
       if (idx.parents(a.id).includes(b.id) || idx.parents(b.id).includes(a.id)) continue;
-      const area = intersection(nodes[a.id], nodes[b.id]);
+      const area = intersection(idx.card(nodes, a.id), idx.card(nodes, b.id));
       if (area) violations.set(a.id + '\0' + b.id, area);
     }
   return violations;
@@ -254,8 +255,8 @@ function dab(input: Diagram, options: DabOptions = {}): DabResult {
   else {
     if (s.mode !== 'space')
       for (const e of doc.graph.edges) {
-        const a = old[e.from],
-          b = old[e.to];
+        const a = idx.card(old, e.from),
+          b = idx.card(old, e.to);
         if (!a || !b) continue;
         const ac = center(a),
           bc = center(b),
@@ -343,16 +344,18 @@ function dab(input: Diagram, options: DabOptions = {}): DabResult {
   const movers = new Set(Object.keys(weights)),
     obstacles = [...doc.graph.nodes, ...doc.graph.groups].filter(n => idx.visible(n.id)),
     ancestry = new Map(obstacles.map(n => [n.id, new Set(idx.parents(n.id))])),
-    pairs: Array<[string, string, number]> = [];
+    pairs: Array<[string, string, number]> = [],
+    overlap = (at: NodeGeometry, a: string, b: string) =>
+      intersection(idx.card(at, a), idx.card(at, b));
   for (let i = 0; i < obstacles.length; i++)
     for (let j = i + 1; j < obstacles.length; j++) {
       const a = obstacles[i].id,
         b = obstacles[j].id;
       if ((!movers.has(a) && !movers.has(b)) || ancestry.get(a)!.has(b) || ancestry.get(b)!.has(a))
         continue;
-      pairs.push([a, b, intersection(old[a], old[b])]);
+      pairs.push([a, b, overlap(old, a, b)]);
     }
-  const safe = () => pairs.every(([a, b, area]) => intersection(nodes[a], nodes[b]) <= area + 0.01);
+  const safe = () => pairs.every(([a, b, area]) => overlap(nodes, a, b) <= area + 0.01);
   let accepted = false,
     attenuation = 1;
   const proposed = copy(nodes);

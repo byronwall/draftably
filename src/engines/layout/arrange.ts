@@ -79,6 +79,7 @@ export async function arrange(
       fixed,
       visible,
       padded,
+      card,
       move,
       resizeAuto,
       captureTrace,
@@ -152,8 +153,8 @@ export async function arrange(
         let energy = 0;
         const v = direction === 'DOWN';
         for (const e of boundaryLinks) {
-          const a = pos[e.from],
-            b = pos[e.to];
+          const a = card(e.from),
+            b = card(e.to);
           if (!a || !b) continue;
           const ca = midpoint(a),
             cb = midpoint(b),
@@ -276,7 +277,7 @@ export async function arrange(
     orderByPartners(
       items,
       boundaryLinks,
-      pos,
+      card,
       direction,
       move,
       container && !s.growContainers ? container : null,
@@ -452,7 +453,7 @@ export async function arrange(
 function orderByPartners(
   items: Item[],
   links: BoundaryLink[],
-  pos: Record<string, Rect>,
+  card: (id: string) => Rect | undefined,
   direction: Direction,
   move: (id: string, dx: number, dy: number) => void,
   frame: Rect | null,
@@ -465,11 +466,12 @@ function orderByPartners(
   for (const e of links) {
     if (e.a && e.b) continue;
     const [own, far] = e.a ? [e.a, e.to] : [e.b!, e.from];
-    if (pos[far]) ends.get(own)?.push(across(pos[far]));
+    const end = card(far);
+    if (end) ends.get(own)?.push(across(end));
   }
   if (![...ends.values()].some(v => v.length)) return;
-  // A collapsed group's item is its card, not its expanded frame: measure what the seed placed.
-  const box = (p: Item) => ({ ...pos[p.id], w: p.w, h: p.h });
+  // A copy: the slots must keep the places the seed gave while the items move.
+  const box = (p: Item) => ({ ...card(p.id)! });
   const key = (p: Item) => {
     const v = ends.get(p.id)!;
     return v.length ? v.reduce((a, b) => a + b, 0) / v.length : across(box(p));
