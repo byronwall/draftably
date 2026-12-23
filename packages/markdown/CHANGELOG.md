@@ -1,5 +1,16 @@
 # @draftably/markdown
 
+## 0.6.2
+
+### Patch Changes
+
+- Updated dependencies [813870b]
+- Updated dependencies [66cdd22]
+- Updated dependencies [6858b89]
+- Updated dependencies [2ff870c]
+- Updated dependencies [09716db]
+  - @draftably/runtime@0.20.1
+
 ## 0.6.1
 
 ### Patch Changes

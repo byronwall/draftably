@@ -1,5 +1,21 @@
 # @draftably/svelte
 
+## 0.20.1
+
+### Patch Changes
+
+- Updated dependencies [c4b1bbe]
+- Updated dependencies [3ff6b13]
+- Updated dependencies [8a4e842]
+- Updated dependencies [813870b]
+- Updated dependencies [66cdd22]
+- Updated dependencies [6858b89]
+- Updated dependencies [79c1b16]
+- Updated dependencies [2ff870c]
+- Updated dependencies [09716db]
+  - @draftably/editor@0.20.1
+  - @draftably/runtime@0.20.1
+
 ## 0.20.0
 
 ### Patch Changes

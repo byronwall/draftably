@@ -1,5 +1,27 @@
 # draftably
 
+## 0.29.0
+
+### Minor Changes
+
+- 5eff31d: Check whether one slide fits and inspect verified alternatives with `inspect --try-layouts`. The command never edits the draft.
+- a283c8c: Use `inspect --max-pages` to locate the first block beyond a document's page budget and inspect every panel and table row.
+- 9938cff: Measure the smallest exported text by role at a requested display width with `inspect --at-width`.
+- 66d119b: `inspect` on a slide now exits 1 and lists `errors` in its JSON when `check` rejects that slide, for example when it fails `config fit=strict`. It exited 0 before, so a script that reads the exit code can now fail. `--svg`, `--png` and `--clipboard` still write the drawing and exit 0, with the error on stderr.
+
+### Patch Changes
+
+- c4b1bbe: Export the whole diagram by default when one object is selected. The last shape or line you draw stays selected, so Export PNG showed only that piece. With two or more objects selected, Only the selection is still on.
+- 8a4e842: Make the first diagram easier to start: a click in the middle of an empty canvas places the shape, the picked tool keeps its icon, a new diagram asks first only when there is work to replace, and a diagram from the Playground is called a draft, not an example.
+- 3ff6b13: The editor's panels, menus and start screen show less: section labels are in sentence case, a file's age shows only when it changed after you opened the page, and the version is in the Help menu.
+- 813870b: Say how to write a connection when a line uses a bare arrow. `Browser -> API`, an edge without an id, and an unknown node now each show the line to write.
+- b9c39aa: Fix `inspect --clipboard` drawing a blank area for a WebP image, and `pptx` writing an empty file for a diagram.
+- 66cdd22: The label of a short dashed line that leaves a group now sits beside the line. Before, it covered the group's frame and the start of the line.
+- 6858b89: A drag in a row or column now saves what its preview showed. A collapsed group between two pinned boxes is refused or saved the same way in both. A pinned box and a free box dragged together keep their distance. A dragged pair lands in the slot the preview drew, and a drag that keeps the order shows no slot. In swim lanes, a pinned lane can be dragged to a new place, and a drag that does not pass another lane saves nothing.
+- 79c1b16: The Connect button waits for both shapes. It used to start from the selected shape, so the first connection after drawing a box pointed backwards. The C key still starts from the selection.
+- 2ff870c: `fit=` no longer picks a drawing more than twice as large as another one with nearly the same shape. A 19-box graph with `fit: "wide"` went from 4426×2102 with 10 blocked lines to 2170×1194 with none.
+- 47919ea: The draftably skill now requires a legend on every diagram where color carries meaning. It says so at the start, when the file is written and when each export is checked, and it shows a complete example.
+
 ## 0.28.0
 
 ### Minor Changes
