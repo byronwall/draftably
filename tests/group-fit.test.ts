@@ -303,7 +303,27 @@ describe('collapsed groups', () => {
     };
     const hinted = flat('n6');
     hinted.layout.intent = { end: { id: 'n6', placement: 'bottom-right' } };
-    for (const doc of [flat('n6'), flat('x'), nested(['x']), nested(['y']), inG, hinted])
+    // A branch of a centered start takes its side by size, so its size must be the card's.
+    const centered = make(
+      { s: null, x: null, a: 'x', z: 'x', b: null, c: null },
+      ['x'],
+      [
+        ['s', 'a'],
+        ['s', 'b'],
+        ['s', 'c'],
+      ],
+      ['x'],
+      {
+        s: rect(400, 300, 120, 44),
+        x: rect(700, 0, 210, 400),
+        a: rect(740, 60, 120, 200),
+        z: rect(740, 300, 120, 44),
+        b: rect(700, 450, 120, 100),
+        c: rect(700, 600, 120, 44),
+      },
+    );
+    centered.layout.intent = { start: { id: 's', placement: 'center' } };
+    for (const doc of [flat('n6'), flat('x'), nested(['x']), nested(['y']), inG, hinted, centered])
       for (const { id: algorithm } of LayoutLab.algorithms)
         for (const mode of ['rebuild', 'pass'] as const) {
           const options = { algorithm, mode, scope: 'all', growContainers: true } as const,

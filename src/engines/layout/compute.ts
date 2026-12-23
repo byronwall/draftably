@@ -25,7 +25,7 @@ export async function compute(input: Diagram, opts: LayoutOptions = {}): Promise
     authoredRootId = s.rootId;
   if (intent.start) s.rootId = intent.start.id;
   const scene = createScene(input, doc, s, opts),
-    { run, compound, globalTopology, pos, groups, entities, child, parent, inheritedDirection } =
+    { run, compound, globalTopology, card, groups, entities, child, parent, inheritedDirection } =
       scene,
     { branch, descend, captureTrace } = scene,
     { warnings } = run;
@@ -36,7 +36,7 @@ export async function compute(input: Diagram, opts: LayoutOptions = {}): Promise
   captureTrace('Your arrangement', true);
   if (intent.start?.placement === 'center')
     bilateralTarget(
-      doc.graph.nodes.map(n => ({ ...n, ...pos[n.id] })),
+      doc.graph.nodes.map(n => ({ ...n, ...card(n.id) })),
       globalTopology,
       s,
     );
