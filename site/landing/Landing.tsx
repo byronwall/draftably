@@ -8,7 +8,7 @@ import { A, useLocation, useNavigate } from '@solidjs/router';
 import { demoEditorUrl, LiveEditor } from '../live/LiveEditor';
 import { deliver, ImportCancelled, readDiagramFile, unreadableFile } from '../reopen';
 import { CopyCommand } from './CopyCommand';
-import { API, Hosted, MCP_ADD } from './Hosted';
+import { API, Hosted } from './Hosted';
 import { Mermaid } from './Mermaid';
 import { Points } from './Points';
 import { drawSvg, enqueue, whenSeen } from './render';
@@ -89,11 +89,9 @@ export function Landing() {
           <h1>Diagrams used to be a drag.</h1>
           <div class="hero-head">
             <div>
-              <p class="hero-kicker">Now you write them. Drag only if you want to.</p>
               <p class="hero-sub">
-                Architecture, flows, sequences, state machines and schemas, laid out from text. Move
-                a box and the file gets readable lines. Use it in the browser, the terminal, your
-                app or your coding agent.
+                Architecture, flows, sequences, state machines and schemas, laid out from text. Drag
+                a box and the file gets readable lines.
               </p>
             </div>
             <div class="hero-actions">
@@ -173,7 +171,7 @@ function Examples() {
   return (
     <section class="examples" id="examples">
       <div class="section-head">
-        <h2>More examples</h2>
+        <h2>Examples</h2>
         <a href={appUrl()} rel="external">
           Open all {EXAMPLES.length} in the editor
         </a>
@@ -212,7 +210,6 @@ function ExampleCard(props: { example: ExampleInfo }) {
         </Show>
       </div>
       <h3>{ex().title}</h3>
-      <p>{ex().summary}</p>
     </a>
   );
 }
@@ -221,51 +218,41 @@ function Install() {
   return (
     <section class="install" id="install">
       <div class="section-head">
-        <h2>One file, five ways to use it</h2>
+        <h2>Ways to use it</h2>
+        <A href="/docs/cli">See every command</A>
       </div>
       <div class="install-cols">
         <div>
-          <h3>Static: ship a picture</h3>
+          <h3>Edit on a canvas</h3>
           <p>
-            An SVG or PNG for READMEs, docs and pull requests. Nothing in it moves. The source rides
-            inside the image, so drop it back here to edit it.
-          </p>
-          <CopyCommand text="npx draftably inspect plan.draft --svg > plan.svg" />
-        </div>
-        <div>
-          <h3>Live: keep a diagram</h3>
-          <p>
-            The editor on your own file. Drag a box and the move lands in the file as plain,
-            readable lines. Edit the text and the drawing follows. Git sees every change.
+            Drag a box and the move is saved to your file as readable lines. Edit the text and the
+            drawing follows.
           </p>
           <CopyCommand text="npx draftably open plan.draft" />
         </div>
         <div>
-          <h3>Embed: put it in your app</h3>
+          <h3>Export an image</h3>
           <p>
-            A component for React, Solid, Vue and Svelte, an HTML element, or SVG from a build step.
-            Add the editor and your users can drag too.{' '}
-            <DocLink href="/docs/embed">Pick a route</DocLink>. Using React Flow, elkjs or dagre?{' '}
-            <DocLink href="/docs/layout-drop-in">Swap in the layout</DocLink>.
+            An SVG or PNG for READMEs, docs and pull requests. Drop it back on this page to edit it.
+          </p>
+          <CopyCommand text="npx draftably inspect plan.draft --svg > plan.svg" />
+        </div>
+        <div>
+          <h3>Embed in your app</h3>
+          <p>
+            Works with React, Solid, Vue, Svelte and plain HTML.{' '}
+            <DocLink href="/docs/embed">Choose a package</DocLink>, or{' '}
+            <DocLink href="/docs/layout-drop-in">replace elkjs or dagre</DocLink>.
           </p>
           <CopyCommand text="pnpm add @draftably/react" />
         </div>
         <div>
-          <h3>Agent: let it draw for you</h3>
+          <h3>Teach your agent</h3>
           <p>
-            A bundled skill teaches an agent the language, so it writes, checks and renders{' '}
-            <code>.draft</code> files on its own. Add <code>--global</code> for every project.{' '}
+            The skill lets an agent write, check and render <code>.draft</code> files.{' '}
             <DocLink href="/docs/agent-skill">Read the guide</DocLink>.
           </p>
           <CopyCommand text="npx draftably skill install" />
-        </div>
-        <div>
-          <h3>Agent: connect over MCP</h3>
-          <p>
-            No install: the agent draws on our server with your API key. Rendering spends credits;
-            checking and converting are free. <DocLink href="/docs/mcp">Set it up</DocLink>.
-          </p>
-          <CopyCommand text={MCP_ADD} />
         </div>
       </div>
       <dl class="commands">
@@ -281,8 +268,7 @@ function Install() {
         </For>
       </dl>
       <p class="install-note">
-        Needs Node 22.21 or later. Run <code>npm i -g draftably</code> to drop the <code>npx</code>.{' '}
-        <DocLink href="/docs/cli">See every command</DocLink>.
+        Needs Node 22.21 or later. Run <code>npm i -g draftably</code> to drop the <code>npx</code>.
       </p>
     </section>
   );
@@ -307,7 +293,7 @@ function ReopenLine() {
   return (
     <p class="hero-reopen" classList={{ 'is-error': !!error() }}>
       <span role="alert">{error()}</span>{' '}
-      <Show when={!error()}>Have a diagram file? Drop or paste it anywhere, or </Show>
+      <Show when={!error()}>Drop or paste a diagram file anywhere, or </Show>
       <label class="hero-reopen-pick">
         {error() ? 'Choose another file' : 'choose a file'}
         <input
@@ -321,9 +307,7 @@ function ReopenLine() {
           }}
         />
       </label>
-      <Show when={!error()}>
-        , to keep editing. The editor runs in your browser and uploads nothing.
-      </Show>
+      <Show when={!error()}>. Nothing is uploaded.</Show>
     </p>
   );
 }
@@ -348,10 +332,6 @@ export function Footer() {
         <A href="/terms">Terms</A>
         <A href="/privacy">Privacy</A>
       </span>
-      <p style={{ width: '100%', margin: 0, color: 'var(--muted)', 'font-size': '13px' }}>
-        Playground: write the source and see it draw. Editor: build on a canvas, tidy the layout and
-        save a file.
-      </p>
       <p class="footer-legal">
         Source under <a href={`${GITHUB}/blob/main/LICENSE`}>FSL-1.1-MIT</a>: use it freely; only
         Draftably sells it as a service. <a href={`${API}/health`}>Service status</a>

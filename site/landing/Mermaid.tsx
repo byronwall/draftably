@@ -62,15 +62,14 @@ export function Mermaid() {
   return (
     <section class="switch" id="mermaid" ref={el} aria-labelledby="switch-head">
       <div class="section-head">
-        <h2 id="switch-head">Coming from Mermaid?</h2>
-        <A href="/docs/from-mermaid">Switch from Mermaid</A>
+        <h2 id="switch-head">Switch from Mermaid</h2>
+        <A href="/docs/from-mermaid">Read the guide</A>
       </div>
       <div class="switch-body">
         <div class="switch-text">
           <p class="switch-lead">
-            Keep your Mermaid. The drop-in draws flowcharts, sequences, gantt charts and timelines
-            with Draftably and hands every other chart to Mermaid, so nothing on your page goes
-            blank.
+            Draftably draws your flowcharts, sequences, gantt charts and timelines. Mermaid still
+            draws every other chart.
           </p>
           <div class="switch-routes">
             <div>

@@ -239,15 +239,6 @@ main {
   margin: 10px 0 22px;
 }
 
-.hero-kicker {
-  margin: 0;
-  color: var(--accent);
-  font-size: clamp(20px, 2.1vw, 28px);
-  font-weight: 700;
-  line-height: 1.2;
-  letter-spacing: -0.025em;
-}
-
 .hero-sub {
   max-width: 640px;
   margin: 8px 0 0;
@@ -408,7 +399,6 @@ main {
   background: var(--surface);
   overflow: hidden;
   text-align: left;
-  box-shadow: 0 12px 40px #25213b12;
 }
 
 .live-bar {
@@ -1142,28 +1132,12 @@ main {
   color: var(--accent);
 }
 
-.card p {
-  margin: 0;
-  color: var(--muted);
-  font-size: 13.5px;
-  line-height: 1.45;
-}
-
 /* Install */
 
 .install-cols {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 32px;
-}
-
-/* Three ways across the top; the two agent routes share the second row. */
-.install-cols > div {
-  grid-column: span 2;
-}
-
-.install-cols > div:nth-child(n + 4) {
-  grid-column: span 3;
 }
 
 .install-cols > div {
@@ -1268,33 +1242,27 @@ main {
 
 /* The hosted render service: two columns of routes, then pricing beside the free tools. */
 
-.hosted .hosted-lead {
-  max-width: 72ch;
-  margin: 0 0 28px;
-  color: var(--text);
-  font-size: 15px;
-  text-wrap: pretty;
-}
-
 .hosted-cols {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 32px 48px;
 }
 
-.hosted-cols + .hosted-cols {
+.hosted-pricing {
   margin-top: 40px;
+}
+
+.hosted-link {
+  color: var(--accent);
+  text-decoration: none;
+}
+
+.hosted .hosted-next {
+  margin-top: 28px;
 }
 
 .hosted-cols > div {
   min-width: 0;
-}
-
-.hosted .hosted-tag {
-  margin-top: 2px;
-  color: var(--accent);
-  font-size: 13px;
-  font-weight: 600;
 }
 
 .hosted .copy {
@@ -1337,12 +1305,6 @@ main {
   object-fit: contain;
 }
 
-.hosted .hosted-tools {
-  margin-top: 14px;
-  gap: 4px 16px;
-  font-size: 13.5px;
-}
-
 .hosted-prices {
   margin-top: 8px;
   font-variant-numeric: tabular-nums;
@@ -1356,13 +1318,6 @@ main {
 
 .hosted .hosted-note {
   font-size: 13px;
-}
-
-.hosted-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  margin-top: 16px;
 }
 
 .footer-legal {
@@ -1593,15 +1548,6 @@ main {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .install-cols > div,
-  .install-cols > div:nth-child(n + 4) {
-    grid-column: auto;
-  }
-
-  .install-cols > div:last-child {
-    grid-column: 1 / -1;
-  }
-
   .hosted-cols {
     grid-template-columns: 1fr;
   }
@@ -1646,10 +1592,6 @@ main {
   .card-thumb {
     height: 120px;
     padding: 6px;
-  }
-
-  .card p {
-    font-size: 13px;
   }
 
   .commands {
@@ -2837,8 +2779,6 @@ kbd {
   color: var(--muted);
   font-size: 11.5px;
   font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
 }
 
 .docs-toc h2 {
@@ -4911,8 +4851,6 @@ kbd {
   color: var(--muted);
   font-size: 11.5px;
   font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
 }
 
 .diagram-outline ul {

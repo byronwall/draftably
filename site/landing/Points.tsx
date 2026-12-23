@@ -59,7 +59,7 @@ const POINTS: Point[] = [
   },
   {
     title: 'Restyle with one line',
-    body: 'Five themes ship with the language. A theme changes fonts and colors. The structure stays, and boxes resize to fit.',
+    body: 'Five themes change the fonts and colors, and boxes resize to fit.',
     variants: THEME_IDS.map(id => ({
       label: id[0].toUpperCase() + id.slice(1),
       source: withLine(themed, `theme ${id}`),
@@ -68,7 +68,7 @@ const POINTS: Point[] = [
   },
   {
     title: 'Trace one path at a time',
-    body: 'Name the objects on a path. That path stays in focus and everything else fades.',
+    body: 'Name the objects on a path and everything else fades.',
     variants: [
       { label: 'All', source: emphasis, lines: linesOf(emphasis, /^state /) },
       ...states.map(s => ({
@@ -109,7 +109,7 @@ export function Points() {
   return (
     <section class="points" ref={el} aria-labelledby="points-head">
       <div class="section-head">
-        <h2 id="points-head">More than a picture</h2>
+        <h2 id="points-head">Changes, themes and paths</h2>
       </div>
       <div class="points-body">
         <div class="point-list">

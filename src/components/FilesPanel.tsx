@@ -225,16 +225,13 @@ export function FolderHeading(props: { folder: string; count?: number }) {
   );
 }
 
-/**
- * When a file last changed. A change made since this page opened, typically by an agent or the
- * command line, is called out in words rather than only by color.
- */
+/** Marks a file changed since this page opened, typically by an agent or the command line. */
 export function FileTime(props: { modified: number; short?: boolean }) {
   const when = () => (props.short ? shortAgo(props.modified) : ago(props.modified));
   return (
-    <span class="file-time" classList={{ changed: changedSinceOpen(props.modified) }}>
-      {changedSinceOpen(props.modified) ? `Updated ${when()}` : when()}
-    </span>
+    <Show when={changedSinceOpen(props.modified)}>
+      <span class="file-time">Updated {when()}</span>
+    </Show>
   );
 }
 

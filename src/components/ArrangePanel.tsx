@@ -160,7 +160,7 @@ export function ArrangePanel() {
 
       <Show when={canReshape() && !s.rebuildBlocked()}>
         <div class="arrange-actions">
-          <ActionButton command="layout-rebuild" label="Lay out again" primary />
+          <ActionButton command="layout-rebuild" label="Lay out again" />
           <ActionButton command="compare-layouts" label="Alternatives" />
         </div>
       </Show>
@@ -315,13 +315,12 @@ function Subject(props: { line: string | null }) {
   );
 }
 
-function ActionButton(props: { command: CommandId; label: string; primary?: boolean }) {
+function ActionButton(props: { command: CommandId; label: string }) {
   const command = (): Command => commands[props.command];
   return (
     <button
       type="button"
       class="button"
-      classList={{ primary: props.primary }}
       disabled={!commandEnabled(props.command)}
       {...tip(command().label, command().keys, command().hint)}
       onClick={() => runCommand(props.command)}
@@ -698,8 +697,8 @@ function Connections() {
         <ActionButton command="compare-routes" label="Compare" />
       </div>
       <p class="hint">
-        {count(report().crossings, 'crossing')} · {count(report().bends, 'bend')}
-        <Show when={report().lanePairs}> · {count(report().lanePairs, 'close line')}</Show>
+        {count(report().crossings, 'crossing')}, {count(report().bends, 'bend')}
+        <Show when={report().lanePairs}>, {count(report().lanePairs, 'close line')}</Show>
       </p>
     </section>
   );

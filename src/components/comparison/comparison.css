@@ -85,8 +85,6 @@
 .sidebar-section > h3 {
   color: var(--muted);
   font-size: 10px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
 }
 
 details.sidebar-section[open] > summary,

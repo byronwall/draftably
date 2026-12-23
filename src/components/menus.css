@@ -105,7 +105,6 @@
 
 .menu-item[aria-current='true'] {
   background: var(--pressed);
-  box-shadow: inset 2px 0 var(--ink);
 }
 
 .menu-heading {
@@ -113,8 +112,6 @@
   color: var(--muted);
   font-size: 10px;
   font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
 }
 
 .menu-scroll {
