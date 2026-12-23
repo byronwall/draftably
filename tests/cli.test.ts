@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -265,10 +265,15 @@ describe('cli', () => {
   });
 
   it('render-markdown draws a diagram whose body has a slide word', () => {
-    // A stand-in draftably: it draws, and fails \`outline\` as the CLI does on a diagram.
+    // A stand-in draftably: it draws, counts the two-slide fence, and fails `outline` otherwise.
     const bin = write(
       'action/bin.cjs',
-      '#!/usr/bin/env node\nif (process.argv[2] === "outline") process.exit(1);\nconsole.log("<svg/>");\n',
+      `#!/usr/bin/env node
+const [command, file] = process.argv.slice(2);
+if (command !== 'outline') console.log('<svg/>');
+else if (require('fs').readFileSync(file, 'utf8').includes('slide two')) console.log('D · 2 slides');
+else process.exit(1);
+`,
     );
     fs.chmodSync(bin, 0o755);
     const fence = (body: string) => '```draft\n' + body + '\n```\n';
@@ -277,10 +282,17 @@ describe('cli', () => {
       fence('node cfg "theme.yaml" shape=code lang=yaml <<Y\npanel:\nY') +
         fence('group talks "talks" <<T\nslide   int\nT') +
         // A deck word outside a body still asks for the count, whose failure keeps the drawing.
-        fence('slide one "One"'),
+        fence('slide one "One"') +
+        fence('slide one "One"\nslide two "Two"'),
     );
-    execFileSync(process.execPath, ['actions/render-markdown/render.mjs', bin, doc]);
-    for (const n of [1, 2, 3])
+    const run = spawnSync(process.execPath, ['actions/render-markdown/render.mjs', bin, doc], {
+      encoding: 'utf8',
+    });
+    expect(run.status).toBe(0);
+    expect(run.stderr.match(/::warning .*This fence has \d+/g)).toEqual([
+      expect.stringContaining('has 2'),
+    ]);
+    for (const n of [1, 2, 3, 4])
       expect(fs.existsSync(path.join(dir, `action/doc-${n}.svg`))).toBe(true);
   });
 
