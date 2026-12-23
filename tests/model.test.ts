@@ -186,7 +186,7 @@ describe('edits', () => {
     const doc = twoBoxes();
     const inner = edits.wrapInContainer(doc, ['a'], origin),
       outer = edits.wrapInContainer(doc, [inner], origin),
-      open = structuredClone(doc.layout.nodes);
+      open = doc.layout.nodes;
     // It fits, but with less padding than Fit contents gives: an expand must not touch the frame.
     doc.layout.nodes[outer].h = open[inner].y + open[inner].h + 5 - open[outer].y;
     const tight = structuredClone(doc.layout.nodes);
@@ -196,10 +196,21 @@ describe('edits', () => {
     edits.toggleCollapsed(doc, inner);
     edits.fitContainer(doc, outer);
     edits.toggleCollapsed(doc, inner);
-    doc.layout.nodes[outer].h = 120;
+    Object.assign(doc.layout.nodes[outer], { w: 900, h: 60 });
     edits.makeRoom(doc, inner);
     const o = doc.layout.nodes[outer],
       i = doc.layout.nodes[inner];
+    expect(o.y + o.h).toBeGreaterThanOrEqual(i.y + i.h);
+    expect(o.w).toBeGreaterThanOrEqual(900);
+    // An expand inside a collapsed container moves nothing on screen; opening that container
+    // then makes the room.
+    Object.assign(o, { h: 60 });
+    edits.toggleCollapsed(doc, outer);
+    const card = { ...o };
+    edits.makeRoom(doc, inner);
+    expect(doc.layout.nodes[outer]).toEqual(card);
+    edits.toggleCollapsed(doc, outer);
+    edits.makeRoom(doc, outer);
     expect(o.y + o.h).toBeGreaterThanOrEqual(i.y + i.h);
   });
 
