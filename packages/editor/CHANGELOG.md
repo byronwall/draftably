@@ -1,5 +1,19 @@
 # @draftably/editor
 
+## 0.20.1
+
+### Patch Changes
+
+- c4b1bbe: Export the whole diagram by default when one object is selected. The last shape or line you draw stays selected, so Export PNG showed only that piece. With two or more objects selected, Only the selection is still on.
+- 3ff6b13: The editor uses sentence-case labels, drops the left accent bar on selected rows, and has one filled button in the Arrange panel.
+- 8a4e842: Make the first diagram easier to start: a click in the middle of an empty canvas places the shape, the picked tool keeps its icon, a new diagram asks first only when there is work to replace, and a diagram from the Playground is called a draft, not an example.
+- 813870b: Say how to write a connection when a line uses a bare arrow. `Browser -> API`, an edge without an id, and an unknown node now each show the line to write.
+- 66cdd22: The label of a short dashed line that leaves a group now sits beside the line. Before, it covered the group's frame and the start of the line.
+- 6858b89: A drag in a row or column now saves what its preview showed. A collapsed group between two pinned boxes is refused or saved the same way in both. A pinned box and a free box dragged together keep their distance. A dragged pair lands in the slot the preview drew, and a drag that keeps the order shows no slot. In swim lanes, a pinned lane can be dragged to a new place, and a drag that does not pass another lane saves nothing.
+- 79c1b16: The Connect button waits for both shapes. It used to start from the selected shape, so the first connection after drawing a box pointed backwards. The C key still starts from the selection.
+- 2ff870c: `fit=` no longer picks a drawing more than twice as large as another one with nearly the same shape. A 19-box graph with `fit: "wide"` went from 4426×2102 with 10 blocked lines to 2170×1194 with none.
+- 09716db: Include the available space in slide overflow measurements. Distinguish column overflow from individual block overflow.
+
 ## 0.20.0
 
 ### Minor Changes
