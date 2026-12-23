@@ -628,6 +628,21 @@ export function nudge(doc: Diagram, ids: string[], dx: number, dy: number) {
   }
 }
 
+/**
+ * After an expand: grow each enclosing container that the opened frame sticks out of. A layout or
+ * Fit contents sizes those containers around the card. One that already holds the frame stays as
+ * it is, so a collapse and an expand change nothing.
+ */
+export function makeRoom(doc: Diagram, id: string) {
+  let r = doc.layout.nodes[id];
+  for (const p of ancestors(doc, id)) {
+    const frame = doc.layout.nodes[p],
+      both = rectUnion([frame, r]);
+    if (both.w > frame.w + 0.01 || both.h > frame.h + 0.01) fitContainer(doc, p, false);
+    r = frame;
+  }
+}
+
 export function toggleCollapsed(doc: Diagram, id: string) {
   const index = doc.collapsed.indexOf(id);
   if (index < 0) doc.collapsed.push(id);

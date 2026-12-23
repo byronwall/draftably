@@ -182,6 +182,27 @@ describe('edits', () => {
     expect(vg.edges[0]).toMatchObject({ id: 'ab', a: group, b: 'b' });
   });
 
+  it('makes room for an expanded container only where it does not fit', () => {
+    const doc = twoBoxes();
+    const inner = edits.wrapInContainer(doc, ['a'], origin),
+      outer = edits.wrapInContainer(doc, [inner], origin),
+      open = structuredClone(doc.layout.nodes);
+    // It fits, but with less padding than Fit contents gives: an expand must not touch the frame.
+    doc.layout.nodes[outer].h = open[inner].y + open[inner].h + 5 - open[outer].y;
+    const tight = structuredClone(doc.layout.nodes);
+    edits.makeRoom(doc, inner);
+    expect(doc.layout.nodes).toEqual(tight);
+    // Fitted around the card, the frame is too small for the open container.
+    edits.toggleCollapsed(doc, inner);
+    edits.fitContainer(doc, outer);
+    edits.toggleCollapsed(doc, inner);
+    doc.layout.nodes[outer].h = 120;
+    edits.makeRoom(doc, inner);
+    const o = doc.layout.nodes[outer],
+      i = doc.layout.nodes[inner];
+    expect(o.y + o.h).toBeGreaterThanOrEqual(i.y + i.h);
+  });
+
   it('keeps containers from shrinking across their contents', () => {
     const doc = twoBoxes();
     const group = edits.wrapInContainer(doc, ['a'], origin);
