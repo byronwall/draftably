@@ -5,6 +5,7 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
+import { rectUnion } from '../src/model/geometry';
 import type { DiagramSession } from '../src/state/session';
 
 vi.hoisted(() => {
@@ -220,6 +221,37 @@ it('a pair dragged along a row lands in the slot the preview showed', async () =
     slot = { ...s.drag()!.slot! };
   await release();
   expect(drawn(s, 'b').x).toBe(slot.x);
+});
+
+// #1213: the slot is the room the moved boxes take in the saved drawing.
+it.each([
+  // `b` is as wide as `a` and `c`, and stays: the outline must not hold the room it leaves.
+  ['two boxes with another between them', ['a', 'c'], '', 'row'],
+  ['two boxes with another between them', ['a', 'c'], '', 'column'],
+  ['a box taller than its row', ['c'], 'size c width=90 height=100', 'row'],
+  ['a box wider than its column', ['c'], 'size c width=300 height=60', 'column'],
+  ['two boxes with another between them, past a pin', ['a', 'c'], 'pin d x=900 y=0', 'row'],
+])('%s: %j lands on its outline (%s, %s)', async (_, ids, line, recipe) => {
+  const { s, center, grab } = await open(
+    `${plain}node d "D"\nnode e "E"\nlayout root ${recipe} gap=20\n${line}\n`,
+  );
+  s.selectItems(ids);
+  const to = center(ids.length > 1 ? 'e' : 'a'),
+    release = grab(
+      ids[0],
+      recipe === 'row' ? { x: to.x + 60, y: to.y } : { x: to.x, y: to.y + 40 },
+    ),
+    { slot, shift } = structuredClone(s.drag()!),
+    before = Object.fromEntries(s.fileScene()!.objects.map(o => [o.id, o]));
+  await release();
+  const boxes = ids.map(id => drawn(s, id));
+  expect(rectUnion(boxes)).toEqual(slot);
+  for (const id of ['a', 'b', 'c', 'd', 'e'].filter(o => !ids.includes(o)))
+    expect([id, drawn(s, id).x, drawn(s, id).y]).toEqual([
+      id,
+      before[id].x + (shift?.[id]?.dx ?? 0),
+      before[id].y + (shift?.[id]?.dy ?? 0),
+    ]);
 });
 
 it('a drag that keeps the order shows no slot, because it saves where it lands', async () => {

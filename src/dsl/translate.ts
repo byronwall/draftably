@@ -24,7 +24,14 @@ import type {
   PortSide,
   Rect,
 } from '../model/types';
-import { contentOrigin, layoutFor, layoutView, MIN_GAP, type Scene } from './compile';
+import {
+  contentOrigin,
+  layoutFor,
+  layoutView,
+  MIN_GAP,
+  type Scene,
+  type SceneObject,
+} from './compile';
 import {
   addRefinement,
   diagramLine,
@@ -1131,18 +1138,22 @@ export function planLineDrop(
   const block = rectUnion([...moved.values()]),
     place = lineInsertion(kids, block, along);
   if (!place) return null;
-  const { line, index, band } = place,
+  const { line, index } = place,
     across = along === 'x' ? 'y' : 'x',
     size = along === 'x' ? 'w' : 'h',
     crossSize = along === 'x' ? 'h' : 'w',
     fixed = line.find(k => pins.has(k.id)),
     // A theme can shift all content inside a frame. Measure stays relative to the pin itself.
     origin = fixed && { x: fixed.x - pins.get(fixed.id)!.x, y: fixed.y - pins.get(fixed.id)!.y },
+    // A new order drops the line's soft positions, so its boxes go back to their automatic places.
+    // Pins and lanes have none to go back to.
+    at = (k: SceneObject, axis: 'x' | 'y') =>
+      fixed || lanes ? k[axis] : axis === 'x' ? k.x - k.localX + k.baseX : k.y - k.localY + k.baseY,
     // Measured with the dragged boxes in place: the hole they leave is not the line's gap.
-    whole = [...siblings].sort((p, q) => p[along] - q[along]),
+    whole = [...siblings].sort((p, q) => at(p, along) - at(q, along)),
     gaps = whole
       .slice(1)
-      .map((k, i) => k[along] - whole[i][along] - whole[i][size])
+      .map((k, i) => at(k, along) - at(whole[i], along) - whole[i][size])
       .sort((p, q) => p - q),
     // A pin may be far from the automatic line. Its distance says nothing about the line's gap.
     gap = fixed
@@ -1150,9 +1161,22 @@ export function planLineDrop(
       : gaps.length
         ? Math.max(0, gaps[Math.floor((gaps.length - 1) / 2)])
         : 24,
-    slots = [...line.slice(0, index), { ...block, id: null }, ...line.slice(index)],
+    // The line puts the dragged boxes side by side, whatever stood between them (#1213).
+    dropped = [...moved].sort((p, q) => p[1][along] - q[1][along]),
+    offsets = new Map<string, number>();
+  let room = 0;
+  for (const [id, r] of dropped) {
+    offsets.set(id, room);
+    room += r[size] + gap;
+  }
+  const box = {
+      ...block,
+      [size]: room - gap,
+      [crossSize]: Math.max(...dropped.map(([, r]) => r[crossSize])),
+    },
+    slots = [...line.slice(0, index), { ...box, id: null }, ...line.slice(index)],
     pinned = (k: (typeof slots)[number]) => k.id !== null && pins.has(k.id);
-  let cursor = Math.min(...siblings.map(k => k[along]));
+  let cursor = Math.min(...siblings.map(k => at(k, along)));
   // Moving the leading box past a pin can leave the start of the line empty.
   // Use that room on the return drag before squeezing a gap down to MIN_GAP.
   if (origin && index === 0 && cursor === fixed[along]) cursor = Math.min(cursor, origin[along]);
@@ -1185,16 +1209,16 @@ export function planLineDrop(
     if (scope !== 'root' && starts[0] < origin[along] - 0.5)
       refused = 'The boxes do not fit before the pin.';
   }
+  // A row lines its boxes up by their tops, and a column by their left sides.
   const slot = {
-    ...block,
+    ...box,
     [along]: starts[index],
-    [across]: band.lo + (band.hi - band.lo - block[crossSize]) / 2,
+    [across]: Math.min(...(fixed ? line : siblings).map(k => at(k, across))),
   };
   starts.splice(index, 1);
   if (origin && scope !== 'root') slot[across] = Math.max(origin[across], slot[across]);
-  const order = line.map(o => o.id),
-    dropped = [...moved].sort((p, q) => p[1][along] - q[1][along]).map(([o]) => o);
-  order.splice(index, 0, ...dropped);
+  const order = line.map(o => o.id);
+  order.splice(index, 0, ...offsets.keys());
   // With pins the drawing may read in a different order from the declarations or the order line.
   const written = statements(source).find(s => s.command === 'order' && s.args[0]?.value === scope),
     listed = written?.args.slice(1).map(a => a.value) ?? [],
@@ -1204,11 +1228,14 @@ export function planLineDrop(
       ? whole.map(o => o.id)
       : [...new Set([...listed, ...declared])].filter(id => order.includes(id));
   return {
-    ...{ line, index, slot, starts, block, pins, origin, refused, order },
+    ...{ line, index, slot, offsets, pins, origin, refused, order },
+    /** Where the line puts each sibling. */
+    spots: line.map((k, i) => ({ x: at(k, 'x'), y: at(k, 'y'), [along]: starts[i] })),
     /** Whether the drop changes the line's order. */
     changed: !same(current, order),
     /** Whether the boxes land where they are dropped: same line, same order. Lanes snap back. */
-    free: !lanes && same(current, order) && dropped.every(id => siblings.some(o => o.id === id)),
+    free:
+      !lanes && same(current, order) && dropped.every(([id]) => siblings.some(o => o.id === id)),
   };
 }
 
@@ -1254,12 +1281,9 @@ function reorderLine(
       if (!place.pins.has(id))
         lineDrop.stays.set(id, { x: rect.x - origin.x, y: rect.y - origin.y });
     };
-    place.line.forEach((o, i) => stay(o.id, { ...o, [along]: place.starts[i] }));
-    for (const [id, r] of moved)
-      stay(id, {
-        x: place.slot.x + r.x - place.block.x,
-        y: place.slot.y + r.y - place.block.y,
-      });
+    place.line.forEach((o, i) => stay(o.id, place.spots[i]));
+    for (const [id, by] of place.offsets)
+      stay(id, { ...place.slot, [along]: place.slot[along] + by });
   }
   if (changed) {
     removeWhere(source, s => s.command === 'order' && s.args[0]?.value === scope);
