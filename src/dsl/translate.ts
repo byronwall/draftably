@@ -1197,14 +1197,12 @@ export function planLineDrop(
   order.splice(index, 0, ...dropped);
   // With pins the drawing may read in a different order from the declarations or the order line.
   const written = statements(source).find(s => s.command === 'order' && s.args[0]?.value === scope),
-    members = new Set(order),
+    listed = written?.args.slice(1).map(a => a.value) ?? [],
+    declared = statements(source).flatMap(s => (isDeclaration(s) ? [s.args[0].value] : [])),
+    // As the layout reads it: the listed boxes, then the others as declared.
     current = origin
       ? whole.map(o => o.id)
-      : written
-        ? written.args.slice(1).map(a => a.value)
-        : statements(source)
-            .filter(s => isDeclaration(s) && members.has(s.args[0].value))
-            .map(s => s.args[0].value);
+      : [...new Set([...listed, ...declared])].filter(id => order.includes(id));
   return {
     ...{ line, index, slot, starts, block, pins, origin, refused, order },
     /** Whether the drop changes the line's order. */
