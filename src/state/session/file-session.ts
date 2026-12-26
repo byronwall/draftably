@@ -1193,7 +1193,8 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
 
   /**
    * A `near` that does not draw an object where it was dropped is not what the drop asked for:
-   * save its exact position instead, as part of the same edit.
+   * save its exact position instead, as part of the same edit. The note does not say where: a box
+   * dropped on another one still gives way to it.
    */
   function checkDrops(scene: Scene, source: string, drops: Drop[], duplicate?: string) {
     if (localSource !== source) return;
@@ -1206,8 +1207,8 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
     state.setUndoStack(stack => [...stack.slice(0, -1), { ...stack.at(-1)!, after: next }]);
     carryPending(next);
     setLocal(next);
-    savedMessage =
-      duplicate ?? `${keptLabel()} · kept ${off.map(d => d.id).join(', ')} where dropped`;
+    const names = off.map(d => scene.byId.get(d.id)?.label || d.id).join(', ');
+    savedMessage = duplicate ?? `${keptLabel()} · Placed ${names}`;
     savedAction = undefined;
     void showSource(next);
     void save();

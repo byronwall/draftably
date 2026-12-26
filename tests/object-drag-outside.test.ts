@@ -5,6 +5,7 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
+import { rectUnion } from '../src/model/geometry';
 import type { DiagramSession } from '../src/state/session';
 
 vi.hoisted(() => {
@@ -185,6 +186,34 @@ pin b x=0 y=120
   },
 );
 
+it('#1214: a pinned box and a free box from two rows stay together', async () => {
+  const { s, puts, center, grab } = await open(`diagram "Probe" version=1
+group top "Top"
+node a "A" in=top
+node b "B" in=top
+node c "C" in=top
+group low "Low"
+node d "D" in=low
+node e "E" in=low
+node f "F" in=low
+layout root column gap=40
+layout top row gap=200
+layout low row gap=200
+pin a x=0 y=0
+`);
+  const apart = () => ({
+      x: drawn(s, 'd').x - drawn(s, 'a').x,
+      y: drawn(s, 'd').y - drawn(s, 'a').y,
+    }),
+    before = apart();
+  s.selectItems(['a', 'd']);
+  // Past the middle of the next box in each row, where a free box alone would take a slot.
+  await grab('a', { x: center('b').x + 180, y: center('a').y }, true)();
+  expect(puts.at(-1)).toMatch(/^pin a x=544 y=0$/m);
+  expect(puts.at(-1)).not.toMatch(/^order /m);
+  expect(apart()).toEqual(before);
+});
+
 it('a pair dragged along a row lands in the slot the preview showed', async () => {
   const { s, center, grab } = await open(`${plain}node d "D"\nlayout root row gap=20\n`);
   s.selectItems(['b', 'c']);
@@ -192,6 +221,37 @@ it('a pair dragged along a row lands in the slot the preview showed', async () =
     slot = { ...s.drag()!.slot! };
   await release();
   expect(drawn(s, 'b').x).toBe(slot.x);
+});
+
+// #1213: the slot is the room the moved boxes take in the saved drawing.
+it.each([
+  // `b` is as wide as `a` and `c`, and stays: the outline must not hold the room it leaves.
+  ['two boxes with another between them', ['a', 'c'], '', 'row'],
+  ['two boxes with another between them', ['a', 'c'], '', 'column'],
+  ['a box taller than its row', ['c'], 'size c width=90 height=100', 'row'],
+  ['a box wider than its column', ['c'], 'size c width=300 height=60', 'column'],
+  ['two boxes with another between them, past a pin', ['a', 'c'], 'pin d x=900 y=0', 'row'],
+])('%s: %j lands on its outline (%s, %s)', async (_, ids, line, recipe) => {
+  const { s, center, grab } = await open(
+    `${plain}node d "D"\nnode e "E"\nlayout root ${recipe} gap=20\n${line}\n`,
+  );
+  s.selectItems(ids);
+  const to = center(ids.length > 1 ? 'e' : 'a'),
+    release = grab(
+      ids[0],
+      recipe === 'row' ? { x: to.x + 60, y: to.y } : { x: to.x, y: to.y + 40 },
+    ),
+    { slot, shift } = structuredClone(s.drag()!),
+    before = Object.fromEntries(s.fileScene()!.objects.map(o => [o.id, o]));
+  await release();
+  const boxes = ids.map(id => drawn(s, id));
+  expect(rectUnion(boxes)).toEqual(slot);
+  for (const id of ['a', 'b', 'c', 'd', 'e'].filter(o => !ids.includes(o)))
+    expect([id, drawn(s, id).x, drawn(s, id).y]).toEqual([
+      id,
+      before[id].x + (shift?.[id]?.dx ?? 0),
+      before[id].y + (shift?.[id]?.dy ?? 0),
+    ]);
 });
 
 it('a drag that keeps the order shows no slot, because it saves where it lands', async () => {
@@ -229,6 +289,59 @@ pin c x=0 y=560
   expect(mixed.s.drag()!.refused).toBeTruthy();
   await drop();
   expect(mixed.puts).toEqual([]);
+});
+
+it('a collapsed soft group and a box dropped between two pins land in their slot', async () => {
+  const { s, center, grab, puts } = await open(`diagram "Probe" version=1
+node a "A"
+group g "G" frame=soft
+node g1 "G1" in=g
+node g2 "G2" in=g
+node b "B"
+node c "C"
+layout root column gap=20
+pin b x=0 y=400
+pin c x=0 y=1200
+`);
+  s.toggleCollapse('g');
+  s.selectItems(['a', 'g']);
+  const release = grab('a', { x: center('a').x, y: 690 }, true),
+    slot = { ...s.drag()!.slot! };
+  await release();
+  expect(puts.at(-1)).toMatch(/^order root b a g1 g2 c$/m);
+  expect(rectUnion(['a', 'g1', 'g2'].map(id => drawn(s, id)))).toEqual(slot);
+});
+
+it('a soft group moves on its own when the box dragged with it is in another container', async () => {
+  const { s, center, grab } = await open(`diagram "Probe" version=1
+group w "Wrap"
+node p "P" in=w
+node a "A"
+group g "G" frame=soft
+node g1 "G1" in=g
+node g2 "G2" in=g
+node b "B"
+layout root column gap=40
+layout w column min-height=500
+`);
+  s.toggleCollapse('g');
+  const y = ['g1', 'g2', 'p'].map(id => drawn(s, id).y);
+  s.selectItems(['g', 'p']);
+  await grab('g', { x: center('g').x, y: center('g').y + 380 }, true)();
+  expect(['g1', 'g2', 'p'].map(id => drawn(s, id).y)).toEqual(y.map(v => v + 380));
+});
+
+it('two free boxes move sideways between pins that leave less than the gap', async () => {
+  const { s, center, grab } = await open(`${plain}node d "D"
+layout root column gap=40
+pin a x=0 y=0
+pin d x=0 y=220
+`);
+  s.selectItems(['b', 'c']);
+  const release = grab('b', { x: center('b').x + 20, y: center('b').y }, true);
+  expect(s.drag()!.refused).toBeUndefined();
+  await release();
+  expect(['b', 'c'].map(id => drawn(s, id).x)).toEqual([20, 20]);
 });
 
 it('swim lanes drop by order alone, even when one holds a pin', async () => {

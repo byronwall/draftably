@@ -758,15 +758,15 @@ export function createPointer(
       along,
     );
     if (!place) return undefined;
-    const { line, index, slot, starts, refused } = place;
+    const { line, index, slot, spots, refused } = place;
     // A drop that keeps the order is saved where it lands, so it has no slot to show.
     if (!refused && place.free) return undefined;
     const shift: Record<string, { dx: number; dy: number }> = {};
     if (!refused)
-      line.forEach((k, i) => {
-        const d = starts[i] - k[along];
-        if (Math.abs(d) < 0.5) return;
-        const move = along === 'x' ? { dx: d, dy: 0 } : { dx: 0, dy: d };
+      line.forEach(k => {
+        const spot = spots.get(k.id)!,
+          move = { dx: spot.x - k.x, dy: spot.y - k.y };
+        if (Math.abs(move.dx) < 0.5 && Math.abs(move.dy) < 0.5) return;
         shift[k.id] = move;
         if (isGroup(s.doc, k.id)) for (const c of descendants(s.doc, k.id)) shift[c] = move;
       });

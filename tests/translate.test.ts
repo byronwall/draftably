@@ -441,6 +441,16 @@ node b "B" in=g
     expect(text).not.toMatch(/^order /m);
   });
 
+  // #1215: the `order` line may list some boxes; the others follow as declared.
+  it('nudges a box in a partly ordered row without rewriting the order', () => {
+    const partial = `${row}order g b\n`,
+      by = (dx: number) => (d: Diagram) => void (d.layout.nodes.d.x += dx);
+    const { text } = edit(partial, 'Move objects', ['d'], by(6));
+    expect(text).toMatch(/^order g b$/m);
+    expect(text).toMatch(/^(near|nudge) d /m);
+    expect(edit(partial, 'Move objects', ['d'], by(200)).text).toMatch(/^order g b a c e d$/m);
+  });
+
   it('moves a step to another swim lane with its `in=` alone', () => {
     const { text, scene } = edit(lanes, 'Move objects', ['link'], d => {
       const opens = d.layout.nodes.opens;
@@ -452,6 +462,20 @@ node b "B" in=g
     expect(hints(text)).toEqual([]);
     expect(text).not.toMatch(/^order /m);
     expect(scene.byId.get('link')!.parent).toBe('customer');
+  });
+
+  // #1212: a lane is placed by the root order alone, so a drop never writes or removes its position.
+  it('saves nothing for a pinned lane dragged out of the line, alone or with a moved box', () => {
+    const pinned = `${lanes}pin customer x=40 y=90\n`,
+      aside = (d: Diagram) => void (d.layout.nodes.customer.x += 5000);
+    expect(() => edit(pinned, 'Move objects', ['customer'], aside)).toThrow(UnsupportedEdit);
+    const { text } = edit(pinned, 'Move objects', ['customer', 'link'], d => {
+      aside(d);
+      d.layout.nodes.link.y = d.layout.nodes.refund.y;
+      d.graph.nodes.find(n => n.id === 'link')!.parentId = 'billing_team';
+    });
+    expect(hints(text)).toEqual(['pin customer x=40 y=90']);
+    expect(text).not.toMatch(/^order /m);
   });
 
   it('refuses a step drop in its own lane or outside all lanes and reorders dragged lanes', () => {
