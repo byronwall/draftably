@@ -19,3 +19,7 @@ it('gives a label room on one side of a fan run that splits its gap (#973)', asy
 it('gives a lane handoff room for its label beside the leg (#890)', async () => {
   expect(await lacking(`${Q}/issues/i890-lane-handoff-label/v0.draft`)).toEqual([]);
 });
+
+it('moves columns apart for labels beside upright two-way lines (#1177, #976)', async () => {
+  expect(await lacking('tests/fixtures/population-51f64997.draft')).toEqual([]);
+});
