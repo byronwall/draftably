@@ -1403,7 +1403,9 @@ function placeSelection(
     }
     // A refused step drop must leave its pin or stay intact, even in a mixed selection.
     // Only a top-level lane places its steps. An ordinary container inside it does not.
-    const step = swim && scene.byId.get(sid(parentOf(id)))?.parent === 'root';
+    const step = swim && scene.byId.get(sid(parentOf(id)))?.parent === 'root',
+      // The root order alone places a swim lane: a drop never writes or removes its position.
+      lane = swim && sid(parentOf(id)) === 'root';
     if (moved && step && !parentChanged) {
       keptStep = true;
       continue;
@@ -1419,9 +1421,9 @@ function placeSelection(
       addRefinement(source, statement(is.pinned ? 'pin' : 'stay', [bare(sourceId)], xy));
       notes.push(is.pinned ? `Pinned ${titleOf(id)}` : `Released the pin on ${titleOf(id)}`);
     } else if (moved && now) {
-      clearPosition(source, sourceId);
-      // A swim lane drops by its order, so its pin has no effect and does not hold it (X6).
-      if (is.pinned && !(swim && sid(parentOf(id)) === 'root')) {
+      if (!lane) clearPosition(source, sourceId);
+      // A lane's pin has no effect and does not hold it (X6).
+      if (is.pinned && !lane) {
         addRefinement(
           source,
           statement(
@@ -1455,14 +1457,13 @@ function placeSelection(
         (() => {
           const scope = sid(parentOf(id)),
             recipe = recipeOf(source, scope),
-            along =
-              swim && scope === 'root'
-                ? (laneAxis as 'x' | 'y')
-                : recipe === 'row'
-                  ? 'x'
-                  : recipe === 'column'
-                    ? 'y'
-                    : null,
+            along = lane
+              ? (laneAxis as 'x' | 'y')
+              : recipe === 'row'
+                ? 'x'
+                : recipe === 'column'
+                  ? 'y'
+                  : null,
             // The boxes dropped in this scope with this one, at their new places.
             dropped = new Map(
               [...local]
@@ -1476,12 +1477,12 @@ function placeSelection(
                 ? reordered.get(scope)!
                 : reorderLine(source, scene, scope, dropped, along, lineDrop);
           reordered.set(scope, changed);
-          if (changed === null) return false;
+          if (changed === null && !lane) return false;
           // An unchanged place in the same line falls through, so a small move is still saved.
           if (!changed && !parentChanged) {
             // A swim lane has no other place to go: nothing is saved.
-            keptSwim = swim && scope === 'root';
-            return keptSwim;
+            if (lane) keptSwim = true;
+            return lane;
           }
           // The line places the scope's children again, so their soft positions go.
           const members = new Set(scene.objects.filter(o => o.parent === scope).map(o => o.id));
@@ -1490,7 +1491,7 @@ function placeSelection(
             source,
             s => ['near', 'nudge', 'stay'].includes(s.command) && members.has(s.args[0]?.value),
           );
-          clearPosition(source, sourceId);
+          if (!lane) clearPosition(source, sourceId);
           notes.push(
             changed
               ? (lineDrop.place ?? `reordered ${titleOf(scope)}`)

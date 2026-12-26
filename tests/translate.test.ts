@@ -454,6 +454,20 @@ node b "B" in=g
     expect(scene.byId.get('link')!.parent).toBe('customer');
   });
 
+  // #1212: a lane is placed by the root order alone, so a drop never writes or removes its position.
+  it('saves nothing for a pinned lane dragged out of the line, alone or with a moved box', () => {
+    const pinned = `${lanes}pin customer x=40 y=90\n`,
+      aside = (d: Diagram) => void (d.layout.nodes.customer.x += 5000);
+    expect(() => edit(pinned, 'Move objects', ['customer'], aside)).toThrow(UnsupportedEdit);
+    const { text } = edit(pinned, 'Move objects', ['customer', 'link'], d => {
+      aside(d);
+      d.layout.nodes.link.y = d.layout.nodes.refund.y;
+      d.graph.nodes.find(n => n.id === 'link')!.parentId = 'billing_team';
+    });
+    expect(hints(text)).toEqual(['pin customer x=40 y=90']);
+    expect(text).not.toMatch(/^order /m);
+  });
+
   it('refuses a step drop in its own lane or outside all lanes and reorders dragged lanes', () => {
     expect(() =>
       edit(lanes, 'Move objects', ['link'], d => void (d.layout.nodes.link.x += 60)),
