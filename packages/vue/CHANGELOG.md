@@ -1,5 +1,14 @@
 # @draftably/vue
 
+## 0.20.3
+
+### Patch Changes
+
+- Updated dependencies [7d7900d]
+- Updated dependencies [2583c57]
+  - @draftably/runtime@0.20.3
+  - @draftably/editor@0.20.3
+
 ## 0.20.2
 
 ### Patch Changes
