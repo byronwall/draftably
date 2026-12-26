@@ -316,8 +316,10 @@ function compileModel(m: Model, measured = true) {
  * list the labels that lack room (`lackingLabels`: another line through the label, or the label
  * off its own line). Each one's gap then holds the label on either side of a line through its
  * middle (`ROOM_BESIDE`), and the drawing is laid out and routed once more. The second drawing is
- * kept only when fewer labels lack room and no more of them have a line through them. So a
- * drawing where every label has room never changes, and one extra layout is the most this costs.
+ * kept only when fewer labels lack room and no more of them have a line through them. When it is
+ * refused, the room that is missing can be across the flow (#1177): the same labels then also ask
+ * for room between columns (`uprightRoom`), under the same test. So a drawing where every label
+ * has room never changes, and two extra layouts are the most this costs.
  */
 function withMeasuredRoom(m: Model | false, build: (needs?: LabelNeeds) => Scene): Scene {
   const scene = build();
@@ -378,15 +380,16 @@ function withMeasuredRoom(m: Model | false, build: (needs?: LabelNeeds) => Scene
   };
   const grown = build(needs);
   if (better(grown)) return grown;
-  // The room that is missing can be across the flow (#1177): a label beside an upright line
-  // reaches past its box, into the next column's lines and labels. Move the columns apart.
+  // A label beside an upright line reaches past its box, into the next column's lines and labels.
   let beside = false;
   for (const id of Object.keys(needs)) {
     const e = m.edges.find(e => e.id === id)!,
       points = first.routes.find(r => r.id === id)!.points,
       w = edgeLabelSize(e.label, look).w + ROOM_BESIDE;
     const all = uprightRoom(scene, first.rects, [e.source, e.target], points, w, needs[id].h / 2);
-    if (all.length) ((needs[id] = { ...needs[id], beside: all }), (beside = true));
+    if (!all.length) continue;
+    needs[id] = { ...needs[id], beside: all };
+    beside = true;
   }
   if (!beside) return scene;
   const apart = build(needs);
@@ -1470,9 +1473,10 @@ function roomBetween(
     if ((r.a === a && r.b === b) || (r.a === b && r.b === a))
       room = Math.max(room, across ? roomAcross(r) : besideTints(roomDown(r), tints));
     for (const n of r.need?.beside ?? [])
-      if ((n.a === a && n.b === b) || (n.a === b && n.b === a))
+      if ((n.a === a && n.b === b) || (n.a === b && n.b === a)) {
         if (n.between) between = Math.max(between, n.w);
         else reach[n.a] = Math.max(reach[n.a], n.w);
+      }
   }
   return across ? Math.max(room, reach[a] + reach[b], between) : room;
 }
