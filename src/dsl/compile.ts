@@ -319,7 +319,7 @@ function compileModel(m: Model, measured = true) {
  * kept only when fewer labels lack room and no more of them have a line through them. So a
  * drawing where every label has room never changes, and one extra layout is the most this costs.
  */
-function withMeasuredRoom(m: Model | false, build: (needs?: Record<string, Size>) => Scene): Scene {
+function withMeasuredRoom(m: Model | false, build: (needs?: LabelNeeds) => Scene): Scene {
   const scene = build();
   if (
     !m ||
@@ -356,14 +356,15 @@ function withMeasuredRoom(m: Model | false, build: (needs?: Record<string, Size>
   )
     return scene;
   const look = resolveAppearance(m.appearance),
-    measure = (s: Scene) => {
+    route = (s: Scene) => {
       const doc = projectScene(s),
         { vg, rects } = visibleRects(doc);
-      return lackingLabels(computeRoutes(doc, vg, rects, { previous: [] }).routes);
+      return { rects, routes: computeRoutes(doc, vg, rects, { previous: [] }).routes };
     },
     crossed = (l: Array<{ crossed: boolean }>) => l.filter(x => x.crossed).length;
-  const lacking = measure(scene),
-    needs: Record<string, Size> = {};
+  const first = route(scene),
+    lacking = lackingLabels(first.routes),
+    needs: LabelNeeds = {};
   for (const { id } of lacking) {
     const label = m.edges.find(e => e.id === id)?.label;
     if (!label) continue;
@@ -371,9 +372,75 @@ function withMeasuredRoom(m: Model | false, build: (needs?: Record<string, Size>
     needs[id] = { w: 2 * (w + ROOM_BESIDE), h: 2 * (h + ROOM_BESIDE) };
   }
   if (!Object.keys(needs).length) return scene;
-  const grown = build(needs),
-    left = measure(grown);
-  return left.length < lacking.length && crossed(left) <= crossed(lacking) ? grown : scene;
+  const better = (s: Scene) => {
+    const left = lackingLabels(route(s).routes);
+    return left.length < lacking.length && crossed(left) <= crossed(lacking);
+  };
+  const grown = build(needs);
+  if (better(grown)) return grown;
+  // The room that is missing can be across the flow (#1177): a label beside an upright line
+  // reaches past its box, into the next column's lines and labels. Move the columns apart.
+  let beside = false;
+  for (const id of Object.keys(needs)) {
+    const e = m.edges.find(e => e.id === id)!,
+      points = first.routes.find(r => r.id === id)!.points,
+      w = edgeLabelSize(e.label, look).w + ROOM_BESIDE;
+    const all = uprightRoom(scene, first.rects, [e.source, e.target], points, w, needs[id].h / 2);
+    if (all.length) ((needs[id] = { ...needs[id], beside: all }), (beside = true));
+  }
+  if (!beside) return scene;
+  const apart = build(needs);
+  return better(apart) ? apart : scene;
+}
+
+/** Room a measured label needs: its gap's least size, and room between neighbours of one rank. */
+type LabelNeeds = NonNullable<Model['labelNeeds']>;
+
+/**
+ * Room across the flow for a label beside an upright run of its line (`points`). For each end of
+ * the line (`ends`) and each neighbour beside that end, the label (`w` wide with its clearance)
+ * must end before the neighbour: how far it reaches past the end's box on that side. A run in the
+ * gap itself needs the whole label and a clearance more. Runs shorter than `least` hold no label.
+ */
+function uprightRoom(
+  scene: Scene,
+  rects: Map<string, Pos & Size>,
+  ends: string[],
+  points: Pos[],
+  w: number,
+  least: number,
+) {
+  const out: NonNullable<LabelNeeds[string]['beside']> = [];
+  const runs = points.flatMap((q, k) =>
+    k && q.x === points[k - 1].x && Math.abs(q.y - points[k - 1].y) >= least ? [q.x] : [],
+  );
+  for (const a of ends) {
+    const box = rects.get(a),
+      parent = scene.byId.get(a)?.parent;
+    if (!box) continue;
+    // The nearest sibling on each side that shares the box's row.
+    const row = scene.objects.flatMap(o => {
+      const r = o.id !== a && o.parent === parent && rects.get(o.id);
+      return r && r.y < box.y + box.h && box.y < r.y + r.h ? [{ id: o.id, r }] : [];
+    });
+    const left = row.filter(n => n.r.x + n.r.w <= box.x).sort((p, q) => q.r.x - p.r.x)[0],
+      right = row.filter(n => n.r.x >= box.x + box.w).sort((p, q) => p.r.x - q.r.x)[0];
+    for (const x of runs) {
+      if (left && x > left.r.x + left.r.w)
+        out.push(
+          x < box.x
+            ? { a, b: left.id, w: w + ROOM_BESIDE, between: true }
+            : { a, b: left.id, w: w - (x - box.x) },
+        );
+      if (right && x < right.r.x)
+        out.push(
+          x > box.x + box.w
+            ? { a, b: right.id, w: w + ROOM_BESIDE, between: true }
+            : { a, b: right.id, w: w - (box.x + box.w - x) },
+        );
+    }
+  }
+  return out.filter(n => n.w > 0);
 }
 
 /** Room a label needs beside a line through its gap: 4 from the box, 8 from the line. */
@@ -1370,7 +1437,7 @@ interface LabelRoom {
   h: number;
   direct?: boolean;
   /** Room measured on the routed drawing (`withMeasuredRoom`): the gap's least size, across and down. */
-  need?: Size;
+  need?: LabelNeeds[string];
 }
 
 /** The room a label needs along a gap between columns, and one between rows. */
@@ -1395,10 +1462,19 @@ function roomBetween(
   tints = 0,
 ) {
   let room = Math.max(gap, tints);
-  for (const r of rooms)
+  // Labels beside upright lines at `a` and at `b` face each other across the gap (`uprightRoom`).
+  // A label on a run in the gap itself takes the row that those labels leave free.
+  const reach = { [a]: 0, [b]: 0 };
+  let between = 0;
+  for (const r of rooms) {
     if ((r.a === a && r.b === b) || (r.a === b && r.b === a))
       room = Math.max(room, across ? roomAcross(r) : besideTints(roomDown(r), tints));
-  return room;
+    for (const n of r.need?.beside ?? [])
+      if ((n.a === a && n.b === b) || (n.a === b && n.b === a))
+        if (n.between) between = Math.max(between, n.w);
+        else reach[n.a] = Math.max(reach[n.a], n.w);
+  }
+  return across ? Math.max(room, reach[a] + reach[b], between) : room;
 }
 
 /**

@@ -536,8 +536,19 @@ export interface Model {
   edges: ModelEdge[];
   layouts: ModelLayout[];
   hints: Hint[];
-  /** Set by the compiler: room a line's label was measured to need on the routed drawing, by edge id. */
-  labelNeeds?: Record<string, { w: number; h: number }>;
+  /**
+   * Set by the compiler: room a line's label was measured to need on the routed drawing, by edge
+   * id. `beside` is room across the flow: `w` between `a` and its neighbour `b` in one rank, for a
+   * label beside a line at `a`, or on a line that runs `between` the two.
+   */
+  labelNeeds?: Record<
+    string,
+    {
+      w: number;
+      h: number;
+      beside?: Array<{ a: string; b: string; w: number; between?: boolean }>;
+    }
+  >;
   /** Router settings from a `routing` statement. */
   routing: Partial<RoutingSettings>;
   /** Theme, overrides and color definitions from `theme` and `theme-color` statements. */
