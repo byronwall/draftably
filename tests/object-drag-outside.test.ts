@@ -312,6 +312,38 @@ pin c x=0 y=1200
   expect(rectUnion(['a', 'g1', 'g2'].map(id => drawn(s, id)))).toEqual(slot);
 });
 
+it('a soft group moves on its own when the box dragged with it is in another container', async () => {
+  const { s, center, grab } = await open(`diagram "Probe" version=1
+group w "Wrap"
+node p "P" in=w
+node a "A"
+group g "G" frame=soft
+node g1 "G1" in=g
+node g2 "G2" in=g
+node b "B"
+layout root column gap=40
+layout w column min-height=500
+`);
+  s.toggleCollapse('g');
+  const y = ['g1', 'g2', 'p'].map(id => drawn(s, id).y);
+  s.selectItems(['g', 'p']);
+  await grab('g', { x: center('g').x, y: center('g').y + 380 }, true)();
+  expect(['g1', 'g2', 'p'].map(id => drawn(s, id).y)).toEqual(y.map(v => v + 380));
+});
+
+it('two free boxes move sideways between pins that leave less than the gap', async () => {
+  const { s, center, grab } = await open(`${plain}node d "D"
+layout root column gap=40
+pin a x=0 y=0
+pin d x=0 y=220
+`);
+  s.selectItems(['b', 'c']);
+  const release = grab('b', { x: center('b').x + 20, y: center('b').y }, true);
+  expect(s.drag()!.refused).toBeUndefined();
+  await release();
+  expect(['b', 'c'].map(id => drawn(s, id).x)).toEqual([20, 20]);
+});
+
 it('swim lanes drop by order alone, even when one holds a pin', async () => {
   const lanes = `diagram "Probe" version=1
 group a "A"

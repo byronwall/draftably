@@ -1160,22 +1160,12 @@ export function planLineDrop(
       ? Math.max(MIN_GAP, layoutFor(scene.model, scope).gap)
       : gaps.length
         ? Math.max(0, gaps[Math.floor((gaps.length - 1) / 2)])
-        : 24,
+        : layoutFor(scene.model, scope).gap,
     // The line puts the dragged boxes side by side, whatever stood between them (#1213).
-    dropped = [...moved].sort((p, q) => p[1][along] - q[1][along]),
-    offsets = new Map<string, number>();
-  let room = 0;
-  for (const [id, r] of dropped) {
-    offsets.set(id, room);
-    room += r[size] + gap;
-  }
-  const box = {
-      ...block,
-      [size]: room - gap,
-      [crossSize]: Math.max(...dropped.map(([, r]) => r[crossSize])),
-    },
-    slots = [...line.slice(0, index), { ...box, id: null }, ...line.slice(index)],
-    pinned = (k: (typeof slots)[number]) => k.id !== null && pins.has(k.id);
+    dropped = [...moved].sort((p, q) => p[1][along] - q[1][along]).map(([id, r]) => ({ ...r, id })),
+    slots = [...line.slice(0, index), ...dropped, ...line.slice(index)],
+    order = slots.map(k => k.id),
+    pinned = (k: Rect & { id: string }) => pins.has(k.id);
   let cursor = Math.min(...siblings.map(k => at(k, along)));
   // Moving the leading box past a pin can leave the start of the line empty.
   // Use that room on the return drag before squeezing a gap down to MIN_GAP.
@@ -1210,15 +1200,20 @@ export function planLineDrop(
       refused = 'The boxes do not fit before the pin.';
   }
   // A row lines its boxes up by their tops, and a column by their left sides.
+  let side = Math.min(...(fixed ? line : siblings).map(k => at(k, across)));
+  if (origin && scope !== 'root') side = Math.max(origin[across], side);
+  /** Where the line puts each of its boxes, the dropped ones included. */
+  const spots = new Map(line.map(k => [k.id, { x: at(k, 'x'), y: at(k, 'y') }] as [string, Point])),
+    last = index + dropped.length - 1;
+  slots.forEach((k, i) =>
+    spots.set(k.id, { ...(spots.get(k.id) ?? { x: side, y: side }), [along]: starts[i] }),
+  );
   const slot = {
-    ...box,
-    [along]: starts[index],
-    [across]: Math.min(...(fixed ? line : siblings).map(k => at(k, across))),
+    ...block,
+    ...spots.get(dropped[0].id)!,
+    [size]: starts[last] + dropped.at(-1)![size] - starts[index],
+    [crossSize]: Math.max(...dropped.map(r => r[crossSize])),
   };
-  starts.splice(index, 1);
-  if (origin && scope !== 'root') slot[across] = Math.max(origin[across], slot[across]);
-  const order = line.map(o => o.id);
-  order.splice(index, 0, ...offsets.keys());
   // With pins the drawing may read in a different order from the declarations or the order line.
   const written = statements(source).find(s => s.command === 'order' && s.args[0]?.value === scope),
     listed = written?.args.slice(1).map(a => a.value) ?? [],
@@ -1227,15 +1222,13 @@ export function planLineDrop(
     current = origin
       ? whole.map(o => o.id)
       : [...new Set([...listed, ...declared])].filter(id => order.includes(id));
-  return {
-    ...{ line, index, slot, offsets, pins, origin, refused, order },
-    /** Where the line puts each sibling. */
-    spots: line.map((k, i) => ({ x: at(k, 'x'), y: at(k, 'y'), [along]: starts[i] })),
-    /** Whether the drop changes the line's order. */
-    changed: !same(current, order),
+  const changed = !same(current, order),
     /** Whether the boxes land where they are dropped: same line, same order. Lanes snap back. */
-    free:
-      !lanes && same(current, order) && dropped.every(([id]) => siblings.some(o => o.id === id)),
+    free = !lanes && !changed && dropped.every(({ id }) => siblings.some(o => o.id === id));
+  return {
+    ...{ line, index, slot, spots, pins, origin, order, changed, free },
+    // A box that stays in its place needs no room.
+    refused: free ? undefined : refused,
   };
 }
 
@@ -1277,13 +1270,8 @@ function reorderLine(
   const { origin } = place;
   if (origin && changed) {
     // Reordering alone would put the unpinned boxes back in their automatic slots.
-    const stay = (id: string, rect: Point) => {
-      if (!place.pins.has(id))
-        lineDrop.stays.set(id, { x: rect.x - origin.x, y: rect.y - origin.y });
-    };
-    place.line.forEach((o, i) => stay(o.id, place.spots[i]));
-    for (const [id, by] of place.offsets)
-      stay(id, { ...place.slot, [along]: place.slot[along] + by });
+    for (const [id, at] of place.spots)
+      if (!place.pins.has(id)) lineDrop.stays.set(id, { x: at.x - origin.x, y: at.y - origin.y });
   }
   if (changed) {
     removeWhere(source, s => s.command === 'order' && s.args[0]?.value === scope);
@@ -1339,10 +1327,8 @@ function placeSelection(
     return p;
   };
   const roots = new Set<string>(),
-    carried = new Set<string>(),
-    selected = selectionRoots(after, input.selection),
-    softOnly = selected.every(id => soft.has(id));
-  for (const id of selected) {
+    carried = new Set<string>();
+  for (const id of selectionRoots(after, input.selection)) {
     // A new marker already has its seam. New fields follow the listed cells.
     if (isCell(after, id)) {
       if (
@@ -1443,9 +1429,11 @@ function placeSelection(
       keptStep = true;
       continue;
     }
-    // Alone, a soft group's members are saved where they are dropped. Beside another box they take
-    // room in its line, as the drag shows. The order is all a lane has.
-    const asDropped = carried.has(id) && (step || (softOnly && !lane));
+    // Alone in its line, a soft group's members are saved where they are dropped. Beside another
+    // box they take room in the line, as the drag shows.
+    const asDropped =
+      carried.has(id) &&
+      (step || [...local.keys()].every(o => carried.has(o) || parentOf(o) !== parentOf(id)));
     /** Save the drop as a place in the scope's line. False when it is a position. */
     const intoLine = () => {
       const scope = sid(parentOf(id)),
@@ -1480,13 +1468,16 @@ function placeSelection(
         return lane;
       }
       // The line places the scope's children again, so their soft positions go.
-      const members = new Set(scene.objects.filter(o => o.parent === scope).map(o => o.id));
-      members.add(sourceId);
-      removeWhere(
-        source,
-        s => ['near', 'nudge', 'stay'].includes(s.command) && members.has(s.args[0]?.value),
-      );
-      if (!lane) clearPosition(source, sourceId);
+      // A lane's have no effect, and stay in the file.
+      if (!lane) {
+        const members = new Set(scene.objects.filter(o => o.parent === scope).map(o => o.id));
+        members.add(sourceId);
+        removeWhere(
+          source,
+          s => ['near', 'nudge', 'stay'].includes(s.command) && members.has(s.args[0]?.value),
+        );
+        clearPosition(source, sourceId);
+      }
       notes.push(
         changed
           ? (lineDrop.place ?? `reordered ${titleOf(scope)}`)

@@ -763,8 +763,9 @@ export function createPointer(
     if (!refused && place.free) return undefined;
     const shift: Record<string, { dx: number; dy: number }> = {};
     if (!refused)
-      line.forEach((k, i) => {
-        const move = { dx: spots[i].x - k.x, dy: spots[i].y - k.y };
+      line.forEach(k => {
+        const spot = spots.get(k.id)!,
+          move = { dx: spot.x - k.x, dy: spot.y - k.y };
         if (Math.abs(move.dx) < 0.5 && Math.abs(move.dy) < 0.5) return;
         shift[k.id] = move;
         if (isGroup(s.doc, k.id)) for (const c of descendants(s.doc, k.id)) shift[c] = move;
