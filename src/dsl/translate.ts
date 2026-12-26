@@ -1356,6 +1356,15 @@ function placeSelection(
         .map(s => [s.args[0].value, s.args[1].value]),
     );
 
+  // A pinned box goes where it is dropped, so all boxes dropped with it do too: a slot in another
+  // row or column would split them (#1214). Swim lanes keep their order, pinned or not.
+  const held = [...roots].some(
+    id =>
+      scene.byId.has(id) &&
+      after.layout.nodes[id]?.pinned &&
+      !(swim && sid(parentOf(id)) === 'root'),
+  );
+
   const placed: string[] = [];
   for (const id of roots) {
     // A timeline row, band or milestone is placed and sized by its dates; a rename or other edit
@@ -1457,11 +1466,13 @@ function placeSelection(
             recipe = recipeOf(source, scope),
             along = lane
               ? (laneAxis as 'x' | 'y')
-              : recipe === 'row'
-                ? 'x'
-                : recipe === 'column'
-                  ? 'y'
-                  : null,
+              : held
+                ? null
+                : recipe === 'row'
+                  ? 'x'
+                  : recipe === 'column'
+                    ? 'y'
+                    : null,
             // The boxes dropped in this scope with this one, at their new places.
             dropped = new Map(
               [...local]

@@ -185,6 +185,34 @@ pin b x=0 y=120
   },
 );
 
+it('#1214: a pinned box and a free box from two rows stay together', async () => {
+  const { s, puts, center, grab } = await open(`diagram "Probe" version=1
+group top "Top"
+node a "A" in=top
+node b "B" in=top
+node c "C" in=top
+group low "Low"
+node d "D" in=low
+node e "E" in=low
+node f "F" in=low
+layout root column gap=40
+layout top row gap=200
+layout low row gap=200
+pin a x=0 y=0
+`);
+  const apart = () => ({
+      x: drawn(s, 'd').x - drawn(s, 'a').x,
+      y: drawn(s, 'd').y - drawn(s, 'a').y,
+    }),
+    before = apart();
+  s.selectItems(['a', 'd']);
+  // Past the middle of the next box in each row, where a free box alone would take a slot.
+  await grab('a', { x: center('b').x + 180, y: center('a').y }, true)();
+  expect(puts.at(-1)).toMatch(/^pin a x=544 y=0$/m);
+  expect(puts.at(-1)).not.toMatch(/^order /m);
+  expect(apart()).toEqual(before);
+});
+
 it('a pair dragged along a row lands in the slot the preview showed', async () => {
   const { s, center, grab } = await open(`${plain}node d "D"\nlayout root row gap=20\n`);
   s.selectItems(['b', 'c']);
