@@ -766,6 +766,9 @@ describe('a deck', () => {
     expect(slide).toContain('<a:t>A failed charge no longer loses the cart</a:t>');
     expect(slide).toContain('<a:t>Orders</a:t>');
     expect(slide.match(/name="Diagram"/g)).toHaveLength(1);
+    // The page's own marks are only a footer here, so their picture is not as large as the slide.
+    const marks = /name="Slide marks".*?<a:ext cx="(\d+)" cy="(\d+)"/.exec(slide)!;
+    expect(Number(marks[2])).toBeLessThan(6858000 / 4);
     expect(parts.get(`ppt/notesSlides/notesSlide${why}.xml`)).toContain(
       'Walk the three boxes left to right.',
     );

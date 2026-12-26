@@ -12,7 +12,7 @@ import { FACES, type FaceId } from '../model/fonts';
 import type { ProseLayout, ProseRun } from '../model/prose';
 import { layoutDeck, parseDeck, type SlideLayout } from '../dsl/slides';
 import { deckImages, exportHref } from './slide-images';
-import { renderPng } from './png';
+import { rasterize, renderPng } from './png';
 import { renderSlideSvg } from './svg';
 import type { PdfInput } from './pdf';
 
@@ -186,20 +186,50 @@ interface TextInk {
 
 const blank = (p: ProseLayout): ProseLayout => ({ ...p, lines: [] });
 
+interface Rect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/** `svg` without the page's own fill. */
+const unfilled = (svg: string, { page: { w, h }, look }: SlideLayout) =>
+  svg.replace(`<rect width="${w}" height="${h}" fill="${look.canvas}"/>`, '');
+
 /** `svg` cropped to a rectangle of its page, without the page's own fill, at `PICTURE_SCALE`. */
-async function picture(
-  svg: string,
-  l: SlideLayout,
-  r?: { x: number; y: number; w: number; h: number },
-) {
+async function picture(svg: string, l: SlideLayout, r: Rect) {
   const { w, h } = l.page;
-  let out = svg.replace(`<rect width="${w}" height="${h}" fill="${l.look.canvas}"/>`, '');
-  if (r)
-    out = out.replace(
-      `viewBox="0 0 ${w} ${h}" width="${w}" height="${h}"`,
-      `viewBox="${r.x} ${r.y} ${r.w} ${r.h}" width="${r.w}" height="${r.h}"`,
-    );
+  const out = unfilled(svg, l).replace(
+    `viewBox="0 0 ${w} ${h}" width="${w}" height="${h}"`,
+    `viewBox="${r.x} ${r.y} ${r.w} ${r.h}" width="${r.w}" height="${r.h}"`,
+  );
   return renderPng(out, PICTURE_SCALE);
+}
+
+/**
+ * The part of the page `svg` draws on besides its fill, in whole page pixels, or undefined when it
+ * draws nothing. Read from a drawing at page size, with 2 px of room for ink too faint to show there.
+ */
+async function inkOf(svg: string, l: SlideLayout): Promise<Rect | undefined> {
+  const { width, height, pixels } = (await rasterize(unfilled(svg, l))).render(),
+    px = new Uint32Array(pixels.buffer, pixels.byteOffset, width * height);
+  let x0 = width,
+    x1 = -1,
+    y0 = -1,
+    y1 = -1;
+  for (let y = 0, i = 0; y < height; y++)
+    for (let x = 0; x < width; x++, i++) {
+      if (!px[i]) continue;
+      if (y0 < 0) y0 = y;
+      y1 = y;
+      if (x < x0) x0 = x;
+      if (x > x1) x1 = x;
+    }
+  if (y0 < 0) return undefined;
+  const x = Math.max(0, x0 - 2),
+    y = Math.max(0, y0 - 2);
+  return { x, y, w: Math.min(l.page.w, x1 + 3) - x, h: Math.min(l.page.h, y1 + 3) - y };
 }
 
 /** The PPTX of one deck: its bytes and its slide count. Throws naming the file with errors. */
@@ -252,14 +282,17 @@ export async function buildPptx(input: PdfInput) {
         ),
       marks: [],
     };
-    s.picture(
-      'Slide marks',
-      addMedia(await picture(renderSlideSvg(base, undefined, href), base)),
-      0,
-      0,
-      w,
-      h,
-    );
+    const marks = renderSlideSvg(base, undefined, href),
+      drawn = await inkOf(marks, base);
+    if (drawn)
+      s.picture(
+        'Slide marks',
+        addMedia(await picture(marks, base, drawn)),
+        drawn.x,
+        drawn.y,
+        drawn.w,
+        drawn.h,
+      );
     // Each other block as its own picture, so it moves and scales on its own. A diagram keeps
     // the badges on its objects.
     for (const b of own) {
