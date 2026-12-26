@@ -291,6 +291,27 @@ pin c x=0 y=560
   expect(mixed.puts).toEqual([]);
 });
 
+it('a collapsed soft group and a box dropped between two pins land in their slot', async () => {
+  const { s, center, grab, puts } = await open(`diagram "Probe" version=1
+node a "A"
+group g "G" frame=soft
+node g1 "G1" in=g
+node g2 "G2" in=g
+node b "B"
+node c "C"
+layout root column gap=20
+pin b x=0 y=400
+pin c x=0 y=1200
+`);
+  s.toggleCollapse('g');
+  s.selectItems(['a', 'g']);
+  const release = grab('a', { x: center('a').x, y: 690 }, true),
+    slot = { ...s.drag()!.slot! };
+  await release();
+  expect(puts.at(-1)).toMatch(/^order root b a g1 g2 c$/m);
+  expect(rectUnion(['a', 'g1', 'g2'].map(id => drawn(s, id)))).toEqual(slot);
+});
+
 it('swim lanes drop by order alone, even when one holds a pin', async () => {
   const lanes = `diagram "Probe" version=1
 group a "A"

@@ -1339,8 +1339,10 @@ function placeSelection(
     return p;
   };
   const roots = new Set<string>(),
-    carried = new Set<string>();
-  for (const id of selectionRoots(after, input.selection)) {
+    carried = new Set<string>(),
+    selected = selectionRoots(after, input.selection),
+    softOnly = selected.every(id => soft.has(id));
+  for (const id of selected) {
     // A new marker already has its seam. New fields follow the listed cells.
     if (isCell(after, id)) {
       if (
@@ -1441,6 +1443,58 @@ function placeSelection(
       keptStep = true;
       continue;
     }
+    // Alone, a soft group's members are saved where they are dropped. Beside another box they take
+    // room in its line, as the drag shows. The order is all a lane has.
+    const asDropped = carried.has(id) && (step || (softOnly && !lane));
+    /** Save the drop as a place in the scope's line. False when it is a position. */
+    const intoLine = () => {
+      const scope = sid(parentOf(id)),
+        recipe = recipeOf(source, scope),
+        along = lane
+          ? (laneAxis as 'x' | 'y')
+          : held
+            ? null
+            : recipe === 'row'
+              ? 'x'
+              : recipe === 'column'
+                ? 'y'
+                : null,
+        // The boxes dropped in this scope with this one, at their new places.
+        dropped = new Map(
+          [...local]
+            .filter(([o]) => sid(parentOf(o)) === scope && !soft.has(o))
+            .map(([o]) => [sid(o), after.layout.nodes[o]]),
+        ),
+        // One answer for the block: the first of its boxes writes the line for all of them.
+        changed = !along
+          ? null
+          : reordered.has(scope)
+            ? reordered.get(scope)!
+            : reorderLine(source, scene, scope, dropped, along, lineDrop);
+      reordered.set(scope, changed);
+      if (changed === null && !lane) return false;
+      // An unchanged place in the same line falls through, so a small move is still saved.
+      if (!changed && !parentChanged) {
+        // A swim lane has no other place to go: nothing is saved.
+        if (lane) keptSwim = true;
+        return lane;
+      }
+      // The line places the scope's children again, so their soft positions go.
+      const members = new Set(scene.objects.filter(o => o.parent === scope).map(o => o.id));
+      members.add(sourceId);
+      removeWhere(
+        source,
+        s => ['near', 'nudge', 'stay'].includes(s.command) && members.has(s.args[0]?.value),
+      );
+      if (!lane) clearPosition(source, sourceId);
+      notes.push(
+        changed
+          ? (lineDrop.place ?? `reordered ${titleOf(scope)}`)
+          : `moved ${titleOf(sourceId)} to ${titleOf(scope)}`,
+      );
+      structural.add(sourceId);
+      return true;
+    };
     if (!lanes && !!was?.pinned !== !!is.pinned) {
       const at = now && moved ? now : compiled ? { x: compiled.localX, y: compiled.localY } : now;
       if (!at) continue;
@@ -1467,6 +1521,12 @@ function placeSelection(
           ),
         );
         notes.push(`Moved the pin on ${titleOf(id)}`);
+      } else if (step && !carried.has(id)) {
+        // The step's `in=` is already written; inside a lane its rank comes from its connections.
+        notes.push(`Moved ${titleOf(id)} to ${titleOf(parentOf(id) ?? 'root')}`);
+        structural.add(sourceId);
+      } else if (!asDropped && intoLine()) {
+        // Saved as the scope's order.
       } else if (carried.has(id)) {
         addRefinement(
           source,
@@ -1480,61 +1540,6 @@ function placeSelection(
           ),
         );
         notes.push(`Placed ${titleOf(id)}`);
-      } else if (step) {
-        // The step's `in=` is already written; inside a lane its rank comes from its connections.
-        notes.push(`Moved ${titleOf(id)} to ${titleOf(parentOf(id) ?? 'root')}`);
-        structural.add(sourceId);
-      } else if (
-        (() => {
-          const scope = sid(parentOf(id)),
-            recipe = recipeOf(source, scope),
-            along = lane
-              ? (laneAxis as 'x' | 'y')
-              : held
-                ? null
-                : recipe === 'row'
-                  ? 'x'
-                  : recipe === 'column'
-                    ? 'y'
-                    : null,
-            // The boxes dropped in this scope with this one, at their new places.
-            dropped = new Map(
-              [...local]
-                .filter(([o]) => sid(parentOf(o)) === scope && !soft.has(o))
-                .map(([o]) => [sid(o), after.layout.nodes[o]]),
-            ),
-            // One answer for the block: the first of its boxes writes the line for all of them.
-            changed = !along
-              ? null
-              : reordered.has(scope)
-                ? reordered.get(scope)!
-                : reorderLine(source, scene, scope, dropped, along, lineDrop);
-          reordered.set(scope, changed);
-          if (changed === null && !lane) return false;
-          // An unchanged place in the same line falls through, so a small move is still saved.
-          if (!changed && !parentChanged) {
-            // A swim lane has no other place to go: nothing is saved.
-            if (lane) keptSwim = true;
-            return lane;
-          }
-          // The line places the scope's children again, so their soft positions go.
-          const members = new Set(scene.objects.filter(o => o.parent === scope).map(o => o.id));
-          members.add(sourceId);
-          removeWhere(
-            source,
-            s => ['near', 'nudge', 'stay'].includes(s.command) && members.has(s.args[0]?.value),
-          );
-          if (!lane) clearPosition(source, sourceId);
-          notes.push(
-            changed
-              ? (lineDrop.place ?? `reordered ${titleOf(scope)}`)
-              : `moved ${titleOf(sourceId)} to ${titleOf(scope)}`,
-          );
-          structural.add(sourceId);
-          return true;
-        })()
-      ) {
-        // Saved as the scope's order.
       } else {
         const near = nearOf();
         const createsCycle = (ref: string) => {
