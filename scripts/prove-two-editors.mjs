@@ -173,8 +173,8 @@ try {
   check('arrow nudges the selection', moved === bx + 1, `${bx} -> ${moved}`);
 
   const edges = (await right()).graph.edges.length;
+  // C starts the connection from the selected shape.
   await page.keyboard.press('c');
-  await page.keyboard.press('Enter');
   await page.keyboard.press('Tab');
   // Both editors have shapes a and b; Tab must focus the shape in this editor, not the page's first.
   check(
@@ -183,9 +183,11 @@ try {
   );
   await page.keyboard.press('Enter');
   await idle(1);
+  const added = (await right()).graph.edges.slice(edges);
   check(
-    'C, Enter, Tab, Enter connects two shapes',
-    (await right()).graph.edges.length === edges + 1,
+    'C, Tab, Enter connects two shapes',
+    added.length === 1 && added[0].from === 'b' && added[0].to !== 'b',
+    added.map(e => `${e.from} -> ${e.to}`).join(),
   );
   await page.keyboard.press('Escape');
 
