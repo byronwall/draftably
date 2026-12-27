@@ -110,7 +110,7 @@ const journeys = {
     await page.keyboard.press('Escape');
     check('Escape closes the inspector', (await page.locator('.ae-inspector').count()) === 0);
 
-    const zip = page.locator('.doc a[href$="/evaluations/agent-diagrams/sources.zip"]');
+    const zip = page.locator('.doc a[href$="/evaluations/agent-diagrams/sources.zip"]').first();
     const zipUrl = await zip.getAttribute('href');
     check('the ZIP link keeps the nested site base', zipUrl?.startsWith(BASE));
     const [download] = await Promise.all([page.waitForEvent('download'), zip.click()]);
