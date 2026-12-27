@@ -6,7 +6,6 @@ import { projectScene } from '../src/dsl/project';
 import { printSource, readSource } from '../src/dsl/syntax';
 import {
   movedOutsideEdit,
-  planLineDrop,
   reflowGroup,
   translateEdit,
   UnsupportedEdit,
@@ -345,7 +344,7 @@ node e "E" in=g
   it.each([
     ['row', 'x', 'w', 200],
     ['column', 'y', 'h', 100],
-  ] as const)('opens the previewed slot after a pin in a %s', (recipe, axis, size, at) => {
+  ] as const)('places a box dropped past a pin after it in a %s', (recipe, axis, size, at) => {
     const source = `layout root ${recipe} gap=24
 node a "A"
 node b "B"
@@ -355,8 +354,6 @@ pin b ${axis}=${at}
     const before = checkSource(source);
     const a = projectScene(before).layout.nodes.a;
     a[axis] = at + 6;
-    const drop = planLineDrop(readSource(source), before, 'root', new Map([['a', a]]), axis);
-    if (!drop) throw Error('Expected an insertion slot');
     const { scene, text } = edit(source, 'Move objects', ['a'], d => {
       d.layout.nodes.a = a;
     });
@@ -366,7 +363,6 @@ pin b ${axis}=${at}
       c = scene.byId.get('c')!;
     expect(b[axis]).toBe(at);
     expect(saved[axis]).toBeGreaterThan(b[axis] + b[size]);
-    expect(saved[axis]).toBe(drop.slot[axis]);
     expect(c[axis]).toBeGreaterThan(saved[axis] + saved[size]);
     const back = edit(text, 'Move objects', ['a'], d => {
       d.layout.nodes.a[axis] = 0;

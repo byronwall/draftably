@@ -137,6 +137,13 @@ it('a release with no outside save still saves the move', async () => {
 
 const drawn = (s: DiagramSession, id: string) => s.fileScene()!.byId.get(id)!;
 
+/** What the held drag shows, once the layout of the file it would save is done. */
+const preview = async (s: DiagramSession) => {
+  for (let i = 0; i < 50 && !s.drag()!.slots; i++)
+    await new Promise(resolve => setTimeout(resolve, 0));
+  return structuredClone(s.drag()!);
+};
+
 it('#1182: a collapsed group is saved where its preview fits, and not where it is refused', async () => {
   const source = `diagram "Probe" version=1
 node a "A"
@@ -156,14 +163,17 @@ pin c x=0 y=600
     s.toggleCollapse('g');
     s.selectItems(['a', 'g']);
     const release = grab('a', { x: center('a').x, y }),
-      { refused, slot } = s.drag()!;
+      { refused, slots } = await preview(s);
     await release();
     if (refused) {
       seen.refused++;
       expect({ y, puts }).toEqual({ y, puts: [] });
-    } else if (slot) {
+    } else if (slots) {
       seen.saved++;
-      expect({ y, at: Math.min(drawn(s, 'a').y, drawn(s, 'g').y) }).toEqual({ y, at: slot.y });
+      expect({ y, at: Math.min(drawn(s, 'a').y, drawn(s, 'g').y) }).toEqual({
+        y,
+        at: slots[0].y,
+      });
     }
   }
   expect(seen.refused).toBeGreaterThan(0);
@@ -179,7 +189,7 @@ pin b x=0 y=120
     const a = center('a');
     s.selectItems(['a', 'b']);
     const release = grab('a', { x: a.x, y: a.y + 400 }, alt);
-    expect(s.drag()!.slot).toBeUndefined();
+    expect((await preview(s)).slots).toBeUndefined();
     await release();
     expect(puts.at(-1)).toContain('pin b x=0 y=520');
     expect([drawn(s, 'a').y, drawn(s, 'b').y]).toEqual([400, 520]);
@@ -218,9 +228,9 @@ it('a pair dragged along a row lands in the slot the preview showed', async () =
   const { s, center, grab } = await open(`${plain}node d "D"\nlayout root row gap=20\n`);
   s.selectItems(['b', 'c']);
   const release = grab('b', { x: center('d').x + 100, y: center('d').y }),
-    slot = { ...s.drag()!.slot! };
+    { slots } = await preview(s);
   await release();
-  expect(drawn(s, 'b').x).toBe(slot.x);
+  expect(drawn(s, 'b').x).toBe(slots![0].x);
 });
 
 // #1213: the slot is the room the moved boxes take in the saved drawing.
@@ -231,21 +241,27 @@ it.each([
   ['a box taller than its row', ['c'], 'size c width=90 height=100', 'row'],
   ['a box wider than its column', ['c'], 'size c width=300 height=60', 'column'],
   ['two boxes with another between them, past a pin', ['a', 'c'], 'pin d x=900 y=0', 'row'],
+  // A label widens its own gap, so the line has no one gap to measure the outline with.
+  ['a box with a labeled connection', ['b'], 'edge ab a -> b "a rather long label"', 'row'],
+  ['a box with a labeled connection', ['c'], 'edge cd c -> d "a rather long label"', 'column'],
 ])('%s: %j lands on its outline (%s, %s)', async (_, ids, line, recipe) => {
-  const { s, center, grab } = await open(
+  const { s, center, grab, puts } = await open(
     `${plain}node d "D"\nnode e "E"\nlayout root ${recipe} gap=20\n${line}\n`,
   );
   s.selectItems(ids);
   const to = center(ids.length > 1 ? 'e' : 'a'),
     release = grab(
       ids[0],
-      recipe === 'row' ? { x: to.x + 60, y: to.y } : { x: to.x, y: to.y + 40 },
+      recipe === 'row'
+        ? { x: to.x + (ids[0] === 'b' ? -60 : 60), y: to.y }
+        : { x: to.x, y: to.y + 40 },
     ),
-    { slot, shift } = structuredClone(s.drag()!),
+    { slots, shift } = await preview(s),
     before = Object.fromEntries(s.fileScene()!.objects.map(o => [o.id, o]));
   await release();
+  expect(puts.at(-1)).toContain('order root');
   const boxes = ids.map(id => drawn(s, id));
-  expect(rectUnion(boxes)).toEqual(slot);
+  expect([rectUnion(boxes)]).toEqual(slots);
   for (const id of ['a', 'b', 'c', 'd', 'e'].filter(o => !ids.includes(o)))
     expect([id, drawn(s, id).x, drawn(s, id).y]).toEqual([
       id,
@@ -257,7 +273,7 @@ it.each([
 it('a drag that keeps the order shows no slot, because it saves where it lands', async () => {
   const { s, center, grab } = await open(`${plain}layout root row gap=20\n`);
   grab('b', { x: center('b').x, y: center('b').y + 12 });
-  expect(s.drag()!.slot).toBeUndefined();
+  expect((await preview(s)).slots).toBeUndefined();
   expect(s.drag()!.insertion).toBeUndefined();
 });
 
@@ -276,9 +292,9 @@ pin c x=0 y=560
   const { s, center, grab, puts } = await open(source);
   s.toggleCollapse('g');
   const release = grab('g', { x: center('g').x, y: 490 }, true),
-    { slot, refused } = s.drag()!;
+    { slots, refused } = await preview(s);
   await release();
-  expect({ slot, refused }).toEqual({ slot: undefined, refused: undefined });
+  expect({ slots, refused }).toEqual({ slots: undefined, refused: undefined });
   expect(puts.at(-1)).toContain('stay g1');
 
   // A box dragged with it still takes a slot, so its refusal shows before the release.
@@ -306,10 +322,60 @@ pin c x=0 y=1200
   s.toggleCollapse('g');
   s.selectItems(['a', 'g']);
   const release = grab('a', { x: center('a').x, y: 690 }, true),
-    slot = { ...s.drag()!.slot! };
+    { slots } = await preview(s);
   await release();
   expect(puts.at(-1)).toMatch(/^order root b a g1 g2 c$/m);
-  expect(rectUnion(['a', 'g1', 'g2'].map(id => drawn(s, id)))).toEqual(slot);
+  expect(rectUnion(['a', 'g1', 'g2'].map(id => drawn(s, id)))).toEqual(slots![0]);
+});
+
+it('boxes dragged from two rows show an outline in each row they reorder', async () => {
+  const { s, center, grab, puts } = await open(`diagram "Probe" version=1
+group top "Top"
+node a "A" in=top
+node b "B" in=top
+group low "Low"
+node c "C" in=low
+node d "D" in=low
+layout root column gap=40
+layout top row gap=20
+layout low row gap=20
+`);
+  s.selectItems(['a', 'c']);
+  const release = grab('a', { x: center('b').x + 60, y: center('a').y }, true),
+    { slots } = await preview(s);
+  await release();
+  expect(puts.at(-1)).toMatch(/^order top b a$/m);
+  expect(puts.at(-1)).toMatch(/^order low d c$/m);
+  expect(slots).toEqual(
+    ['a', 'c'].map(id => {
+      const { x, y, w, h } = drawn(s, id);
+      return { x, y, w, h };
+    }),
+  );
+});
+
+it('the outline counts the position that the save corrects for a box beside it', async () => {
+  const { s, center, grab, puts } = await open(`diagram "Probe" version=1
+group t "T"
+node a "A" in=t
+node b "B" in=t
+node x "X" in=t
+group l "L"
+node c "C" in=l
+node d "D" in=l
+node e "E" in=l
+layout root column gap=40
+layout t row gap=20
+layout l row gap=20
+`);
+  s.selectItems(['a', 'c', 'e']);
+  const { x, y } = center('a'),
+    release = grab('a', { x: x + 131, y }, true),
+    { slots } = await preview(s);
+  await release();
+  expect(puts.at(-1)).toContain('order l d c e');
+  expect(puts.at(-1)).toMatch(/^stay a /m);
+  expect(slots).toEqual([rectUnion(['c', 'e'].map(id => drawn(s, id)))]);
 });
 
 it('a soft group moves on its own when the box dragged with it is in another container', async () => {
@@ -365,12 +431,18 @@ layout root lanes
   const one = await open(lanes),
     { x, y } = one.center('a'),
     release = one.grab('a', { x: x + 20, y }, true),
-    slot = { ...one.s.drag()!.slot! };
+    { slots } = await preview(one.s);
   await release();
-  expect(slot.x).toBe(drawn(one.s, 'a').x);
+  expect(slots![0].x).toBe(drawn(one.s, 'a').x);
   expect(one.puts).toEqual([]);
 
   const pinned = await open(`${lanes}pin a x=0 y=0\n`);
   await pinned.grab('a', { x: pinned.center('a').x, y: pinned.center('d').y + 200 }, true)();
   expect(pinned.puts.at(-1)).toContain('order root b c d a');
+
+  // Its middle is over another lane, and Alt is not held: it is still a lane.
+  const over = await open(lanes);
+  await over.grab('a', { x: over.center('a').x, y: over.center('c').y + 4 })();
+  expect(over.puts.at(-1)).toContain('order root b c a d');
+  expect(drawn(over.s, 'a').parent).toBe('root');
 });

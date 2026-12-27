@@ -388,7 +388,6 @@
   pointer-events: none;
 }
 
-.reorder-slot.refused,
 .insertion-mark.refused {
   fill: color-mix(in srgb, var(--danger) 9%, transparent);
   stroke: var(--danger);

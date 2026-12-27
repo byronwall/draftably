@@ -33,11 +33,11 @@ export interface DragFeedback {
   draw?: Rect;
   guides?: Guide[];
   dropTargetId?: string | null;
-  /** Where a dragged box would land in a row, column or lane order: a mark between siblings. */
+  /** Where a dragged sequence event would land: a mark between two rows. */
   insertion?: { x1: number; y1: number; x2: number; y2: number };
-  /** The place the dragged boxes would take in that line, opened by sliding the siblings apart. */
-  slot?: Rect;
-  /** How far each sibling slides to open the slot, by id (a container's contents included). */
+  /** The places the dragged boxes would take, one for each row, column or lane order they join. */
+  slots?: Rect[];
+  /** How far each other object moves when they do, by id. */
   shift?: Record<string, { dx: number; dy: number }>;
   /** The boxes being carried, drawn lifted. */
   lifted?: string[];

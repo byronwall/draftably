@@ -33,6 +33,7 @@ import {
   movedOutsideEdit,
   reflowGroup,
   translateEdit,
+  KeptPlace,
   UnsupportedEdit,
 } from '../../dsl/translate';
 import { removeWhere, settleTimelines, statements } from '../../dsl/source-edits';
@@ -54,7 +55,7 @@ import { cacheScene, cachedScene } from '../../lib/scene-cache';
 import type { CodeFiles } from '../../model/code-src';
 import { fromWire, type ImageFiles, type WireImages } from '../../model/image-file';
 import { emptyDiagram, normalize, routingFingerprint } from '../../model/document';
-import type { Diagram, LayoutSettings, RoutingSettings } from '../../model/types';
+import type { Diagram, LayoutSettings, Rect, RoutingSettings } from '../../model/types';
 import { clone, parseOwn } from '../../model/geometry';
 import { adoptTimelines, pruneTimelines } from '../../model/graph';
 import { type EditKind } from './document';
@@ -129,6 +130,16 @@ export const DRAFT_ID = 'untitled';
 export const SHARED_ID = 'shared';
 /** A bundled example, not a diagram someone wrote. */
 const isExample = (id?: string) => id !== DRAFT_ID && id !== SHARED_ID;
+
+/** What a move would save: the objects each line takes in, and the file with them. */
+export interface MovePlan {
+  lines: string[][];
+  file?: string;
+  refused?: string;
+  /** Where boxes saved with a `near` were dropped, and the text that holds it (see `misplaced`). */
+  drops?: Drop[];
+  source?: string;
+}
 
 type Routes = { fingerprint: string; result: RoutingResult };
 interface Compiled {
@@ -1031,6 +1042,60 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
     };
   }
 
+  const translated = (scene: Scene, before: string, after: string, label: string) =>
+    translateEdit({
+      source: readSource(editSource()),
+      scene,
+      before: renamePending(normalize(JSON.parse(before))),
+      after: renamePending(normalize(JSON.parse(after))),
+      label,
+      selection: renamePending(s.selectedIds()),
+    });
+
+  /**
+   * What `handleEdit` would do with a move, without saving it: the lines that take the boxes in
+   * (`lines`) and the file with them, or why it would refuse. A move saved as a position has no
+   * lines, because its boxes land where they are dropped.
+   */
+  function planMove(before: string, after: string): MovePlan {
+    const scene = state.scene();
+    if (!scene || fileBlocked()) return { lines: [] };
+    try {
+      const { source, lines, drops } = translated(scene, before, after, 'Move objects');
+      if (!lines.length) return { lines };
+      settleTimelines(source);
+      const text = printSource(source);
+      return { lines, file: toFile(text), drops, source: text };
+    } catch (error) {
+      if (error instanceof KeptPlace) return { lines: [s.selectedIds()], file: localSource };
+      if (error instanceof UnsupportedEdit) return { lines: [], refused: error.message };
+      throw error;
+    }
+  }
+
+  /**
+   * Where the drawing of a planned file puts each object, in the coordinates of the drawing on
+   * screen, with the position correction that `checkDrops` makes after the save.
+   */
+  async function placesIn(file: string, plan: MovePlan): Promise<Map<string, Rect>> {
+    const was = deckPage(),
+      by = { x: 0, y: 0 };
+    let scene: Scene;
+    if (was) {
+      const { deck } = await compileCached(file),
+        now = pageOf(deck!, pageKey(was));
+      scene = sceneOf(deck!, now);
+      // As `showSource` does with the camera: the page keeps its place on screen.
+      by.x = now.origin.x - was.origin.x;
+      by.y = now.origin.y - was.origin.y;
+    } else scene = await placeFile(file);
+    const off = misplaced(scene, plan.drops ?? []);
+    if (off.length) return placesIn(toFile(exactSource(off, plan.source)), { lines: [] });
+    return new Map(
+      scene.objects.map(o => [o.id, { x: o.x - by.x, y: o.y - by.y, w: o.w, h: o.h }]),
+    );
+  }
+
   function handleEdit(
     before: string,
     label: string,
@@ -1070,14 +1135,7 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
       result =
         kind === 'arrangement'
           ? arrangementEdit(scene, label)
-          : translateEdit({
-              source: readSource(editSource()),
-              scene,
-              before: renamePending(normalize(JSON.parse(before))),
-              after: renamePending(normalize(JSON.parse(after))),
-              label,
-              selection: renamePending(s.selectedIds()),
-            });
+          : translated(scene, before, after, label);
     } catch (error) {
       if (error instanceof UnsupportedEdit) return snapBack(error.message);
       throw error;
@@ -1179,8 +1237,8 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
   }
 
   /** The source with each dropped object at the exact point it was let go. */
-  function exactSource(drops: Drop[]) {
-    const source = readSource(editSource());
+  function exactSource(drops: Drop[], text = editSource()) {
+    const source = readSource(text);
     keepDropped(source, drops);
     return printSource(source);
   }
@@ -1191,6 +1249,13 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
     return commitSource(exactSource(drops), 'Keep exact position', `kept ${ids} where dropped`);
   }
 
+  /** The dropped objects that a drawing does not put where they were dropped. */
+  const misplaced = (scene: Scene, drops: Drop[]) =>
+    drops.filter(d => {
+      const o = scene.byId.get(d.id);
+      return !o || Math.abs(o.x - d.x) > 1 || Math.abs(o.y - d.y) > 1;
+    });
+
   /**
    * A `near` that does not draw an object where it was dropped is not what the drop asked for:
    * save its exact position instead, as part of the same edit. The note does not say where: a box
@@ -1198,10 +1263,7 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
    */
   function checkDrops(scene: Scene, source: string, drops: Drop[], duplicate?: string) {
     if (localSource !== source) return;
-    const off = drops.filter(d => {
-      const o = scene.byId.get(d.id);
-      return !o || Math.abs(o.x - d.x) > 1 || Math.abs(o.y - d.y) > 1;
-    });
+    const off = misplaced(scene, drops);
     if (!off.length) return;
     const next = toFile(exactSource(off));
     state.setUndoStack(stack => [...stack.slice(0, -1), { ...stack.at(-1)!, after: next }]);
@@ -1759,6 +1821,8 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
     asWritten,
     toFile,
     placeFile,
+    planMove,
+    placesIn,
     setRouteSink,
     showSource,
     keepDiskVersion,

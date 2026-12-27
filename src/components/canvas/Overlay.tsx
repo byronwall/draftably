@@ -34,20 +34,10 @@ function GestureFeedback() {
           <rect class="drawing-preview" x={r().x} y={r().y} width={r().w} height={r().h} rx={8} />
         )}
       </Show>
-      <Show when={s.drag()?.slot}>
-        {r => (
-          <rect
-            class="reorder-slot"
-            classList={{ refused: !!s.drag()?.refused }}
-            x={r().x}
-            y={r().y}
-            width={r().w}
-            height={r().h}
-            rx={10}
-          />
-        )}
-      </Show>
-      <Show when={!s.drag()?.slot && s.drag()?.insertion}>
+      <For each={s.drag()?.slots ?? []}>
+        {r => <rect class="reorder-slot" x={r.x} y={r.y} width={r.w} height={r.h} rx={10} />}
+      </For>
+      <Show when={s.drag()?.insertion}>
         {m => (
           <path
             class="insertion-mark"
