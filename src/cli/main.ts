@@ -33,6 +33,7 @@ import { embedSvgSource, isImageName, readImageSource } from '../model/embed';
 import { inlineSources } from '../dsl/inline-sources';
 import { cliRootName, readCodeFiles, readImageFiles } from '../server/code-files';
 import type { CodeFiles } from '../model/code-src';
+import type { PdfInput } from './pdf';
 import { gitRoot } from '../server/file-session';
 import { deckSheetSvg, renderSlideSvg, renderSvg } from './svg';
 import { draw, FITS, type Fit, type Metrics } from './variants';
@@ -274,6 +275,18 @@ async function read(file: string | undefined) {
       `${file} has no embedded draftably source. It was exported with --no-source, by another tool, or resized or recompressed by a host.`,
     );
   return source;
+}
+
+/** The diagrams `pdf` and `pptx` print: files, folders of them, and the source in an export. */
+async function printInputs(targets: string[]): Promise<PdfInput[]> {
+  const { pdfInputs } = await import('./pdf'),
+    inputs = targets.map(async f => {
+      if (!isImageName(f) && !/\.pdf(#|$)/i.test(f)) return pdfInputs([f]);
+      // The source is attached to the new file, so it takes a .draft name.
+      const name = f.replace(/^.*\.pdf#/i, '').replace(/(\.draft)?\.\w+$/i, '') + '.draft';
+      return { name, source: await read(f) };
+    });
+  return (await Promise.all(inputs)).flat();
 }
 
 /** The source in a PNG's pixel strip, or null when it has none or is not a PNG this reads. */
@@ -1108,7 +1121,7 @@ export async function main(argv: string[]): Promise<number> {
           out = option(args, '-o') ?? option(args, '--out'),
           order = option(args, '--order') ?? 'given',
           page = option(args, '--page') ?? 'fit';
-        const { buildPdf, pdfInputs, PDF_ORDERS, PDF_PAGES } = await import('./pdf');
+        const { buildPdf, PDF_ORDERS, PDF_PAGES } = await import('./pdf');
         if (!out) throw new UsageError('pdf needs -o <out.pdf>.');
         if (!PDF_ORDERS.includes(order as never))
           throw new UsageError(`--order must be ${PDF_ORDERS.join(', ')}.`);
@@ -1117,7 +1130,7 @@ export async function main(argv: string[]): Promise<number> {
         const valued = new Set(['-o', '--out', '--order', '--page', '--title']),
           targets = args.filter((a, i) => !a.startsWith('-') && !valued.has(args[i - 1] ?? ''));
         if (!targets.length) throw new UsageError('pdf needs .draft files or a folder.');
-        const inputs = pdfInputs(targets);
+        const inputs = await printInputs(targets);
         if (!inputs.length) throw new UsageError(`No .draft files in ${targets.join(', ')}.`);
         const { bytes, pages, held } = await buildPdf(inputs, {
           order: order as 'given',
@@ -1138,11 +1151,8 @@ export async function main(argv: string[]): Promise<number> {
       case 'pptx': {
         const out = option(rest, '-o') ?? option(rest, '--out');
         if (!file || !out) throw new UsageError('pptx needs a deck and -o <out.pptx>.');
-        const [{ buildPptx }, { pdfInputs }] = await Promise.all([
-          import('./pptx'),
-          import('./pdf'),
-        ]);
-        const input = pdfInputs([file])[0];
+        const { buildPptx } = await import('./pptx'),
+          [input] = await printInputs([file]);
         if (!hasSlides(readSource(input.source)))
           throw new UsageError(`${file} has no slide lines; pptx reads a deck.`);
         const { bytes, slides } = await buildPptx(input);

@@ -550,5 +550,11 @@ describe('check --metrics', () => {
     expect(checked.code).toBe(0);
     expect(checked.out).toMatch(/OK: 1 slide\b/);
     expect((await run('inspect', png, '--json')).out).toContain('"slide":"why"');
+    // Both read the picture's bytes as text, and stopped at the first quote in them.
+    for (const kind of ['pdf', 'pptx'])
+      expect(await run(kind, png, '-o', path.join(dir, `slides/why.${kind}`))).toEqual({
+        code: 0,
+        out: expect.stringMatching(/^Wrote .*1 (page|slide)/),
+      });
   });
 });
