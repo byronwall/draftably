@@ -180,8 +180,15 @@ for (const meta of all) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, page(template, meta));
 }
-// Unknown paths still load the app, under the site's own card.
-fs.writeFileSync(path.join(out, '404.html'), page(template, SITE[0]));
+// Unknown paths load the app, which shows its own "Page not found".
+fs.writeFileSync(
+  path.join(out, '404.html'),
+  page(template, {
+    path: '',
+    title: 'Page not found · draftably',
+    description: 'There is no page at this address.',
+  }),
+);
 const urls = all
   .filter(meta => !meta.movedTo)
   .map(meta => `  <url><loc>${esc(urlOf(meta))}</loc></url>`)

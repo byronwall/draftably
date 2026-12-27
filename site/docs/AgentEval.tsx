@@ -317,13 +317,13 @@ function Inspector(props: {
                   </dl>
                   <div class="ae-source-head">
                     <span>Source</span>
-                    <a href={sourceUrl(c())} target="_blank" rel="noreferrer">
-                      Open file
+                    <a href={sourceUrl(c())} download="">
+                      Download file
                     </a>
                     <Show when={c().image}>
                       {image => (
-                        <a href={`${DIR}/${image()}`} target="_blank" rel="noreferrer">
-                          Open SVG
+                        <a href={`${DIR}/${image()}`} download="">
+                          Download SVG
                         </a>
                       )}
                     </Show>

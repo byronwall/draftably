@@ -5,6 +5,7 @@ import { encodeSource } from '../src/lib/source-hash';
 import { Docs } from './docs/Docs';
 import { Landing } from './landing/Landing';
 import { Legal } from './legal/Legal';
+import { NotFound } from './not-found/NotFound';
 import { incoming } from './reopen';
 import { Shell } from './Shell';
 import { SiteNav } from './SiteNav';
@@ -61,7 +62,8 @@ render(
       <Route path="/terms" component={() => <Legal page="terms" />} />
       <Route path="/privacy" component={() => <Legal page="privacy" />} />
       <Route path="/status" component={StatusPage} />
-      <Route path="*" component={Landing} />
+      <Route path={['/', '/pricing']} component={Landing} />
+      <Route path="*" component={NotFound} />
     </Router>
   ),
   root,

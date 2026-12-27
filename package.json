@@ -54,6 +54,7 @@
     "prove:slots": "node scripts/prove-slots.mjs",
     "prove:color-scheme": "node scripts/prove-color-scheme.mjs",
     "prove:site": "node scripts/prove-site.mjs",
+    "prove:links": "node scripts/prove-links.mjs",
     "prove:report": "pnpm runtime:build && node scripts/prove-report.mjs",
     "prove:themes": "node scripts/prove-themes.mjs",
     "font-metrics": "node scripts/font-metrics.mjs",

@@ -315,6 +315,14 @@ docs overlays, export blocking, reopening an exported image, and a failed module
 miss most of these failures, so a journey clicks what a visitor clicks. Pass a word from a journey's
 name to run one: `pnpm prove:site narrow`. Screenshots go to `tmp/proof-site/`.
 
+`SITE_BASE=/ pnpm site:build && pnpm prove:links` opens every page in the sitemap and the editor, clicks
+through to every destination, and fails when one is not an HTML page: JSON, raw text, a bare
+picture, a missing section, an error or "Page not found". A ZIP or a `download` link may hand over a
+file. It takes about 40 seconds. CI runs it on each pull request, and the site deploy runs it before
+it ships. After the deploy, `pnpm prove:links https://draftably.dev` checks the live site, with the
+account pages and the links to other sites. Build at `/`: under another base the router ignores
+links to the render service, so a dead one passes.
+
 `pnpm site:build && pnpm prove:report` follows a diagram report from end to end against a local
 copy of the service (`wrangler dev`). It drops a PNG that has only its pixel strip on `/report`,
 marks it, sends it and reads it back as the admin. It also takes the CLI link and the editor button,

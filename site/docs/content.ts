@@ -319,7 +319,7 @@ const md = new Marked({
       const href = t.href.startsWith('/') ? BASE + t.href.slice(1) : t.href;
       const image = `<img src="${esc(href)}" alt="${esc(t.text)}" loading="lazy" />`;
       return t.href.startsWith('/changelog/')
-        ? `<a class="change-image" href="${esc(href)}" target="_blank" rel="noreferrer">${image}</a>`
+        ? `<button type="button" class="change-image">${image}</button>`
         : image;
     },
     code(t) {

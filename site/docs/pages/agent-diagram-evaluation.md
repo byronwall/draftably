@@ -127,14 +127,28 @@ reviewer's reading of the images. In the CLI arm, each format had different docs
 skill was written for agents, and the other formats' docs were not. Draftably changed between the
 two runs; the other formats did not.
 
-Read the [full report](/evaluations/agent-diagrams/report.txt),
-[study setup](/evaluations/agent-diagrams/study-setup.txt),
-[initial prompt](/evaluations/agent-diagrams/prompt.txt) and
-[CLI prompt](/evaluations/agent-diagrams/prompt-tooled.txt) on this site.
-Each drawing's inspector links to its source, and the archive holds all 45 responses. For the task requirements and render
-records, see [tasks.json](/evaluations/agent-diagrams/tasks.json) and
-[results.json](/evaluations/agent-diagrams/results.json). The source archive also includes the
-reference material used in the reference arm.
+The first two arms used this prompt. The reference arm also filled in `{{REFERENCE}}`:
+
+```text
+{{TASK}}
+
+Write the diagram in {{FORMAT}}. Reply with only the {{FORMAT}} source. Do not add an explanation or Markdown code fences.
+{{REFERENCE}}
+```
+
+The CLI arm used this one:
+
+```text
+{{TASK}}
+
+Write the diagram in {{FORMAT}} and save it as diagram.{{EXT}} in this folder.
+
+This folder has {{TOOLS}}. You can use them to check and render your file and to look at the result.
+```
+
+[Download the study](/evaluations/agent-diagrams/sources.zip) for all 45 responses, the full report,
+the study setup, the task requirements (`tasks.json`), the render records (`results.json`) and the
+reference material used in the reference arm. Each drawing's inspector also has its source.
 
 The separate repair study reports 15/15 initial renders and 14/15 after one feedback response.
 Eight agents changed their source and seven retained it. These paired samples do not establish
