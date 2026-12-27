@@ -1,6 +1,7 @@
 import { A, useLocation, useNavigate, useParams } from '@solidjs/router';
 import { Logo } from '../Logo';
 import { SiteNav } from '../SiteNav';
+import { Zoom } from './Zoom';
 import { createEffect, createSignal, For, on, onCleanup, onMount, Show } from 'solid-js';
 import {
   anchorPath,
@@ -215,7 +216,7 @@ export function Docs() {
         <Show
           when={!missing()}
           fallback={
-            <main id="docs-content" class="docs-main" tabindex="-1">
+            <main id="docs-content" class="docs-main" tabindex="-1" data-not-found="">
               <article class="doc">
                 <h1>No such page</h1>
                 <p class="doc-lead">
@@ -266,6 +267,7 @@ function Article(props: { page: Page; query: string }) {
   const location = useLocation();
   let el!: HTMLElement;
   let title!: HTMLHeadingElement;
+  const [zoomed, setZoomed] = createSignal<string>();
 
   // Plain HTML runs, with each ```draft block as a live example between them.
   const parts = () => {
@@ -332,6 +334,8 @@ function Article(props: { page: Page; query: string }) {
       copy.classList.add('is-copied');
       return;
     }
+    const picture = target.closest('.change-image')?.querySelector('img');
+    if (picture) return void setZoomed(pictureSvg(picture));
     const a = target.closest('a');
     const href = a?.getAttribute('href');
     if (!a || !href || a.target || e.metaKey || e.ctrlKey || e.shiftKey) return;
@@ -381,8 +385,14 @@ function Article(props: { page: Page; query: string }) {
           )
         }
       </For>
+      <Show when={zoomed()}>{svg => <Zoom svg={svg()} onClose={() => setZoomed()} />}</Show>
     </article>
   );
+}
+
+/** A changelog picture as an SVG on its own paper color, which is what Zoom shows. */
+function pictureSvg({ src, naturalWidth: w, naturalHeight: h }: HTMLImageElement) {
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><rect width="${w}" height="${h}" fill="#f8f7f4"/><image href="${src}" width="${w}" height="${h}"/></svg>`;
 }
 
 /** Mark every match of the search words in the article, without touching its DOM. */

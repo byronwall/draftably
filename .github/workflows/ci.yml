@@ -14,7 +14,7 @@ permissions:
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
@@ -46,3 +46,12 @@ jobs:
             pnpm test:engines
           fi
       - run: pnpm eval:diagrams:test
+      # Clicks every link on the site, at the live base path: under another one the router leaves
+      # service links alone, and a dead link looks fine.
+      - name: Every site link opens a page
+        env:
+          SITE_BASE: /
+        run: |
+          pnpm exec playwright-core install chromium-headless-shell
+          pnpm site:bundle
+          pnpm prove:links
