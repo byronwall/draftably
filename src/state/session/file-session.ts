@@ -136,6 +136,9 @@ export interface MovePlan {
   lines: string[][];
   file?: string;
   refused?: string;
+  /** Where boxes saved with a `near` were dropped, and the text that holds it (see `misplaced`). */
+  drops?: Drop[];
+  source?: string;
 }
 
 type Routes = { fingerprint: string; result: RoutingResult };
@@ -1058,10 +1061,11 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
     const scene = state.scene();
     if (!scene || fileBlocked()) return { lines: [] };
     try {
-      const { source, lines } = translated(scene, before, after, 'Move objects');
+      const { source, lines, drops } = translated(scene, before, after, 'Move objects');
       if (!lines.length) return { lines };
       settleTimelines(source);
-      return { lines, file: toFile(printSource(source)) };
+      const text = printSource(source);
+      return { lines, file: toFile(text), drops, source: text };
     } catch (error) {
       if (error instanceof KeptPlace) return { lines: [s.selectedIds()], file: localSource };
       if (error instanceof UnsupportedEdit) return { lines: [], refused: error.message };
@@ -1069,19 +1073,27 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
     }
   }
 
-  /** Where the drawing of `file` puts each object, in the coordinates of the drawing on screen. */
-  async function placesIn(file: string): Promise<Map<string, Rect>> {
+  /**
+   * Where the drawing of a planned file puts each object, in the coordinates of the drawing on
+   * screen, with the position correction that `checkDrops` makes after the save.
+   */
+  async function placesIn(file: string, plan: MovePlan): Promise<Map<string, Rect>> {
     const was = deckPage(),
-      places = (scene: Scene, by = { x: 0, y: 0 }) =>
-        new Map(scene.objects.map(o => [o.id, { x: o.x - by.x, y: o.y - by.y, w: o.w, h: o.h }]));
-    if (!was) return places(await placeFile(file));
-    const { deck } = await compileCached(file),
-      now = pageOf(deck!, pageKey(was));
-    // As `showSource` does with the camera: the page keeps its place on screen.
-    return places(sceneOf(deck!, now), {
-      x: now.origin.x - was.origin.x,
-      y: now.origin.y - was.origin.y,
-    });
+      by = { x: 0, y: 0 };
+    let scene: Scene;
+    if (was) {
+      const { deck } = await compileCached(file),
+        now = pageOf(deck!, pageKey(was));
+      scene = sceneOf(deck!, now);
+      // As `showSource` does with the camera: the page keeps its place on screen.
+      by.x = now.origin.x - was.origin.x;
+      by.y = now.origin.y - was.origin.y;
+    } else scene = await placeFile(file);
+    const off = misplaced(scene, plan.drops ?? []);
+    if (off.length) return placesIn(toFile(exactSource(off, plan.source)), { lines: [] });
+    return new Map(
+      scene.objects.map(o => [o.id, { x: o.x - by.x, y: o.y - by.y, w: o.w, h: o.h }]),
+    );
   }
 
   function handleEdit(
@@ -1225,8 +1237,8 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
   }
 
   /** The source with each dropped object at the exact point it was let go. */
-  function exactSource(drops: Drop[]) {
-    const source = readSource(editSource());
+  function exactSource(drops: Drop[], text = editSource()) {
+    const source = readSource(text);
     keepDropped(source, drops);
     return printSource(source);
   }
@@ -1237,6 +1249,13 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
     return commitSource(exactSource(drops), 'Keep exact position', `kept ${ids} where dropped`);
   }
 
+  /** The dropped objects that a drawing does not put where they were dropped. */
+  const misplaced = (scene: Scene, drops: Drop[]) =>
+    drops.filter(d => {
+      const o = scene.byId.get(d.id);
+      return !o || Math.abs(o.x - d.x) > 1 || Math.abs(o.y - d.y) > 1;
+    });
+
   /**
    * A `near` that does not draw an object where it was dropped is not what the drop asked for:
    * save its exact position instead, as part of the same edit. The note does not say where: a box
@@ -1244,10 +1263,7 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
    */
   function checkDrops(scene: Scene, source: string, drops: Drop[], duplicate?: string) {
     if (localSource !== source) return;
-    const off = drops.filter(d => {
-      const o = scene.byId.get(d.id);
-      return !o || Math.abs(o.x - d.x) > 1 || Math.abs(o.y - d.y) > 1;
-    });
+    const off = misplaced(scene, drops);
     if (!off.length) return;
     const next = toFile(exactSource(off));
     state.setUndoStack(stack => [...stack.slice(0, -1), { ...stack.at(-1)!, after: next }]);

@@ -245,18 +245,21 @@ it.each([
   ['a box with a labeled connection', ['b'], 'edge ab a -> b "a rather long label"', 'row'],
   ['a box with a labeled connection', ['c'], 'edge cd c -> d "a rather long label"', 'column'],
 ])('%s: %j lands on its outline (%s, %s)', async (_, ids, line, recipe) => {
-  const { s, center, grab } = await open(
+  const { s, center, grab, puts } = await open(
     `${plain}node d "D"\nnode e "E"\nlayout root ${recipe} gap=20\n${line}\n`,
   );
   s.selectItems(ids);
   const to = center(ids.length > 1 ? 'e' : 'a'),
     release = grab(
       ids[0],
-      recipe === 'row' ? { x: to.x + 60, y: to.y } : { x: to.x, y: to.y + 40 },
+      recipe === 'row'
+        ? { x: to.x + (ids[0] === 'b' ? -60 : 60), y: to.y }
+        : { x: to.x, y: to.y + 40 },
     ),
     { slots, shift } = await preview(s),
     before = Object.fromEntries(s.fileScene()!.objects.map(o => [o.id, o]));
   await release();
+  expect(puts.at(-1)).toContain('order root');
   const boxes = ids.map(id => drawn(s, id));
   expect([rectUnion(boxes)]).toEqual(slots);
   for (const id of ['a', 'b', 'c', 'd', 'e'].filter(o => !ids.includes(o)))
@@ -349,6 +352,30 @@ layout low row gap=20
       return { x, y, w, h };
     }),
   );
+});
+
+it('the outline counts the position that the save corrects for a box beside it', async () => {
+  const { s, center, grab, puts } = await open(`diagram "Probe" version=1
+group t "T"
+node a "A" in=t
+node b "B" in=t
+node x "X" in=t
+group l "L"
+node c "C" in=l
+node d "D" in=l
+node e "E" in=l
+layout root column gap=40
+layout t row gap=20
+layout l row gap=20
+`);
+  s.selectItems(['a', 'c', 'e']);
+  const { x, y } = center('a'),
+    release = grab('a', { x: x + 131, y }, true),
+    { slots } = await preview(s);
+  await release();
+  expect(puts.at(-1)).toContain('order l d c e');
+  expect(puts.at(-1)).toMatch(/^stay a /m);
+  expect(slots).toEqual([rectUnion(['c', 'e'].map(id => drawn(s, id)))]);
 });
 
 it('a soft group moves on its own when the box dragged with it is in another container', async () => {

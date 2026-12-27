@@ -710,7 +710,8 @@ export function createPointer(
 
   /** What releasing the drag here would save. */
   function planDrop(g: Gesture) {
-    if (!s.editsGoToFile() || s.doc.layout.sequence) return undefined;
+    // A new version of the file may not hold the dragged boxes, and the release refuses it.
+    if (!s.editsGoToFile() || s.doc.layout.sequence || drawnSince(g)) return undefined;
     const after = JSON.parse(s.snapshot()) as Diagram;
     dropObjects(after, g);
     return s.planMove(g.before, JSON.stringify(after));
@@ -728,7 +729,7 @@ export function createPointer(
       const { file, lines } = plan;
       g.placing = true;
       void s
-        .placesIn(file)
+        .placesIn(file, plan)
         .then(
           places => landingOf(g, file, lines, places),
           // The release reports a file that does not draw.
@@ -737,8 +738,11 @@ export function createPointer(
         .then(landing => {
           g.placing = false;
           if (gesture !== g || drawnSince(g) || !g.plan?.file) return;
-          g.landing = landing;
-          s.setDrag({ ...s.drag()!, slots: landing.slots, shift: landing.shift });
+          // The pointer can be back at the place on screen before this other place is ready.
+          if (file === g.plan.file || g.landing?.file !== g.plan.file) {
+            g.landing = landing;
+            s.setDrag({ ...s.drag()!, slots: landing.slots, shift: landing.shift });
+          }
           showLanding(g, g.plan);
         });
     }
