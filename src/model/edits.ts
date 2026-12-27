@@ -98,7 +98,7 @@ export function ensureParentsFit(doc: Diagram, id: string) {
  * Where a box at `me` goes in a line of siblings that runs along `along`: the siblings in line
  * order and the index it takes among them, before the first sibling whose middle it precedes.
  * Null when the box sits beside the line (less than half of it is in the line's band) or the
- * siblings do not stand in one line. The saved order and the drag's insertion mark both read this.
+ * siblings do not stand in one line. The saved order reads this.
  */
 export function lineInsertion<T extends Rect>(kids: T[], me: Rect, along: 'x' | 'y') {
   if (!kids.length) return null;
@@ -124,6 +124,8 @@ export function dropTarget(
   rect: Rect,
   frames?: Map<string, Rect>,
 ): DiagramGroup | undefined {
+  // A swim lane stays a lane: dropped on another one, it takes a place beside it.
+  if (doc.layout.containers[id]?.lane) return undefined;
   const excluded = new Set([id, ...(id && isGroup(doc, id) ? descendants(doc, id) : [])]),
     p = center(rect),
     geometry = geometryOf(doc),

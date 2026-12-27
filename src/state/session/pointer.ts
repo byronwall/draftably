@@ -15,6 +15,7 @@ import {
   contains,
   overlaps,
   rectFromPoints,
+  rectUnion,
   rounded,
 } from '../../model/geometry';
 import {
@@ -29,7 +30,7 @@ import {
   onTimeline,
   selectionRoots,
 } from '../../model/graph';
-import type { NodeLayout, Point, Rect, Side } from '../../model/types';
+import type { Diagram, NodeLayout, Point, Rect, Side } from '../../model/types';
 import {
   isDrawTool,
   MAX_ZOOM,
@@ -40,16 +41,12 @@ import {
 } from './editor';
 import { noteAnchor, noteSide } from '../../model/note';
 import { MIN_FRAME_WIDTH } from '../../model/frame';
-import { layoutShape } from '../../dsl/layout-edits';
-import { layoutView } from '../../dsl/compile';
-import { planLineDrop } from '../../dsl/translate';
-import { readSource, type SourceDoc } from '../../dsl/syntax';
 import { parseTextId } from './canvas-text';
 import { rootOf } from '../dom-root';
 import { toast } from '../toast';
 import type { EditorPart } from './editor';
 import type { DocumentPart } from './document';
-import type { FileSessionInfo, FileSessionPart } from './file-session';
+import type { FileSessionInfo, FileSessionPart, MovePlan } from './file-session';
 import type { ScenePart } from './scene';
 import type { SculptPart } from './sculpt';
 import type { ActionsPart } from './actions';
@@ -102,11 +99,12 @@ interface Gesture {
   refRect?: Rect;
   keepParent?: boolean;
   dropId?: string | null;
-  /** The last slot a line drop showed, so the siblings' slide is not set again while it stands. */
-  lastDrop?: { key: string; shift?: DragFeedback['shift'] };
-  shapes?: Map<string, ReturnType<typeof layoutShape>>;
-  /** The source the drag started on, read once for the same reason. */
-  source?: SourceDoc;
+  /** What a release here would save, as of the last pointer move. */
+  plan?: MovePlan;
+  /** Where the drawing of a planned file puts the boxes, and what moves to make room. */
+  landing?: { file: string; slots: Rect[]; shift?: DragFeedback['shift'] };
+  /** A planned file is being laid out. */
+  placing?: boolean;
   doubleCandidate?: boolean;
   /** An edge click that started on the connection's label. */
   onLabel?: boolean;
@@ -675,27 +673,17 @@ export function createPointer(
       g.roots!.length === 1
         ? edits.dropTarget(s.doc, g.id!, s.doc.layout.nodes[g.id!], frames)?.id
         : null;
-    const drop = lineDrop(g),
-      // The slide only changes with the slot, so the siblings do not redraw on every move.
-      same = drop && g.lastDrop?.key === drop.key;
-    g.lastDrop = same ? g.lastDrop : drop;
+    const plan = planDrop(g);
+    showLanding(g, plan);
     s.setDrag({
       kind: 'objects',
       guides,
       dropTargetId: g.keepParent ? null : g.dropId,
-      insertion: drop?.mark,
-      slot: drop?.slot,
-      shift: g.lastDrop?.shift,
+      slots: g.landing?.slots,
+      shift: g.landing?.shift,
       lifted: g.roots,
-      refused: drop?.refused ?? refusal(g),
+      refused: refusal(g) ?? plan?.refused,
     });
-  }
-
-  /** A scope's layout line, read once per drag: the source does not change under the pointer. */
-  function shapeOf(g: Gesture, scope: string) {
-    g.shapes ??= new Map();
-    if (!g.shapes.has(scope)) g.shapes.set(scope, layoutShape(s.editSource(), scope));
-    return g.shapes.get(scope)!;
   }
 
   /** Why a drop here would be refused, as the file would refuse it: a step dragged inside its lane. */
@@ -705,81 +693,69 @@ export function createPointer(
     return 'a lane places each step by its links.';
   }
 
-  function lineDrop(g: Gesture) {
+  /** The drag as its release leaves it: each root placed by hand, in the container it is over. */
+  function dropObjects(d: Diagram, g: Gesture) {
+    // Moving a container does not mark its children as manually placed.
+    for (const id of g.roots!) {
+      d.layout.nodes[id].manual = true;
+      if (!g.keepParent) {
+        const target = edits.dropTarget(d, id, d.layout.nodes[id], g.frames),
+          object = findObject(d, id)!;
+        if (target) object.parentId = target.id;
+        else delete object.parentId;
+      }
+      edits.ensureParentsFit(d, id);
+    }
+  }
+
+  /** What releasing the drag here would save. */
+  function planDrop(g: Gesture) {
     if (!s.editsGoToFile() || s.doc.layout.sequence) return undefined;
-    // A soft group is not a box in the line. Alone, its members are saved where they are dropped;
-    // beside another box, they take room in the line with it.
-    const soft = new Set(s.doc.graph.groups.filter(x => x.frame).map(x => x.id));
-    if (g.roots!.every(r => soft.has(r))) return undefined;
-    const members = (id: string): string[] =>
-        soft.has(id)
-          ? [...s.doc.graph.groups, ...s.doc.graph.nodes]
-              .filter(o => o.parentId === id)
-              .flatMap(o => members(o.id))
-          : [id],
-      roots = g.roots!.flatMap(members);
-    if (roots.some(r => isCell(s.doc, r))) return undefined;
-    // The size the release saves: a file lays out a collapsed group in full (#1182).
-    const rect = (o: string): Rect => s.doc.layout.nodes[o],
-      scopes = new Set(
-        g.roots!.map(
-          r =>
-            (g.keepParent
-              ? findObject(s.doc, r)!.parentId
-              : edits.dropTarget(s.doc, r, rect(r), g.frames)?.id) ?? 'root',
-        ),
-      );
-    if (scopes.size !== 1) return undefined;
-    const scope = [...scopes][0];
-    if (s.doc.graph.groups.find(x => x.id === scope)?.frame) return undefined;
-    const root = shapeOf(g, 'root'),
-      recipe = shapeOf(g, scope).recipe,
-      along =
-        root.recipe === 'lanes'
-          ? scope === 'root'
-            ? root.direction === 'down'
-              ? 'x'
-              : 'y'
-            : null
-          : recipe === 'row'
-            ? 'x'
-            : recipe === 'column'
-              ? 'y'
-              : null;
-    if (!along) return undefined;
-    const scene = s.fileScene();
-    if (!scene) return undefined;
-    g.source ??= readSource(s.editSource());
-    const place = planLineDrop(
-      g.source,
-      layoutView(scene),
-      scope,
-      new Map(roots.map(r => [r, rect(r)])),
-      along,
-    );
-    if (!place) return undefined;
-    const { line, index, slot, spots, refused } = place;
-    // A drop that keeps the order is saved where it lands, so it has no slot to show.
-    if (!refused && place.free) return undefined;
-    const shift: Record<string, { dx: number; dy: number }> = {};
-    if (!refused)
-      line.forEach(k => {
-        const spot = spots.get(k.id)!,
-          move = { dx: spot.x - k.x, dy: spot.y - k.y };
-        if (Math.abs(move.dx) < 0.5 && Math.abs(move.dy) < 0.5) return;
-        shift[k.id] = move;
-        if (isGroup(s.doc, k.id)) for (const c of descendants(s.doc, k.id)) shift[c] = move;
-      });
-    const mark =
-      along === 'x'
-        ? { x1: slot.x, y1: slot.y, x2: slot.x, y2: slot.y + slot.h }
-        : { x1: slot.x, y1: slot.y, x2: slot.x + slot.w, y2: slot.y };
+    const after = JSON.parse(s.snapshot()) as Diagram;
+    dropObjects(after, g);
+    return s.planMove(g.before, JSON.stringify(after));
+  }
+
+  /**
+   * Show where the boxes land. The places come from the layout of the file that the release would
+   * save, so they follow the pointer by the time one layout takes. One runs at a time; the last
+   * answer stays up until the next one is ready.
+   */
+  function showLanding(g: Gesture, plan: MovePlan | undefined) {
+    g.plan = plan;
+    if (!plan?.file) g.landing = undefined;
+    else if (!g.placing && g.landing?.file !== plan.file) {
+      const { file, lines } = plan;
+      g.placing = true;
+      void s
+        .placesIn(file)
+        .then(
+          places => landingOf(g, file, lines, places),
+          // The release reports a file that does not draw.
+          () => ({ file, slots: [], shift: undefined }),
+        )
+        .then(landing => {
+          g.placing = false;
+          if (gesture !== g || drawnSince(g) || !g.plan?.file) return;
+          g.landing = landing;
+          s.setDrag({ ...s.drag()!, slots: landing.slots, shift: landing.shift });
+          showLanding(g, g.plan);
+        });
+    }
+  }
+
+  function landingOf(g: Gesture, file: string, lines: string[][], places: Map<string, Rect>) {
+    const shift: DragFeedback['shift'] = {};
+    for (const o of s.fileScene()?.objects ?? []) {
+      const to = places.get(o.id);
+      if (!to || g.moving!.has(o.id)) continue;
+      const move = { dx: to.x - o.x, dy: to.y - o.y };
+      if (Math.abs(move.dx) >= 0.5 || Math.abs(move.dy) >= 0.5) shift[o.id] = move;
+    }
     return {
-      mark,
-      slot: refused ? undefined : slot,
-      refused,
+      file,
+      slots: lines.map(ids => rectUnion(ids.flatMap(id => places.get(id) ?? []))),
       shift: Object.keys(shift).length ? shift : undefined,
-      key: `${scope}:${index}`,
     };
   }
 
@@ -982,21 +958,7 @@ export function createPointer(
       return;
     }
     if (g.kind === 'objects') {
-      // Moving a container does not mark its children as manually placed.
-      s.setDoc(
-        produce(d => {
-          for (const id of g.roots!) {
-            d.layout.nodes[id].manual = true;
-            if (!g.keepParent) {
-              const target = edits.dropTarget(d, id, d.layout.nodes[id], g.frames),
-                object = findObject(d, id)!;
-              if (target) object.parentId = target.id;
-              else delete object.parentId;
-            }
-            edits.ensureParentsFit(d, id);
-          }
-        }),
-      );
+      s.setDoc(produce(d => dropObjects(d, g)));
     }
     if (g.kind === 'resize') s.setDoc(produce(d => edits.ensureParentsFit(d, g.id!)));
     if (g.kind === 'waypoint') {

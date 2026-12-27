@@ -33,6 +33,7 @@ import {
   movedOutsideEdit,
   reflowGroup,
   translateEdit,
+  KeptPlace,
   UnsupportedEdit,
 } from '../../dsl/translate';
 import { removeWhere, settleTimelines, statements } from '../../dsl/source-edits';
@@ -54,7 +55,7 @@ import { cacheScene, cachedScene } from '../../lib/scene-cache';
 import type { CodeFiles } from '../../model/code-src';
 import { fromWire, type ImageFiles, type WireImages } from '../../model/image-file';
 import { emptyDiagram, normalize, routingFingerprint } from '../../model/document';
-import type { Diagram, LayoutSettings, RoutingSettings } from '../../model/types';
+import type { Diagram, LayoutSettings, Rect, RoutingSettings } from '../../model/types';
 import { clone, parseOwn } from '../../model/geometry';
 import { adoptTimelines, pruneTimelines } from '../../model/graph';
 import { type EditKind } from './document';
@@ -129,6 +130,13 @@ export const DRAFT_ID = 'untitled';
 export const SHARED_ID = 'shared';
 /** A bundled example, not a diagram someone wrote. */
 const isExample = (id?: string) => id !== DRAFT_ID && id !== SHARED_ID;
+
+/** What a move would save: the objects each line takes in, and the file with them. */
+export interface MovePlan {
+  lines: string[][];
+  file?: string;
+  refused?: string;
+}
 
 type Routes = { fingerprint: string; result: RoutingResult };
 interface Compiled {
@@ -1031,6 +1039,51 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
     };
   }
 
+  const translated = (scene: Scene, before: string, after: string, label: string) =>
+    translateEdit({
+      source: readSource(editSource()),
+      scene,
+      before: renamePending(normalize(JSON.parse(before))),
+      after: renamePending(normalize(JSON.parse(after))),
+      label,
+      selection: renamePending(s.selectedIds()),
+    });
+
+  /**
+   * What `handleEdit` would do with a move, without saving it: the lines that take the boxes in
+   * (`lines`) and the file with them, or why it would refuse. A move saved as a position has no
+   * lines, because its boxes land where they are dropped.
+   */
+  function planMove(before: string, after: string): MovePlan {
+    const scene = state.scene();
+    if (!scene || fileBlocked()) return { lines: [] };
+    try {
+      const { source, lines } = translated(scene, before, after, 'Move objects');
+      if (!lines.length) return { lines };
+      settleTimelines(source);
+      return { lines, file: toFile(printSource(source)) };
+    } catch (error) {
+      if (error instanceof KeptPlace) return { lines: [s.selectedIds()], file: localSource };
+      if (error instanceof UnsupportedEdit) return { lines: [], refused: error.message };
+      throw error;
+    }
+  }
+
+  /** Where the drawing of `file` puts each object, in the coordinates of the drawing on screen. */
+  async function placesIn(file: string): Promise<Map<string, Rect>> {
+    const was = deckPage(),
+      places = (scene: Scene, by = { x: 0, y: 0 }) =>
+        new Map(scene.objects.map(o => [o.id, { x: o.x - by.x, y: o.y - by.y, w: o.w, h: o.h }]));
+    if (!was) return places(await placeFile(file));
+    const { deck } = await compileCached(file),
+      now = pageOf(deck!, pageKey(was));
+    // As `showSource` does with the camera: the page keeps its place on screen.
+    return places(sceneOf(deck!, now), {
+      x: now.origin.x - was.origin.x,
+      y: now.origin.y - was.origin.y,
+    });
+  }
+
   function handleEdit(
     before: string,
     label: string,
@@ -1070,14 +1123,7 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
       result =
         kind === 'arrangement'
           ? arrangementEdit(scene, label)
-          : translateEdit({
-              source: readSource(editSource()),
-              scene,
-              before: renamePending(normalize(JSON.parse(before))),
-              after: renamePending(normalize(JSON.parse(after))),
-              label,
-              selection: renamePending(s.selectedIds()),
-            });
+          : translated(scene, before, after, label);
     } catch (error) {
       if (error instanceof UnsupportedEdit) return snapBack(error.message);
       throw error;
@@ -1759,6 +1805,8 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
     asWritten,
     toFile,
     placeFile,
+    planMove,
+    placesIn,
     setRouteSink,
     showSource,
     keepDiskVersion,
