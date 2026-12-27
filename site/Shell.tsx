@@ -9,10 +9,17 @@ import {
   REOPEN_HINT,
   unreadableFile,
 } from './reopen';
+import { SERVICE_PATH } from './service-paths';
 
 const editable = (target: EventTarget | null) =>
   target instanceof HTMLElement &&
   (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
+
+/** The router takes every same-origin link; one to the render service needs a real page load. */
+const leaveToBrowser = (e: MouseEvent) => {
+  const link = e.target instanceof Element ? e.target.closest('a') : null;
+  if (link?.origin === location.origin && SERVICE_PATH.test(link.pathname)) link.rel = 'external';
+};
 
 /**
  * Every page: a draftably PNG, SVG or `.draft` file dropped or pasted anywhere opens in the
@@ -98,12 +105,14 @@ export function Shell(props: RouteSectionProps) {
   };
 
   onMount(() => {
+    document.addEventListener('click', leaveToBrowser, true);
     window.addEventListener('dragover', onDragOver);
     window.addEventListener('dragleave', onDragLeave);
     window.addEventListener('drop', onDrop);
     window.addEventListener('paste', onPaste);
   });
   onCleanup(() => {
+    document.removeEventListener('click', leaveToBrowser, true);
     window.removeEventListener('dragover', onDragOver);
     window.removeEventListener('dragleave', onDragLeave);
     window.removeEventListener('drop', onDrop);
