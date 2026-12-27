@@ -85,3 +85,22 @@ it('holds an expanded group in the group around it, and moves no card for a hidd
     dispose();
   });
 });
+
+it('keeps a group collapsed in a file while a layout pass runs', async () => {
+  await createRoot(async dispose => {
+    const s = createDiagramSession();
+    await s.openSource(`diagram "Probe" version=1
+group g "G"
+node a "A" in=g
+node b "B" in=g
+node p "P"
+edge pa p -> a
+layout root flow direction=right
+`);
+    const run = s.runLayout({ algorithm: 'tidy', mode: 'pass', scope: 'all' });
+    s.toggleCollapse('g');
+    expect((await run).status).toBe('complete');
+    expect(s.doc.collapsed).toEqual(['g']);
+    dispose();
+  });
+});

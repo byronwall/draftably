@@ -219,6 +219,8 @@ export function createLayout(s: DocumentPart & FileSessionPart & EditorPart & Sc
       // An engine moves boxes freely; a timeline's members keep their dated places, as in a commit.
       const next = normalize(result.document);
       holdTimelines(parseOwn(before), next);
+      // In a file, a container can open or close while the pass runs: that is a view, not an edit.
+      next.collapsed = [...s.doc.collapsed];
       batch(() => {
         s.restoreDocument(next);
         state.setReport(result.report);
