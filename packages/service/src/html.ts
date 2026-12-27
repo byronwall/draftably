@@ -112,7 +112,6 @@ h1{margin:0;font-size:34px;line-height:1.1;font-weight:800;letter-spacing:-.035e
 @keyframes copied{from{transform:scale(.6)}}
 .hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,560px);gap:48px;align-items:center}
 .example{margin:0;min-width:0}
-.example a{display:block}
 .example img{display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:10px 10px 0 0;background:var(--surface)}
 .example .codeline{border:1px solid var(--line);border-top:0;border-radius:0 0 10px 10px;align-items:center}
 .example .codeline code{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--muted)}
@@ -219,13 +218,15 @@ const GROUPS: [RegExp, string][] = [
 // snake_case tool names, file names and links.
 const TOKEN =
   /(https?:\/\/\S+|\{[^{}\n]*\}|\?\w+=[\w|]+|\bdft_\S*|\b[a-z]+(?:_[a-z]+)+\b|<file\.draft>|"pako:"|base64url\([^)]*\)+)/g;
+/** Addresses for programs: endpoints with a placeholder, and text for agents. Not links to click. */
+const DATA_URL = /^https:\/\/draftably\.dev\/(api\/|mcp|.*\.txt)/;
 const inline = (line: string) =>
   line
     .split(TOKEN)
     .map((part, i) =>
       i % 2 === 0
         ? esc(part)
-        : /^https?:/.test(part)
+        : /^https?:/.test(part) && !DATA_URL.test(part)
           ? `<a href="${esc(part)}">${esc(part.replace(/^https?:\/\//, ''))}</a>`
           : `<code>${esc(part)}</code>`,
     )
@@ -308,7 +309,7 @@ export async function homePage(text: string) {
     `<div class="hero"><div><h1>Render API</h1>
 <p class="lead">Draw Draftably and Mermaid diagrams from an image URL, a REST call or an MCP tool.</p>
 <div class="actions"><a class="button primary" href="/account">Get an API key</a><a class="button" href="${SITE}/docs">Language docs</a></div></div>
-<figure class="example"><a href="${url}"><picture><source media="(prefers-color-scheme: dark)" srcset="${url}?scheme=dark"><img src="${url}" alt="Diagram source goes to draftably.dev with GET /api/svg/{encoded}, which returns an image for your page, cached at the edge." width="560"></picture></a>
+<figure class="example"><picture><source media="(prefers-color-scheme: dark)" srcset="${url}?scheme=dark"><img src="${url}" alt="Diagram source goes to draftably.dev with GET /api/svg/{encoded}, which returns an image for your page, cached at the edge." width="560"></picture>
 <figcaption class="codeline"><code>&lt;img src="${SITE}${esc(url)}"&gt;</code>${copyButton(`<img src="${SITE}${url}">`, 'Copy the image tag')}</figcaption></figure></div>
 ${reference(text)}`,
     { current: 'home', script: true },

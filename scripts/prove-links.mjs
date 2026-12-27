@@ -4,11 +4,13 @@
  *
  *   pnpm prove:links                          the build in dist-site/, made with SITE_BASE=/
  *   pnpm prove:links https://draftably.dev    the live site, with its account pages and outside links
+ *   … --deployed                              first wait until the live site serves dist-site/
  *
  * The build must use the live base `/`: under `/draftably/` the router ignores links to the render
  * service, which hid dead links. The local run answers the service's pages with a stand-in, and
  * leaves outside links to the live run, so a pull request does not fail on another site.
  */
+import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium, request as playwright } from 'playwright-core';
@@ -20,14 +22,28 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const served = live ? null : await serveSite(path.join(root, 'dist-site'), '/');
 const origin = live ?? served.origin;
 /** The render service's paths that answer a person with a page. The others report data. */
-const SERVICE_PAGE = /^\/(account|login)\/?$/;
+const SERVICE_PAGE = /^\/(api|account|login)\/?$/;
 const TABS = 6;
 
 /** Files a link may hand over as a download: a browser saves them and leaves the page alone. */
 const DOWNLOAD = /^application\/(zip|octet-stream)/;
 
+/** Cloudflare's servers take a new build one after another. Waits for ten new answers in a row. */
+async function deployed() {
+  const html = fs.readFileSync(path.join(root, 'dist-site/index.html'), 'utf8');
+  const script = /assets\/index-[\w-]+\.js/.exec(html)[0];
+  for (let good = 0, tries = 0; good < 10; tries++) {
+    if (tries === 180) throw new Error(`${live} did not serve the new build (${script}).`);
+    const text = await fetch(`${live}/`, { cache: 'no-store' }).then(r => r.text(), String);
+    good = text.includes(script) ? good + 1 : 0;
+    await new Promise(done => setTimeout(done, 1000));
+  }
+}
+if (live && process.argv.includes('--deployed')) await deployed();
+
 const failures = [];
 const warnings = [];
+const refused = new Map();
 
 /** Run `work` on each item, `TABS` at a time. */
 async function each(items, work) {
@@ -40,7 +56,8 @@ async function each(items, work) {
 }
 
 const browser = await chromium.launch();
-const request = await playwright.newContext();
+// As a browser asks: `/api` answers other clients with plain text.
+const request = await playwright.newContext({ extraHTTPHeaders: { accept: 'text/html,*/*' } });
 
 /** Run `work` in a new browser profile: an editor that reopens the last file shows other links. */
 async function visit(work) {
@@ -99,6 +116,8 @@ const sitemap = await (await fetch(`${origin}/sitemap.xml`)).text();
 const pages = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map(m => new URL(m[1]).pathname);
 if (pages.length < 10) throw new Error(`The sitemap lists ${pages.length} pages.`);
 pages.push('/app/');
+// The service's own pages exist only on the live site.
+if (live) pages.push('/api', '/login');
 
 const tidy = pathname => pathname.replace(/\/$/, '') || '/';
 /** The ids on each page, to check links to a section without another visit. */
@@ -229,8 +248,10 @@ if (live)
       const type = res.headers.get('content-type') ?? '';
       // npm and others refuse automated visits; only a page that is gone is a dead link.
       if ([404, 410].includes(res.status)) failures.push(`${said}: HTTP ${res.status}`);
-      else if (!res.ok) warnings.push(`${said}: HTTP ${res.status}`);
-      else if (!type.startsWith('text/html')) failures.push(`${said}: it answers with ${type}`);
+      else if (!res.ok) {
+        const why = `${new URL(url).host} refused the check with HTTP ${res.status}`;
+        refused.set(why, (refused.get(why) ?? 0) + 1);
+      } else if (!type.startsWith('text/html')) failures.push(`${said}: it answers with ${type}`);
     } catch (error) {
       warnings.push(`${said}: ${error.message}`);
     }
@@ -238,6 +259,7 @@ if (live)
 
 await browser.close();
 served?.close();
+for (const [why, n] of refused) console.log(`WARN ${why}: ${n} links not checked`);
 for (const line of warnings) console.log(`WARN ${line}`);
 for (const line of failures) console.log(`FAIL ${line}`);
 console.log(

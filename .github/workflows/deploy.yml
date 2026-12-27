@@ -42,4 +42,4 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       # The same on the live site, with its account pages and the links to other sites.
-      - run: pnpm prove:links https://draftably.dev
+      - run: pnpm prove:links https://draftably.dev --deployed
