@@ -12,15 +12,12 @@
  * opens it in the playground, with the source in the hash like any shared playground link.
  */
 import { encodeSource } from '../src/lib/source-hash';
+import { SERVICE_PATH } from './service-paths';
 
 interface Env {
   ASSETS: { fetch(req: Request): Promise<Response> };
   API: { fetch(req: Request): Promise<Response> };
 }
-
-/** The render service's paths on this domain. */
-const API_PATH =
-  /^\/(api(\/|$)|mcp$|authorize$|oauth\/|\.well-known\/oauth-|login$|logout$|auth\/|account(\/|$))/;
 
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
@@ -29,7 +26,7 @@ export default {
       url.hostname = 'draftably.dev';
       return Response.redirect(url.toString(), 301);
     }
-    if (API_PATH.test(url.pathname)) return env.API.fetch(req);
+    if (SERVICE_PATH.test(url.pathname)) return env.API.fetch(req);
     const share = /^\/d\/([a-z2-7]{12})\/?$/.exec(url.pathname);
     if (share) {
       // An unknown id gets the site's 404; an API that is down gets a 502, not "no such diagram".

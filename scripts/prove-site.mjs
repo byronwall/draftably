@@ -987,6 +987,28 @@ const journeys = {
     await page.context().close();
   },
 
+  async 'the footer status link shows whether the service is up'() {
+    const page = await open('terms');
+    let answer = { json: { ok: true, version: '1.2.3' } };
+    await page.route('**/api/health', route => route.fulfill(answer));
+    const shows = text =>
+      page
+        .waitForSelector(`.status h1:has-text("${text}")`)
+        .then(() => true)
+        .catch(() => false);
+    await page.click('.footer-legal a:has-text("Service status")');
+    check('a healthy answer reads as up', await shows('Draftably is up'));
+    for (const bad of [{ status: 503, body: 'down' }, { json: { ok: false } }]) {
+      answer = bad;
+      await page.click('.status button');
+      check(`${JSON.stringify(bad)} reads as wrong`, await shows('Something is wrong'));
+      answer = { json: { ok: true, version: '1.2.3' } };
+      await page.click('.status button');
+      await shows('Draftably is up');
+    }
+    await page.context().close();
+  },
+
   async 'J1 C1 colour finds Themes'() {
     const page = await open('docs');
     await page.click('.docs-search-button');

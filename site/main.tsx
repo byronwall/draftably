@@ -8,6 +8,7 @@ import { Legal } from './legal/Legal';
 import { incoming } from './reopen';
 import { Shell } from './Shell';
 import { SiteNav } from './SiteNav';
+import { StatusPage } from './status/StatusPage';
 import './site.css';
 
 // The report page brings the garbler.
@@ -59,6 +60,7 @@ render(
       <Route path="/docs/:slug?" component={Docs} />
       <Route path="/terms" component={() => <Legal page="terms" />} />
       <Route path="/privacy" component={() => <Legal page="privacy" />} />
+      <Route path="/status" component={StatusPage} />
       <Route path="*" component={Landing} />
     </Router>
   ),

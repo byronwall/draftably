@@ -1,0 +1,132 @@
+.status {
+  width: 100%;
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 56px var(--gutter) 0;
+}
+
+.status-label {
+  margin: 0 0 12px;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.status-card {
+  --state: var(--subtle);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.status-card[data-state='good'] {
+  --state: var(--ok);
+}
+
+.status-card[data-state='bad'] {
+  --state: var(--danger);
+}
+
+/* Holds the longest message, so a finished check moves nothing. */
+.status-now {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  min-height: 136px;
+  padding: 24px;
+}
+
+.status-mark {
+  flex: none;
+  width: 48px;
+  height: 48px;
+  fill: var(--state);
+}
+
+.status-mark path {
+  fill: none;
+  stroke: var(--surface);
+  stroke-width: 4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.status-now h1 {
+  margin: 0;
+  font-size: 30px;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+}
+
+.status-now p {
+  margin: 6px 0 0;
+  color: var(--muted);
+}
+
+.status-facts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 0;
+  border-top: 1px solid var(--line);
+}
+
+.status-facts > div {
+  padding: 14px 24px;
+}
+
+.status-facts > div + div {
+  border-left: 1px solid var(--line);
+}
+
+.status-facts dt {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.status-facts dd {
+  margin: 2px 0 0;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.status-foot {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  margin-top: 20px;
+}
+
+.status-foot p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+@media (max-width: 560px) {
+  .status {
+    padding-top: 28px;
+  }
+
+  .status-now {
+    min-height: 168px;
+    padding: 20px 16px;
+    gap: 16px;
+  }
+
+  .status-now h1 {
+    font-size: 24px;
+  }
+
+  .status-facts > div {
+    padding: 12px;
+  }
+
+  .status-facts dd {
+    font-size: 14px;
+    white-space: nowrap;
+  }
+
+  .status-foot {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}

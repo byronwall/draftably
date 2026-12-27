@@ -8,7 +8,7 @@ import { A, useLocation, useNavigate } from '@solidjs/router';
 import { demoEditorUrl, LiveEditor } from '../live/LiveEditor';
 import { deliver, ImportCancelled, readDiagramFile, unreadableFile } from '../reopen';
 import { CopyCommand } from './CopyCommand';
-import { API, Hosted } from './Hosted';
+import { Hosted } from './Hosted';
 import { Mermaid } from './Mermaid';
 import { Points } from './Points';
 import { drawSvg, enqueue, whenSeen } from './render';
@@ -334,7 +334,7 @@ export function Footer() {
       </span>
       <p class="footer-legal">
         Source under <a href={`${GITHUB}/blob/main/LICENSE`}>FSL-1.1-MIT</a>: use it freely; only
-        Draftably sells it as a service. <a href={`${API}/health`}>Service status</a>
+        Draftably sells it as a service. <A href="/status">Service status</A>
       </p>
     </footer>
   );

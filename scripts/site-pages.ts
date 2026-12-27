@@ -43,6 +43,12 @@ const SITE: Meta[] = [
       'What Draftably collects, why, and who else handles it. The editor, CLI and packages send nothing.',
   },
   {
+    path: 'status',
+    title: 'Service status · draftably',
+    description:
+      'Whether the hosted Draftably API is up right now, checked live from your browser.',
+  },
+  {
     path: 'pricing',
     title: 'Pricing · draftably',
     description:
