@@ -7,6 +7,7 @@ import { TIGHT_PITCH } from './ports.ts';
 const PORT_INSET = 10;
 export const BLOCKED_PENALTY = 1e8;
 import { settings } from './settings.ts';
+import { TITLE_CLEAR } from './tuning.ts';
 import type {
   Box,
   NearBox,
@@ -30,9 +31,6 @@ export interface RouteState {
 }
 
 // Gate a group's header bands to the terminal lines of a route through a member's top.
-/** Room a line keeps round a soft group's title text. */
-const TITLE_CLEAR = 4;
-
 export function gate(obs: Obstacle[], start: Point, fs: Side, end: Point, ts: Side) {
   if (!obs.some(r => r.gates)) return obs;
   const gates = [...(fs === 'top' ? [start.x] : []), ...(ts === 'top' ? [end.x] : [])];

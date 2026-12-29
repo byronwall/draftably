@@ -15,6 +15,7 @@ import { oldDoc, panelDoc, withoutMargins } from '../model/panels';
 import { countText, STACK_OFFSETS } from '../model/stack';
 import { measureText } from '../model/fonts';
 import { diagramFrame, drawingFrame, type DiagramFrame } from '../model/frame';
+import { gridMarkup } from '../model/grid';
 import { headingMarkup } from '../model/heading';
 import { legendMarkup, markerMarkup } from '../model/legend';
 import { linePaints, routeBacking } from '../model/paint';
@@ -40,6 +41,7 @@ import { BAND_OPACITY, LEADER_DOT_R, rangeMarks, type RangeMark } from '../model
 import {
   cellsBandOf,
   isCell,
+  isCollapsed,
   isOpenCell,
   isTableRow,
   shownTimelines,
@@ -53,11 +55,14 @@ import { iconAt } from '../model/iconify';
 import {
   edgeLabelLines,
   edgeLabelType,
-  cellsTitleLines,
-  groupTitleLines,
+  groupDash,
+  groupTitleAt,
+  titleInkOver,
   nodeLabel,
   PHASE_TAB,
   phaseLabelLines,
+  tabPoint,
+  tileFill,
 } from '../model/labels';
 import { groupLinkMark, LINK_MARK_PATH, linkMark, linkTarget, type LinkMark } from '../model/link';
 import {
@@ -412,7 +417,8 @@ function sceneMarkup(
   // Timeline rows draw as the timeline's marks, not as boxes.
   const timelines = shownTimelines(doc),
     onTimeline = new Set(timelines.flatMap(t => t.ids));
-  const backdrop = sequenceBackdrop(doc, look);
+  const backdrop = sequenceBackdrop(doc, look),
+    under = surfaces(doc, look);
   out.push(...backdrop.panel);
   for (const g of vg.groups) {
     const r = rects.get(g.id)!,
@@ -420,14 +426,9 @@ function sceneMarkup(
       p = statusPaint(look, styleOf(doc, g.id).status, styleOf(doc, g.id).spot),
       // A `cells` group is a title band over cells drawn edge to edge, with no group glyph.
       cells = cellsBandOf(doc, g.id),
-      tx = cells ? 12 : 33,
-      title = cells
-        ? cellsTitleLines(g.title, r.w, look, g.titleLines)
-        : groupTitleLines(g.title, r.w, look, g.titleLines),
-      // A cells band centres its lines; a frame's title starts at the header's first line.
-      band = cells
-        ? (cells - (title.length - 1) * look.groupTitle.lineHeight) / 2
-        : look.groupHeader / 2 - 7;
+      title = groupTitleAt(g, r.w, look, { cells, collapsed: isCollapsed(doc, g.id) }),
+      ink = titleInkOver(title, c.ink, () => under(tabPoint(r, title.tab!)).fill),
+      dash = p.dash ?? (cells ? undefined : groupDash(look, styleOf(doc, g.id).status));
     if (g.frame === 'none') continue;
     if (g.frame === 'soft') {
       const hull = g.hull?.length ? g.hull : [{ x: 0, y: 0, w: r.w, h: r.h }];
@@ -454,35 +455,43 @@ function sceneMarkup(
         [
           `<g data-id="${esc(g.id)}"${fade(p)}>`,
           p.halo ? haloMarkup('box', r, { ...look, radius: Math.min(10, look.radius + 4) }) : '',
-          `<rect class="shape" x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" rx="${cells ? Math.min(4, look.radius) : Math.min(10, look.radius + 4)}" fill="${c.fill}" stroke="${c.stroke}" stroke-width="${thick(look, p.width ?? 1)}" stroke-opacity="${p.stroke ? 1 : 0.65}"${p.dash ? ` stroke-dasharray="${p.dash}"` : ''}/>`,
-          cells
+          `<rect class="shape" x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" rx="${cells ? Math.min(4, look.radius) : Math.min(10, look.radius + 4)}" fill="${c.fill}" stroke="${c.stroke}" stroke-width="${thick(look, p.width ?? 1)}" stroke-opacity="${p.stroke || dash ? 1 : 0.65}"${dash ? ` stroke-dasharray="${dash}"` : ''}/>`,
+          ...(title.tab
+            ? paintSurface(
+                under(tabPoint(r, title.tab)),
+                s =>
+                  `<rect x="${r.x + title.tab!.x}" y="${r.y + title.tab!.y}" width="${title.tab!.w}" height="${title.tab!.h}" ${s}/>`,
+              )
+            : []),
+          !title.icon
             ? ''
             : g.icon
               ? iconAt(
                   doc.icons,
                   g.icon,
-                  r.x + 11,
-                  r.y + band - 8,
-                  16,
-                  c.ink,
+                  r.x + title.icon.x,
+                  r.y + title.icon.y,
+                  title.icon.size,
+                  ink,
                   `${opts.idPrefix ?? ''}icon-${g.id}`,
                 )
-              : `<svg x="${r.x + 12}" y="${r.y + band - 6.5}" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="${c.ink}" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">${ICONS.group}</svg>`,
+              : `<svg x="${r.x + title.icon.x}" y="${r.y + title.icon.y}" width="${title.icon.size}" height="${title.icon.size}" viewBox="0 0 24 24" fill="none" stroke="${ink}" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">${ICONS.group}</svg>`,
           ...cellsChromeMarkup(doc, look, g.id, r),
-          ...title.map(
+          ...title.lines.map(
             (line, i) =>
-              `<text x="${r.x + tx}" y="${r.y + band + i * look.groupTitle.lineHeight}" dominant-baseline="central" ${font(look.groupTitle)} fill="${c.ink}"${strikeAttr(p)}>${esc(line)}</text>`,
+              `<text x="${r.x + title.x}" y="${r.y + title.y + i * title.type.lineHeight}" dominant-baseline="central" ${font(title.type)} fill="${ink}"${strikeAttr(p)}>${esc(line)}</text>`,
           ),
           g.href
             ? markMarkup(
                 groupLinkMark(
-                  title[title.length - 1],
-                  look.groupTitle,
-                  band + (title.length - 1) * look.groupTitle.lineHeight,
+                  title.lines[title.lines.length - 1],
+                  title.type,
+                  title.y + (title.lines.length - 1) * title.type.lineHeight,
+                  title.x,
                 ),
                 r.x,
                 r.y,
-                c.ink,
+                ink,
               )
             : '',
           cornerMarker(p, r, c.stroke, look.canvas),
@@ -535,7 +544,6 @@ function sceneMarkup(
     );
   }
   out.push(...backdrop.bars);
-  const under = surfaces(doc, look);
   for (const route of routes) {
     const edge = doc.graph.edges.find(e => e.id === route.id)!,
       p = edgePaint(look, edge),
@@ -578,6 +586,11 @@ function sceneMarkup(
           s =>
             `<rect x="${l.x - l.w / 2}" y="${l.y - l.h / 2}" width="${l.w}" height="${l.h}" rx="4" ${s}/>`,
         ),
+        ...(look.style.edgeLabels === 'pill' && !message
+          ? [
+              `<rect class="edge-label-pill" x="${l.x - l.w / 2}" y="${l.y - l.h / 2}" width="${l.w}" height="${l.h}" rx="4" fill="none" stroke="${ink}" stroke-width="${thick(look, 1)}"/>`,
+            ]
+          : []),
         `<text x="${l.x}" y="${l.y - ((lines.length - 1) * type.lineHeight) / 2}" text-anchor="middle" dominant-baseline="central" ${font(type)} fill="${ink}"${strikeAttr(p)}>${lines.length === 1 ? esc(lines[0]) : lines.map((line, i) => `<tspan x="${l.x}" dy="${i ? type.lineHeight : 0}">${esc(line)}</tspan>`).join('')}</text>`,
       );
     out.push('</g>');
@@ -594,9 +607,10 @@ function sceneMarkup(
       p = statusPaint(look, style.status, style.spot, style.role === 'vacant'),
       radius = isCell(doc, n.id) ? 0 : look.radius,
       label = nodeLabel(doc, n.id, n.title, r),
+      textX = label.left ?? label.x,
       inside = label.mode === 'center' && style.shape !== 'text',
       ink = inside ? c.ink : look.text,
-      detail = `font-size="${look.detail.size}" font-weight="${look.detail.weight}" fill="${inside ? detailInk(look, c) : look.muted}"`,
+      detail = `${look.detail.role === look.title.role ? '' : `font-family="${esc(look.detail.family)}" `}font-size="${look.detail.size}" font-weight="${look.detail.weight}" fill="${inside ? detailInk(look, c) : look.muted}"`,
       accent = participantAccent(doc, look, n.id),
       paint = `class="shape" fill="${c.fill}" stroke="${c.stroke}" stroke-width="${thick(look, p.width ?? (accent ? 1.5 : 1.2))}"${p.dash ? ` stroke-dasharray="${p.dash}"` : ''}`;
     const badge = !n.chart && n.count ? countText(n.count) : '',
@@ -626,11 +640,11 @@ function sceneMarkup(
               ? codeMarkup(n, full, look, c, p, radius)
               : isTableRow(doc, n.id) && n.row
                 ? rowMarkup(n.title, n.row, r, look, c.ink, detailInk(look, c), p)
-                : `<text x="${r.x + label.x}" y="${r.y + label.y}" text-anchor="middle" dominant-baseline="central" ${font(look.title)} fill="${ink}"${strikeAttr(p)}>` +
+                : `<text x="${r.x + textX}" y="${r.y + label.y}" text-anchor="${label.left === undefined ? 'middle' : 'start'}" dominant-baseline="central" ${font(look.title)} fill="${ink}"${strikeAttr(p)}>` +
                   label.lines
                     .map(
                       (line, i) =>
-                        `<tspan x="${r.x + label.x}" y="${r.y + label.y + label.offsets[i]}"${line.detail ? ` ${detail}` : ''}>${esc(line.text)}</tspan>`,
+                        `<tspan x="${r.x + textX}" y="${r.y + label.y + label.offsets[i]}"${line.detail ? ` ${detail}` : ''}>${esc(line.text)}</tspan>`,
                     )
                     .join('') +
                   '</text>',
@@ -645,6 +659,11 @@ function sceneMarkup(
                 `${opts.idPrefix ?? ''}qr-${n.id}`,
               )
             : '',
+          ...(label.tile
+            ? [
+                `<rect x="${r.x + label.tile.x}" y="${r.y + label.tile.y}" width="${label.tile.size}" height="${label.tile.size}" rx="${label.tile.radius}" fill="${tileFill(c)}"/>`,
+              ]
+            : []),
           n.icon && label.icon
             ? iconAt(
                 doc.icons,
@@ -783,6 +802,7 @@ function openSvg(
       markers +
       '</defs>',
     `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${look.canvas}"/>`,
+    ...(look.grid ? [gridMarkup(look, { x, y, w, h }, `${prefix}-dots`)] : []),
     // The title and subtitle sit above the drawing, left-aligned with the legend under it.
     headingMarkup(look, doc.appearance.heading, heading.x, heading.y, heading.wrap),
   );

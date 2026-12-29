@@ -24,7 +24,7 @@ const surfaceMemos = new WeakMap<Diagram, Accessor<ReturnType<typeof surfaces>>>
  * One surface lookup per document, shared by every edge. The memo reruns when the layout it reads
  * changes, so it follows the editor store's in-place updates without a rebuild per edge.
  */
-function sharedSurfaces(doc: Diagram) {
+export function sharedSurfaces(doc: Diagram) {
   let memo = surfaceMemos.get(doc);
   if (!memo)
     surfaceMemos.set(
@@ -295,6 +295,20 @@ export function EdgeView(props: EdgeViewProps) {
                   fill-opacity={t().opacity}
                 />
               )}
+            </Show>
+            <Show when={look().style.edgeLabels === 'pill' && !message()}>
+              <rect
+                class="edge-label-pill"
+                x={label().x - label().w / 2}
+                y={label().y - label().h / 2}
+                width={label().w}
+                height={label().h}
+                rx={4}
+                fill="none"
+                stroke={stroke()}
+                stroke-width={1}
+                pointer-events="none"
+              />
             </Show>
             <text
               class="edge-label"

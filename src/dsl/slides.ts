@@ -23,6 +23,7 @@ import {
   type SourceDoc,
   type Statement,
 } from './syntax';
+import { dropPage } from '../model/grid';
 import type { CodeFiles } from '../model/code-src';
 import {
   CONTRAST,
@@ -1364,16 +1365,6 @@ const searchOf = (block: DiagramBlock) => {
   return searches.get(block)!;
 };
 
-/**
- * The renderer paints a canvas rect FRAME_PAD past the drawing. The slide paints the page, and
- * that rect would cover the text next to a cropped drawing (break-it C3), so it goes.
- */
-const dropCanvas = (svg: string) =>
-  svg.replace(
-    /(<\/defs>\s*)<rect x="[-\d.]+" y="[-\d.]+" width="[\d.]+" height="[\d.]+" fill="[^"]+"\/>/,
-    '$1',
-  );
-
 /** The drawing of a compiled diagram as markup, cropped to its content (no frame padding). */
 function frameOf(scene: Scene, block: DiagramBlock) {
   const doc = projectScene(scene),
@@ -1381,7 +1372,7 @@ function frameOf(scene: Scene, block: DiagramBlock) {
     page = stepDoc(doc, block.view, steps),
     prefix = `slide-${block.id.replace(/[^A-Za-z0-9_-]/g, '-')}`,
     draw = () => renderSvg(page, { idPrefix: prefix }),
-    svg = dropCanvas(block.scope ? block.scope.run(draw) : draw()),
+    svg = dropPage(block.scope ? block.scope.run(draw) : draw()),
     box = /viewBox="([-\d.]+) ([-\d.]+) ([\d.]+) ([\d.]+)"/.exec(svg)!.slice(1).map(Number),
     keyed = !!page.appearance.legend?.length || !!page.appearance.footnotes?.length,
     bottom = keyed ? 0 : FRAME_PAD;
@@ -3942,7 +3933,7 @@ function stepDrawing(b: PlacedDiagram, step: Step) {
   if (!ownFocus(step)) return b.svg;
   const focused = stepDoc(b.drawn.doc!, b.drawn.view, b.drawn.steps ?? [], step);
   return nested(
-    dropCanvas(renderSvg(focused, { idPrefix: b.drawn.prefix })),
+    dropPage(renderSvg(focused, { idPrefix: b.drawn.prefix })),
     b.drawn,
     b.x,
     b.y,

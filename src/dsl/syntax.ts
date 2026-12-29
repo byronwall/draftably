@@ -17,6 +17,7 @@ import {
   ICON_KEY_SHADE,
   OVERRIDE_LIMITS,
   SHADES,
+  STYLE_CHOICES,
   THEME_IDS,
   type DiagramAppearance,
   type LegendLine,
@@ -600,7 +601,14 @@ export const THEME_ATTRS = {
   'padding-y': 'paddingY',
   radius: 'radius',
   'title-font': 'titleFont',
+  'detail-font': 'detailFont',
   'annotation-font': 'annotationFont',
+  'icon-style': 'iconStyle',
+  'title-align': 'titleAlign',
+  'edge-labels': 'edgeLabels',
+  'group-line': 'groupLine',
+  'group-title': 'groupTitle',
+  grid: 'grid',
   canvas: 'canvas',
   text: 'text',
   connection: 'connection',
@@ -1499,9 +1507,10 @@ export function parseModel(
           if (!attrs.has(attr)) continue;
           if (key === 'paddingX' || key === 'paddingY' || key === 'radius')
             o[key] = num(attr, 0, OVERRIDE_LIMITS[key].min, OVERRIDE_LIMITS[key].max);
-          else if (key === 'titleFont' || key === 'annotationFont')
+          else if (key === 'titleFont' || key === 'detailFont' || key === 'annotationFont')
             o[key] = choice<FontRole>(attr, 'sans', FONT_ROLES);
-          else o[key] = hex(attr);
+          else if (key === 'canvas' || key === 'text' || key === 'connection') o[key] = hex(attr);
+          else Object.assign(o, { [key]: choice<string>(attr, '', STYLE_CHOICES[key]) });
         }
         break;
       }

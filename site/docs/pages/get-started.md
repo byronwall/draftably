@@ -159,6 +159,6 @@ Once a day the CLI checks npm and prints a note when there is a newer version. S
 - [Rules](#rules): every statement and attribute on one page.
 - [CLI](#cli): what each command does and its options. [Troubleshoot common problems](#troubleshoot-common-problems) helps
   when a command fails.
-- [Themes](#themes): the five looks, drawn from one file.
+- [Themes](#themes): the six looks, drawn from one file.
 - [Agent skill](#agent-skill): let a coding agent write and check diagrams for you.
 - [Choose how to embed](#embed): show or edit diagrams in your own app.

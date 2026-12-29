@@ -229,10 +229,12 @@ and groups use `column gap=24`. A `column` gives its boxes the widest one's widt
 need `size` lines to line them up.
 
 Themes: `drafting` (the default), `fieldnotes`, `signal` (color-blind-safe), `ink`, `blueprint`
-(dark). The default theme, with no `theme` line or with `theme drafting`, follows a dark page
+(dark), `cards` (compact left-aligned cards with icon tiles, the look of many cloud diagrams). The default theme, with no `theme` line or with `theme drafting`, follows a dark page
 (one whose `color-scheme` allows dark; a page that declares none stays light). Another theme, a
-`theme-color` line or a color on the `theme` line keeps its colors on every page. A `theme` line may also set `padding-x=`, `padding-y=`, `radius=`, `title-font=sans|serif|mono` and
-`annotation-font=`. Padding and fonts change node sizes and so the layout; colors never move
+`theme-color` line or a color on the `theme` line keeps its colors on every page. A `theme` line may also set `padding-x=`, `padding-y=`, `radius=`, `title-font=sans|serif|mono`,
+`detail-font=` and `annotation-font=`, and with any theme `icon-style=tile`, `title-align=left`,
+`edge-labels=pill`, `group-line=dashed`, `group-title=border` and `grid=dots` (`cards` sets all six).
+Padding and fonts change node sizes and so the layout; colors never move
 anything. Hex colors go in double quotes (`fill="#405D48"`), since `#` starts a comment.
 
 ### Colors and their legend

@@ -18,7 +18,12 @@ import {
   isRasterData,
   isLegendImage,
   OVERRIDE_LIMITS,
+  COLOR_KEYS,
+  FONT_KEYS,
+  STYLE_CHOICES,
+  STYLE_KEYS,
   THEME_IDS,
+  type StyleKey,
   type AppearanceOverrides,
   type DiagramAppearance,
   type EmphasisState,
@@ -578,13 +583,20 @@ export function normalizeAppearance(input: Raw): DiagramAppearance {
         throw Error(`Appearance ${key} must be from ${min} to ${max}.`);
       next[key] = o[key];
     }
-  for (const key of ['titleFont', 'annotationFont'] as const)
+  for (const key of FONT_KEYS)
     if (o[key] !== undefined) {
       if (!FONT_ROLES.includes(o[key]))
         throw Error(`Appearance ${key} must be sans, serif or mono.`);
       next[key] = o[key];
     }
-  for (const key of ['canvas', 'text', 'connection'] as const)
+  const styles: Partial<Record<StyleKey, string>> = next;
+  for (const key of STYLE_KEYS)
+    if (o[key] !== undefined) {
+      if (!(STYLE_CHOICES[key] as readonly string[]).includes(o[key]))
+        throw Error(`Appearance ${key} must be ${STYLE_CHOICES[key].join(' or ')}.`);
+      styles[key] = o[key];
+    }
+  for (const key of COLOR_KEYS)
     if (o[key] !== undefined) {
       if (typeof o[key] !== 'string' || !HEX_COLOR.test(o[key]))
         throw Error(`Appearance ${key} must be a hex color.`);

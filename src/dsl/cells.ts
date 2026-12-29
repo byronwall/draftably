@@ -69,7 +69,7 @@ export function layoutCells(
   shape: { direction: 'right' | 'down'; columns?: number },
   look: ResolvedAppearance,
   minWidth = 0,
-  band = cellsBandFor(look.groupTitle.lineHeight),
+  band = cellsBandFor(look.title.lineHeight),
 ): { boxes: Map<string, CellBox>; w: number; h: number } {
   const parts = cells.filter(c => !c.marker),
     sizes = new Map(parts.map(c => [c.id, cellSize(c, look)])),

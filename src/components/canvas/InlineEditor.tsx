@@ -4,13 +4,16 @@ import { clamp } from '../../model/geometry';
 import { resolveAppearance } from '../../model/appearance';
 import { drawnSwatch } from '../../model/colors';
 import {
+  cellsBandOf,
   findEdge,
   findGroup,
   findNode,
+  isCollapsed,
   objectRect,
   shownTimelines,
   styleOf,
 } from '../../model/graph';
+import { groupTitleAt, nodeLabel } from '../../model/labels';
 import { timelineFont, timelineOrigin } from '../../model/timeline';
 import { parseTextId, TEXT_NAMES } from '../../state/session/canvas-text';
 import { textBox } from './text-boxes';
@@ -85,12 +88,18 @@ function Editor(props: { id: string }) {
     } else if (findGroup(s.doc, props.id)) {
       const r = objectRect(s.doc, s.geometry, props.id),
         swatch = drawnSwatch(s.doc, look(), props.id, 'group'),
-        band = look().groupHeader / 2 - 7;
-      type = look().groupTitle;
-      fill = swatch.fill;
+        collapsed = isCollapsed(s.doc, props.id),
+        title = groupTitleAt(findGroup(s.doc, props.id)!, r.w, look(), {
+          cells: collapsed ? undefined : cellsBandOf(s.doc, props.id),
+          collapsed,
+        }),
+        h = title.tab ? title.type.lineHeight + 4 : title.y * 2 - 6,
+        x = title.x - 5;
+      type = title.type;
+      fill = title.tab ? look().canvas : swatch.fill;
       ink = swatch.ink;
       align = 'left';
-      world = { x: r.x + 28, y: r.y + 3, w: Math.max(80, r.w - 28 - 34), h: band * 2 - 6 };
+      world = { x: r.x + x, y: r.y + title.y - h / 2, w: Math.max(80, r.w - x - 34), h };
     } else {
       const r = objectRect(s.doc, s.geometry, props.id),
         style = styleOf(s.doc, props.id),
@@ -102,6 +111,12 @@ function Editor(props: { id: string }) {
       ink = onFace ? swatch.ink : look().text;
       radius = Math.min(look().radius, r.h / 2);
       world = r;
+      // A left-aligned title edits where it starts, beside its tile.
+      const left = nodeLabel(s.doc, props.id, findNode(s.doc, props.id)!.title, r).left;
+      if (left !== undefined) {
+        align = 'left';
+        world = { ...r, x: r.x + left - 5, w: r.w - left };
+      }
     }
     const scale = Math.max(k, 12 / type.size),
       w = world.w * scale,

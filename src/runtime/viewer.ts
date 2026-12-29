@@ -136,12 +136,12 @@ type PreparedFace = { key: string; face: FontFace };
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const TAGS = new Set(
-  'svg title desc metadata defs style marker g a path rect ellipse circle line polyline polygon text tspan image linearGradient stop'.split(
+  'svg title desc metadata defs style marker g a path rect ellipse circle line polyline polygon text tspan image linearGradient stop pattern'.split(
     ' ',
   ),
 );
 const ATTRS = new Set(
-  'aria-labelledby role id data-id data-kind data-phase data-state data-theme data-panel-edges data-panel-nodes xmlns viewBox width height x y x1 y1 x2 y2 cx cy r rx ry d points transform fill fill-rule fill-opacity stroke stroke-opacity stroke-width stroke-linecap stroke-linejoin stroke-dasharray opacity font-family font-size font-weight text-anchor dominant-baseline dy text-decoration marker-start marker-end markerWidth markerHeight markerUnits refX refY orient class clip-path nonce href target rel aria-label offset overflow preserveAspectRatio stop-color stop-opacity pointer-events font-style shape-rendering'.split(
+  'aria-labelledby role id data-id data-kind data-phase data-state data-theme data-panel-edges data-panel-nodes xmlns viewBox width height x y x1 y1 x2 y2 cx cy r rx ry d points transform fill fill-rule fill-opacity stroke stroke-opacity stroke-width stroke-linecap stroke-linejoin stroke-dasharray opacity font-family font-size font-weight text-anchor dominant-baseline dy text-decoration marker-start marker-end markerWidth markerHeight markerUnits refX refY orient class clip-path nonce href target rel aria-label offset overflow preserveAspectRatio stop-color stop-opacity pointer-events font-style shape-rendering patternUnits'.split(
     ' ',
   ),
 );
@@ -164,7 +164,7 @@ const bundledFace = ({ family, weight, style }: FontSpec) =>
 
 function fontSpecs(parsed: XMLDocument): FontSpec[] {
   const specs = new Map<string, FontSpec>();
-  for (const text of Array.from(parsed.querySelectorAll('text[font-family]'))) {
+  for (const text of Array.from(parsed.querySelectorAll('text[font-family], tspan[font-family]'))) {
     const family = (text.getAttribute('font-family') ?? '')
       .split(',')[0]
       .trim()

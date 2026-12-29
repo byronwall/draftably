@@ -5,6 +5,7 @@ import {
   type RoutingReport,
   type RoutingResult,
 } from '../engines/routing-engine';
+import { TITLE_CLEAR } from '../engines/routing/tuning';
 import { clamp, contains, inside, manhattan, overlaps, rounded, roundedPath } from './geometry';
 import { resolveAppearance, type ResolvedAppearance } from './appearance';
 import { measureText, truncateText } from './fonts';
@@ -15,7 +16,7 @@ import {
   edgeLabelLines,
   edgeLabelSize,
   LABEL_NARROW_WRAPS,
-  groupTitleLines,
+  groupTitleAt,
   SELF_LOOP,
 } from './labels';
 import { ARROW_HALF_HEIGHT, ARROW_REACH, hasMarkers, markerRects, stoppedPoints } from './markers';
@@ -900,12 +901,6 @@ export interface SceneRoutes {
   result: RoutingResult;
 }
 
-/** Room a group's header icon and title take from its left edge, as GroupView draws them. */
-function titleWidth(title: string, w: number, look: ResolvedAppearance, lines?: number) {
-  const text = groupTitleLines(title, w, look, lines);
-  return 33 + Math.max(...text.map(t => measureText(t, look.groupTitle))) + 8;
-}
-
 /** How far inside a box's corner a lane turns. */
 const LANE_INSET = 12;
 /** How far off a side's middle a return or skip lane arrives: one port gap. */
@@ -1166,36 +1161,52 @@ export function routeInput(doc: Diagram, vg: VisibleGraph, all: Map<string, Rect
     groups: vg.groups
       .filter(g => !g.frame)
       .map(g => {
-        const r = rects.get(g.id)!;
+        const r = rects.get(g.id)!,
+          collapsed = isCollapsed(doc, g.id),
+          cells = collapsed ? undefined : cellsBandOf(doc, g.id),
+          title = groupTitleAt(g, r.w, look, { cells, collapsed });
         return {
           ...g,
           ...r,
-          collapsed: isCollapsed(doc, g.id),
+          collapsed,
           ...(doc.layout.containers[g.id]?.lane ? { lane: true } : {}),
           ...(cellsBandOf(doc, g.id) !== undefined ? { cells: true } : {}),
-          titleWidth: titleWidth(g.title, r.w, look, g.titleLines),
-          // A wrapped title makes the band it blocks taller by a line per extra line.
-          ...(g.titleLines
-            ? { titleHeight: 28 + (g.titleLines - 1) * look.groupTitle.lineHeight }
-            : {}),
+          // Room the title's icon and text take from the frame's left edge.
+          titleWidth: title.x + Math.max(...title.lines.map(t => measureText(t, title.type))) + 8,
+          // A wrapped title makes the band it blocks taller by a line per extra line. A title on
+          // the frame's line blocks only its lower half: the rest is outside the frame.
+          ...(title.tab
+            ? { titleHeight: title.tab.h / 2 }
+            : g.titleLines
+              ? { titleHeight: 28 + (g.titleLines - 1) * look.groupTitle.lineHeight }
+              : {}),
         };
       }),
-    // A soft group's title is text on the tint: no line runs through it.
-    titles: vg.groups
-      .filter(g => g.frame === 'soft' && g.title && !isCollapsed(doc, g.id))
-      .map(g => {
-        const r = rects.get(g.id)!,
-          h = g.hull?.[0] ?? { x: 0, y: 0, w: r.w, h: r.h },
+    // Text no line runs through: a soft group's title on the tint, and the half of a title on a
+    // frame's line that is above the frame. A line to that frame then meets it beside the title.
+    titles: vg.groups.flatMap(g => {
+      if (!g.title || isCollapsed(doc, g.id)) return [];
+      const r = rects.get(g.id)!,
+        id = g.id + ':title';
+      if (g.frame === 'soft') {
+        const h = g.hull?.[0] ?? { x: 0, y: 0, w: r.w, h: r.h },
           type = look.annotation,
           text = truncateText(g.title, Math.max(40, h.w - 2 * SOFT_PAD), type);
         return {
-          id: g.id + ':title',
+          id,
           x: r.x + h.x + SOFT_TITLE.x,
           y: r.y + h.y + SOFT_TITLE.y - type.lineHeight / 2,
           w: measureText(text, type),
           h: type.lineHeight,
         };
-      }),
+      }
+      const tab =
+        !g.frame && cellsBandOf(doc, g.id) === undefined
+          ? groupTitleAt(g, r.w, look).tab
+          : undefined;
+      // It ends a little above the frame, so with its clearance it does not reach inside.
+      return tab ? { id, x: r.x + tab.x, y: r.y + tab.y, w: tab.w, h: -tab.y - TITLE_CLEAR } : [];
+    }),
     // Sequence messages are drawn straight on their rows (`messageRoute`), not routed.
     edges: vg.edges
       .filter(e => doc.layout.edges[e.id]?.row === undefined)

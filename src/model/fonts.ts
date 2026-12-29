@@ -29,8 +29,8 @@ import type { ResolvedAppearance } from './appearance';
 export type FaceId = keyof typeof FACES;
 
 /**
- * The faces a drawing uses: `extra`, then its look's title, group and note faces, and JetBrains
- * Mono when it has a code node.
+ * The faces a drawing uses: `extra`, then its look's title, detail, group and note faces, and
+ * JetBrains Mono when it has a code node.
  */
 export function drawnFaces(
   look: ResolvedAppearance,
@@ -42,8 +42,8 @@ export function drawnFaces(
     ...new Set<FaceId>([
       ...extra,
       look.title.face,
-      // A timeline's row names use the title font's regular face; other drawings never need it.
-      ...(timeline ? [look.detail.face] : []),
+      // The detail face, for a timeline's row names or detail lines in a font of their own.
+      ...(timeline || look.detail.role !== look.title.role ? [look.detail.face] : []),
       look.groupTitle.face,
       look.annotation.face,
       ...(code ? (['mono-500'] as const) : []),

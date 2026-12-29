@@ -3,6 +3,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { renderSvg } from '../src/cli/svg';
 import { checkSource } from '../src/dsl/compile';
+import { sceneConflicts } from '../src/dsl/conflicts';
 import { canonicalGeometry, projectScene } from '../src/dsl/project';
 import { parseModel, printSource, readSource } from '../src/dsl/syntax';
 import { translateEdit } from '../src/dsl/translate';
@@ -19,6 +20,7 @@ import {
   THEME_IDS,
 } from '../src/model/appearance';
 import { normalize } from '../src/model/document';
+import { groupHeaderFor, groupTitleAt } from '../src/model/labels';
 import { FACES, measureText, wrapLines } from '../src/model/fonts';
 import { clone } from '../src/model/geometry';
 import type { Diagram } from '../src/model/types';
@@ -130,6 +132,77 @@ describe('appearance in the file', () => {
       colors: [],
     });
     expect(parseModel('node a "A"').appearance.theme).toBe('drafting');
+  });
+
+  it('keeps every style setting through an edit, with any theme', () => {
+    const line =
+      'theme drafting detail-font=mono icon-style=tile title-align=left edge-labels=pill group-line=dashed group-title=border grid=dots';
+    const source = `${line}\ngroup g "Edge"\nnode a "API\\nauth" in=g icon=server\nnode b "B"\nedge e a -> b "calls"\n`;
+    const { diagnostics } = checkSource(source);
+    expect(diagnostics.filter(d => d.level !== 'info')).toEqual([]);
+    // The menu writes the theme line again: all six settings and the font must come back.
+    const out = edit(source, d => (d.appearance.overrides.radius = 4));
+    const words = (s: string) => s.split('\n')[0].split(' ').sort();
+    expect(words(out)).toEqual(words(`${line} radius=4`));
+    const svg = renderSvg(projectScene(checkSource(source)));
+    for (const mark of ['page-dots', 'edge-label-pill', 'stroke-dasharray'])
+      expect(svg).toContain(mark);
+    expect(() => parseModel('theme cards grid=lines')).toThrow('grid=none|dots');
+  });
+
+  it('keeps a title on the frame line readable outside a dark or a pale group', () => {
+    const svg = renderSvg(
+      projectScene(
+        checkSource(
+          'theme cards\ngroup g "Outer" color=blue shade=900\ngroup h "Inner" in=g color=blue shade=100\nnode a "A" in=h',
+        ),
+      ),
+    );
+    const ink = (title: string) => new RegExp(`fill="(#\\w+)">${title}<`).exec(svg)![1];
+    const look = resolveAppearance({ theme: 'cards', overrides: {}, colors: [] });
+    expect(contrast(ink('Outer'), look.canvas)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(ink('Inner'), swatchFor(look, 'blue', 900).fill)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it('ends a line on a group beside the title on its frame, not on the words', () => {
+    const scene = checkSource(
+      'theme cards\nnode user "User"\ngroup g "Payments platform"\nnode api "API" in=g\nedge e user -> g "uses"\nlayout root column',
+    );
+    expect(sceneConflicts(scene).map(d => d.code)).not.toContain('edge-through-title');
+  });
+
+  it('checks a cells band the same way with either group title setting', () => {
+    const codes = (place: string, title = 'Input fields', theme = 'blueprint') =>
+      sceneConflicts(
+        checkSource(
+          `theme ${theme} group-title=${place}\nnode user "User"\ngroup g "${title}"\nnode a "ID" in=g\nnode b "Age" in=g\nnode c "Zip" in=g\nnode d "23" in=g\nnode e "32" in=g\nnode f "123" in=g\nedge e1 user -> b\nlayout g cells columns=3\nlayout root column`,
+        ),
+      ).map(d => d.code);
+    expect(codes('inside')).toContain('edge-through-title');
+    expect(codes('border')).toEqual(codes('inside'));
+    // A line that passes beside the words is not on them.
+    for (const place of ['inside', 'border'])
+      expect(codes(place, 'Customers', 'cards')).not.toContain('edge-through-title');
+  });
+
+  it('dashes plain and removed groups, and leaves an added or a changed one solid', () => {
+    const dashed = (mark: string, line = 'dashed') =>
+      renderSvg(
+        projectScene(
+          checkSource(`theme cards group-line=${line}\n${mark}group g "G"\nnode a "A" in=g`),
+        ),
+      )
+        .split('class="legend"')[0]
+        .includes('stroke-dasharray="');
+    expect([dashed(''), dashed('-')]).toEqual([true, true]);
+    expect([dashed('', 'solid'), dashed('+'), dashed('~')]).toEqual([false, false, false]);
+  });
+
+  it('keeps nested titles on their frames apart in the large type of a slide', () => {
+    const look = resolveAppearance({ theme: 'cards', overrides: {}, colors: [] }),
+      large = resolveAppearance({ theme: 'cards', overrides: { scale: 3 }, colors: [] }),
+      tab = (r: typeof look) => groupTitleAt({ title: 'Cloud' }, 400, r).tab!.h;
+    for (const r of [look, large]) expect(groupHeaderFor(r)).toBeGreaterThanOrEqual(tab(r));
   });
 
   it('reports invalid appearance with its line', () => {
@@ -263,7 +336,7 @@ describe('palettes', () => {
       const p = PRESETS[t];
       return [p.canvas, p.primary[0], p.titleFont, p.paddingX].join();
     });
-    expect(new Set(signatures).size).toBe(5);
+    expect(new Set(signatures).size).toBe(THEME_IDS.length);
     expect(PRESETS.fieldnotes.titleFont).toBe('serif');
     expect(PRESETS.blueprint.titleFont).toBe('mono');
   });

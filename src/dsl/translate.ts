@@ -7,7 +7,12 @@
  * write snaps back when the source is reprojected, so nothing unsaved looks saved. Changes the
  * file cannot express are rejected outright.
  */
-import { DEFAULT_THEME, type ColorDefinition, type DiagramAppearance } from '../model/appearance';
+import {
+  COLOR_KEYS,
+  DEFAULT_THEME,
+  type ColorDefinition,
+  type DiagramAppearance,
+} from '../model/appearance';
 import { findNode, isCell, onTimeline, selectionRoots } from '../model/graph';
 import { groupHeaderFor } from '../model/labels';
 import { lineInsertion } from '../model/edits';
@@ -911,11 +916,9 @@ export function writeAppearance(source: SourceDoc, appearance: DiagramAppearance
         attr,
         value === undefined
           ? undefined
-          : typeof value === 'number'
-            ? bare(value)
-            : key === 'titleFont' || key === 'annotationFont'
-              ? bare(value)
-              : quoted(value),
+          : COLOR_KEYS.some(k => k === key)
+            ? quoted(String(value))
+            : bare(value),
       );
     }
   }
