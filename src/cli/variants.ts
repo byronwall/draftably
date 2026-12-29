@@ -23,9 +23,11 @@ import {
   printStatement,
   readSource,
   ROUTING_PARAMS,
+  type NearSide,
   type Statement,
   type Word,
 } from '../dsl/syntax';
+import { moves } from './moves';
 import { renderSvg } from './svg';
 
 /** One change to the source: attributes to set (a value) or remove (null) on one statement. */
@@ -36,6 +38,8 @@ export type Edit =
   | { kind: 'compare'; attrs: Record<string, string | null> }
   /** Attributes on a group's declaration, such as `frame=soft`. */
   | { kind: 'group'; id: string; attrs: Record<string, string | null> }
+  /** Put one box or group beside another, on a line of its own. */
+  | { kind: 'near'; id: string; ref: string; side: NearSide; gap: number }
   /** Remove a line, such as a refinement that `check` blames for a conflict. */
   | { kind: 'drop'; line: number };
 
@@ -63,6 +67,10 @@ export interface Metrics {
   conflicts: number;
   /** Pairs of connections that cross, as `check` lists them. */
   pairs: number;
+  /** Labels drawn off their own line, or across the border of a group. */
+  strays: number;
+  /** Connections whose target sits behind the source: left of it or above it, and no further on. */
+  backward: number;
   /** Mean distance, in px, each box moved from where the current file draws it. */
   moved: number;
 }
@@ -169,6 +177,11 @@ export function applyEdits(source: string, edits: Edit[]) {
       if (text === undefined || text === null) continue;
       changes.push({ line: edit.line, before: text });
       texts[edit.line - 1] = null;
+      continue;
+    }
+    if (edit.kind === 'near') {
+      const { id, ref, side, gap } = edit;
+      added.push(printStatement(fresh('near', [bare(id), bare(ref)], { side, gap: String(gap) })));
       continue;
     }
     const existing =
@@ -329,7 +342,9 @@ export const titleOf = (edits: Edit[]) =>
     .map(e =>
       e.kind === 'drop'
         ? `no line ${e.line}`
-        : (e.kind === 'group'
+        : e.kind === 'near'
+          ? `${e.id} ${e.side} ${/right|left/.test(e.side) ? 'of ' : ''}${e.ref}`
+          : (e.kind === 'group'
             ? `${e.id} `
             : e.kind === 'compare'
               ? 'compare '
@@ -582,7 +597,7 @@ export function grid(shape: Shape): Array<Pick<Variant, 'edits' | 'why'>> {
   );
 }
 
-type AttrEdit = Exclude<Edit, { kind: 'drop' }>;
+type AttrEdit = Exclude<Edit, { kind: 'drop' | 'near' }>;
 
 /** The statement an edit changes, as a key: `layout:root`, `group:ns_ops`, `routing:`. */
 const target = (e: AttrEdit) =>
@@ -680,9 +695,9 @@ export function autoVariants(scene: Scene, conflicts: Diagnostic[]) {
 
 /** Merge edits: later attributes win on the same statement. */
 function combine(a: Edit[], b: AttrEdit[]): Edit[] {
-  const out = a.map(e => (e.kind === 'drop' ? e : { ...e, attrs: { ...e.attrs } }));
+  const out = a.map(e => ('attrs' in e ? { ...e, attrs: { ...e.attrs } } : e));
   for (const e of b) {
-    const same = out.find((x): x is AttrEdit => x.kind !== 'drop' && target(x) === target(e));
+    const same = out.find((x): x is AttrEdit => 'attrs' in x && target(x) === target(e));
     if (same) Object.assign(same.attrs, e.attrs);
     else out.push({ ...e, attrs: { ...e.attrs } });
   }
@@ -784,6 +799,7 @@ const MEASURED = new Set(['aspect', 'fit-direction', 'crossing']);
 const DISTANCE = new Set(['stranded', 'detour']);
 
 interface Drawn {
+  scene: Scene;
   metrics: Omit<Metrics, 'moved'>;
   /** Every note `check --metrics` gives the drawing, bar its advice about other layouts. */
   notes: Diagnostic[];
@@ -819,6 +835,7 @@ export async function draw(source: string, context: CheckContext = {}): Promise<
   const size = /width="(\d+(?:\.\d+)?)" height="(\d+(?:\.\d+)?)"/.exec(svg)!;
   const c = centers(rects);
   const shown: Omit<Drawn, 'metrics' | 'notes' | 'key'> = {
+    scene,
     routes,
     rects,
     nodes: doc.graph.nodes.map(n => n.id),
@@ -852,6 +869,8 @@ export async function draw(source: string, context: CheckContext = {}): Promise<
       faults: faults.length,
       conflicts: faults.filter(d => !DISTANCE.has(d.code)).length,
       pairs: notes.filter(d => d.code === 'crossing').length,
+      strays: routes.filter(r => strays(r, rects)).length,
+      backward: routes.filter(r => backward(rects.get(r.from), rects.get(r.to))).length,
     },
     // The image size too: compare panels change the picture, not the geometry.
     key: [`${size[1]}x${size[2]}`, ...c]
@@ -879,6 +898,35 @@ const gapBetween = (a: Rect, b: Rect) =>
     Math.max(0, a.x - (b.x + b.w), b.x - (a.x + a.w)),
     Math.max(0, a.y - (b.y + b.h), b.y - (a.y + a.h)),
   );
+
+/** Whether a line's label sits clear of the line, or across the border of a group. */
+function strays({ label: l, points, from, to }: DrawnRoute, rects: Map<string, Rect>) {
+  if (!l) return false;
+  const onLine = points.slice(1).some((p, i) => {
+    const q = points[i];
+    return (
+      Math.max(p.x, q.x) >= l.x - 0.5 &&
+      Math.min(p.x, q.x) <= l.x + l.w + 0.5 &&
+      Math.max(p.y, q.y) >= l.y - 0.5 &&
+      Math.min(p.y, q.y) <= l.y + l.h + 0.5
+    );
+  });
+  if (!onLine) return true;
+  return [...rects].some(([id, r]) => {
+    if (id === from || id === to) return false;
+    const touches = l.x < r.x + r.w && l.x + l.w > r.x && l.y < r.y + r.h && l.y + l.h > r.y,
+      inside = l.x > r.x && l.x + l.w < r.x + r.w && l.y > r.y && l.y + l.h < r.y + r.h;
+    return touches && !inside;
+  });
+}
+
+/** Whether `b` comes before `a` in reading order: left of it and not below, or above and not right. */
+function backward(a?: Rect, b?: Rect) {
+  if (!a || !b) return false;
+  const left = b.x + b.w <= a.x,
+    above = b.y + b.h <= a.y;
+  return (left && b.y < a.y + a.h) || (above && b.x < a.x + a.w);
+}
 
 /** A route longer than this many times the distance between its ends, and this much longer, is a detour. */
 const DETOUR_RATIO = 2.5,
@@ -999,6 +1047,13 @@ const movedFrom = (base: Drawn['centers'], next: Drawn['centers']) => {
 
 const area = (m: Pick<Metrics, 'width' | 'height'>) => m.width * m.height;
 
+/**
+ * What a reader's eye spends on the connections: their length, with a charge for each bend and
+ * crossing, plus the drawing's own size. In px, so that it compares two drawings of one file.
+ */
+export const effort = (m: Pick<Metrics, 'length' | 'bends' | 'crossings' | 'width' | 'height'>) =>
+  m.length + 40 * m.bends + 300 * m.crossings + Math.sqrt(area(m));
+
 /** The most a recommended variant's area may grow over the file's. */
 const GROWTH = 1.5;
 
@@ -1027,11 +1082,10 @@ const compareKeys = (a: number[], b: number[]) => {
  * room, and more is empty space.
  */
 export function improves(m: Metrics, base: Metrics, fit?: Fit) {
-  const worse = (key: 'conflicts' | 'faults' | 'crossings' | 'pairs') => m[key] > base[key];
-  if (worse('conflicts') || worse('faults') || worse('crossings') || worse('pairs')) return false;
+  if (worsens(m, base)) return false;
   if (m.faults < base.faults) return area(m) <= area(base) * GROWTH;
   const fewer = m.crossings < base.crossings;
-  if (straighter(m, base)) return true;
+  if (straighter(m, base) || easier(m, base, fit)) return true;
   if (!fit) return area(m) <= area(base) && (fewer || area(m) < area(base));
   const [now, was] = [fitError(m, fit), fitError(base, fit)];
   return (
@@ -1039,6 +1093,27 @@ export function improves(m: Metrics, base: Metrics, fit?: Fit) {
     (area(m) <= area(base) * GROWTH && now <= was + 0.01 && (fewer || now < was - 0.05))
   );
 }
+
+/** Whether `m` has more of any defect than `base`. No gain elsewhere buys one of these. */
+const worsens = (m: Metrics, base: Metrics) =>
+  (['conflicts', 'faults', 'crossings', 'pairs', 'strays', 'backward'] as const).some(
+    k => m[k] > base[k],
+  );
+
+/**
+ * Whether `m` is much easier to follow than `base`: at most 85% of its `effort`, in at most a
+ * quarter more room, and little farther from `--fit`.
+ */
+export const easier = (m: Metrics, base: Metrics, fit?: Fit) =>
+  effort(m) <= effort(base) * EASIER && roomy(m, base, fit);
+
+/** A drawing this share of the file's `effort` counts as easier to follow. */
+const EASIER = 0.85;
+
+/** Whether `m` takes little more room than `base` and stays about as close to `--fit`. */
+const roomy = (m: Metrics, base: Metrics, fit?: Fit) =>
+  area(m) <= area(base) * 1.25 &&
+  (!fit || fitError(m, fit) <= fitError(base, fit) + TIGHTER_DRIFT);
 
 /**
  * Whether `m` is much tighter than `base`: at most 85% of the area, no more bends and no longer
@@ -1129,6 +1204,51 @@ export interface VaryResult {
   drawn: Map<string, Measured>;
 }
 
+/** How many moves the first round draws, and how many of the best ones each later round adds. */
+const FIRST = 24,
+  NEXT = 6,
+  ROUNDS = 4;
+
+/**
+ * Add moves up, one a round, while each makes the drawing easier to follow and none adds a defect
+ * the file does not have. The first round draws the likeliest moves alone; later rounds add only
+ * the best of those to what is already chosen.
+ */
+async function combineMoves(
+  base: Drawn,
+  fit: Fit | undefined,
+  attempt: (edits: Edit[]) => Promise<Drawn | undefined>,
+  spent: () => boolean,
+): Promise<Edit[]> {
+  let chosen: Edit[] = [],
+    best = effort(base.metrics),
+    list = moves(base.scene, base.routes).slice(0, FIRST);
+  for (let round = 0; round < ROUNDS && list.length; round++) {
+    const scored: Array<{ move: (typeof list)[number]; edits: Edit[]; effort: number }> = [];
+    for (const move of list) {
+      if (spent()) return chosen;
+      const edits = [...chosen, move.edit],
+        d = await attempt(edits);
+      if (!d) continue;
+      const m = { ...d.metrics, moved: 0 },
+        file = { ...base.metrics, moved: 0 };
+      if (!worsens(m, file) && roomy(m, file, fit))
+        scored.push({ move, edits, effort: effort(m) });
+    }
+    scored.sort((a, b) => a.effort - b.effort);
+    const top = scored[0];
+    // A line in the file must earn its place.
+    if (!top || top.effort > best * 0.97) break;
+    chosen = top.edits;
+    best = top.effort;
+    list = scored
+      .map(s => s.move)
+      .filter(x => x.key !== top.move.key)
+      .slice(0, NEXT);
+  }
+  return chosen;
+}
+
 /** Refuse a `--scope` that is not the root or a framed group. */
 function checkScope(scene: Scene, scope: string) {
   if (scope === 'root') return;
@@ -1186,13 +1306,9 @@ export async function vary(source: string, opts: VaryOptions = {}): Promise<Vary
             ];
   const start = Date.now();
   let skipped = 0;
-  for (const [i, c] of candidates.entries()) {
-    if (opts.budget !== undefined && Date.now() - start > opts.budget) {
-      skipped = candidates.length - i;
-      break;
-    }
-    const began = Date.now(),
-      left = candidates.length - i - 1;
+  const spent = () => opts.budget !== undefined && Date.now() - start > opts.budget;
+  const attempt = async (c: Pick<Variant, 'edits' | 'why'>, left: number) => {
+    const began = Date.now();
     const { source: next, changes } = applyEdits(source, c.edits);
     const variant: Variant = {
       id: '',
@@ -1202,7 +1318,7 @@ export async function vary(source: string, opts: VaryOptions = {}): Promise<Vary
       lines: changes,
       tags: [],
     };
-    if (!changes.length && ranked) continue;
+    if (!changes.length && ranked) return;
     try {
       const d = await draw(next, context);
       const same = seen.get(d.key);
@@ -1211,13 +1327,37 @@ export async function vary(source: string, opts: VaryOptions = {}): Promise<Vary
         { title: variant.title, metrics: variant.metrics, ms: Date.now() - began },
         left,
       );
-      if (same && ranked) continue;
+      if (same && ranked) return;
       found.push({ variant, measured: { variant, source: next, svg: d.svg }, same });
       if (!same) seen.set(d.key, variant);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       opts.progress?.({ title: variant.title, error: message, ms: Date.now() - began }, left);
       failed.push({ title: variant.title, error: message });
+    }
+  };
+  for (const [i, c] of candidates.entries()) {
+    if (spent()) {
+      skipped = candidates.length - i;
+      break;
+    }
+    await attempt(c, candidates.length - i - 1);
+  }
+  if (mode === 'suggest' && scope === 'root' && !spent()) {
+    let drawings = 0;
+    const edits = await combineMoves(
+      base,
+      goal.fit,
+      async edits => {
+        drawings++;
+        return draw(applyEdits(source, edits).source, context).catch(() => undefined);
+      },
+      spent,
+    );
+    if (edits.length) {
+      const why = `the ${edits.length === 1 ? 'move' : `${edits.length} moves`} that cut lines and bends most, from ${drawings} drawings`;
+      candidates.push({ edits, why });
+      await attempt({ edits, why }, 0);
     }
   }
   const better = (v: Variant) => improves(v.metrics!, v0.metrics!, goal.fit);
