@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
-import { projectScene, visibleRects } from '../src/dsl/project';
+import { sceneConflicts } from '../src/dsl/conflicts';
+import { canonicalGeometry, projectScene, visibleRects } from '../src/dsl/project';
 import { computeRoutes } from '../src/model/routes';
 import { describe, expect, it } from 'vitest';
 import { checkSource, compile } from '../src/dsl/compile';
@@ -107,4 +108,20 @@ it('keeps the automatic job box clear of a pinned scan box', async () => {
     jobs = scene.byId.get('jobs')!;
   expect([scan.localX, scan.localY]).toEqual([168, 48]);
   expect(jobs.x + jobs.w).toBeLessThanOrEqual(scan.x);
+});
+
+it('makes room for lines that return into a group inside the folded group', async () => {
+  const file = readFileSync(
+    'docs/intent/diagram-quality/heldout/tasks-trpc-request/v0.draft',
+    'utf8',
+  );
+  for (const theme of ['cards', 'drafting group-title=border']) {
+    const scene = await compile(file.replace('theme ink', `theme ${theme}`)),
+      { nodes, routes } = canonicalGeometry(projectScene(scene)),
+      server = nodes.find(n => n.id === 'server')!;
+    expect(sceneConflicts(scene).filter(d => d.code.startsWith('edge-through'))).toEqual([]);
+    for (const id of ['r6', 'r7', 'r8'])
+      for (const p of routes.find(r => r.id === id)!.points)
+        expect(p.x, `${theme}: ${id}`).toBeGreaterThan(server.x);
+  }
 });
