@@ -314,14 +314,8 @@ export async function addSourceStrip(
  */
 export const EXPORT_STRIP = { opacity: 0.03, parity: 0.1 };
 
-/**
- * The strip for a picture to post. X saves it as a JPEG at most 2048 px on its longest side, and
- * 1200 px in its medium size; `span` keeps a module near 1.9 px there, the least that reads back.
- */
-export const POSTING_STRIP = { opacity: 0.2, parity: 0.3, span: 640, least: 2 };
-
 /** Every parity a strip was ever written with. The checksum tells the reader which one is right. */
-const PARITIES = [EXPORT_STRIP.parity, POSTING_STRIP.parity];
+const PARITIES = [EXPORT_STRIP.parity, 0.3];
 
 /**
  * The strip's ink: black on a light background, white on a dark one. A transparent export has no
@@ -342,33 +336,19 @@ function stripInk(svg: string) {
 
 /**
  * `svg` with `source` drawn as a strip below it, for a PNG at `scale` image px per CSS px. A
- * drawing too narrow for a strip comes back unchanged. `posting` draws the strip a host's resize
- * and JPEG save leave readable.
+ * drawing too narrow for a strip comes back unchanged.
  */
-export async function withSourceStrip(svg: string, source: string, scale: number, posting = false) {
-  const look = posting ? POSTING_STRIP : EXPORT_STRIP,
-    ink = stripInk(svg);
-  let px = 1;
-  for (;;) {
-    const { svg: out, grid } = await addSourceStrip(svg, source, {
-      module: px / scale,
+export async function withSourceStrip(svg: string, source: string, scale: number) {
+  const { opacity, parity } = EXPORT_STRIP;
+  return (
+    await addSourceStrip(svg, source, {
+      module: 1 / scale,
       scale,
-      ink,
-      opacity: look.opacity,
-      parity: look.parity,
-    });
-    if (!posting) return out;
-    if (!grid)
-      throw Error(
-        'This drawing is too narrow to carry its source in a picture to post. Make it wider, or share the .draft file.',
-      );
-    // The strip adds height, and the longest side sets the module: grow until the two agree.
-    const vb = /viewBox="\S+ \S+ ([\d.]+) ([\d.]+)"/.exec(out)!,
-      side = Math.max(Number(vb[1]), Number(vb[2])) * scale,
-      need = Math.max(POSTING_STRIP.least, Math.ceil(side / POSTING_STRIP.span));
-    if (need <= px) return out;
-    px = need;
-  }
+      ink: stripInk(svg),
+      opacity,
+      parity,
+    })
+  ).svg;
 }
 
 // --- Decode from pixels ---

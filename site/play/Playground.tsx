@@ -20,8 +20,8 @@ import { CodeEditor, type EditorApi } from '../live/CodeEditor';
 import { DiagramView } from '../live/DiagramView';
 import { addedLines, moveNote, moveObject } from '../live/move';
 import type { Scene } from '../../src/dsl/compile';
-import { embedPngSource, embedSvgSource } from '../../src/model/embed';
-import { withSourceStrip } from '../../src/model/strip';
+import { embedSvgSource } from '../../src/model/embed';
+import { sourcePng } from '../../src/lib/svg-export';
 import {
   deliver,
   ImportCancelled,
@@ -102,29 +102,6 @@ function save(blob: Blob, name: string) {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 
-/**
- * A PNG of the drawing at 2x, carrying its source so it opens again; `posting` also draws the
- * source as a strip that a site's resize and JPEG save leave readable.
- */
-async function savePng(svg: string, source: string, name: string, posting = false) {
-  if (posting) svg = await withSourceStrip(svg, source, 2, true);
-  const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
-  const img = new Image();
-  img.src = url;
-  await img.decode();
-  const canvas = document.createElement('canvas');
-  canvas.width = img.naturalWidth * 2;
-  canvas.height = img.naturalHeight * 2;
-  const ctx = canvas.getContext('2d')!;
-  ctx.scale(2, 2);
-  ctx.drawImage(img, 0, 0);
-  URL.revokeObjectURL(url);
-  const png = await new Promise<Blob | null>(done => canvas.toBlob(done, 'image/png'));
-  if (!png) return;
-  const bytes = await embedPngSource(new Uint8Array(await png.arrayBuffer()), source);
-  save(new Blob([bytes], { type: 'image/png' }), name);
-}
-
 export function Playground() {
   const [ready, setReady] = createSignal(false);
   const [reportsOn] = createResource(() => reportsEnabled(location.origin));
@@ -154,7 +131,7 @@ export function Playground() {
   // The picture holds the source it was drawn from, also when the text changes meanwhile.
   const exportPng = async (posting = false) => {
     const from = source();
-    await savePng(await lightSvg(from), from, fileName(from, 'png'), posting);
+    save(await sourcePng(await lightSvg(from), from, 2, posting), fileName(from, 'png'));
   };
   // Ids for completion and linking, kept from the last source that parsed.
   const [items, setItems] = createSignal<Drawing['items']>([]);
@@ -721,7 +698,7 @@ export function Playground() {
                     })
                   }
                 >
-                  PNG to post<span>Opens again after X resizes it</span>
+                  PNG to post<span>Opens again when saved from X</span>
                 </button>
                 <Show when={imageBlocked()}>
                   <p class="menu-note" id="export-note">

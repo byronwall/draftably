@@ -5,6 +5,7 @@
  */
 import { embedPngSource } from './embed';
 import { FACES, type FaceId } from './fonts';
+import { postingPng } from './post-png';
 import { withSourceStrip } from './strip';
 
 /** The family each face's TrueType file registers under in resvg: its typographic family name. */
@@ -48,6 +49,7 @@ export function scaleSvg(svg: string, scale: number) {
 
 /** The resvg options both builds take; each loads the same TrueType fonts its own way. */
 interface ResvgOptions {
+  background?: string;
   font: {
     fontFiles?: string[];
     fontBuffers?: Uint8Array[];
@@ -66,13 +68,20 @@ export interface Engine<R> {
 }
 
 interface Drawable {
-  render(): { asPng(): Uint8Array; free?(): void };
+  render(): {
+    asPng(): Uint8Array;
+    readonly pixels: Uint8Array;
+    readonly width: number;
+    readonly height: number;
+    free?(): void;
+  };
   free?(): void;
 }
 
 /** `svg` loaded in resvg with only the bundled fonts, each diagram family renamed so resvg finds it. */
-export function loadSvg<R>(engine: Engine<R>, svg: string) {
+export function loadSvg<R>(engine: Engine<R>, svg: string, background?: string) {
   return new engine.Resvg(rasterFamilies(svg), {
+    ...(background && { background }),
     font: { ...engine.fonts, loadSystemFonts: false, defaultFontFamily: 'Inter' },
   });
 }
@@ -85,24 +94,27 @@ export type Step = <T>(
 
 /**
  * `svg` as a PNG at `scale` times its size. With `source`, the PNG carries it in a metadata chunk
- * and, unless `strip` is false, in a faint pixel strip below the drawing; `posting` draws the
- * larger strip that a host's resize and JPEG save leave readable.
+ * and, unless `strip` is false, in a faint pixel strip below the drawing. `posting` writes the
+ * PNG that X keeps the source in (`post-png.ts`), on white where the drawing is transparent.
  */
 export async function drawPng<R extends Drawable>(
   engine: Engine<R>,
   svg: string,
-  opts: { scale: number; source?: string; strip?: boolean | 'posting'; step?: Step },
+  opts: { scale: number; source?: string; strip?: boolean; posting?: boolean; step?: Step },
 ) {
   const { scale, source } = opts,
     step: Step = opts.step ?? (async (_name, fn) => fn());
   if (source !== undefined && opts.strip !== false)
-    svg = await step('strip', () => withSourceStrip(svg, source, scale, opts.strip === 'posting'));
-  const png = await step('rasterize', () => {
-    const r = loadSvg(engine, scaleSvg(svg, scale));
+    svg = await step('strip', () => withSourceStrip(svg, source, scale));
+  const posting = source !== undefined && opts.posting;
+  const drawn = await step('rasterize', () => {
+    const r = loadSvg(engine, scaleSvg(svg, scale), posting ? '#FFFFFF' : undefined);
     try {
       const img = r.render();
       try {
-        return img.asPng();
+        return posting
+          ? { width: img.width, height: img.height, data: img.pixels.slice() }
+          : img.asPng();
       } finally {
         img.free?.();
       }
@@ -110,5 +122,8 @@ export async function drawPng<R extends Drawable>(
       r.free?.();
     }
   });
-  return source === undefined ? png : step('embed', () => embedPngSource(png, source));
+  if (source === undefined) return drawn as Uint8Array;
+  return step('embed', () =>
+    drawn instanceof Uint8Array ? embedPngSource(drawn, source) : postingPng(drawn, source),
+  );
 }

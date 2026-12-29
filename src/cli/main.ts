@@ -84,8 +84,9 @@ Commands:
                             A PNG also draws the source as a faint strip of pixels below the
                             drawing, read back after a site strips the metadata (if it does
                             not resize the image); --no-source-strip leaves the strip out.
-                            --for-posting draws that strip larger, so a picture saved from
-                            X or a chat app still opens; it adds a visible band.
+                            --for-posting writes a PNG of at most 256 colors that X keeps as
+                            it is, with the source in its color profile, so a picture saved
+                            from X still opens. Post the file; a pasted copy loses it.
   inspect <deck.draft#slide[@step]> [--png <out.png>|--svg]
                             Draw one slide of a deck at its page size: #why, a continued
                             slide's part #why~2, or build step 2 as #why@2. With no #slide,
@@ -104,7 +105,7 @@ Commands:
                             for a poster or document, each page's panels.
   inspect <file> --clipboard [--scale 2]
                             Put the drawing on the macOS clipboard: a PNG with its source, and
-                            the SVG as text. --no-source-strip and --for-posting as for --png. On a deck it
+                            the SVG as text. --no-source-strip as for --png. On a deck it
                             copies one slide or page, at its size as --png draws it.
   pdf <file|folder>… -o <out.pdf>
                             Save the diagrams as one vector PDF, one per page, each with its
@@ -274,7 +275,7 @@ async function read(file: string | undefined) {
   const source = (await readImageSource(bytes)) ?? (await readStripSource(bytes));
   if (source === null)
     throw Error(
-      `${file} has no embedded draftably source. It was exported with --no-source, by another tool, or resized or recompressed by a host. Export with --for-posting for a picture that opens after that.`,
+      `${file} has no embedded draftably source. It was exported with --no-source, by another tool, or saved again by a host. Export with --for-posting for a picture that still opens after X.`,
     );
   return source;
 }
@@ -460,25 +461,13 @@ async function maybePng(
   const drawing = await svg(),
     scale = pngScale(args, drawing, slide, print);
   const { writePng } = await import('./png');
-  const strip = stripFor(args, slide, source);
-  const { w, h } = await writePng(drawing, out, scale, source, strip);
+  const posting = args.includes('--for-posting');
+  if (posting && source === undefined)
+    throw new UsageError('--for-posting carries the source in the picture. Leave out --no-source.');
+  const strip = !slide && !args.includes('--no-source-strip');
+  const { w, h } = await writePng(drawing, out, scale, source, strip, posting);
   console.log(`Wrote ${out} (${w}×${h}).`);
   return true;
-}
-
-/** The source strip `args` ask for: none, the faint one, or `posting`, the one hosts leave readable. */
-function stripFor(args: string[], slide: boolean, source: string | undefined) {
-  const off = args.includes('--no-source-strip');
-  if (!args.includes('--for-posting')) return !slide && !off;
-  if (slide)
-    throw new UsageError(
-      '--for-posting adds a band below a diagram; a slide or page keeps its own size.',
-    );
-  if (off || source === undefined)
-    throw new UsageError(
-      '--for-posting carries the source in the picture. Leave out --no-source and --no-source-strip.',
-    );
-  return 'posting';
 }
 
 /**
@@ -967,6 +956,10 @@ export async function main(argv: string[]): Promise<number> {
         if (flag('--clipboard')) {
           const scale = Number(option(rest, '--scale') ?? 2);
           if (!(scale > 0 && scale <= 8)) throw new UsageError('--scale must be from 0 to 8.');
+          if (flag('--for-posting'))
+            throw new UsageError(
+              '--for-posting needs --png <file>: a pasted picture loses the source.',
+            );
           const { copyToClipboard } = await import('./png');
           const svg = renderSvg(doc, opts),
             { w, h } = await copyToClipboard(
@@ -974,7 +967,7 @@ export async function main(argv: string[]): Promise<number> {
               withSource(svg, source),
               scale,
               embed(source),
-              stripFor(rest, false, embed(source)),
+              !flag('--no-source-strip'),
             );
           console.log(`Copied the drawing as a PNG (${w}×${h}) and SVG text.`);
           return 0;

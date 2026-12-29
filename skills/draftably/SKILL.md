@@ -119,9 +119,9 @@ engine=layered,flow --try rank-gap` sweeps exact values (12 at most; `same as v1
 7. **Recover a diagram from an image.** PNG and SVG exports carry their source.
    `npx draftably extract diagram.png` prints it (`--write diagram.draft` saves it), and `check`,
    `inspect`, `format`, `compare` and `open` accept the image in place of the `.draft`. Use
-   For a picture that goes on X or another site that recompresses images, export with
-   `--png out.png --for-posting`: it opens again from the JPEG, and shows a gray band at the bottom.
    `--no-source` on `--png`/`--svg` exports when the labels must not travel with the picture.
+   For a picture that goes on X, export with `--png out.png --for-posting` and attach that file:
+   someone who saves it from the post can open the diagram. A pasted copy loses the source.
    **A PDF of several diagrams:** `npx draftably pdf diagrams/ -o diagrams.pdf --title "…" --contents`
    writes one vector page per diagram with its heading and key, a contents page, bookmarks, and
    each file's source attached (`--order name|title`, `--page letter|a4|slide`, `--states`). Use
