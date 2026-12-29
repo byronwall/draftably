@@ -57,7 +57,7 @@ import {
   edgeLabelType,
   groupDash,
   groupTitleAt,
-  groupTitleInk,
+  titleInkOver,
   nodeLabel,
   PHASE_TAB,
   phaseLabelLines,
@@ -427,7 +427,7 @@ function sceneMarkup(
       // A `cells` group is a title band over cells drawn edge to edge, with no group glyph.
       cells = cellsBandOf(doc, g.id),
       title = groupTitleAt(g, r.w, look, { cells, collapsed: isCollapsed(doc, g.id) }),
-      ink = groupTitleInk(title, c.ink, () => under(tabPoint(r, title.tab!)).fill),
+      ink = titleInkOver(title, c.ink, () => under(tabPoint(r, title.tab!)).fill),
       dash = p.dash ?? (cells ? undefined : groupDash(look, styleOf(doc, g.id).status));
     if (g.frame === 'none') continue;
     if (g.frame === 'soft') {

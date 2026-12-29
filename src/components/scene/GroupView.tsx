@@ -4,7 +4,7 @@ import { resolveAppearance, type ResolvedAppearance } from '../../model/appearan
 import { drawnSwatch } from '../../model/colors';
 import { HALO_GAP, haloInk, MARKER, statusPaint } from '../../model/status';
 import { truncateText } from '../../model/fonts';
-import { groupDash, groupTitleAt, groupTitleInk, tabPoint } from '../../model/labels';
+import { groupDash, groupTitleAt, titleInkOver, tabPoint } from '../../model/labels';
 import { sharedSurfaces } from './EdgeView';
 import { groupLinkMark } from '../../model/link';
 import type { Diagram, NodeLayout } from '../../model/types';
@@ -63,7 +63,7 @@ export function GroupView(props: GroupViewProps) {
   const dash = () =>
     paint().dash ?? (cells() ? undefined : groupDash(look(), props.doc.styles[props.id]?.status));
   const around = () => sharedSurfaces(props.doc)()(tabPoint(props.rect, at().tab!));
-  const titleInk = () => groupTitleInk(at(), color().ink, () => around().fill);
+  const titleInk = () => titleInkOver(at(), color().ink, () => around().fill);
   /** Middle of the title's last line. */
   const lastBand = () => band() + (lines().length - 1) * lineHeight();
   const chrome = () => (cells() ? props.doc.layout.containers[props.id]?.cellsChrome : undefined);

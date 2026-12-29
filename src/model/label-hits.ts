@@ -7,7 +7,7 @@ import { resolveAppearance, type ResolvedAppearance } from './appearance';
 import { measureText } from './fonts';
 import { covers, segments, segmentInside, shrink } from './geometry';
 import { cellsBandOf, isCell, styleOf } from './graph';
-import { diamondMeasure, groupTitleAt, nodeLabel, titleArea } from './labels';
+import { bandLook, diamondMeasure, groupTitleAt, nodeLabel, titleArea } from './labels';
 import type { DrawnRoute } from './routes';
 import type { StaticScene } from './static-scene';
 import type { DiagramGroup, Rect } from './types';
@@ -37,7 +37,7 @@ export function groupTitleInk(
   look: ResolvedAppearance,
   cells: boolean,
 ): Rect {
-  const t = groupTitleAt(g, r.w, look, { collapsed: cells }),
+  const t = groupTitleAt(g, r.w, cells ? bandLook(look) : look, { collapsed: cells }),
     half = t.type.size / 2 + 1;
   if (t.tab) return { ...t.tab, x: r.x + t.tab.x, y: r.y + t.tab.y };
   return {

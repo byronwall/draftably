@@ -3,6 +3,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { renderSvg } from '../src/cli/svg';
 import { checkSource } from '../src/dsl/compile';
+import { sceneConflicts } from '../src/dsl/conflicts';
 import { canonicalGeometry, projectScene } from '../src/dsl/project';
 import { parseModel, printSource, readSource } from '../src/dsl/syntax';
 import { translateEdit } from '../src/dsl/translate';
@@ -19,6 +20,7 @@ import {
   THEME_IDS,
 } from '../src/model/appearance';
 import { normalize } from '../src/model/document';
+import { groupHeaderFor, groupTitleAt } from '../src/model/labels';
 import { FACES, measureText, wrapLines } from '../src/model/fonts';
 import { clone } from '../src/model/geometry';
 import type { Diagram } from '../src/model/types';
@@ -160,6 +162,31 @@ describe('appearance in the file', () => {
     const look = resolveAppearance({ theme: 'cards', overrides: {}, colors: [] });
     expect(contrast(ink('Outer'), look.canvas)).toBeGreaterThanOrEqual(4.5);
     expect(contrast(ink('Inner'), swatchFor(look, 'blue', 900).fill)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it('ends a line on a group beside the title on its frame, not on the words', () => {
+    const scene = checkSource(
+      'theme cards\nnode user "User"\ngroup g "Payments platform"\nnode api "API" in=g\nedge e user -> g "uses"\nlayout root column',
+    );
+    expect(sceneConflicts(scene).map(d => d.code)).not.toContain('edge-through-title');
+  });
+
+  it('checks a cells band the same way with either group title setting', () => {
+    const codes = (place: string) =>
+      sceneConflicts(
+        checkSource(
+          `theme blueprint group-title=${place}\nnode user "User"\ngroup g "Input fields"\nnode a "ID" in=g\nnode b "Age" in=g\nnode c "Zip" in=g\nnode d "23" in=g\nnode e "32" in=g\nnode f "123" in=g\nedge e1 user -> b\nlayout g cells columns=3\nlayout root column`,
+        ),
+      ).map(d => d.code);
+    expect(codes('inside')).toContain('edge-through-title');
+    expect(codes('border')).toEqual(codes('inside'));
+  });
+
+  it('keeps nested titles on their frames apart in the large type of a slide', () => {
+    const look = resolveAppearance({ theme: 'cards', overrides: {}, colors: [] }),
+      large = resolveAppearance({ theme: 'cards', overrides: { scale: 3 }, colors: [] }),
+      tab = (r: typeof look) => groupTitleAt({ title: 'Cloud' }, 400, r).tab!.h;
+    for (const r of [look, large]) expect(groupHeaderFor(r)).toBeGreaterThanOrEqual(tab(r));
   });
 
   it('reports invalid appearance with its line', () => {

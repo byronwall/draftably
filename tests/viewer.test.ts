@@ -199,7 +199,7 @@ describe('independent viewer lifecycle', () => {
       viewer.destroy();
     }
     // Every theme's faces load, including one whose row names use a face its titles don't.
-    for (const theme of ['drafting', 'fieldnotes', 'signal', 'ink', 'blueprint']) {
+    for (const theme of ['drafting', 'fieldnotes', 'signal', 'ink', 'blueprint', 'cards']) {
       const element = host(),
         viewer = mountViewer(element);
       const text = `theme ${theme}\nlayout root timeline\nnode a "A" at=2025-01-01 key=A1 end-label=date`;
@@ -224,6 +224,18 @@ node b "Beta" at=2025-01-05`;
     hit.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     expect(activated).toBe('b');
     expect(svg.querySelector('a[href="https://example.com/a"] rect[data-id="a"]')).not.toBeNull();
+    viewer.destroy();
+  });
+
+  it('draws a dotted page, and loads the font only a detail line uses', async () => {
+    const element = host(),
+      viewer = mountViewer(element),
+      text = 'theme drafting grid=dots detail-font=serif\nnode api "Orders\\nstatus: pending"';
+    expect((await viewer.update(text)).status).toBe('committed');
+    const dots = element.querySelector('.page-dots rect')!.getAttribute('fill')!;
+    expect(element.querySelector(`pattern[id="${/#([^)]+)/.exec(dots)![1]}"]`)).not.toBeNull();
+    const family = element.querySelector('tspan[font-family]')!.getAttribute('font-family')!;
+    expect([...fontSet.faces].some(f => family.includes(f.family))).toBe(true);
     viewer.destroy();
   });
 

@@ -763,7 +763,7 @@ export interface ResolvedAppearance {
   scale: number;
 }
 
-/** Space above a group's content when its title is on the frame's line. */
+/** Least space above a group's content when its title is on the frame's line. */
 const BORDER_HEADER = 28;
 /** Height of a group's title band, derived from the title's line height. */
 export const groupHeaderFor = (lineHeight: number) => Math.round(lineHeight + 32);
@@ -845,7 +845,8 @@ export function resolveAppearance(appearance?: DiagramAppearance): ResolvedAppea
     annotation: typeProfile(annotationFont, false, p.annotationSize * k, noteLine),
     style,
     ...(style.grid === 'dots' ? { grid: mixColors(canvas, text, 0.15) } : {}),
-    groupHeader: border ? BORDER_HEADER : groupHeaderFor(title.lineHeight),
+    // Two nested titles, each centred on its own line, stay clear of each other in a slide's large type.
+    groupHeader: border ? Math.max(BORDER_HEADER, noteLine + 8) : groupHeaderFor(title.lineHeight),
     families,
     custom,
     strikeRemoved: !!a.config?.strikeRemoved,

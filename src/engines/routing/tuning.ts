@@ -10,6 +10,8 @@ export const AXIS_PENALTY = 100,
   BACK_OUT: Record<Flow, Side[]> = { right: ['left', 'top'], down: ['top', 'left'] },
   BACK_IN: Record<Flow, Side[]> = { right: ['right', 'bottom'], down: ['bottom', 'right'] };
 export const HOOK_PENALTY = 80;
+/** Room a line keeps round a group title drawn outside a frame's band (`RouteInput.titles`). */
+export const TITLE_CLEAR = 4;
 // Side conventions without a declared direction, and the price of a far side's loop per unit.
 export const ARRIVE_BELOW = 40,
   ARRIVE_RIGHT = 12,

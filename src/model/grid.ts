@@ -10,7 +10,7 @@ const GAP = 24,
  */
 export const gridMarkup = (look: ResolvedAppearance, { x, y, w, h }: Rect, id: string) =>
   look.grid
-    ? `<g class="page-dots"><defs><pattern id="${id}" width="${GAP}" height="${GAP}" patternUnits="userSpaceOnUse"><circle cx="${GAP / 2}" cy="${GAP / 2}" r="${RADIUS}" fill="${look.grid}"/></pattern></defs><rect x="${x}" y="${y}" width="${w}" height="${h}" fill="url(#${id})"/></g>`
+    ? `<g class="page-dots"><defs><pattern id="${id}" width="${GAP}" height="${GAP}" patternUnits="userSpaceOnUse"><circle cx="${GAP / 2}" cy="${GAP / 2}" r="${RADIUS}" fill="${look.grid}"/></pattern></defs><rect x="${x}" y="${y}" width="${w}" height="${h}" fill="url(#${id})" pointer-events="none"/></g>`
     : '';
 
 /**

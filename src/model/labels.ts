@@ -65,7 +65,7 @@ export const tabPoint = (frame: Rect, tab: Rect) => ({
  * A group's title ink. A title on the frame's line sits on what is around the group, not on its
  * fill, so there the ink moves until it reads on that surface.
  */
-export const groupTitleInk = (title: GroupTitle, ink: string, around: () => string) =>
+export const titleInkOver = (title: GroupTitle, ink: string, around: () => string) =>
   title.tab ? ensureContrast(ink, around(), 4.5) : ink;
 
 type Iconed = { icon?: string; iconPos?: string };
@@ -219,6 +219,15 @@ export interface GroupTitle {
   /** The patch a title on the frame's line covers, so the line stops at the words. */
   tab?: Rect;
 }
+
+/**
+ * The look a `cells` group's title has where lines and labels keep clear of it: a band keeps the
+ * title type in every style, so `group-title=border` does not change it.
+ */
+export const bandLook = (r: ResolvedAppearance): ResolvedAppearance => ({
+  ...r,
+  groupTitle: r.title,
+});
 
 /**
  * A boxed group's title, relative to a frame `w` wide. `cells` is the height of a `cells` group's
