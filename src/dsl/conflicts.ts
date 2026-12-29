@@ -200,7 +200,7 @@ export function findConflicts(
     for (const g of doc.graph.groups) {
       const r = rects.get(g.id);
       if (!r || tinted.has(g.id)) continue;
-      const ink = groupTitleInk(g, r, look, cellsBandOf(doc, g.id) !== undefined);
+      const ink = groupTitleInk(g, r, look, cellsBandOf(doc, g.id));
       if (!segs.some(s => segmentInside(s, ink) > 1)) continue;
       warn(
         'edge-through-title',

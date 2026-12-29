@@ -221,15 +221,6 @@ export interface GroupTitle {
 }
 
 /**
- * The look a `cells` group's title has where lines and labels keep clear of it: a band keeps the
- * title type in every style, so `group-title=border` does not change it.
- */
-export const bandLook = (r: ResolvedAppearance): ResolvedAppearance => ({
-  ...r,
-  groupTitle: r.title,
-});
-
-/**
  * A boxed group's title, relative to a frame `w` wide. `cells` is the height of a `cells` group's
  * band. A collapsed group keeps its title inside, over its shape count. Both renderers, the router,
  * the overlap checks and the inline editor place the title from here.

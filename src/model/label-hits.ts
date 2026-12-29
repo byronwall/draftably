@@ -7,7 +7,7 @@ import { resolveAppearance, type ResolvedAppearance } from './appearance';
 import { measureText } from './fonts';
 import { covers, segments, segmentInside, shrink } from './geometry';
 import { cellsBandOf, isCell, styleOf } from './graph';
-import { bandLook, diamondMeasure, groupTitleAt, nodeLabel, titleArea } from './labels';
+import { diamondMeasure, groupTitleAt, nodeLabel, titleArea } from './labels';
 import type { DrawnRoute } from './routes';
 import type { StaticScene } from './static-scene';
 import type { DiagramGroup, Rect } from './types';
@@ -30,14 +30,14 @@ export const labelBoxes = (routes: readonly DrawnRoute[]) =>
       : [],
   );
 
-/** An open group's title: its icon and text. `cells`: a cells group, whose title is in its band. */
+/** An open group's title: its icon and text. `cells`: the height of a cells group's band. */
 export function groupTitleInk(
   g: DiagramGroup,
   r: Rect,
   look: ResolvedAppearance,
-  cells: boolean,
+  cells?: number,
 ): Rect {
-  const t = groupTitleAt(g, r.w, cells ? bandLook(look) : look, { collapsed: cells }),
+  const t = groupTitleAt(g, r.w, look, { cells }),
     half = t.type.size / 2 + 1;
   if (t.tab) return { ...t.tab, x: r.x + t.tab.x, y: r.y + t.tab.y };
   return {
@@ -103,7 +103,7 @@ export function labelHits(scene: StaticScene): LabelHit[] {
     for (const { g, r } of framed)
       if (
         !doc.collapsed.includes(g.id) &&
-        covers(l.box, groupTitleInk(g, r, look, cellsBandOf(doc, g.id) !== undefined))
+        covers(l.box, groupTitleInk(g, r, look, cellsBandOf(doc, g.id)))
       )
         seen(`${name} covers the title of "${g.title}".`);
     for (const route of routes) {

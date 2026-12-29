@@ -172,14 +172,17 @@ describe('appearance in the file', () => {
   });
 
   it('checks a cells band the same way with either group title setting', () => {
-    const codes = (place: string) =>
+    const codes = (place: string, title = 'Input fields', theme = 'blueprint') =>
       sceneConflicts(
         checkSource(
-          `theme blueprint group-title=${place}\nnode user "User"\ngroup g "Input fields"\nnode a "ID" in=g\nnode b "Age" in=g\nnode c "Zip" in=g\nnode d "23" in=g\nnode e "32" in=g\nnode f "123" in=g\nedge e1 user -> b\nlayout g cells columns=3\nlayout root column`,
+          `theme ${theme} group-title=${place}\nnode user "User"\ngroup g "${title}"\nnode a "ID" in=g\nnode b "Age" in=g\nnode c "Zip" in=g\nnode d "23" in=g\nnode e "32" in=g\nnode f "123" in=g\nedge e1 user -> b\nlayout g cells columns=3\nlayout root column`,
         ),
       ).map(d => d.code);
     expect(codes('inside')).toContain('edge-through-title');
     expect(codes('border')).toEqual(codes('inside'));
+    // A line that passes beside the words is not on them.
+    for (const place of ['inside', 'border'])
+      expect(codes(place, 'Customers', 'cards')).not.toContain('edge-through-title');
   });
 
   it('keeps nested titles on their frames apart in the large type of a slide', () => {

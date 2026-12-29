@@ -16,7 +16,6 @@ import {
   edgeLabelLines,
   edgeLabelSize,
   LABEL_NARROW_WRAPS,
-  bandLook,
   groupTitleAt,
   SELF_LOOP,
 } from './labels';
@@ -1163,17 +1162,15 @@ export function routeInput(doc: Diagram, vg: VisibleGraph, all: Map<string, Rect
       .filter(g => !g.frame)
       .map(g => {
         const r = rects.get(g.id)!,
-          // A cells band blocks lines as a title inside a frame does.
-          cells = cellsBandOf(doc, g.id) !== undefined,
-          title = groupTitleAt(g, r.w, cells ? bandLook(look) : look, {
-            collapsed: isCollapsed(doc, g.id) || cells,
-          });
+          collapsed = isCollapsed(doc, g.id),
+          cells = collapsed ? undefined : cellsBandOf(doc, g.id),
+          title = groupTitleAt(g, r.w, look, { cells, collapsed });
         return {
           ...g,
           ...r,
-          collapsed: isCollapsed(doc, g.id),
+          collapsed,
           ...(doc.layout.containers[g.id]?.lane ? { lane: true } : {}),
-          ...(cells ? { cells: true } : {}),
+          ...(cellsBandOf(doc, g.id) !== undefined ? { cells: true } : {}),
           // Room the title's icon and text take from the frame's left edge.
           titleWidth: title.x + Math.max(...title.lines.map(t => measureText(t, title.type))) + 8,
           // A wrapped title makes the band it blocks taller by a line per extra line. A title on
