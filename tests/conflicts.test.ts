@@ -53,6 +53,25 @@ describe('drawing conflicts', () => {
         'with from=top to=top, so it leaves by the left and enters by the right',
       ),
     ]);
+    // With one side set, that one gives way.
+    const one = await conflicts([...lines.slice(0, 3), 'edge s a -> b to=top', 'layout g row']);
+    expect(one.map(d => d.message)).toEqual([
+      expect.stringContaining('with to=top, so it enters by the left. Remove to=top,'),
+    ]);
+    // Boxes on every side of the target: no side is clear, so the line stays and is named.
+    const boxed = await conflicts([
+      'node a "A"',
+      'node b "B"',
+      ...['n', 'so', 'e', 'w'].map(id => `node ${id} "${id}"`),
+      'edge s a -> b from=right to=left',
+      'pin a x=0 y=200',
+      'pin b x=400 y=200',
+      'pin n x=400 y=140',
+      'pin so x=400 y=260',
+      'pin w x=230 y=200',
+      'pin e x=570 y=200',
+    ]);
+    expect(boxed.map(d => d.code)).toContain('edge-blocked');
     // A cell can leave by another side. A table's row can't: it is met from the left or right.
     const cell = [
       'group g "Stack"',
