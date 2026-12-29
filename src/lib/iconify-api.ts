@@ -49,20 +49,25 @@ async function fetchIcons(prefix: string, names: string[]): Promise<IconSet | un
   return { prefix, icons, aliases: set.aliases };
 }
 
-/** Whether a local `draftably open` serves this page: it answers with its installed sets. */
+/**
+ * Whether a local `draftably open` serves this page: it answers with its installed sets. Unknown
+ * (`undefined`) when nothing answers, since a local server that stopped must not look like the site.
+ */
 const servedLocally = async () => {
   const res = await fetch('./api/icons').catch(() => undefined);
-  return !!res?.ok && !!res.headers.get('content-type')?.includes('json');
+  return res && res.ok && !!res.headers.get('content-type')?.includes('json');
 };
 
 /** Draw `prefix:name` icons from Iconify; `unlessLocal` keeps a local viewer off the network. */
 export function useIconifyIcons({ unlessLocal = false } = {}) {
-  let local: Promise<boolean> | undefined;
+  let local: Promise<boolean | undefined> | undefined;
   const source: IconSource = {
     pick: async (prefix, names) => {
-      if (unlessLocal && (await (local ??= servedLocally()))) {
-        dropIconSource(source);
-        return undefined;
+      if (unlessLocal) {
+        const here = await (local ??= servedLocally());
+        if (here) dropIconSource(source);
+        else if (here === undefined) local = undefined;
+        if (here !== false) return undefined;
       }
       const parts = await Promise.all(lists(names).map(n => fetchIcons(prefix, n)));
       return parts.reduce(
