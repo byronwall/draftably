@@ -60,7 +60,8 @@ export function GroupView(props: GroupViewProps) {
   const lines = () => at().lines;
   const title = () => lines()[lines().length - 1];
   const lineHeight = () => at().type.lineHeight;
-  const dash = () => paint().dash ?? (cells() ? undefined : groupDash(look()));
+  const dash = () =>
+    paint().dash ?? (cells() ? undefined : groupDash(look(), props.doc.styles[props.id]?.status));
   /** Middle of the title's last line. */
   const lastBand = () => band() + (lines().length - 1) * lineHeight();
   const chrome = () => (cells() ? props.doc.layout.containers[props.id]?.cellsChrome : undefined);

@@ -426,7 +426,7 @@ function sceneMarkup(
       // A `cells` group is a title band over cells drawn edge to edge, with no group glyph.
       cells = cellsBandOf(doc, g.id),
       title = groupTitleAt(g, r.w, look, { cells, collapsed: isCollapsed(doc, g.id) }),
-      dash = p.dash ?? (cells ? undefined : groupDash(look));
+      dash = p.dash ?? (cells ? undefined : groupDash(look, styleOf(doc, g.id).status));
     if (g.frame === 'none') continue;
     if (g.frame === 'soft') {
       const hull = g.hull?.length ? g.hull : [{ x: 0, y: 0, w: r.w, h: r.h }];

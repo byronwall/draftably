@@ -9,6 +9,8 @@ import { measureText, truncateText, wrapLines, type TypeProfile } from './fonts'
 import { rectUnion } from './geometry';
 import type { Diagram, LabelMode, Rect, ShapeKind } from './types';
 import { findNode, isCell, styleOf } from './graph';
+import { LINK_MARK_SIZE } from './link';
+import type { Status } from './status';
 import { qrLift, qrSide, type QrSpec } from './qr';
 
 /**
@@ -45,9 +47,12 @@ export const CARD_TILE = { size: 30, icon: 20, gap: 9, radius: 6 };
 /** Fill of an icon's tile: the card's own fill, a little toward its ink. */
 export const tileFill = (c: { fill: string; ink: string }) => mixColors(c.fill, c.ink, 0.07);
 
-/** Dash of a group's frame, or undefined for a solid one. */
-export const groupDash = (r: ResolvedAppearance) =>
-  r.style.groupLine === 'dashed' ? '4 3' : undefined;
+/**
+ * The dash of a boxed group's frame, with `group-line=dashed`. In a change diagram dashes mean
+ * removed, so a marked group keeps its mark's own line.
+ */
+export const groupDash = (r: ResolvedAppearance, status?: Status) =>
+  r.style.groupLine === 'dashed' && !status ? '4 3' : undefined;
 
 /** The spot whose surface a title's patch takes: just outside the frame, over the patch. */
 export const tabPoint = (frame: Rect, tab: Rect) => ({
@@ -213,7 +218,7 @@ export interface GroupTitle {
  * the overlap checks and the inline editor place the title from here.
  */
 export function groupTitleAt(
-  g: { title: string; icon?: string; titleLines?: number },
+  g: { title: string; icon?: string; titleLines?: number; href?: string },
   w: number,
   r: ResolvedAppearance,
   { cells, collapsed }: { cells?: number; collapsed?: boolean } = {},
@@ -241,7 +246,12 @@ export function groupTitleAt(
       x,
       y: 0,
       ...(icon ? { icon: { x: 16, y: -icon / 2, size: icon } } : {}),
-      tab: { x: 10, y: -h / 2, w: x - 10 + measureText(lines[0], type) + 6, h },
+      tab: {
+        x: 10,
+        y: -h / 2,
+        w: x - 10 + measureText(lines[0], type) + (g.href ? 8 + LINK_MARK_SIZE : 6),
+        h,
+      },
     };
   }
   const y = titleBandFor(type.lineHeight) / 2 - 7;

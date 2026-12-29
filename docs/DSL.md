@@ -1632,7 +1632,7 @@ sets them all to the second choice:
 | `icon-style`  | `inline`, `tile`   | Icons on a small tile at the left edge, with the text left-aligned beside it.    |
 | `title-align` | `center`, `left`   | Text starts at the left padding of a plain box.                                  |
 | `edge-labels` | `plain`, `pill`    | An outline round each line label in the line's color.                            |
-| `group-line`  | `solid`, `dashed`  | Dashed group frames.                                                             |
+| `group-line`  | `solid`, `dashed`  | Dashed group frames. A group with a change mark keeps the line of its mark.      |
 | `group-title` | `inside`, `border` | The title sits on the frame's top line, in the annotation font, on one line.     |
 | `grid`        | `none`, `dots`     | Dots on the page. Slides and posters draw none, and nor does a transparent page. |
 
