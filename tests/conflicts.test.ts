@@ -42,6 +42,8 @@ describe('drawing conflicts', () => {
     const row = await conflicts([...lines, 'layout g row']);
     expect(row.map(d => d.code)).toEqual(['side-ignored']);
     expect(row[0]).toMatchObject({ ids: ['s'], line: 5 });
+    // The bottom of a is clear, so only the top of b gives way.
+    expect(row[0].message).toContain('no clear path with to=top, so it enters by the left');
     // Stacked, the same sides are clear and stay.
     expect(await conflicts([...lines, 'layout g column'])).toEqual([]);
   });

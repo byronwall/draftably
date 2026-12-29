@@ -62,9 +62,6 @@ interface Stubbed {
   min: number;
 }
 
-/** Bends a route must save before both set sides give way where one would do. */
-const YIELD_BENDS = 1;
-
 // A line may cross a title band straight into any member, not only a top one, when the
 // way round the group is over `DETOUR_RATIO` times the length of the crossing route. A band is
 // also a cost to weigh, not a wall (FEEL.md): a gated route that reads against the flow, or
@@ -95,7 +92,7 @@ export function retryLane(
  * A side the file sets can have no clear route: a member under its group's title has no room above
  * it to turn, so a line from its neighbour cannot come in at the top (`a -> b` in a row with
  * `to=top`). A line drawn through the boxes says less than one at another side, so the set sides
- * give way: one of them when that reads about as well as freeing both. Later passes then route
+ * give way: one of them, or both when neither can be kept. Later passes then route
  * the edge by the sides it has left. `first`: other lines are still to move, so a side that is
  * clear without them is kept.
  */
@@ -113,15 +110,16 @@ export function yieldSides(
     return side && side !== 'auto';
   });
   if (!ends.length || (first && !find(ctx, e, [], old).blocked)) return route;
-  let best: { route: Route; cfg: RouteEdge['cfg']; cost: number } | undefined;
-  for (const yielded of ends.length > 1 ? [['from'], ['to'], ends] : [ends]) {
+  let best: { route: Route; cfg: RouteEdge['cfg']; score: number } | undefined;
+  const retry = (yielded: typeof ends) => {
     const cfg = { ...e.cfg };
     for (const end of yielded) cfg[end === 'from' ? 'fromSide' : 'toSide'] = 'auto';
-    const next = find(ctx, { ...e, cfg }, used, old);
-    if (next.blocked) continue;
-    const cost = ctx.scores.get(next)! + (yielded.length > 1 ? YIELD_BENDS * ctx.s.bendPenalty : 0);
-    if (!best || cost < best.cost) best = { route: next, cfg, cost };
-  }
+    const next = find(ctx, { ...e, cfg }, used, old),
+      score = ctx.scores.get(next) ?? Infinity;
+    if (!next.blocked && (!best || score < best.score)) best = { route: next, cfg, score };
+  };
+  for (const end of ends) retry([end]);
+  if (!best && ends.length > 1) retry(ends);
   if (!best) return route;
   e.wanted = e.cfg;
   e.cfg = best.cfg;
