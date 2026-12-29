@@ -1296,7 +1296,8 @@ async function combineMoves(
 ): Promise<{ edits: Edit[]; drawn: Drawn } | undefined> {
   let chosen: { edits: Edit[]; drawn: Drawn } | undefined,
     best = effort(base.metrics);
-  let { sum: ahead, behind } = outlook(base.scene);
+  const { sum, behind } = outlook(base.scene);
+  let ahead = sum;
   for (const routed of ROUTED) {
     const laid: Array<{ move: Move; edits: Edit[]; sum: number }> = [];
     for (const move of list) {
