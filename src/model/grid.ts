@@ -12,3 +12,10 @@ export const gridMarkup = (look: ResolvedAppearance, { x, y, w, h }: Rect, id: s
   look.grid
     ? `<g class="page-dots"><defs><pattern id="${id}" width="${GAP}" height="${GAP}" patternUnits="userSpaceOnUse"><circle cx="${GAP / 2}" cy="${GAP / 2}" r="${RADIUS}" fill="${look.grid}"/></pattern></defs><rect x="${x}" y="${y}" width="${w}" height="${h}" fill="url(#${id})"/></g>`
     : '';
+
+/**
+ * A rendered SVG without its page: the canvas fill, which is its first rect, and the dots. A slide
+ * paints its own page, and the fill would cover the text next to a cropped drawing.
+ */
+export const dropPage = (svg: string) =>
+  svg.replace(/(<\/defs>\s*)<rect [^>]*\/>(?:\s*<g class="page-dots">.*?<\/g>)?/, '$1');

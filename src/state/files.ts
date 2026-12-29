@@ -5,7 +5,7 @@ import { keepImportedSource } from '../import/scratch';
 import { isLegacyDiagram } from '../model/document';
 import { clamp } from '../model/geometry';
 import { resolveAppearance } from '../model/appearance';
-import { gridMarkup } from '../model/grid';
+import { dropPage, gridMarkup } from '../model/grid';
 import { headingMarkup } from '../model/heading';
 import { footnoteMarkup } from '../model/footnote';
 import { legendMarkup } from '../model/legend';
@@ -345,12 +345,7 @@ export function exportSvg(look = exportLook(), onlySelection = false): string {
   if (activeSession().doc.appearance.compare) {
     const svg = renderSvg(documentAtPreviewWidth());
     return (
-      '<?xml version="1.0" encoding="UTF-8"?>\n' +
-      carry(
-        look.transparent
-          ? svg.replace(/(<\/defs>)\s*<rect[^>]*\/>(?:\s*<g class="page-dots">.*?<\/g>)?/, '$1')
-          : svg,
-      )
+      '<?xml version="1.0" encoding="UTF-8"?>\n' + carry(look.transparent ? dropPage(svg) : svg)
     );
   }
   const picked = onlySelection ? activeSession().selection() : new Set<string>();
