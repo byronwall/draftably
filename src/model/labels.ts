@@ -83,6 +83,17 @@ export const iconRoom = (o: Iconed, shape: ShapeKind, r: ResolvedAppearance) =>
     ? 0
     : (onTile(o, shape, r) ? CARD_TILE.size + CARD_TILE.gap : ICON_ROOM) * r.scale;
 
+/**
+ * A service icon, as cloud diagrams draw one: a node with no box, its icon over its name. The icon
+ * sits in the middle of the node's rectangle, so lines meet the icon and boxes line up with it.
+ */
+export const isService = (o: Iconed, shape: ShapeKind) =>
+  shape === 'text' && !!o.icon && o.iconPos === 'top';
+
+/** Height of a service icon's rectangle: the icon, and room for the name below and above it. */
+export const serviceHeight = (lines: TitleLine[], r: ResolvedAppearance) =>
+  ICON_TILE * r.scale + 2 * (ICON_TILE_GAP * r.scale + textHeight(lines, r));
+
 /** Height of an object's title block: its lines, or its icon tile if that is taller. */
 export const blockHeight = (
   o: Iconed & { shape: ShapeKind },
@@ -337,6 +348,7 @@ export function nodeLabel(doc: Diagram, id: string, title: string, r: Rect): Nod
   if (aligned) x = look.paddingX + room + width / 2;
   const lines = style.shape === 'code' ? [] : wrapTitle(title, width, look),
     height = textHeight(lines, look);
+  if (named && !cell && isService(named, style.shape)) y = (r.h - over + height) / 2 + lift;
   if (mode === 'top') y = -16 - height / 2;
   if (mode === 'bottom') y = r.h + 15 + height / 2;
   if (mode === 'left') x = -20 - width / 2;

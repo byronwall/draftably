@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { renderSvg } from '../src/cli/svg';
 import { compile } from '../src/dsl/compile';
-import { projectScene } from '../src/dsl/project';
+import { canonicalGeometry, projectScene } from '../src/dsl/project';
 import { DslError, formatSource, parseModel } from '../src/dsl/syntax';
 import { normalizeAppearance } from '../src/model/document';
 import { PRESETS, THEME_IDS } from '../src/model/appearance';
@@ -195,6 +195,45 @@ legend icon ./alb.svg "Entry"
     ]) {
       expect(await codes({ './alb.svg': { text: bad } })).toContain('error icon-file');
       expect(() => parseModel(`icon ./alb.svg <<SVG\n${bad}\nSVG\n`)).toThrow(DslError);
+    }
+  });
+
+  it('ends lines at a service icon, or under its name', async () => {
+    const icon = 'shape=text icon=zap icon-pos=top',
+      file = `node gw "API Gateway" ${icon}
+node a "Create order" ${icon}
+node b "Cancel order\\nNode 22" ${icon}
+node c "Read the order history of a customer" ${icon}
+node box "Rules"
+node db "Orders" ${icon}
+edge e1 gw -> a
+edge e2 gw -> b
+edge e3 gw -> c
+edge e4 gw -> box
+edge e5 a -> db
+edge e6 b -> db
+edge e7 c -> db
+edge e8 box -> db
+`;
+    for (const direction of ['right', 'down']) {
+      const scene = await compile(`${file}layout root flow direction=${direction}\n`),
+        { nodes, routes } = canonicalGeometry(projectScene(scene)),
+        box = new Map(nodes.map(n => [n.id, n]));
+      for (const e of scene.edges) {
+        const points = routes.find(r => r.id === e.id)!.points;
+        for (const [id, p] of [
+          [e.source, points[0]],
+          [e.target, points.at(-1)!],
+        ] as const) {
+          if (id === 'box') continue;
+          const r = box.get(id)!,
+            dx = Math.abs(p.x - r.x - r.w / 2),
+            dy = Math.abs(p.y - r.y - r.h / 2);
+          expect(r.w).toBeLessThan(164);
+          // The icon is 32 px square in the middle; a line stops 4 px from it.
+          if (p.y < r.y + r.h - 1) expect(Math.max(dx, dy), `${e.id} at ${id}`).toBeCloseTo(20, 0);
+        }
+      }
     }
   });
 });

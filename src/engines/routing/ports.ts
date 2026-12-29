@@ -5,12 +5,27 @@ import type { End, Point, Rect, Route, RoutingSettings, ShapeKind, Side } from '
 export const sideKey = (end: End) => (end + 'Side') as `${End}Side`;
 export const offsetKey = (end: End) => (end + 'Offset') as `${End}Offset`;
 
+/** Between a service icon and the line that meets it, and from its corner to the nearest line. */
+const CORE_GAP = 4,
+  CORE_INSET = 3;
+
 /** The point on `side` of a shape, `offset` along it from the middle, on the shape's outline. */
-export function port(rect: Rect & { shape?: ShapeKind }, side: Side, offset = 0): Point {
+export function port(
+  rect: Rect & { shape?: ShapeKind; core?: number },
+  side: Side,
+  offset = 0,
+): Point {
   const r = rect,
     shape = r.shape || 'box';
   let x = r.x + r.w / 2,
     y = r.y + r.h / 2;
+  if (r.core && side !== 'bottom') {
+    const half = r.core / 2,
+      along = clamp(offset, CORE_INSET - half, half - CORE_INSET),
+      out = half + CORE_GAP;
+    if (side === 'top') return { x: round(x + along), y: round(y - out) };
+    return { x: round(side === 'left' ? x - out : x + out), y: round(y + along) };
+  }
   if (side === 'left' || side === 'right') {
     y += clamp(offset, -r.h / 2 + 10, r.h / 2 - 10);
     let inset = 0;
@@ -43,7 +58,7 @@ export const TIGHT_PITCH = 12;
 export function slot(
   id: string,
   side: Side,
-  r: Rect,
+  r: Rect & { core?: number },
   used: Route[],
   s: RoutingSettings,
   other: Rect,
@@ -51,7 +66,7 @@ export function slot(
   spread = true,
 ) {
   const vertical = side === 'left' || side === 'right',
-    span = (vertical ? r.h : r.w) - 24,
+    span = r.core && side !== 'bottom' ? r.core - 2 * CORE_INSET : (vertical ? r.h : r.w) - 24,
     cross = vertical ? 'y' : 'x',
     desired = center(other)[cross] - center(r)[cross];
   const separation = tight

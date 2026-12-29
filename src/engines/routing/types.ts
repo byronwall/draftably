@@ -11,6 +11,11 @@ export interface RouteNodeInput extends Rect {
   id: string;
   parentId?: string;
   shape: ShapeKind;
+  /**
+   * The side of a square in the middle, which lines meet on the left, right and top in place of
+   * the rectangle: a service icon with its name under it. A line at the bottom leaves below the name.
+   */
+  core?: number;
   /** The stub for lines that end on an open group's frame: the group's rectangle. */
   frame?: boolean;
 }
@@ -185,6 +190,7 @@ export type Box = Rect & {
   id: string;
   parentId?: string;
   shape?: ShapeKind;
+  core?: number;
   frame?: boolean;
 };
 

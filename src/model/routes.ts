@@ -17,6 +17,8 @@ import {
   edgeLabelSize,
   LABEL_NARROW_WRAPS,
   groupTitleAt,
+  ICON_TILE,
+  isService,
   SELF_LOOP,
 } from './labels';
 import { ARROW_HALF_HEIGHT, ARROW_REACH, hasMarkers, markerRects, stoppedPoints } from './markers';
@@ -1133,7 +1135,9 @@ export function routeInput(doc: Diagram, vg: VisibleGraph, all: Map<string, Rect
         stubParent.set(`${id}:frame`, id);
       }
   }
-  const rects = all;
+  const rects = all,
+    service = (n: { id: string }) =>
+      isService(findNode(doc, n.id) ?? {}, styleOf(doc, n.id).shape) && !isCell(doc, n.id);
   return {
     nodes: [
       ...vg.nodes.map(n => {
@@ -1144,7 +1148,7 @@ export function routeInput(doc: Diagram, vg: VisibleGraph, all: Map<string, Rect
         // lines at its middle.
         return shape === 'marker' && r.w < 32
           ? { ...n, ...r, x: r.x + r.w / 2 - 16, w: 32, shape }
-          : { ...n, ...r, shape };
+          : { ...n, ...r, shape, ...(service(n) ? { core: ICON_TILE * look.scale } : {}) };
       }),
       ...[...stubs].map(([id, r]) => ({
         id,
