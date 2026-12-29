@@ -680,7 +680,7 @@ export function Playground() {
                   tabIndex={-1}
                   onClick={() => choose(() => exportPng().catch(showFileError))}
                 >
-                  PNG<span>2×, opens again here and from X</span>
+                  PNG<span>2×, opens again here</span>
                 </button>
                 <Show when={imageBlocked()}>
                   <p class="menu-note" id="export-note">

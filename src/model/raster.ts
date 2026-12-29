@@ -111,7 +111,7 @@ export async function drawPng<R extends Drawable>(
       try {
         return (
           (source !== undefined &&
-            toPalette({ width: img.width, height: img.height, data: img.pixels })) ||
+            toPalette({ width: img.width, height: img.height, data: img.pixels }, scale)) ||
           img.asPng()
         );
       } finally {

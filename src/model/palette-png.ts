@@ -182,17 +182,20 @@ const MAX_FAR = 0.005,
 
 /**
  * The picture in at most 256 colors, or null when it must stay true-color: it is transparent, or
- * it holds a photo or a gradient that 256 colors would visibly change.
+ * it holds a photo or a gradient that 256 colors would visibly change. `scale` is the pixels to
+ * one unit of the drawing.
  */
-export function toPalette({ width, height, data }: Pixels): Indexed | null {
-  // A page of fractional size covers its outermost pixels in part, on both sides when it is
-  // centered. That is not transparency: those pixels take the color just inside them.
+export function toPalette({ width, height, data }: Pixels, scale = 1): Indexed | null {
+  // A page of fractional size leaves up to one unit uncovered at its edges. That is not
+  // transparency: those pixels take the color just inside them.
+  const edge = Math.max(1, Math.ceil(scale));
   const colorAt = (x: number, y: number) => {
     let i = (y * width + x) * 4;
     if (data[i + 3] < 255) {
-      const inside = (v: number, size: number) => Math.max(0, Math.min(Math.max(v, 1), size - 2));
+      const inside = (v: number, size: number) =>
+        Math.max(0, Math.min(Math.max(v, edge), size - 1 - edge));
       i = (inside(y, height) * width + inside(x, width)) * 4;
-      if (x > 0 && y > 0 && x < width - 1 && y < height - 1) return -1;
+      if (x >= edge && y >= edge && x < width - edge && y < height - edge) return -1;
       if (data[i + 3] < 255) return -1;
     }
     return (data[i] << 16) | (data[i + 1] << 8) | data[i + 2];

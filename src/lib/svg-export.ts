@@ -177,7 +177,10 @@ export async function svgToPng(svg: string, scale = 2): Promise<Blob> {
 /** `svg` as a PNG with `source` in it, a palette PNG when it is opaque, as `drawPng` makes it. */
 export async function sourcePng(svg: string, source: string, scale = 2) {
   const canvas = await svgToCanvas(svg, scale),
-    img = toPalette(canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height)),
+    img = toPalette(
+      canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height),
+      scale,
+    ),
     png = img
       ? await palettePng(img)
       : new Uint8Array(await (await canvasPng(canvas)).arrayBuffer());
