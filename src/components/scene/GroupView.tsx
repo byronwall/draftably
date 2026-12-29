@@ -4,7 +4,7 @@ import { resolveAppearance, type ResolvedAppearance } from '../../model/appearan
 import { drawnSwatch } from '../../model/colors';
 import { HALO_GAP, haloInk, MARKER, statusPaint } from '../../model/status';
 import { truncateText } from '../../model/fonts';
-import { groupDash, groupTitleAt, tabPoint } from '../../model/labels';
+import { groupDash, groupTitleAt, groupTitleInk, tabPoint } from '../../model/labels';
 import { sharedSurfaces } from './EdgeView';
 import { groupLinkMark } from '../../model/link';
 import type { Diagram, NodeLayout } from '../../model/types';
@@ -62,6 +62,8 @@ export function GroupView(props: GroupViewProps) {
   const lineHeight = () => at().type.lineHeight;
   const dash = () =>
     paint().dash ?? (cells() ? undefined : groupDash(look(), props.doc.styles[props.id]?.status));
+  const around = () => sharedSurfaces(props.doc)()(tabPoint(props.rect, at().tab!));
+  const titleInk = () => groupTitleInk(at(), color().ink, () => around().fill);
   /** Middle of the title's last line. */
   const lastBand = () => band() + (lines().length - 1) * lineHeight();
   const chrome = () => (cells() ? props.doc.layout.containers[props.id]?.cellsChrome : undefined);
@@ -153,7 +155,6 @@ export function GroupView(props: GroupViewProps) {
       />
       <Show when={at().tab}>
         {tab => {
-          const under = () => sharedSurfaces(props.doc)()(tabPoint(props.rect, tab()));
           const patch = (fill: () => string, opacity?: () => number) => (
             <rect
               x={tab().x}
@@ -167,8 +168,8 @@ export function GroupView(props: GroupViewProps) {
           );
           return (
             <>
-              {patch(() => under().fill)}
-              <Show when={under().tint}>
+              {patch(() => around().fill)}
+              <Show when={around().tint}>
                 {t =>
                   patch(
                     () => t().fill,
@@ -199,7 +200,7 @@ export function GroupView(props: GroupViewProps) {
                 x={icon().x}
                 y={icon().y}
                 size={icon().size}
-                color={color().ink}
+                color={titleInk()}
               />
             }
           >
@@ -210,7 +211,7 @@ export function GroupView(props: GroupViewProps) {
                 x={icon().x}
                 y={icon().y}
                 size={icon().size}
-                ink={color().ink}
+                ink={titleInk()}
                 uid={`${props.idPrefix ?? ''}icon-${props.id}`}
               />
             )}
@@ -225,7 +226,7 @@ export function GroupView(props: GroupViewProps) {
         font-family={at().type.family}
         font-size={String(at().type.size)}
         font-weight={String(at().type.weight)}
-        fill={color().ink}
+        fill={titleInk()}
         fill-opacity={paint().inkFade}
         text-decoration={paint().strike ? 'line-through' : undefined}
         pointer-events="none"
@@ -251,7 +252,7 @@ export function GroupView(props: GroupViewProps) {
           <LinkMarkView
             mark={groupLinkMark(title(), at().type, lastBand(), at().x)}
             href={href()}
-            color={color().ink}
+            color={titleInk()}
             interactive={props.interactive}
           />
         )}

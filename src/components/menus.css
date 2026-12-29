@@ -177,6 +177,7 @@
 .theme-option {
   height: auto;
   padding: 5px 8px;
+  gap: 6px;
 }
 
 .theme-option.selected {

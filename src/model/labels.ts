@@ -1,4 +1,5 @@
 import {
+  ensureContrast,
   groupHeaderFor as titleBandFor,
   mixColors,
   resolveAppearance,
@@ -59,6 +60,13 @@ export const tabPoint = (frame: Rect, tab: Rect) => ({
   x: frame.x + tab.x + tab.w / 2,
   y: frame.y + tab.y / 2,
 });
+
+/**
+ * A group's title ink. A title on the frame's line sits on what is around the group, not on its
+ * fill, so there the ink moves until it reads on that surface.
+ */
+export const groupTitleInk = (title: GroupTitle, ink: string, around: () => string) =>
+  title.tab ? ensureContrast(ink, around(), 4.5) : ink;
 
 type Iconed = { icon?: string; iconPos?: string };
 

@@ -148,6 +148,20 @@ describe('appearance in the file', () => {
     expect(() => parseModel('theme cards grid=lines')).toThrow('grid=none|dots');
   });
 
+  it('keeps a title on the frame line readable outside a dark or a pale group', () => {
+    const svg = renderSvg(
+      projectScene(
+        checkSource(
+          'theme cards\ngroup g "Outer" color=blue shade=900\ngroup h "Inner" in=g color=blue shade=100\nnode a "A" in=h',
+        ),
+      ),
+    );
+    const ink = (title: string) => new RegExp(`fill="(#\\w+)">${title}<`).exec(svg)![1];
+    const look = resolveAppearance({ theme: 'cards', overrides: {}, colors: [] });
+    expect(contrast(ink('Outer'), look.canvas)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(ink('Inner'), swatchFor(look, 'blue', 900).fill)).toBeGreaterThanOrEqual(4.5);
+  });
+
   it('reports invalid appearance with its line', () => {
     expect(() => parseModel('node a "A"\ntheme parchment')).toThrow(
       /Line 2: Unknown theme parchment/,

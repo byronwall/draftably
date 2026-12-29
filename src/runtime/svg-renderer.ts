@@ -57,6 +57,7 @@ import {
   edgeLabelType,
   groupDash,
   groupTitleAt,
+  groupTitleInk,
   nodeLabel,
   PHASE_TAB,
   phaseLabelLines,
@@ -426,6 +427,7 @@ function sceneMarkup(
       // A `cells` group is a title band over cells drawn edge to edge, with no group glyph.
       cells = cellsBandOf(doc, g.id),
       title = groupTitleAt(g, r.w, look, { cells, collapsed: isCollapsed(doc, g.id) }),
+      ink = groupTitleInk(title, c.ink, () => under(tabPoint(r, title.tab!)).fill),
       dash = p.dash ?? (cells ? undefined : groupDash(look, styleOf(doc, g.id).status));
     if (g.frame === 'none') continue;
     if (g.frame === 'soft') {
@@ -470,14 +472,14 @@ function sceneMarkup(
                   r.x + title.icon.x,
                   r.y + title.icon.y,
                   title.icon.size,
-                  c.ink,
+                  ink,
                   `${opts.idPrefix ?? ''}icon-${g.id}`,
                 )
-              : `<svg x="${r.x + title.icon.x}" y="${r.y + title.icon.y}" width="${title.icon.size}" height="${title.icon.size}" viewBox="0 0 24 24" fill="none" stroke="${c.ink}" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">${ICONS.group}</svg>`,
+              : `<svg x="${r.x + title.icon.x}" y="${r.y + title.icon.y}" width="${title.icon.size}" height="${title.icon.size}" viewBox="0 0 24 24" fill="none" stroke="${ink}" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">${ICONS.group}</svg>`,
           ...cellsChromeMarkup(doc, look, g.id, r),
           ...title.lines.map(
             (line, i) =>
-              `<text x="${r.x + title.x}" y="${r.y + title.y + i * title.type.lineHeight}" dominant-baseline="central" ${font(title.type)} fill="${c.ink}"${strikeAttr(p)}>${esc(line)}</text>`,
+              `<text x="${r.x + title.x}" y="${r.y + title.y + i * title.type.lineHeight}" dominant-baseline="central" ${font(title.type)} fill="${ink}"${strikeAttr(p)}>${esc(line)}</text>`,
           ),
           g.href
             ? markMarkup(
@@ -489,7 +491,7 @@ function sceneMarkup(
                 ),
                 r.x,
                 r.y,
-                c.ink,
+                ink,
               )
             : '',
           cornerMarker(p, r, c.stroke, look.canvas),
