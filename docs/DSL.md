@@ -2674,8 +2674,9 @@ Recommended: v1. Apply: draftably vary plan.draft --apply v1
   mean distance a box moved from where the file draws it. Changes from `v0` show in brackets.
 - **Better than the file:** a variant never counts as better when it has more of any defect:
   drawing conflicts, warnings, crossings, labels off their line or across a group's border, lines
-  that arrive on a right or bottom side, or neighbors less than 16px apart. Without `--fit`, it
-  also may not become too wide or too tall for a page. It may take at most half more area. Then it
+  that arrive on a right or bottom side, or neighbors less than 16px apart. It also
+  may not become a strip (more than three times as long one way as the other) or, without `--fit`,
+  too wide for a page. It may take at most half more area. Then it
   needs one clear gain:
   - fewer warnings;
   - at least two bends and half of them removed, no wider (within 5%);

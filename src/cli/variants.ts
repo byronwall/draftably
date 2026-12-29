@@ -981,6 +981,10 @@ export const tooWide = (m: Pick<Metrics, 'width' | 'height'>) =>
 /** Whether a drawing is an extreme strip down the page. */
 const tooTall = (m: Pick<Metrics, 'width' | 'height'>) => m.width / m.height < 1 / EXTREME_ASPECT;
 
+/** Whether a drawing is an extreme strip down the page, or across it and wider than a column. */
+const isStrip = (m: Pick<Metrics, 'width' | 'height'>) =>
+  tooTall(m) || (m.width / m.height > EXTREME_ASPECT && m.width > COLUMN_WIDTH);
+
 /**
  * Warnings about how a drawing reads, beyond what `check` reports by default: lines that cross,
  * routes that detour far past the distance between their ends, a node far from everything it
@@ -1134,8 +1138,9 @@ const worsens = (m: Defects, base: Defects, fit?: Fit) =>
   (['conflicts', 'faults', 'crossings', 'pairs', 'strays', 'backward', 'tight'] as const).some(
     k => m[k] > base[k],
   ) ||
-  // Without `--fit` nothing else notices a drawing that turns into a strip.
-  (!fit && ((tooWide(m) && !tooWide(base)) || (tooTall(m) && !tooTall(base))));
+  // A strip suits no page, and no `--fit` shape. Without `--fit`, neither does a merely wide one.
+  (isStrip(m) && !isStrip(base)) ||
+  (!fit && tooWide(m) && !tooWide(base));
 type Defects = Omit<Metrics, 'moved'>;
 
 /**

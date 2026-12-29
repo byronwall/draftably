@@ -436,5 +436,6 @@ node b "Second part" in=req`,
       expect(improves({ ...short, [defect]: 1 }, file)).toBe(false);
     // Shorter, but a strip too wide for a page.
     expect(improves({ ...short, width: 2000, height: 300 }, file)).toBe(false);
+    expect(improves({ ...short, width: 2000, height: 300 }, file, 'slide')).toBe(false);
   });
 });
