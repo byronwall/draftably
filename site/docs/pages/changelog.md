@@ -2,6 +2,17 @@
 
 Compare changes to the Draftably language and layout by merge date (UTC). Select a drawing to open it at full size.
 
+## December 29, 2026
+
+### Draw card-style diagrams with theme cards
+
+A new theme, cards, draws compact left-aligned cards with icon tiles, boxed line labels, dashed group frames with the title on the frame, and a dotted page. Each part is also a setting for any theme on the theme line: icon-style=tile, title-align=left, edge-labels=pill, group-line=dashed, group-title=border, grid=dots and detail-font=. The Appearance menu in the editor lists them. [#1227](https://github.com/byronwall/draftably/pull/1227)
+
+- **Before** a flow in the default theme
+  ![a flow in the default theme](/changelog/pr-1227-before.png)
+- **After** the same flow with theme cards
+  ![the same flow with theme cards](/changelog/pr-1227-after.png)
+
 ## December 14, 2026
 
 ### Larger labels in narrow panels
