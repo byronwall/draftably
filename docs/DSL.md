@@ -1616,11 +1616,30 @@ node focus "Main step" color=brand shade=800
 | `signal`     | Color-blind-safe Okabe–Ito hues on white, monospace connection labels.       | sans-serif | 16 / 20       |
 | `ink`        | Sumi ink tones, indigo and a vermilion seal, generous padding.               | sans-serif | 22 / 26       |
 | `blueprint`  | Dark: white lines on blueprint blue, cyan and yellow, monospace titles.      | monospace  | 16 / 20       |
+| `cards`      | Compact left-aligned cards: icon tiles, boxed line labels, a dotted page.    | sans-serif | 10 / 11       |
 
 `theme` attributes: `padding-x` and `padding-y` (4–48, the space between a node's edge and its
-title), `radius` (0–24, rectangle corners), `title-font` and `annotation-font` (`sans`, `serif` or
-`mono`), and `canvas`, `text` and `connection` colors. Colors are hex values in double quotes:
+title), `radius` (0–24, rectangle corners), `title-font`, `detail-font` (a title's lines after its
+name; the title's font by default) and `annotation-font` (`sans`, `serif` or `mono`), the style
+settings below, and `canvas`, `text` and `connection` colors. Colors are hex values in double quotes:
 `#` outside quotes starts a comment.
+
+Six style settings change how things are drawn. Each works on its own with any theme, and `cards`
+sets them all to the second choice:
+
+| Setting       | Choices            | The second choice                                                                |
+| ------------- | ------------------ | -------------------------------------------------------------------------------- |
+| `icon-style`  | `inline`, `tile`   | Icons on a small tile at the left edge, with the text left-aligned beside it.    |
+| `title-align` | `center`, `left`   | Text starts at the left padding of a plain box.                                  |
+| `edge-labels` | `plain`, `pill`    | An outline round each line label in the line's color.                            |
+| `group-line`  | `solid`, `dashed`  | Dashed group frames.                                                             |
+| `group-title` | `inside`, `border` | The title sits on the frame's top line, in the annotation font, on one line.     |
+| `grid`        | `none`, `dots`     | Dots on the page. Slides and posters draw none, and nor does a transparent page. |
+
+`theme drafting icon-style=tile edge-labels=pill` keeps the default colors, and still follows a
+dark page. `icon-style`, `group-title` and `detail-font` can change sizes; the others move nothing.
+Circles, diamonds, pills without a tile, cells, table rows and `icon-pos=top` boxes keep their own
+arrangement. Cells and tables keep the title in their band.
 
 Switching themes keeps rows and order, but it can move and resize boxes. Nodes are placed on slots
 sized in Drafting (with the file's own overrides) and drawn at the theme's size in their slot,

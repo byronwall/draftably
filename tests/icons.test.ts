@@ -4,7 +4,7 @@ import { compile } from '../src/dsl/compile';
 import { projectScene } from '../src/dsl/project';
 import { DslError, formatSource, parseModel } from '../src/dsl/syntax';
 import { normalizeAppearance } from '../src/model/document';
-import { THEME_IDS } from '../src/model/appearance';
+import { PRESETS, THEME_IDS } from '../src/model/appearance';
 import { nodeLabel, ICON_TILE_ROOM } from '../src/model/labels';
 
 const FILE = `group aws "AWS" color=slate icon=cloud
@@ -87,20 +87,19 @@ legend icon check "Pass" color=brand
     expect(svg).toContain('class="icon missing"');
   });
 
-  it('gives an icon one size in every theme and adds the tile room to the box', async () => {
-    const sizes = new Set<string>();
+  it('gives an icon one size per icon style and adds the tile room to the box', async () => {
     for (const theme of THEME_IDS) {
       const doc = projectScene(await compile(`theme ${theme}\n${FILE}`));
       for (const id of ['api', 'db']) {
         const r = doc.layout.nodes[id],
           l = nodeLabel(doc, id, id === 'api' ? 'Orders API' : 'Orders DB', r);
-        sizes.add(`${id}:${l.icon?.size}`);
+        const inline = PRESETS[theme].style?.iconStyle === 'tile' ? 20 : 18;
+        expect(l.icon?.size).toBe(id === 'db' ? 32 : inline);
         // The icon sits inside the box.
         expect(l.icon!.x).toBeGreaterThanOrEqual(0);
         expect(l.icon!.y + l.icon!.size).toBeLessThanOrEqual(r.h);
       }
       expect(doc.layout.nodes.db.h - doc.layout.nodes.plain.h).toBe(ICON_TILE_ROOM);
     }
-    expect([...sizes].sort()).toEqual(['api:18', 'db:32']);
   });
 });

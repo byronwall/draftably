@@ -119,6 +119,7 @@ Plain TypeScript with no DOM or Solid dependencies, so it is unit tested directl
 | `heading.ts`         | The title and subtitle above a drawing: type, wrapping, size and SVG markup.                                                              |
 | `xml.ts`             | The one XML escape every SVG, page and PPTX writer uses: drops characters XML 1.0 forbids, escapes `& < > "`.                             |
 | `legend.ts`          | The key under a drawing: lays out legend entries and change marks in rows and draws them.                                                 |
+| `grid.ts`            | `gridMarkup`: the page's dots with `grid=dots`, for the canvas and exports.                                                               |
 | `frame.ts`           | `diagramFrame`: places heading, frame notes, footnotes and key round a drawing, for the canvas and exports.                               |
 | `code.ts`            | Code nodes: `codeLayout` sizes, wraps and clips a listing by mono columns. Each row points back to its source line.                       |
 | `code-table.ts`      | `table=on` code: `readTable` reads a body once into a `Table`, `drawTable` lays it out, `writeTable` gives text that reads back the same. |
@@ -130,7 +131,7 @@ Plain TypeScript with no DOM or Solid dependencies, so it is unit tested directl
 | `code-src.ts`        | `src=` on a code node: the path and `#La-Lb` range, `lang=` from the extension, and the placeholder body.                                 |
 | `prose.ts`           | Slide prose: reads a Markdown subset (`readProse`), wraps it (`layoutProse`) and draws it (`proseSvg`).                                   |
 | `image-file.ts`      | A slide `image` file: format and size from the header, size limits, and refusal of an unsafe SVG.                                         |
-| `appearance.ts`      | Five preset themes, families with numeric shades, `resolveAppearance` and the dark variant (`forScheme`).                                 |
+| `appearance.ts`      | Six preset themes and their style settings, families with numeric shades, `resolveAppearance` and the dark variant (`forScheme`).         |
 | `colors.ts`          | `drawnSwatch`: the colors an object is drawn in, with the shade steps that keep nested boxes apart.                                       |
 | `fonts.ts`           | The bundled faces and deterministic text measurement from `font-metrics.json` (see `pnpm font-metrics`).                                  |
 | `font-faces.ts`      | The face table (family, weight, WOFF2 file) and the version stamps of the diagram and slide-prose fonts.                                  |

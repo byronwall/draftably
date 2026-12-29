@@ -1,6 +1,6 @@
 # Themes
 
-A `theme` line picks one of five presets. A theme changes fonts, padding and colors. The structure
+A `theme` line picks one of six presets. A theme changes fonts, padding and colors. The structure
 stays, and boxes resize to fit, so some boxes move. Here is one file drawn in each of them.
 
 ```draft themes
@@ -38,6 +38,7 @@ The Editor writes the `theme` line for you.
 | `signal`     | Color-blind-safe Okabe–Ito hues on white.                       |
 | `ink`        | Sumi ink tones, indigo and a vermilion seal, generous padding.  |
 | `blueprint`  | Dark: white lines on blueprint blue, monospace titles.          |
+| `cards`      | Left-aligned cards, icon tiles, boxed line labels, dotted page. |
 
 A file in the default theme follows the page it is embedded in: with no `theme` line or with
 `theme drafting`, also with padding and font overrides. On a dark page the viewer and the editor
@@ -45,9 +46,25 @@ draw it in a dark variant of `drafting`, with the same type and spacing. A page 
 when its `color-scheme` allows dark. A page that declares none stays light, also on a dark system.
 A dark-mode site opts in with one line, `:root { color-scheme: light dark }` to follow the system
 setting or `color-scheme: dark` on its dark class (see [Dark pages](#dark-pages)).
-Another theme (`fieldnotes`, `signal`, `ink`, `blueprint`), a `theme-color` line or a color on the
+Another theme (`fieldnotes`, `signal`, `ink`, `blueprint`, `cards`), a `theme-color` line or a color on the
 `theme` line (`canvas=`, `text=`, `connection=`) keeps the file's colors on every page. To keep one
 diagram light, set `color-scheme: light` on its element.
+
+## Mix the parts of a look
+
+`cards` is made of six settings that any theme can take, one at a time:
+
+```draft
+theme drafting icon-style=tile group-line=dashed group-title=border
+group edge "Edge" icon=globe
+node cdn "CDN\ncaches pages" icon=cloud in=edge
+node api "API\nchecks the token" icon=server
+edge miss cdn -> api "cache miss"
+```
+
+The others are `title-align=left`, `edge-labels=pill` and `grid=dots`, and `detail-font=mono`
+sets the font of the line under a name. The Editor lists them under **Style** in **Appearance**.
+[Themes and colors](#themes-and-colors) says what each one does.
 
 ## Match a design system
 

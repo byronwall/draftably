@@ -132,6 +132,24 @@ describe('appearance in the file', () => {
     expect(parseModel('node a "A"').appearance.theme).toBe('drafting');
   });
 
+  it('keeps every style setting through an edit, with any theme', () => {
+    const line =
+      'theme drafting detail-font=mono icon-style=tile title-align=left edge-labels=pill group-line=dashed group-title=border grid=dots';
+    const source = `${line}\ngroup g "Edge"\nnode a "API\\nauth" in=g icon=server\nnode b "B"\nedge e a -> b "calls"\n`;
+    const { diagnostics } = checkSource(source);
+    expect(diagnostics.filter(d => d.level !== 'info')).toEqual([]);
+    // The menu writes the theme line again: all six settings and the font must come back.
+    const out = edit(source, d => (d.appearance.overrides.radius = 4));
+    const words = (s: string) => s.split('\n')[0].split(' ').sort();
+    expect(words(out)).toEqual(words(`${line} radius=4`));
+    const svg = renderSvg(projectScene(checkSource(source)));
+    for (const mark of ['page-dots', 'edge-label-pill', 'stroke-dasharray'])
+      expect(svg).toContain(mark);
+    expect(checkSource('theme cards grid=lines\nnode a "A"').diagnostics[0].message).toContain(
+      'dots',
+    );
+  });
+
   it('reports invalid appearance with its line', () => {
     expect(() => parseModel('node a "A"\ntheme parchment')).toThrow(
       /Line 2: Unknown theme parchment/,
@@ -263,7 +281,7 @@ describe('palettes', () => {
       const p = PRESETS[t];
       return [p.canvas, p.primary[0], p.titleFont, p.paddingX].join();
     });
-    expect(new Set(signatures).size).toBe(5);
+    expect(new Set(signatures).size).toBe(THEME_IDS.length);
     expect(PRESETS.fieldnotes.titleFont).toBe('serif');
     expect(PRESETS.blueprint.titleFont).toBe('mono');
   });
