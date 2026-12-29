@@ -166,7 +166,9 @@ draftably vary architecture.draft --apply best
 
 Tries other layouts for the file, measures each one, and ranks them against the file as it is.
 It writes a contact sheet and one PNG per variant to `<name>.vary/`, and prints a table of
-crossings, bends, size and warnings. `--apply <id>` writes a variant into the file.
+crossings, bends, size and warnings. Variants change the layout engine, the reading direction of the
+diagram or one group, and the place of a connected box (`near`). It recommends one only when it is
+clearly better. `--apply <id>` writes a variant into the file.
 
 | Option            | Effect                                                           |
 | ----------------- | ---------------------------------------------------------------- |

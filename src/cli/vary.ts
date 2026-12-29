@@ -153,7 +153,7 @@ function table(result: VaryResult, file: string, dir: string, opts: RunOptions) 
     );
   lines.push(
     result.recommended === 'v0'
-      ? `Recommended: keep the current layout; no variant is as good on warnings, crossings and ${fit ? `fit to ${fit}` : 'size'}.`
+      ? `Recommended: keep the current layout; no variant is clearly better.`
       : `Recommended: ${result.recommended}. Apply: draftably vary ${word(file)} --apply ${result.recommended}${opts.out ? ` --out ${word(opts.out)}` : ''}`,
   );
   return lines.join('\n');
