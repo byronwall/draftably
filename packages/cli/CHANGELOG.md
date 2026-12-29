@@ -1,5 +1,20 @@
 # draftably
 
+## 0.30.0
+
+### Minor Changes
+
+- f9e8400: A new theme, cards, draws compact left-aligned cards with icon tiles, boxed line labels, dashed group frames with the title on the frame, and a dotted page. Each part is also a setting for any theme on the theme line: icon-style=tile, title-align=left, edge-labels=pill, group-line=dashed, group-title=border, grid=dots and detail-font=. The Appearance menu in the editor lists them.
+
+### Patch Changes
+
+- 910a318: The outline of a drag in a row, a column or swim lanes now comes from the layout of the file that the drop saves. It is in the right place when a connection has a label. Boxes dragged from two rows show an outline in each row they reorder. A swim lane dropped on another lane takes a place beside it, and no longer goes into it.
+- 2686e5c: `pdf` and `pptx` read the source in a PNG, SVG or PDF that draftably exported. Before, they stopped with a quote error.
+- 809da9a: A container that you collapse or expand while a layout pass runs on a file keeps that state when the pass ends.
+- 7d7900d: A label beside an upright line now gets room across the flow. When labels on upright two-way links stood far from their lines, the layout moves the columns apart so each label sits on its own line.
+- 2583c57: The outline of a drag in a row or column is now the room the saved boxes take. Two boxes with another box between them are outlined side by side, and a tall box is outlined at the top of its row. A small move in a row whose `order` line lists only some boxes no longer rewrites that line. A pinned box and a free box from two rows stay together. A collapsed soft group and a box can be dropped between two pins. A swim lane dragged out of the line no longer adds position lines to the file.
+- f912bc1: `draftably pptx` runs faster. The picture of a slide's own marks, such as its footer, now covers only what it draws, not the whole slide. A slide with no marks gets no such picture.
+
 ## 0.29.1
 
 ### Patch Changes

@@ -1,5 +1,17 @@
 # @draftably/react
 
+## 0.21.0
+
+### Patch Changes
+
+- Updated dependencies [f9e8400]
+- Updated dependencies [910a318]
+- Updated dependencies [809da9a]
+- Updated dependencies [7d7900d]
+- Updated dependencies [2583c57]
+  - @draftably/runtime@0.21.0
+  - @draftably/editor@0.21.0
+
 ## 0.20.2
 
 ### Patch Changes
