@@ -284,8 +284,8 @@ a.button {
   padding: 0;
 }
 
-.button .icon,
-.icon {
+/* The interface's icons only: an icon in the drawing is a <g class="icon"> with its own paint. */
+:where(svg).icon {
   width: 16px;
   height: 16px;
   flex: none;

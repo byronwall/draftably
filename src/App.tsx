@@ -87,6 +87,7 @@ export default function App() {
   const dropFiles = async (files: File[]) => {
     try {
       for (const file of files) await openFile(file);
+      setStartOpen(false);
     } catch (error) {
       toast(error instanceof Error ? error.message : String(error));
     }
@@ -145,7 +146,19 @@ export default function App() {
       s.finishInlineEdit(true);
       s.persistNow();
     };
+    // The canvas takes its own drops. One on the start screen or a panel opens here: without this
+    // the browser would leave the editor to show the file.
+    const holdsFiles = (e: DragEvent) =>
+      !e.defaultPrevented && !!e.dataTransfer?.types.includes('Files');
+    const onDragOver = (e: DragEvent) => holdsFiles(e) && e.preventDefault();
+    const onDrop = (e: DragEvent) => {
+      if (!holdsFiles(e)) return;
+      e.preventDefault();
+      void dropFiles([...e.dataTransfer!.files]);
+    };
     const cleanups = [
+      listen(window, 'dragover', onDragOver),
+      listen(window, 'drop', onDrop),
       listen(document, 'keydown', handleKeyDown),
       listen(document, 'keyup', handleKeyUp),
       listen(document, 'copy', handleCopy),
