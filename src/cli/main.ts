@@ -470,6 +470,11 @@ async function maybePng(
   return true;
 }
 
+function refusePostingCopy(args: string[]) {
+  if (args.includes('--for-posting'))
+    throw new UsageError('--for-posting needs --png <file>: a pasted picture loses the source.');
+}
+
 /**
  * The PNG scale `args` ask for: `--scale` (2, or 1 on a slide), or `--dpi` on a print page,
  * lowered so the image is at most `--max-width` pixels wide.
@@ -913,6 +918,7 @@ export async function main(argv: string[]): Promise<number> {
             for (const d of errors) console.error(describe(d));
           if (await maybePng(draw, rest, embed(source), true, deck.page.print)) return 0;
           if (flag('--clipboard')) {
+            refusePostingCopy(rest);
             // The PNG takes `--png`'s image links: resvg draws no WebP. The SVG text keeps it.
             const png = renderSlideSvg(layout, step, await exportHref('png', slideImages(layout))),
               { copyToClipboard } = await import('./png'),
@@ -954,12 +960,9 @@ export async function main(argv: string[]): Promise<number> {
             throw new UsageError('--states draws panels, and so does compare; use one at a time.');
         }
         if (flag('--clipboard')) {
+          refusePostingCopy(rest);
           const scale = Number(option(rest, '--scale') ?? 2);
           if (!(scale > 0 && scale <= 8)) throw new UsageError('--scale must be from 0 to 8.');
-          if (flag('--for-posting'))
-            throw new UsageError(
-              '--for-posting needs --png <file>: a pasted picture loses the source.',
-            );
           const { copyToClipboard } = await import('./png');
           const svg = renderSvg(doc, opts),
             { w, h } = await copyToClipboard(

@@ -520,6 +520,17 @@ export async function exportPptx() {
 
 export type ExportFormat = 'json' | 'svg' | 'png';
 
+/**
+ * The look `format` exports with. A picture for posting has no transparency, so it keeps the
+ * canvas color; a slide for posting stays its page size, with no strip below it.
+ */
+export function lookFor(format: string, look: ExportLook, onlySelection: boolean): ExportLook {
+  if (format !== 'png' || !look.posting || exportSource(look) === undefined)
+    return { ...look, posting: false };
+  const slide = !!activeSession().deckPage() && !onlySelection;
+  return { ...look, transparent: false, strip: look.strip && !slide };
+}
+
 /** The width and height an SVG's root declares. */
 const svgDims = (svg: string) => {
   const m = /<svg\b[^>]*?\swidth="([\d.]+)"[^>]*?\sheight="([\d.]+)"/.exec(svg);
@@ -562,10 +573,11 @@ async function pngOf(svg: string, look: ExportLook, posting = false) {
 
 export async function exportDocument(
   format: ExportFormat,
-  look = exportLook(),
+  chosen = exportLook(),
   onlySelection = false,
 ) {
   activeSession().finishInlineEdit(true);
+  const look = lookFor(format, chosen, onlySelection);
   if (format === 'json')
     downloadText(
       JSON.stringify(JSON.parse(activeSession().snapshot()), null, 2),

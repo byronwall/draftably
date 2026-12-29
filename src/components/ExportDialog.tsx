@@ -8,6 +8,7 @@ import {
   exportPdf,
   exportSvg,
   pdfFiles,
+  lookFor,
   pngSvg,
   setExportKind,
   setExportLook,
@@ -88,14 +89,16 @@ export function ExportDialog() {
   const slide = () => !!s.deckPage() && !onlySelection();
   const pdf = pdfState();
 
+  const look = createMemo(() => lookFor(exportKind(), exportLook(), onlySelection()));
+
   /** The SVG the chosen look produces, for the preview and its size. */
   const svg = createMemo(() => {
     if (exportKind() === 'pdf') return '';
-    const look = exportLook(),
+    const chosen = look(),
       only = onlySelection();
     return untrack(() => {
       try {
-        return exportSvg(look, only);
+        return exportSvg(chosen, only);
       } catch {
         return '';
       }
@@ -103,7 +106,7 @@ export function ExportDialog() {
   });
   // A PNG's size: the canvas it really draws, with the source strip and any clamped scale.
   const [raster] = createResource(
-    () => ({ v: svg(), look: exportLook(), kind: exportKind() }),
+    () => ({ v: svg(), look: look(), kind: exportKind() }),
     ({ v, look, kind }) => (kind === 'svg' || !v ? { svg: v, scale: 1 } : pngSvg(v, look)),
   );
   const preview = createMemo(() => {
@@ -177,7 +180,7 @@ export function ExportDialog() {
       />
       <Show when={exportKind() !== 'pdf'} fallback={<PdfPanel state={pdf} />}>
         <div class="export-image">
-          <div class="export-preview" classList={{ transparent: exportLook().transparent }}>
+          <div class="export-preview" classList={{ transparent: look().transparent }}>
             <Show when={preview()} fallback={<p class="hint">The canvas is not ready.</p>}>
               <img src={preview()} alt="Preview of the export" />
             </Show>
@@ -199,13 +202,13 @@ export function ExportDialog() {
             <span class="export-label">Background</span>
             <Choice
               label="Background"
-              value={exportLook().transparent && !slide() ? 'none' : 'canvas'}
+              value={look().transparent && !slide() ? 'none' : 'canvas'}
               options={[
                 ['canvas', 'Canvas', 'The theme’s canvas color'],
                 ['none', 'Transparent'],
               ]}
               onChange={v => setExportLook({ transparent: v === 'none' })}
-              disabled={slide()}
+              disabled={slide() || look().posting}
             />
             <div class="export-checks">
               <label>
