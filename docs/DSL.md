@@ -2629,10 +2629,11 @@ scratch diagram. The format is stable, so other tools can read it:
 
 Hosts that recompress images drop the PNG chunk. A PNG of a diagram therefore also draws its source
 as a faint strip of pixels below the drawing (`--no-source-strip` leaves it out). That strip reads
-back only from an exact copy of the pixels. `--for-posting` draws it larger and darker, so it also
-reads back after a site resizes the picture to 1200 px or more and saves it as JPEG or WebP, as X
-does. The larger strip adds a visible band, about 6% of the height. `check`, `extract` and `open`
-read a `.jpg`, `.png` or `.webp` picture.
+back only from an exact copy of the pixels. `--for-posting` writes a palette PNG (at most 256 colors)
+that also holds the source in its `iCCP` color profile, in a private tag `drft` of type `data`. X
+keeps a palette PNG and its profile at every size it serves, so the picture opens again after someone
+saves it from a post. A site that saves pictures as JPEG removes the profile. `check`, `extract` and
+`open` read a `.jpg`, `.png` or `.webp` picture.
 
 [Save, share and reopen](https://draftably.dev/docs/saving)
 has more on this.

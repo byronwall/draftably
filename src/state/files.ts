@@ -18,18 +18,13 @@ import {
   downloadText,
   materializeSvg,
   serializeSvg,
+  sourcePng,
   svgToPng,
   pngScale,
   fileName,
 } from '../lib/svg-export';
 import { withSourceStrip } from '../model/strip';
-import {
-  crc32,
-  embedPngSource,
-  isImageName,
-  readImageSource,
-  embedSvgSource,
-} from '../model/embed';
+import { crc32, isImageName, readImageSource, embedSvgSource } from '../model/embed';
 import { inlineSources } from '../dsl/inline-sources';
 import { setFrameWidth } from '../dsl/source-edits';
 import { printSource, readSource } from '../dsl/syntax';
@@ -59,7 +54,7 @@ export interface ExportLook {
    * PNG metadata, as long as the image is not resized.
    */
   strip: boolean;
-  /** Draw that strip larger, so a host's resize and JPEG save leave it readable. */
+  /** Write the PNG file that X keeps the source in (`post-png.ts`). */
   posting: boolean;
 }
 
@@ -525,6 +520,17 @@ export async function exportPptx() {
 
 export type ExportFormat = 'json' | 'svg' | 'png';
 
+/**
+ * The look `format` exports with. A picture for posting has no transparency, so it keeps the
+ * canvas color; a slide for posting stays its page size, with no strip below it.
+ */
+export function lookFor(format: string, look: ExportLook, onlySelection: boolean): ExportLook {
+  if (format !== 'png' || !look.posting || exportSource(look) === undefined)
+    return { ...look, posting: false };
+  const slide = !!activeSession().deckPage() && !onlySelection;
+  return { ...look, transparent: false, strip: look.strip && !slide };
+}
+
 /** The width and height an SVG's root declares. */
 const svgDims = (svg: string) => {
   const m = /<svg\b[^>]*?\swidth="([\d.]+)"[^>]*?\sheight="([\d.]+)"/.exec(svg);
@@ -543,7 +549,7 @@ export async function pngSvg(svg: string, look: ExportLook) {
   let scale = dims ? pngScale(dims.w, dims.h, look.scale) : look.scale;
   if (source === undefined || !look.strip || !dims) return { svg, scale };
   for (let i = 0; i < 8; i++) {
-    const drawn = await withSourceStrip(svg, source, scale, look.posting),
+    const drawn = await withSourceStrip(svg, source, scale),
       grown = svgDims(drawn)!,
       next = pngScale(grown.w, grown.h, look.scale);
     if (next >= scale - 1e-12) return { svg: drawn, scale };
@@ -554,23 +560,24 @@ export async function pngSvg(svg: string, look: ExportLook) {
 
 /**
  * `svg` as a PNG at the look's scale, carrying the file's source when the look keeps it: in a
- * metadata chunk, and in a pixel strip below the drawing unless the look turns it off.
+ * metadata chunk, and in a pixel strip below the drawing unless the look turns it off. `posting`
+ * is for a file: a clipboard writes the PNG again.
  */
-async function pngOf(svg: string, look: ExportLook) {
+async function pngOf(svg: string, look: ExportLook, posting = false) {
   const source = exportSource(look),
     raster = await pngSvg(svg, look);
-  const png = await svgToPng(raster.svg, raster.scale);
-  if (source === undefined) return png;
-  const bytes = await embedPngSource(new Uint8Array(await png.arrayBuffer()), source);
-  return new Blob([bytes as BlobPart], { type: 'image/png' });
+  return source === undefined
+    ? svgToPng(raster.svg, raster.scale)
+    : sourcePng(raster.svg, source, raster.scale, posting);
 }
 
 export async function exportDocument(
   format: ExportFormat,
-  look = exportLook(),
+  chosen = exportLook(),
   onlySelection = false,
 ) {
   activeSession().finishInlineEdit(true);
+  const look = lookFor(format, chosen, onlySelection);
   if (format === 'json')
     downloadText(
       JSON.stringify(JSON.parse(activeSession().snapshot()), null, 2),
@@ -579,7 +586,8 @@ export async function exportDocument(
     );
   else if (format === 'svg')
     downloadText(exportSvg(look, onlySelection), filename('svg'), 'image/svg+xml');
-  else downloadBlob(await pngOf(exportSvg(look, onlySelection), look), filename('png'));
+  else
+    downloadBlob(await pngOf(exportSvg(look, onlySelection), look, look.posting), filename('png'));
   toast(format.toUpperCase() + ' export created');
 }
 

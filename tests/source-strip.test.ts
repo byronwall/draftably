@@ -35,7 +35,7 @@ describe('source strip', () => {
     expect(read.source).toBe(carried);
   });
 
-  // Exported with --for-posting, then saved as X serves a picture: resized to 1200 px, twice lossy.
+  // A strip drawn large, then saved as a host serves a picture: resized to 1200 px, twice lossy.
   it.each(['jpg', 'webp'])('extracts the source from a posted picture (%s)', async type => {
     const out = path.join(dir, `posted-${type}.draft`);
     vi.spyOn(console, 'log').mockImplementation(() => {});
@@ -45,17 +45,18 @@ describe('source strip', () => {
     );
   });
 
-  it('writes the posting strip, and refuses it without a source', async () => {
+  // X serves a palette PNG with these chunks alone, and resizes it: only the profile is left.
+  it('carries the source in the profile of a palette PNG for posting', async () => {
     vi.spyOn(console, 'log').mockImplementation(() => {});
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
     const out = path.join(dir, 'post.png');
     const args = ['inspect', 'examples/checkout.draft', '--png', out, '--for-posting'];
-    expect(await main(args)).toBe(0);
+    expect(await main([...args, '--no-source-strip'])).toBe(0);
     const png = fs.readFileSync(out);
-    const read = await decodeStrip(readPngPixels(scrub(png))!);
-    expect(read.source).toBe(await readPngSource(png));
-    // Rows and columns of 2 image pixels or more.
-    expect(png.readUInt32BE(16) / read.grid!.cols).toBeGreaterThan(2);
+    expect(png[25]).toBe(3);
+    const served = scrub(png);
+    expect(served.length).toBeLessThan(png.length);
+    expect(await readPngSource(served)).toBe(await readPngSource(png));
     expect(await main([...args, '--no-source'])).toBe(1);
     expect(error.mock.calls.join()).toContain('--for-posting carries the source');
   });

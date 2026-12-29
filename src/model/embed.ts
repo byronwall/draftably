@@ -5,9 +5,11 @@
  *
  * PNG: an `iTXt` chunk with keyword `draftably`, holding the UTF-8 source (zlib-compressed or not),
  * and a `tEXt` chunk `draftably-version` naming the draftably version that drew it.
+ * A PNG for posting also holds it in its color profile (`post-png.ts`).
  * SVG: `<metadata id="draftably-source" data-draftably-version="…">` with the XML-escaped source.
  */
 import { esc } from './xml';
+import { readProfileSource } from './post-png';
 import { version } from '../../packages/cli/package.json';
 
 export const SOURCE_KEYWORD = 'draftably';
@@ -31,12 +33,12 @@ export function crc32(bytes: Uint8Array) {
 }
 
 /** zlib (RFC 1950) streams, which PNG uses; Node and browsers both have these streams. */
-const pipe = async (bytes: Uint8Array, stream: CompressionStream | DecompressionStream) =>
+export const pipe = async (bytes: Uint8Array, stream: CompressionStream | DecompressionStream) =>
   new Uint8Array(
     await new Response(new Blob([bytes as BlobPart]).stream().pipeThrough(stream)).arrayBuffer(),
   );
 
-function chunk(type: string, data: Uint8Array) {
+export function chunk(type: string, data: Uint8Array) {
   const out = new Uint8Array(12 + data.length),
     view = new DataView(out.buffer);
   view.setUint32(0, data.length);
@@ -46,7 +48,7 @@ function chunk(type: string, data: Uint8Array) {
   return out;
 }
 
-const concat = (...parts: Uint8Array[]) => {
+export const concat = (...parts: Uint8Array[]) => {
   const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
   let at = 0;
   for (const p of parts) {
@@ -109,7 +111,7 @@ const isOurs = (c: { type: string; data: Uint8Array }) =>
   (c.type === 'iTXt' && keywordOf(c.data) === SOURCE_KEYWORD) ||
   (c.type === 'tEXt' && keywordOf(c.data) === VERSION_KEYWORD);
 
-/** The source in a PNG's `draftably` chunk, or null when it has none. */
+/** The source in a PNG's `draftably` chunk, else in its color profile, or null when it has none. */
 export async function readPngSource(png: Uint8Array): Promise<string | null> {
   if (!isPng(png)) return null;
   for (const c of chunks(png)) {
@@ -124,6 +126,7 @@ export async function readPngSource(png: Uint8Array): Promise<string | null> {
       compressed ? await pipe(text, new DecompressionStream('deflate')) : text,
     );
   }
+  for (const c of chunks(png)) if (c.type === 'iCCP') return readProfileSource(c.data);
   return null;
 }
 
