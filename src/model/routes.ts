@@ -1228,7 +1228,10 @@ export function routeInput(doc: Diagram, vg: VisibleGraph, all: Map<string, Rect
           toAt =
             to === e.to ? rangeOffset(doc, look, rects.get(to), e.to, e.b, e.toRange) : undefined,
           ranged = fromAt !== undefined || toAt !== undefined,
-          cell = isCell(doc, e.a) || isCell(doc, e.b);
+          // A table's row is met from the left or right only, so its set side stays.
+          row = [e.a, e.b].some(
+            id => doc.layout.containers[findNode(doc, id)?.parentId ?? '']?.table,
+          );
         return {
           ...e,
           from,
@@ -1240,7 +1243,7 @@ export function routeInput(doc: Diagram, vg: VisibleGraph, all: Map<string, Rect
           autoLane: !!doc.layout.edges[e.id]?.lane && !doc.layout.edges[e.id]?.waypoints?.length,
           // Sides the file sets give way when no clear route keeps them; a cell's or a range's
           // side is where the drawing puts it.
-          ...(!side && !ranged && !cell && !doc.layout.edges[e.id]?.fixed ? { yields: true } : {}),
+          ...(!side && !ranged && !row && !doc.layout.edges[e.id]?.fixed ? { yields: true } : {}),
           cfg: laneBends(
             {
               ...doc.layout.edges[e.id],
