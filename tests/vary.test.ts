@@ -405,6 +405,31 @@ node b "Second part" in=req`,
     }
   });
 
+  it('counts neighbors that crowd each other, in each group', async () => {
+    const tight = async (gap: number) =>
+      (
+        await draw(
+          `diagram "D"\ngroup g "G"\nnode a "A" in=g\nnode b "B" in=g\nnode c "C" in=g\nlayout g row gap=${gap}`,
+        )
+      ).metrics.tight;
+    expect(await tight(15)).toBe(2);
+    expect(await tight(16)).toBe(0);
+  });
+
+  it('adds up moves that make a drawing easier to follow', async () => {
+    const source = fs.readFileSync(
+      new URL('../examples/incident-response.draft', import.meta.url),
+      'utf8',
+    );
+    const { variants, recommended } = await vary(source);
+    const file = variants[0].metrics!,
+      pick = variants.find(v => v.id === recommended)!;
+    expect(pick.edits.length).toBeGreaterThan(1);
+    expect(pick.edits.every(e => e.kind === 'near')).toBe(true);
+    expect(pick.metrics!.length).toBeLessThan(file.length * 0.85);
+    expect(pick.metrics!.bends).toBeLessThan(file.bends);
+  });
+
   it('counts a label that sits on its line as attached', async () => {
     const { metrics } = await draw(
       'diagram "D"\nnode a "A"\nnode b "B"\nedge e a -> b "a long label on it"\nlayout root flow direction=right',
