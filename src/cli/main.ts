@@ -142,7 +142,7 @@ Commands:
        [--scope <group>]    Vary that group's layout line instead of the root's.
        [--fit <shape>]      Aim for a shape: wide, slide, square, page or tall. Changes what
                             is tried and what ranks first.
-       [--prefer <goal>]    Break ties toward fewer-crossings (default), compact or stable
+       [--prefer <goal>]    Rank by fewer-crossings, compact or stable (default: least effort)
                             (least movement from the current drawing).
        [--from <id>]        Search around a variant of the last run: its other direction,
                             ordering, folding, gap steps and router settings.

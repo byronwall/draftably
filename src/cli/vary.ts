@@ -36,7 +36,8 @@ interface Saved {
   file: string;
   source: string;
   mode: VaryResult['mode'];
-  prefer: string;
+  /** The stated preference; absent when the run ranked by effort. */
+  prefer?: string;
   recommended: string;
   failed: VaryResult['failed'];
   tried: number;
@@ -209,7 +210,7 @@ export async function runVary(file: string, source: string, opts: RunOptions) {
     file: path.resolve(file),
     source: hash(source),
     mode: result.mode,
-    prefer: opts.prefer ?? 'fewer-crossings',
+    prefer: opts.prefer,
     recommended: result.recommended,
     failed: result.failed,
     tried: result.tried,

@@ -7,6 +7,7 @@
  * variants, in the same order, with the same numbers.
  */
 import { timelineRoutes } from '../model/graph';
+import { labelBoxes } from '../model/label-hits';
 import { computeRoutes, type DrawnRoute } from '../model/routes';
 import type { Rect } from '../model/types';
 import { compile, compileParsed, type Diagnostic, type Scene } from '../dsl/compile';
@@ -113,6 +114,10 @@ export interface Goal {
 /** How far an image's shape is from the target, on a log scale: 0 is a perfect fit. */
 export const fitError = (m: Pick<Metrics, 'width' | 'height'>, fit: Fit) =>
   Math.abs(Math.log(m.width / m.height / FITS[fit]));
+
+/** Whether a shape is so far from the target that `check` warns about it. */
+const offShape = (m: Pick<Metrics, 'width' | 'height'>, fit: Fit) =>
+  fitError(m, fit) > Math.log(1.5);
 
 // --- Edits -------------------------------------------------------------------------------------
 
@@ -872,7 +877,7 @@ export async function draw(source: string, context: CheckContext = {}): Promise<
       faults: faults.length,
       conflicts: faults.filter(d => !DISTANCE.has(d.code)).length,
       pairs: notes.filter(d => d.code === 'crossing').length,
-      strays: routes.filter(r => strays(r, rects)).length,
+      strays: labelBoxes(routes).filter(l => strays(l.route, l.box, rects)).length,
       backward: routes.filter(arrivesBackward).length,
       tight: tightPairs(scene, rects),
     },
@@ -904,8 +909,7 @@ const gapBetween = (a: Rect, b: Rect) =>
   );
 
 /** Whether a line's label sits clear of the line, or across the border of a group. */
-function strays({ label: l, points, from, to }: DrawnRoute, rects: Map<string, Rect>) {
-  if (!l) return false;
+function strays({ points, from, to }: DrawnRoute, l: Rect, rects: Map<string, Rect>) {
   const onLine = points.slice(1).some((p, i) => {
     const q = points[i];
     return (
@@ -1030,9 +1034,8 @@ export function qualityNotes(
   }
   const aspect = d.metrics.width / d.metrics.height;
   if (fit) {
-    const target = FITS[fit],
-      off = Math.max(aspect / target, target / aspect);
-    if (off > 1.5)
+    const target = FITS[fit];
+    if (offShape(d.metrics, fit))
       warn(
         'aspect',
         `The drawing is ${d.metrics.width}×${d.metrics.height} (aspect ${aspect.toFixed(2)}); --fit ${fit} wants about ${target}. Try draftably vary --fit ${fit}.`,
@@ -1281,11 +1284,11 @@ async function combineMoves(
   source: string,
   base: Drawn,
   context: CheckContext,
+  list: Move[],
   spent: () => boolean,
 ): Promise<{ edits: Edit[]; drawn: Drawn } | undefined> {
   let chosen: { edits: Edit[]; drawn: Drawn } | undefined,
-    best = effort(base.metrics),
-    list = moves(base.scene, base.routes).slice(0, MOVES);
+    best = effort(base.metrics);
   let { sum: ahead, behind } = outlook(base.scene);
   for (const routed of ROUTED) {
     const laid: Array<{ move: Move; edits: Edit[]; sum: number }> = [];
@@ -1416,26 +1419,39 @@ export async function vary(source: string, opts: VaryOptions = {}): Promise<Vary
     }
     await attempt(c, candidates.length - i - 1);
   }
-  if (mode === 'suggest' && scope === 'root' && !spent()) {
-    const found = await combineMoves(source, base, context, spent);
+  let tried = candidates.length - skipped;
+  const list = mode === 'suggest' && scope === 'root' ? moves(base.scene, base.routes) : [];
+  if (list.length) {
+    // The search is one variant. Cut short, it may have missed the best one, so it counts as left.
+    let cut = false;
+    const found = await combineMoves(
+      source,
+      base,
+      context,
+      list.slice(0, MOVES),
+      () => (cut ||= spent()),
+    );
+    if (cut) skipped++;
     if (found) {
       const { edits, drawn } = found,
         why = `${edits.length === 1 ? 'one move' : `${edits.length} moves added up`} for shorter, straighter lines`;
-      candidates.push({ edits, why });
+      tried++;
       await attempt({ edits, why }, 0, drawn);
     }
   }
   const better = (v: Variant) => improves(v.metrics!, v0.metrics!, goal.fit);
-  // Among better variants the easiest to follow comes first, less so the farther it is from `--fit`.
-  // A stated preference ranks by its own keys.
-  const cost = (m: Metrics) => effort(m) * (1 + (goal.fit ? fitError(m, goal.fit) : 0));
+  // Among better variants the easiest to follow comes first, less so the farther it is from `--fit`,
+  // and after every one whose shape `check` accepts. A stated preference ranks by its own keys.
+  const easiest = (m: Metrics) => [
+    m.conflicts,
+    m.faults,
+    Number(!!goal.fit && offShape(m, goal.fit)),
+    effort(m) * (1 + (goal.fit ? fitError(m, goal.fit) : 0)),
+  ];
   const order = (a: Variant, b: Variant) =>
     Number(better(b)) - Number(better(a)) ||
-    (goal.prefer === 'fewer-crossings' && better(a)
-      ? compareKeys(
-          [a.metrics!.conflicts, a.metrics!.faults, cost(a.metrics!)],
-          [b.metrics!.conflicts, b.metrics!.faults, cost(b.metrics!)],
-        )
+    (!opts.prefer && better(a)
+      ? compareKeys(easiest(a.metrics!), easiest(b.metrics!))
       : compareKeys(keys(a.metrics!, goal), keys(b.metrics!, goal)));
   if (ranked) found.sort((a, b) => order(a.variant, b.variant));
   const kept = found.slice(0, limit);
@@ -1461,7 +1477,7 @@ export async function vary(source: string, opts: VaryOptions = {}): Promise<Vary
     mode,
     variants,
     recommended,
-    tried: candidates.length - skipped,
+    tried,
     failed,
     skipped,
     drawn,

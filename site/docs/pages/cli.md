@@ -177,7 +177,7 @@ clearly better. `--apply <id>` writes a variant into the file.
 | `--try key=a,b`   | Try exactly these values. A second `--try` makes a grid.         |
 | `--grid`          | Try the main engines reading right and down.                     |
 | `--fit <shape>`   | Aim for `wide`, `slide`, `square`, `page` or `tall`.             |
-| `--prefer <goal>` | Break ties toward `fewer-crossings`, `compact` or `stable`.      |
+| `--prefer <goal>` | Rank by `fewer-crossings`, `compact` or `stable`.                |
 | `--from <id>`     | Search around a variant of the last run.                         |
 | `--scope <group>` | Vary that group's layout line instead of the root's.             |
 | `--budget <time>` | Stop trying new variants after this long, such as `60s` or `2m`. |

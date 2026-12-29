@@ -155,6 +155,16 @@ node b "Second part" in=req`,
       expect(result.variants.map(v => v.id)).toEqual(['v0', 'v1']);
       expect(result.skipped).toBe(5);
       expect(seen).toEqual([result.variants[1].title]);
+
+      // Time that runs out during the search for moves leaves that search untried.
+      elapsed = 0;
+      const cut = await vary(SOURCE, {
+        budget: 0,
+        progress: (_, left) => {
+          if (!left) elapsed = 1;
+        },
+      });
+      expect(cut.skipped).toBe(1);
     } finally {
       clock.mockRestore();
     }
@@ -372,6 +382,29 @@ node b "Second part" in=req`,
     const { source, changes } = applyEdits(file.join('\n'), near(found, 'log').slice(0, 1));
     expect(changes).toEqual([{ line: 0, after: expect.stringMatching(/^near log /) }]);
     expect((await compile(source)).diagnostics.filter(d => d.level === 'error')).toEqual([]);
+  });
+
+  it('puts a stated preference and an accepted shape before short lines', async () => {
+    const read = (file: string) => fs.readFileSync(new URL(`../${file}`, import.meta.url), 'utf8');
+    const lakehouse = await vary(read('examples/data-lakehouse.draft'), {
+      prefer: 'fewer-crossings',
+    });
+    expect(lakehouse.variants[1].metrics!.crossings).toBe(
+      Math.min(...lakehouse.variants.map(v => v.metrics!.crossings)),
+    );
+    // Straightening this chain gives a strip five times taller than it is wide.
+    const issues = 'docs/intent/diagram-quality/issues';
+    const square = await vary(read(`${issues}/i1106-grid-long-chain/v0.draft`), { fit: 'square' });
+    const pick = square.variants.find(v => v.id === square.recommended)!;
+    expect(pick.metrics!.width / pick.metrics!.height).toBeGreaterThan(1 / 1.5);
+    expect(pick.metrics!.width / pick.metrics!.height).toBeLessThan(1.5);
+  });
+
+  it('counts a label that sits on its line as attached', async () => {
+    const { metrics } = await draw(
+      'diagram "D"\nnode a "A"\nnode b "B"\nedge e a -> b "a long label on it"\nlayout root flow direction=right',
+    );
+    expect(metrics.strays).toBe(0);
   });
 
   it('keeps the file when a variant only moves boxes or adds a defect', () => {

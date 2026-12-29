@@ -3,8 +3,8 @@
  * a connected box or group beside its neighbour. Each is one line in the file. `vary` draws the
  * likeliest ones and adds them up while the drawing keeps getting easier to follow.
  *
- * A move never overrules the author. A stated direction, `fit=` or recipe stays, and so does an
- * object that already has a position line.
+ * A stated direction or `fit=` stays, and so does an object that already has a position line. A
+ * `near` line may take a box out of a stated `row` or `column`, as one written by hand does.
  */
 import type { Scene } from '../dsl/compile';
 import type { DrawnRoute } from '../model/routes';

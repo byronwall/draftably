@@ -2684,15 +2684,17 @@ Recommended: v1. Apply: draftably vary plan.draft --apply v1
     40px for each bend and 300px for each crossing, plus the square root of the area;
   - fewer crossings with no more effort.
 - **Ranking:** variants that draw the same picture as an earlier one are dropped. Better variants
-  come first, ordered by conflicts, then warnings, then effort (more effort the farther the shape
-  is from `--fit`). `fit-direction` does not count as a warning here: the aspect already ranks it.
+  come first, ordered by conflicts, then warnings, then effort. With `--fit`, a shape that `check`
+  would warn about comes after every shape it accepts, and effort counts more the farther the shape
+  is from the target. `fit-direction` does not count as a warning here: the aspect already ranks it.
   `--limit N` keeps N (default 4, up to 12). The run is deterministic: the same file gives the same
   variants.
 - **From the file itself**, the suggestions also try:
   - moves that shorten the longest lines, added up while each one still helps (three at most): a
     reading direction for the root or for one group (`layout pay flow direction=down`), `fold=never`
     on the root, and `near` between two connected boxes or groups (`near db api side=below gap=56`).
-    A move leaves alone a direction, `fit=`, recipe or position line the file already has;
+    A move leaves alone a direction, `fit=` or position line the file already has. It may place
+    one box beside a `row` or `column` that the file sets;
   - for one unbranched chain through groups, `compound-flow right`, which draws it as one
     straight line;
   - dropping the refinement lines `check` blames for drawing conflicts, so layout places those
@@ -2717,7 +2719,7 @@ Recommended: v1. Apply: draftably vary plan.draft --apply v1
   `--grid` and `--try engine=…` try engines while `v0` keeps the lanes, so lanes are one more
   option to compare.
 - `--budget 60s` (or `2m`, `5000ms`) stops trying new variants after that long and ranks the
-  ones found; the table says how many were left. Each variant prints a line to stderr as it
+  ones found; the table says how many were left. The search that adds up moves counts as one. Each variant prints a line to stderr as it
   finishes, with its crossings, size and time, so a long run shows its progress.
 - `--fit wide|slide|square|page|tall` aims for an image shape (aspect 2, 1.78, 1, 0.77, 0.6).
   It changes what is tried (the matching direction first, and the engine's `aspect` with
@@ -2725,8 +2727,9 @@ Recommended: v1. Apply: draftably vary plan.draft --apply v1
   then also counts as better when it fits the shape better, with at most 10% more effort and half
   more area; more growth is empty space, not a better fit. With `--fit` the
   table adds an `aspect` column.
-- `--prefer fewer-crossings|compact|stable` sets the order after warnings: least effort
-  (the default), area then crossings, or the least movement from the current drawing.
+- `--prefer fewer-crossings|compact|stable` sets the order after warnings: crossings then area,
+  area then crossings, or the least movement from the current drawing.
+  Without it, the least effort comes first.
 - `--from <id>` searches around a variant of the last run: that variant as it was, the other
   direction, the other rank ordering and folding, `rank-gap`, `node-gap` and `group-gap` one
   step either way, and two router settings. Each keeps the variant's own edits, so the loop is:
