@@ -19,7 +19,7 @@ const utf8 = new TextEncoder(),
   latin1 = new TextDecoder('latin1');
 
 let crcTable: Uint32Array | undefined;
-function crc32(bytes: Uint8Array) {
+export function crc32(bytes: Uint8Array) {
   crcTable ??= Uint32Array.from({ length: 256 }, (_, n) => {
     let c = n;
     for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;

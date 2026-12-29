@@ -23,7 +23,13 @@ import {
   fileName,
 } from '../lib/svg-export';
 import { withSourceStrip } from '../model/strip';
-import { embedPngSource, isImageName, readImageSource, embedSvgSource } from '../model/embed';
+import {
+  crc32,
+  embedPngSource,
+  isImageName,
+  readImageSource,
+  embedSvgSource,
+} from '../model/embed';
 import { inlineSources } from '../dsl/inline-sources';
 import { setFrameWidth } from '../dsl/source-edits';
 import { printSource, readSource } from '../dsl/syntax';
@@ -146,7 +152,13 @@ export async function openDraftSource(source: string, fileName: string, message:
   history.pushState(null, '', location.pathname);
   activeSession().clearSelection();
   activeSession().setDoc('collapsed', []);
-  await activeSession().openExampleSession(name, title || name, source);
+  await activeSession().openExampleSession(
+    name,
+    title || name,
+    source,
+    // Edits are kept for this exact picture: another one can have the same title.
+    `opened:${name}:${crc32(new TextEncoder().encode(source))}`,
+  );
   activeSession().fitView();
   toast(message);
 }

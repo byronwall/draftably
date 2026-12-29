@@ -149,6 +149,9 @@ function NewDiagram() {
               <Icon name="plus" />
               Blank diagram
             </button>
+            <p class="start-hint">
+              Or drop a diagram here: a .draft file, or a picture that draftably exported.
+            </p>
           </form>
         }
       >
