@@ -185,6 +185,19 @@ describe('appearance in the file', () => {
       expect(codes(place, 'Customers', 'cards')).not.toContain('edge-through-title');
   });
 
+  it('dashes plain and removed groups, and leaves an added or a changed one solid', () => {
+    const dashed = (mark: string, line = 'dashed') =>
+      renderSvg(
+        projectScene(
+          checkSource(`theme cards group-line=${line}\n${mark}group g "G"\nnode a "A" in=g`),
+        ),
+      )
+        .split('class="legend"')[0]
+        .includes('stroke-dasharray="');
+    expect([dashed(''), dashed('-')]).toEqual([true, true]);
+    expect([dashed('', 'solid'), dashed('+'), dashed('~')]).toEqual([false, false, false]);
+  });
+
   it('keeps nested titles on their frames apart in the large type of a slide', () => {
     const look = resolveAppearance({ theme: 'cards', overrides: {}, colors: [] }),
       large = resolveAppearance({ theme: 'cards', overrides: { scale: 3 }, colors: [] }),
