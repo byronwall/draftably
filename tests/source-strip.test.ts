@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { main } from '../src/cli/main';
+import { writePng } from '../src/cli/png';
 import { readPngPixels } from '../src/cli/png-pixels';
 import { readPngSource } from '../src/model/embed';
 import { toPalette } from '../src/model/palette-png';
@@ -57,6 +58,22 @@ describe('source strip', () => {
     const served = scrub(png);
     expect(served.length).toBeLessThan(png.length);
     expect(await readPngSource(served)).toBe(await readPngSource(png));
+  });
+
+  // A slide's background starts at 0 0 with no x and y. The strip once sat below it, see-through.
+  it.each(['why', 'title'])('draws the strip on the background of a slide (%s)', async name => {
+    const file = `examples/slides/${name}.draft`,
+      out = path.join(dir, `${name}.png`),
+      source = fs.readFileSync(file, 'utf8');
+    let svg = '';
+    vi.spyOn(console, 'log').mockImplementation(s => (svg += s));
+    vi.spyOn(process.stdout, 'write').mockImplementation(s => !!(svg += s));
+    expect(await main(['inspect', file, '--svg'])).toBe(0);
+    vi.restoreAllMocks();
+    await writePng(svg, out, 1, source);
+    const png = fs.readFileSync(out);
+    expect(png[25]).toBe(3);
+    expect((await decodeStrip(readPngPixels(png)!)).source).toBe(source);
   });
 
   // 256 colors would band a photo, and a palette PNG here has no transparency.
