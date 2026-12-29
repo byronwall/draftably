@@ -53,7 +53,7 @@ export function compute(
     if (plan) state.fixedPlans.add(e.id);
     const old = previous.get(e.id);
     state.routes.push(
-      plan ?? yieldSides(ctx, e, state.routes, find(ctx, e, state.routes, old), old),
+      plan ?? yieldSides(ctx, e, state.routes, find(ctx, e, state.routes, old), old, true),
     );
   }
   ctx.work.lines = ctx.work.out;
@@ -71,14 +71,11 @@ export function finish(ctx: Context, fork?: Fork): RoutingResult {
   // Keep ordinary paths in place before a blocked lane tries a different approach.
   const recover = () => {
     for (const [i, route] of state.routes.entries()) {
-      if (!route.blocked || !edges[i].autoLane) continue;
-      state.routes[i] = retryLane(
-        ctx,
-        edges[i],
-        state.routes.filter((_, j) => j !== i),
-        route,
-        previous.get(route.id),
-      );
+      const e = edges[i];
+      if (!route.blocked || (!e.autoLane && !e.yields)) continue;
+      const others = state.routes.filter((_, j) => j !== i),
+        old = previous.get(route.id);
+      state.routes[i] = yieldSides(ctx, e, others, retryLane(ctx, e, others, route, old), old);
     }
   };
   if (rawOptions.quick) recover();
