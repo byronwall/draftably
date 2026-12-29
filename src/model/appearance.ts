@@ -1,5 +1,5 @@
 /**
- * Diagram appearance: five preset themes, color families with numeric shades, and the overrides a
+ * Diagram appearance: six preset themes, color families with numeric shades, and the overrides a
  * file can set. `resolveAppearance` turns a saved appearance into the concrete colors, spacing and
  * type that sizing, the canvas and both SVG exports read, so all of them agree.
  *
@@ -11,8 +11,16 @@ import { typeProfile, type FontRole, type TypeProfile } from './fonts';
 import type { FileConfig } from './link';
 import type { EndMarker, MessageKind } from './markers';
 
-export type ThemeId = 'drafting' | 'fieldnotes' | 'signal' | 'ink' | 'blueprint' | 'drafting-dark';
-export const THEME_IDS: ThemeId[] = ['drafting', 'fieldnotes', 'signal', 'ink', 'blueprint'];
+export type ThemeId =
+  'drafting' | 'fieldnotes' | 'signal' | 'ink' | 'blueprint' | 'cards' | 'drafting-dark';
+export const THEME_IDS: ThemeId[] = [
+  'drafting',
+  'fieldnotes',
+  'signal',
+  'ink',
+  'blueprint',
+  'cards',
+];
 export const DEFAULT_THEME: ThemeId = 'drafting';
 
 /** Shade stops. Lower numbers are lighter and higher numbers darker, in every theme. */
@@ -68,11 +76,34 @@ export interface ColorDefinition {
   ink?: string;
 }
 
-export interface AppearanceOverrides {
+/**
+ * How the parts of a drawing are built, apart from colors, spacing and type. Each is one setting on
+ * the `theme` line, so any theme can mix them; the first choice is the default. `iconStyle` and
+ * `groupTitle` change sizes, so sizing reads them too.
+ */
+export const STYLE_CHOICES = {
+  /** An icon beside a title: small in the line of text, or large on a tinted tile at the left. */
+  iconStyle: ['inline', 'tile'],
+  titleAlign: ['center', 'left'],
+  edgeLabels: ['plain', 'pill'],
+  groupLine: ['solid', 'dashed'],
+  /** A group's title in a band inside its frame, or small on the frame's top line. */
+  groupTitle: ['inside', 'border'],
+  grid: ['none', 'dots'],
+} as const;
+export type StyleKey = keyof typeof STYLE_CHOICES;
+export type Styles = { [K in StyleKey]: (typeof STYLE_CHOICES)[K][number] };
+export const STYLE_KEYS = Object.keys(STYLE_CHOICES) as StyleKey[];
+export const FONT_KEYS = ['titleFont', 'detailFont', 'annotationFont'] as const;
+export const COLOR_KEYS = ['canvas', 'text', 'connection'] as const;
+
+export interface AppearanceOverrides extends Partial<Styles> {
   paddingX?: number;
   paddingY?: number;
   radius?: number;
   titleFont?: FontRole;
+  /** A node title's detail lines; the title's font when unset. */
+  detailFont?: FontRole;
   annotationFont?: FontRole;
   canvas?: string;
   text?: string;
@@ -203,7 +234,11 @@ interface Preset {
   radius: number;
   shadow: boolean;
   titleFont: FontRole;
+  /** Detail lines' font, when it is not the title's. */
+  detailFont?: FontRole;
   annotationFont: FontRole;
+  /** Where this theme leaves the default style. */
+  style?: Partial<Styles>;
   titleSize: number;
   titleLine: number;
   annotationSize: number;
@@ -369,6 +404,38 @@ export const PRESETS: Record<ThemeId, Preset> = {
     chroma: 0.85,
     primary: ['#7FC4F2', 300],
     secondary: ['#F2C14E', 300],
+  },
+  cards: {
+    label: 'Cards',
+    description: 'White cards with icon tiles, dashed frames and boxed labels on a dotted page',
+    dark: false,
+    canvas: '#FCFCFD',
+    text: '#18181B',
+    muted: '#5B6472',
+    connection: '#475569',
+    node: { fill: '#FFFFFF', stroke: '#CBD2DC', ink: '#18181B' },
+    group: { fill: '#F6F7F9', stroke: '#C6CDD8', ink: '#3F4A5A' },
+    paddingX: 10,
+    paddingY: 11,
+    radius: 10,
+    shadow: false,
+    titleFont: 'sans',
+    detailFont: 'mono',
+    annotationFont: 'mono',
+    style: {
+      iconStyle: 'tile',
+      titleAlign: 'left',
+      edgeLabels: 'pill',
+      groupLine: 'dashed',
+      groupTitle: 'border',
+      grid: 'dots',
+    },
+    titleSize: 12.5,
+    titleLine: 16,
+    annotationSize: 10,
+    chroma: 1,
+    primary: ['#2563EB', 600],
+    secondary: ['#EA580C', 500],
   },
 };
 
@@ -682,7 +749,10 @@ export interface ResolvedAppearance {
   detail: TypeProfile;
   groupTitle: TypeProfile;
   annotation: TypeProfile;
-  /** Space above a group's content; the group title sits in it. */
+  style: Styles;
+  /** Color of the page's dots, with `grid=dots`. */
+  grid?: string;
+  /** Space above a group's content; a title inside the frame sits in it. */
   groupHeader: number;
   /** Every family and the shades it defines: built-in ones plus the file's own. */
   families: Map<string, Map<Shade, Swatch>>;
@@ -693,6 +763,8 @@ export interface ResolvedAppearance {
   scale: number;
 }
 
+/** Space above a group's content when its title is on the frame's line. */
+const BORDER_HEADER = 28;
 /** Height of a group's title band, derived from the title's line height. */
 export const groupHeaderFor = (lineHeight: number) => Math.round(lineHeight + 32);
 
@@ -709,7 +781,12 @@ export function resolveAppearance(appearance?: DiagramAppearance): ResolvedAppea
     k = o.scale ?? 1;
   const titleFont = o.titleFont ?? p.titleFont,
     annotationFont = o.annotationFont ?? p.annotationFont;
-  const canvas = o.canvas ?? p.canvas;
+  const detailFont = o.detailFont ?? p.detailFont ?? titleFont,
+    style = Object.fromEntries(
+      STYLE_KEYS.map(key => [key, o[key] ?? p.style?.[key] ?? STYLE_CHOICES[key][0]]),
+    ) as Styles;
+  const canvas = o.canvas ?? p.canvas,
+    text = o.text ?? ensureContrast(p.text, canvas, 7);
   const families = new Map(
     [...builtInFamilies(a.theme, canvas)].map(([name, shades]) => [name, new Map(shades)]),
   );
@@ -728,14 +805,18 @@ export function resolveAppearance(appearance?: DiagramAppearance): ResolvedAppea
         ink: c.ink ?? base!.ink,
       });
   }
-  const title = typeProfile(titleFont, true, p.titleSize * k, Math.round(p.titleLine * k));
+  const title = typeProfile(titleFont, true, p.titleSize * k, Math.round(p.titleLine * k)),
+    border = style.groupTitle === 'border',
+    noteLine = Math.round(p.annotationSize * 1.4 * k),
+    // Mono letters are wide, so a mono detail under another title face steps down further.
+    step = detailFont === 'mono' && titleFont !== 'mono' ? 2.5 : 1;
   const resolved: ResolvedAppearance = {
     theme: a.theme,
     dark: p.dark,
     // Preset colors are held to the contrast targets against the actual canvas; colors the file
     // sets explicitly are used exactly as written.
     canvas,
-    text: o.text ?? ensureContrast(p.text, canvas, 7),
+    text,
     muted: ensureContrast(p.muted, canvas, CONTRAST.connection),
     connection: o.connection ?? ensureContrast(p.connection, canvas, CONTRAST.connection),
     node: {
@@ -753,15 +834,18 @@ export function resolveAppearance(appearance?: DiagramAppearance): ResolvedAppea
     radius: o.radius ?? Math.round(p.radius * k),
     shadow: p.shadow,
     title,
-    detail: typeProfile(titleFont, false, (p.titleSize - 1) * k, Math.round((p.titleLine - 1) * k)),
-    groupTitle: title,
-    annotation: typeProfile(
-      annotationFont,
+    detail: typeProfile(
+      detailFont,
       false,
-      p.annotationSize * k,
-      Math.round(p.annotationSize * 1.4 * k),
+      (p.titleSize - step) * k,
+      Math.round((p.titleLine - 1) * k),
     ),
-    groupHeader: groupHeaderFor(title.lineHeight),
+    // A title on the frame's line is a caption, so it takes the annotation's face and size.
+    groupTitle: border ? typeProfile(annotationFont, true, p.annotationSize * k, noteLine) : title,
+    annotation: typeProfile(annotationFont, false, p.annotationSize * k, noteLine),
+    style,
+    ...(style.grid === 'dots' ? { grid: mixColors(canvas, text, 0.15) } : {}),
+    groupHeader: border ? BORDER_HEADER : groupHeaderFor(title.lineHeight),
     families,
     custom,
     strikeRemoved: !!a.config?.strikeRemoved,

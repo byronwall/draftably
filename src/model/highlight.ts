@@ -618,6 +618,15 @@ const TOKEN_FAMILIES: Record<ThemeId, Record<TokenClass, Pick>> = {
     operator: ['sky', 800],
     punctuation: ['slate', 600],
   },
+  cards: {
+    keyword: ['blue', 700],
+    string: ['green', 700],
+    number: ['orange', 700],
+    comment: ['slate', 500],
+    function: ['rose', 700],
+    operator: ['sky', 800],
+    punctuation: ['slate', 600],
+  },
   ink: {
     keyword: ['primary', 800],
     string: ['secondary', 700],

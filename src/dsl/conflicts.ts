@@ -8,6 +8,7 @@
  * `hintMoves` compares the drawing with the same file compiled without refinements, so `check
  * --hints` can say how far each refinement moved its target.
  */
+import { cellsBandOf } from '../model/graph';
 import type { DeckLayout } from './slides';
 import { placeNotes } from '../model/note';
 import { covers, segments, segmentInside, shrink } from '../model/geometry';
@@ -199,7 +200,7 @@ export function findConflicts(
     for (const g of doc.graph.groups) {
       const r = rects.get(g.id);
       if (!r || tinted.has(g.id)) continue;
-      const ink = groupTitleInk(g, r, look);
+      const ink = groupTitleInk(g, r, look, cellsBandOf(doc, g.id) !== undefined);
       if (!segs.some(s => segmentInside(s, ink) > 1)) continue;
       warn(
         'edge-through-title',

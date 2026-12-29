@@ -4,7 +4,8 @@ import { resolveAppearance, type ResolvedAppearance } from '../../model/appearan
 import { drawnSwatch } from '../../model/colors';
 import { HALO_GAP, haloInk, MARKER, statusPaint } from '../../model/status';
 import { truncateText } from '../../model/fonts';
-import { cellsTitleLines, groupTitleLines } from '../../model/labels';
+import { groupDash, groupTitleAt, tabPoint } from '../../model/labels';
+import { sharedSurfaces } from './EdgeView';
 import { groupLinkMark } from '../../model/link';
 import type { Diagram, NodeLayout } from '../../model/types';
 import { DiagramIcon, SceneGlyph } from '../Icon';
@@ -51,23 +52,21 @@ export function GroupView(props: GroupViewProps) {
   );
   /** A `cells` group's title band; its cells fill the rest of the frame edge to edge. */
   const cells = () => (collapsed() ? undefined : cellsBandOf(props.doc, props.id));
-  /** Where the title starts: after the group glyph, or at the band's padding for cells. */
-  const titleX = () => (cells() ? 12 : 33);
   // Titles wrap to the lines the compiler reserved, leaving room for the controls; a cells band
   // and the last line are shortened to fit.
-  const lines = () =>
-    cells()
-      ? cellsTitleLines(group().title, props.rect.w, look(), group().titleLines)
-      : groupTitleLines(group().title, props.rect.w, look(), group().titleLines);
+  const at = createMemo(() =>
+    groupTitleAt(group(), props.rect.w, look(), { cells: cells(), collapsed: collapsed() }),
+  );
+  const lines = () => at().lines;
   const title = () => lines()[lines().length - 1];
-  const lineHeight = () => look().groupTitle.lineHeight;
+  const lineHeight = () => at().type.lineHeight;
+  const dash = () => paint().dash ?? (cells() ? undefined : groupDash(look()));
   /** Middle of the title's last line. */
   const lastBand = () => band() + (lines().length - 1) * lineHeight();
   const chrome = () => (cells() ? props.doc.layout.containers[props.id]?.cellsChrome : undefined);
   const w = () => props.rect.w;
-  /** Middle of the title's first line at the top of the frame, the same open or collapsed. */
-  const band = () =>
-    cells() ? (cells()! - (lines().length - 1) * lineHeight()) / 2 : look().groupHeader / 2 - 7;
+  /** Middle of the title's first line, from the top of the frame. */
+  const band = () => at().y;
 
   // A frameless group draws nothing; a soft group is a tint with a small label and no controls.
   const hull = () =>
@@ -148,44 +147,83 @@ export function GroupView(props: GroupViewProps) {
         fill={color().fill}
         stroke={color().stroke}
         stroke-width={paint().width ?? GROUP_BORDER.width}
-        stroke-opacity={paint().stroke ? 1 : GROUP_BORDER.opacity}
-        stroke-dasharray={paint().dash}
+        stroke-opacity={paint().stroke || dash() ? 1 : GROUP_BORDER.opacity}
+        stroke-dasharray={dash()}
       />
+      <Show when={at().tab}>
+        {tab => {
+          const under = () => sharedSurfaces(props.doc)()(tabPoint(props.rect, tab()));
+          const patch = (fill: () => string, opacity?: () => number) => (
+            <rect
+              x={tab().x}
+              y={tab().y}
+              width={tab().w}
+              height={tab().h}
+              fill={fill()}
+              fill-opacity={opacity?.()}
+              pointer-events="none"
+            />
+          );
+          return (
+            <>
+              {patch(() => under().fill)}
+              <Show when={under().tint}>
+                {t =>
+                  patch(
+                    () => t().fill,
+                    () => t().opacity,
+                  )
+                }
+              </Show>
+            </>
+          );
+        }}
+      </Show>
       <rect
         class="group-header"
         data-group-header
-        width={Math.max(0, w() - 30)}
-        height={lastBand() + band()}
+        x={at().tab?.x}
+        y={at().tab?.y}
+        width={at().tab?.w ?? Math.max(0, w() - 30)}
+        height={at().tab?.h ?? lastBand() + band()}
         fill="transparent"
       />
-      <Show when={!cells()}>
-        <Show
-          when={group().icon}
-          fallback={
-            <SceneGlyph name="group" x={12} y={band() - 6.5} size={13} color={color().ink} />
-          }
-        >
-          {name => (
-            <DiagramIcon
-              icons={props.doc.icons}
-              name={name()}
-              x={11}
-              y={band() - 8}
-              size={16}
-              ink={color().ink}
-              uid={`${props.idPrefix ?? ''}icon-${props.id}`}
-            />
-          )}
-        </Show>
+      <Show when={at().icon}>
+        {icon => (
+          <Show
+            when={group().icon}
+            fallback={
+              <SceneGlyph
+                name="group"
+                x={icon().x}
+                y={icon().y}
+                size={icon().size}
+                color={color().ink}
+              />
+            }
+          >
+            {name => (
+              <DiagramIcon
+                icons={props.doc.icons}
+                name={name()}
+                x={icon().x}
+                y={icon().y}
+                size={icon().size}
+                ink={color().ink}
+                uid={`${props.idPrefix ?? ''}icon-${props.id}`}
+              />
+            )}
+          </Show>
+        )}
       </Show>
       <text
         class="group-title"
-        x={titleX()}
+        x={at().x}
         y={band()}
         dominant-baseline="central"
-        font-family={look().groupTitle.family}
-        font-size={String(look().groupTitle.size)}
-        font-weight={String(look().groupTitle.weight)}
+        font-family={at().type.family}
+        font-size={String(at().type.size)}
+        font-weight={String(at().type.weight)}
         fill={color().ink}
         fill-opacity={paint().inkFade}
         text-decoration={paint().strike ? 'line-through' : undefined}
@@ -193,7 +231,7 @@ export function GroupView(props: GroupViewProps) {
       >
         <For each={lines()}>
           {(line, i) => (
-            <tspan x={titleX()} y={band() + i() * lineHeight()}>
+            <tspan x={at().x} y={band() + i() * lineHeight()}>
               {line}
             </tspan>
           )}
@@ -210,7 +248,7 @@ export function GroupView(props: GroupViewProps) {
       <Show when={group().href}>
         {href => (
           <LinkMarkView
-            mark={groupLinkMark(title(), look().groupTitle, lastBand())}
+            mark={groupLinkMark(title(), at().type, lastBand(), at().x)}
             href={href()}
             color={color().ink}
             interactive={props.interactive}
@@ -301,7 +339,7 @@ export function GroupView(props: GroupViewProps) {
           pinned={!!props.rect.pinned}
           manual={!!props.rect.manual && props.doc.settings.showManual}
           x={w() - 26 - 9 - PIN_SIZE}
-          y={band() - PIN_SIZE / 2}
+          y={(at().tab ? 17 : band()) - PIN_SIZE / 2}
           color={color().ink}
         />
       </Show>

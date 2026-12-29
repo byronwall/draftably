@@ -6,9 +6,13 @@ import { SAMPLES } from '../model/samples';
 import {
   OVERRIDE_LIMITS,
   PRESETS,
+  STYLE_CHOICES,
   resolveAppearance,
   swatchFor,
   THEME_IDS,
+  type FONT_KEYS,
+  type StyleKey,
+  type Styles,
   type ThemeId,
 } from '../model/appearance';
 import type { Tool } from '../state/session/editor';
@@ -659,12 +663,29 @@ function AppearanceMenu() {
     </label>
   );
   const preset = () => PRESETS[s.doc.appearance.theme];
-  const font = (key: 'titleFont' | 'annotationFont', label: string) => (
+  const font = (key: (typeof FONT_KEYS)[number], label: string) => {
+    // Without a detail font of its own, the detail takes the title's.
+    const own = () => preset()[key] ?? s.doc.appearance.overrides.titleFont ?? preset().titleFont;
+    return (
+      <Field label={label} class="appearance-padding">
+        <Select<FontRole>
+          value={s.doc.appearance.overrides[key] ?? own()}
+          options={FONT_ROLES}
+          onChange={v => s.setAppearanceOverrides({ [key]: v === own() ? undefined : v })}
+        />
+      </Field>
+    );
+  };
+  const style = <K extends StyleKey>(key: K, label: string) => (
     <Field label={label} class="appearance-padding">
-      <Select<FontRole>
-        value={s.doc.appearance.overrides[key] ?? preset()[key]}
-        options={FONT_ROLES}
-        onChange={v => s.setAppearanceOverrides({ [key]: v === preset()[key] ? undefined : v })}
+      <Select<Styles[K]>
+        value={look().style[key]}
+        options={STYLE_CHOICES[key] as readonly string[] as readonly Styles[K][]}
+        onChange={v =>
+          s.setAppearanceOverrides({
+            [key]: v === (preset().style?.[key] ?? STYLE_CHOICES[key][0]) ? undefined : v,
+          })
+        }
       />
     </Field>
   );
@@ -708,9 +729,19 @@ function AppearanceMenu() {
         {num('radius', 'Radius')}
       </div>
       <Heading>Type</Heading>
-      <div class="fields-2">
+      <div class="fields-3">
         {font('titleFont', 'Titles')}
+        {font('detailFont', 'Details')}
         {font('annotationFont', 'Annotations')}
+      </div>
+      <Heading>Style</Heading>
+      <div class="fields-3">
+        {style('iconStyle', 'Icons')}
+        {style('titleAlign', 'Titles align')}
+        {style('edgeLabels', 'Line labels')}
+        {style('groupLine', 'Group frame')}
+        {style('groupTitle', 'Group title')}
+        {style('grid', 'Page grid')}
       </div>
       <Heading>Colors</Heading>
       <div class="fields-3">

@@ -1,9 +1,14 @@
-import { resolveAppearance, type ResolvedAppearance } from './appearance';
+import {
+  groupHeaderFor as titleBandFor,
+  mixColors,
+  resolveAppearance,
+  type ResolvedAppearance,
+} from './appearance';
 import { CELLS_TITLE_CHROME, GROUP_TITLE_CHROME } from '../dsl/frame';
 import { measureText, truncateText, wrapLines, type TypeProfile } from './fonts';
 import { rectUnion } from './geometry';
 import type { Diagram, LabelMode, Rect, ShapeKind } from './types';
-import { findNode, styleOf } from './graph';
+import { findNode, isCell, styleOf } from './graph';
 import { qrLift, qrSide, type QrSpec } from './qr';
 
 /**
@@ -31,9 +36,46 @@ export const ICON_ROOM = ICON_SIZE + ICON_GAP;
 /** Height a tile icon adds over the title. */
 export const ICON_TILE_ROOM = ICON_TILE + ICON_TILE_GAP;
 
+/**
+ * `icon-style=tile`: a tinted tile at the left of a box or pill, `gap` from the text, holding an
+ * icon `icon` square.
+ */
+export const CARD_TILE = { size: 30, icon: 20, gap: 9, radius: 6 };
+
+/** Fill of an icon's tile: the card's own fill, a little toward its ink. */
+export const tileFill = (c: { fill: string; ink: string }) => mixColors(c.fill, c.ink, 0.07);
+
+/** Dash of a group's frame, or undefined for a solid one. */
+export const groupDash = (r: ResolvedAppearance) =>
+  r.style.groupLine === 'dashed' ? '4 3' : undefined;
+
+/** The spot whose surface a title's patch takes: just outside the frame, over the patch. */
+export const tabPoint = (frame: Rect, tab: Rect) => ({
+  x: frame.x + tab.x + tab.w / 2,
+  y: frame.y + tab.y / 2,
+});
+
+type Iconed = { icon?: string; iconPos?: string };
+
+/** Whether an object's icon stands on a tile at its left. */
+const onTile = (o: Iconed, shape: ShapeKind, r: ResolvedAppearance) =>
+  r.style.iconStyle === 'tile' &&
+  !!o.icon &&
+  o.iconPos !== 'top' &&
+  (shape === 'box' || shape === 'pill');
+
 /** Line width an object's icon takes from its title: only an icon before the title takes any. */
-export const iconRoom = (o: { icon?: string; iconPos?: string }, scale = 1) =>
-  o.icon && o.iconPos !== 'top' ? ICON_ROOM * scale : 0;
+export const iconRoom = (o: Iconed, shape: ShapeKind, r: ResolvedAppearance) =>
+  !o.icon || o.iconPos === 'top'
+    ? 0
+    : (onTile(o, shape, r) ? CARD_TILE.size + CARD_TILE.gap : ICON_ROOM) * r.scale;
+
+/** Height of an object's title block: its lines, or its icon tile if that is taller. */
+export const blockHeight = (
+  o: Iconed & { shape: ShapeKind },
+  lines: TitleLine[],
+  r: ResolvedAppearance,
+) => Math.max(textHeight(lines, r), onTile(o, o.shape, r) ? CARD_TILE.size * r.scale : 0);
 
 /**
  * Height an object's icon or QR code adds over its title: a tile icon, or a node's `qr=` square
@@ -152,9 +194,64 @@ export function groupTitleLines(title: string, w: number, r: ResolvedAppearance,
   return kept;
 }
 
-/** A `cells` group's title as drawn in its band: wrapped like a group title, with less chrome. */
-export function cellsTitleLines(title: string, w: number, r: ResolvedAppearance, lines = 1) {
-  return groupTitleLines(title, w + GROUP_TITLE_CHROME - CELLS_TITLE_CHROME, r, lines);
+export interface GroupTitle {
+  type: TypeProfile;
+  lines: string[];
+  /** Left end of the text. */
+  x: number;
+  /** Middle of the first line. */
+  y: number;
+  /** Its `icon=`, or the group glyph's place. A `cells` band, and a border title, have no glyph. */
+  icon?: { x: number; y: number; size: number };
+  /** The patch a title on the frame's line covers, so the line stops at the words. */
+  tab?: Rect;
+}
+
+/**
+ * A boxed group's title, relative to a frame `w` wide. `cells` is the height of a `cells` group's
+ * band. A collapsed group keeps its title inside, over its shape count. Both renderers, the router,
+ * the overlap checks and the inline editor place the title from here.
+ */
+export function groupTitleAt(
+  g: { title: string; icon?: string; titleLines?: number },
+  w: number,
+  r: ResolvedAppearance,
+  { cells, collapsed }: { cells?: number; collapsed?: boolean } = {},
+): GroupTitle {
+  if (cells) {
+    // A cells band is a header over its cells, so it keeps the title type in every style.
+    const type = r.title,
+      lines = groupTitleLines(
+        g.title,
+        w + GROUP_TITLE_CHROME - CELLS_TITLE_CHROME,
+        { ...r, groupTitle: type },
+        g.titleLines,
+      );
+    return { type, lines, x: 12, y: (cells - (lines.length - 1) * type.lineHeight) / 2 };
+  }
+  const type = r.groupTitle,
+    lines = groupTitleLines(g.title, w, r, g.titleLines);
+  if (r.style.groupTitle === 'border' && !collapsed) {
+    const icon = g.icon ? type.size + 2 : 0,
+      x = 16 + (icon && icon + 5),
+      h = type.lineHeight + 2;
+    return {
+      type,
+      lines,
+      x,
+      y: 0,
+      ...(icon ? { icon: { x: 16, y: -icon / 2, size: icon } } : {}),
+      tab: { x: 10, y: -h / 2, w: x - 10 + measureText(lines[0], type) + 6, h },
+    };
+  }
+  const y = titleBandFor(type.lineHeight) / 2 - 7;
+  return {
+    type,
+    lines,
+    x: 33,
+    y,
+    icon: g.icon ? { x: 11, y: y - 8, size: 16 } : { x: 12, y: y - 6.5, size: 13 },
+  };
 }
 
 export interface NodeLabel {
@@ -170,6 +267,10 @@ export interface NodeLabel {
   leader: boolean;
   /** The node's `icon=` square, relative to the shape's top-left corner. */
   icon?: { x: number; y: number; size: number };
+  /** The tile under the icon, with `icon-style=tile`. */
+  tile?: { x: number; y: number; size: number; radius: number };
+  /** Left end of every line, when the title is not centered on `x`. */
+  left?: number;
   /** The node's `qr=` square, quiet zone included, relative to the shape's top-left corner. */
   qr?: { x: number; y: number; size: number };
 }
@@ -188,11 +289,25 @@ export function nodeLabel(doc: Diagram, id: string, title: string, r: Rect): Nod
   // A file's `icon=` sits before the title, or as a tile over it (`icon-pos=top`).
   const node = findNode(doc, id),
     named = mode === 'center' && (node?.icon || node?.qr) ? node : undefined,
-    room = named ? iconRoom(named, look.scale) : 0,
+    // A cell is too small for a tile, so it keeps the inline icon and its centered title.
+    cell = isCell(doc, id),
+    tiled = !!named && !cell && onTile(named, style.shape, look),
+    room = named ? iconRoom(named, cell ? 'text' : style.shape, look) : 0,
     lift = named ? iconLift(named, look.scale) : 0,
     // A slide's diagram (`look.scale`) grows its icons with its type.
-    tile = ICON_TILE * look.scale,
+    over = ICON_TILE * look.scale,
     small = ICON_SIZE * look.scale;
+  // A tile's title starts beside it. A left title keeps clear of what reads best centered: a
+  // sequence's lifeline, a picture over the title, and shapes with slanted or round sides.
+  const aligned =
+    mode === 'center' &&
+    (tiled ||
+      (look.style.titleAlign === 'left' &&
+        style.shape === 'box' &&
+        !cell &&
+        !iconInside &&
+        !lift &&
+        node?.lifeline === undefined));
   let x = r.w / 2 + (iconInside ? 15 : room / 2),
     y = r.h / 2 + lift / 2,
     width =
@@ -201,6 +316,7 @@ export function nodeLabel(doc: Diagram, id: string, title: string, r: Rect): Nod
       titleArea(style.shape, r.w, r.h, look, iconInside || room).width;
   if (mode !== 'center') width = cfg.width || Math.max(142, r.w);
   // A code node draws its caption itself, in its own band.
+  if (aligned) x = look.paddingX + room + width / 2;
   const lines = style.shape === 'code' ? [] : wrapTitle(title, width, look),
     height = textHeight(lines, look);
   if (mode === 'top') y = -16 - height / 2;
@@ -215,7 +331,7 @@ export function nodeLabel(doc: Diagram, id: string, title: string, r: Rect): Nod
     y += cfg.dy || 0;
   }
   const offsets = lineOffsets(lines, look);
-  let icon: NodeLabel['icon'], qr: NodeLabel['qr'];
+  let icon: NodeLabel['icon'], tile: NodeLabel['tile'], qr: NodeLabel['qr'];
   if (node?.qr) {
     const side = qrSide(node.qr, look.scale);
     // Over the title; a label outside the shape leaves the shape to the code.
@@ -224,12 +340,18 @@ export function nodeLabel(doc: Diagram, id: string, title: string, r: Rect): Nod
       : { x: r.w / 2 - side / 2, y: r.h / 2 - side / 2, size: side };
   } else if (node?.icon && !named)
     // A label outside the shape leaves the shape to the icon.
-    icon = { x: r.w / 2 - tile / 2, y: r.h / 2 - tile / 2, size: tile };
-  else if (lift) icon = { x: x - tile / 2, y: y - height / 2 - lift, size: tile };
-  else if (room) {
+    icon = { x: r.w / 2 - over / 2, y: r.h / 2 - over / 2, size: over };
+  else if (lift) icon = { x: x - over / 2, y: y - height / 2 - lift, size: over };
+  else if (tiled) {
+    const size = CARD_TILE.size * look.scale,
+      inner = CARD_TILE.icon * look.scale,
+      left = x - width / 2 - room;
+    tile = { x: left, y: y - size / 2, size, radius: CARD_TILE.radius * look.scale };
+    icon = { x: left + (size - inner) / 2, y: y - inner / 2, size: inner };
+  } else if (room) {
     const text = Math.max(0, ...lines.map(l => measureText(l.text, lineType(l, look))));
     icon = {
-      x: x - text / 2 - room,
+      x: (aligned ? x - width / 2 : x - text / 2) - room,
       y: y + (offsets[0] ?? 0) - small / 2,
       size: small,
     };
@@ -243,7 +365,9 @@ export function nodeLabel(doc: Diagram, id: string, title: string, r: Rect): Nod
     offsets,
     mode,
     leader: cfg.leader ?? mode === 'detached',
+    ...(aligned ? { left: x - width / 2 } : {}),
     ...(icon ? { icon } : {}),
+    ...(tile ? { tile } : {}),
     ...(qr ? { qr } : {}),
   };
 }

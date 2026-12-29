@@ -128,8 +128,13 @@ export function linkMark(shape: string, w: number, h: number, badge = 0): LinkMa
 }
 
 /** The mark next to a container's title. */
-export const groupLinkMark = (title: string, font: TypeProfile, band: number): LinkMark => ({
-  x: 33 + measureText(title, font) + 6,
+export const groupLinkMark = (
+  title: string,
+  font: TypeProfile,
+  band: number,
+  x: number,
+): LinkMark => ({
+  x: x + measureText(title, font) + 6,
   y: band - LINK_MARK_SIZE / 2,
   size: LINK_MARK_SIZE,
   inside: true,

@@ -1,8 +1,9 @@
-import { For, onCleanup, Show } from 'solid-js';
+import { createUniqueId, For, onCleanup, Show } from 'solid-js';
 import { resolveAppearance } from '../../model/appearance';
 import type { DiagramFrame } from '../../model/frame';
 import { headingLines, headingTypes } from '../../model/heading';
 import { footnoteMarkup } from '../../model/footnote';
+import { gridMarkup } from '../../model/grid';
 import { legendMarkup } from '../../model/legend';
 import type { Diagram } from '../../model/types';
 import { exportHref } from '../../state/links';
@@ -87,6 +88,7 @@ export function Frame() {
     s.endFrameResize();
   };
 
+  const dots = `${createUniqueId()}-page-dots`;
   // On a deck page the slide is the frame: no page of its own, no heading and no width to drag.
   const deck = () => !!s.deckPage();
   return (
@@ -102,6 +104,14 @@ export function Frame() {
         // The UI's line color glares on a dark drawing; there the border is the drawing's own.
         style={look().dark ? { stroke: look().group.stroke } : undefined}
       />
+      <Show when={!deck() && look().grid}>
+        <g
+          pointer-events="none"
+          // The dots are built from the look's own color, never from file text.
+          // eslint-disable-next-line solid/no-innerhtml
+          innerHTML={gridMarkup(look(), frame(), dots)}
+        />
+      </Show>
       <For each={lines()}>
         {line => (
           <text

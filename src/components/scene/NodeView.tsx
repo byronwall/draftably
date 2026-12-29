@@ -1,7 +1,7 @@
 import { createMemo, For, Match, Show, Switch } from 'solid-js';
 import { findNode, isCell, isOpenCell, isTableRow, styleOf } from '../../model/graph';
 import { brokenRectPath } from '../../model/geometry';
-import { nodeLabel } from '../../model/labels';
+import { nodeLabel, tileFill } from '../../model/labels';
 import { resolveAppearance } from '../../model/appearance';
 import { detailInk, drawnSwatch, participantAccent } from '../../model/colors';
 import { accentPath } from '../../runtime/svg-renderer';
@@ -274,6 +274,19 @@ export function NodeView(props: NodeViewProps) {
             radius={radius()}
             strike={paint().strike}
             fade={paint().inkFade}
+          />
+        )}
+      </Show>
+      <Show when={label().tile}>
+        {t => (
+          <rect
+            x={t().x}
+            y={t().y}
+            width={t().size}
+            height={t().size}
+            rx={t().radius}
+            fill={tileFill(color())}
+            pointer-events="none"
           />
         )}
       </Show>

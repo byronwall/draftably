@@ -15,7 +15,7 @@ import {
   edgeLabelLines,
   edgeLabelSize,
   LABEL_NARROW_WRAPS,
-  groupTitleLines,
+  groupTitleAt,
   SELF_LOOP,
 } from './labels';
 import { ARROW_HALF_HEIGHT, ARROW_REACH, hasMarkers, markerRects, stoppedPoints } from './markers';
@@ -900,12 +900,6 @@ export interface SceneRoutes {
   result: RoutingResult;
 }
 
-/** Room a group's header icon and title take from its left edge, as GroupView draws them. */
-function titleWidth(title: string, w: number, look: ResolvedAppearance, lines?: number) {
-  const text = groupTitleLines(title, w, look, lines);
-  return 33 + Math.max(...text.map(t => measureText(t, look.groupTitle))) + 8;
-}
-
 /** How far inside a box's corner a lane turns. */
 const LANE_INSET = 12;
 /** How far off a side's middle a return or skip lane arrives: one port gap. */
@@ -1166,18 +1160,26 @@ export function routeInput(doc: Diagram, vg: VisibleGraph, all: Map<string, Rect
     groups: vg.groups
       .filter(g => !g.frame)
       .map(g => {
-        const r = rects.get(g.id)!;
+        const r = rects.get(g.id)!,
+          // A cells band blocks lines as a title inside a frame does.
+          title = groupTitleAt(g, r.w, look, {
+            collapsed: isCollapsed(doc, g.id) || cellsBandOf(doc, g.id) !== undefined,
+          });
         return {
           ...g,
           ...r,
           collapsed: isCollapsed(doc, g.id),
           ...(doc.layout.containers[g.id]?.lane ? { lane: true } : {}),
           ...(cellsBandOf(doc, g.id) !== undefined ? { cells: true } : {}),
-          titleWidth: titleWidth(g.title, r.w, look, g.titleLines),
-          // A wrapped title makes the band it blocks taller by a line per extra line.
-          ...(g.titleLines
-            ? { titleHeight: 28 + (g.titleLines - 1) * look.groupTitle.lineHeight }
-            : {}),
+          // Room the title's icon and text take from the frame's left edge.
+          titleWidth: title.x + Math.max(...title.lines.map(t => measureText(t, title.type))) + 8,
+          // A wrapped title makes the band it blocks taller by a line per extra line. A title on
+          // the frame's line blocks only its lower half: the rest is outside the frame.
+          ...(title.tab
+            ? { titleHeight: title.tab.h / 2 }
+            : g.titleLines
+              ? { titleHeight: 28 + (g.titleLines - 1) * look.groupTitle.lineHeight }
+              : {}),
         };
       }),
     // A soft group's title is text on the tint: no line runs through it.

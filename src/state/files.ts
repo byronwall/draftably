@@ -5,6 +5,7 @@ import { keepImportedSource } from '../import/scratch';
 import { isLegacyDiagram } from '../model/document';
 import { clamp } from '../model/geometry';
 import { resolveAppearance } from '../model/appearance';
+import { gridMarkup } from '../model/grid';
 import { headingMarkup } from '../model/heading';
 import { footnoteMarkup } from '../model/footnote';
 import { legendMarkup } from '../model/legend';
@@ -345,7 +346,11 @@ export function exportSvg(look = exportLook(), onlySelection = false): string {
     const svg = renderSvg(documentAtPreviewWidth());
     return (
       '<?xml version="1.0" encoding="UTF-8"?>\n' +
-      carry(look.transparent ? svg.replace(/(<\/defs>)\s*<rect[^>]*\/>/, '$1') : svg)
+      carry(
+        look.transparent
+          ? svg.replace(/(<\/defs>)\s*<rect[^>]*\/>(?:\s*<g class="page-dots">.*?<\/g>)?/, '$1')
+          : svg,
+      )
     );
   }
   const picked = onlySelection ? activeSession().selection() : new Set<string>();
@@ -410,8 +415,20 @@ export function exportSvg(look = exportLook(), onlySelection = false): string {
     );
     defs.append(style);
     svg.append(title, meta, defs);
-    if (!look.transparent)
+    /** Add shared SVG markup, which the CLI's writer draws too, to the end of the file. */
+    const add = (markup: string) => {
+      const parsed = new DOMParser().parseFromString(
+        `<svg xmlns="http://www.w3.org/2000/svg">${markup}</svg>`,
+        'image/svg+xml',
+      );
+      svg.append(
+        ...[...parsed.documentElement.childNodes].map(n => svg.ownerDocument.importNode(n, true)),
+      );
+    };
+    if (!look.transparent) {
       svg.append(createSvgElement('rect', { x, y, width: w, height: h, fill: theme.canvas }));
+      if (!page) add(gridMarkup(theme, { x, y, w, h }, 'page-dots'));
+    }
     // A selection on a deck page, Transparent, leaves out the page under the boxes too (#972).
     svg.appendChild(
       materializeSvg(
@@ -435,15 +452,7 @@ export function exportSvg(look = exportLook(), onlySelection = false): string {
             exportHref(activeSession(), href),
           ) +
           legendMarkup(theme, frame.key, frame.legend.x, frame.legend.y, activeSession().doc.icons);
-    if (markup) {
-      const parsed = new DOMParser().parseFromString(
-        `<svg xmlns="http://www.w3.org/2000/svg">${markup}</svg>`,
-        'image/svg+xml',
-      );
-      svg.append(
-        ...[...parsed.documentElement.childNodes].map(n => svg.ownerDocument.importNode(n, true)),
-      );
-    }
+    if (markup) add(markup);
     return '<?xml version="1.0" encoding="UTF-8"?>\n' + carry(serializeSvg(svg));
   } finally {
     batch(() => {

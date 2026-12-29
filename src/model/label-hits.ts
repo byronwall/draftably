@@ -6,8 +6,8 @@
 import { resolveAppearance, type ResolvedAppearance } from './appearance';
 import { measureText } from './fonts';
 import { covers, segments, segmentInside, shrink } from './geometry';
-import { isCell, styleOf } from './graph';
-import { diamondMeasure, groupTitleLines, nodeLabel, titleArea } from './labels';
+import { cellsBandOf, isCell, styleOf } from './graph';
+import { diamondMeasure, groupTitleAt, nodeLabel, titleArea } from './labels';
 import type { DrawnRoute } from './routes';
 import type { StaticScene } from './static-scene';
 import type { DiagramGroup, Rect } from './types';
@@ -30,16 +30,21 @@ export const labelBoxes = (routes: readonly DrawnRoute[]) =>
       : [],
   );
 
-/** A group's title: its icon and text, as the canvas draws them. */
-export function groupTitleInk(g: DiagramGroup, r: Rect, look: ResolvedAppearance): Rect {
-  const lines = groupTitleLines(g.title, r.w, look, g.titleLines),
-    mid = r.y + look.groupHeader / 2 - 7,
-    half = look.groupTitle.size / 2 + 1;
+/** An open group's title: its icon and text. `cells`: a cells group, whose title is in its band. */
+export function groupTitleInk(
+  g: DiagramGroup,
+  r: Rect,
+  look: ResolvedAppearance,
+  cells: boolean,
+): Rect {
+  const t = groupTitleAt(g, r.w, look, { collapsed: cells }),
+    half = t.type.size / 2 + 1;
+  if (t.tab) return { ...t.tab, x: r.x + t.tab.x, y: r.y + t.tab.y };
   return {
     x: r.x + 12,
-    y: mid - half,
-    w: 21 + Math.max(...lines.map(l => measureText(l, look.groupTitle))),
-    h: 2 * half + (lines.length - 1) * look.groupTitle.lineHeight,
+    y: r.y + t.y - half,
+    w: t.x - 12 + Math.max(...t.lines.map(l => measureText(l, t.type))),
+    h: 2 * half + (t.lines.length - 1) * t.type.lineHeight,
   };
 }
 
@@ -96,7 +101,10 @@ export function labelHits(scene: StaticScene): LabelHit[] {
     for (const { title, r } of boxes)
       if (covers(l.box, shrink(r, 1))) seen(`${name} covers "${title}".`);
     for (const { g, r } of framed)
-      if (!doc.collapsed.includes(g.id) && covers(l.box, groupTitleInk(g, r, look)))
+      if (
+        !doc.collapsed.includes(g.id) &&
+        covers(l.box, groupTitleInk(g, r, look, cellsBandOf(doc, g.id) !== undefined))
+      )
         seen(`${name} covers the title of "${g.title}".`);
     for (const route of routes) {
       // Lines that fan out of or into one port share a trunk with this label's own line.

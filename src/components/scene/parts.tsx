@@ -44,11 +44,12 @@ export function NodeTitle(props: {
   fade?: number;
 }) {
   const t = () => props.look.title,
-    d = () => props.look.detail;
+    d = () => props.look.detail,
+    x = () => props.label.left ?? props.label.x;
   return (
     <text
       class="node-title"
-      x={props.label.x}
+      x={x()}
       y={props.label.y}
       font-size={String(t().size)}
       font-weight={String(t().weight)}
@@ -56,14 +57,15 @@ export function NodeTitle(props: {
       fill={props.fill}
       fill-opacity={props.fade}
       text-decoration={props.strike ? 'line-through' : undefined}
-      text-anchor="middle"
+      text-anchor={props.label.left === undefined ? 'middle' : 'start'}
       dominant-baseline="central"
     >
       <For each={props.label.lines}>
         {(line, i) => (
           <tspan
-            x={props.label.x}
+            x={x()}
             y={props.label.y + props.label.offsets[i()]}
+            font-family={line.detail ? d().family : undefined}
             font-size={line.detail ? String(d().size) : undefined}
             font-weight={line.detail ? String(d().weight) : undefined}
             fill={line.detail ? props.detailFill : undefined}

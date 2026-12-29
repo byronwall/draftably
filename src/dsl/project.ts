@@ -96,7 +96,7 @@ export function projectScene(scene: Scene, view: ViewState = {}): Diagram {
         padding: GROUP_INSET,
         manualSize: true,
         ...(cells.has(o.id)
-          ? { cellsBand: cellsBandFor(scene.look.groupTitle.lineHeight, o.titleLines) }
+          ? { cellsBand: cellsBandFor(scene.look.title.lineHeight, o.titleLines) }
           : {}),
         ...(tables.has(o.id) ? { table: true as const } : {}),
         ...(lanes && o.parent === 'root' ? { lane: true as const } : {}),

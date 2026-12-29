@@ -1040,7 +1040,8 @@ function facesOf(
   const title = look?.title.face ?? 'sans-600',
     note = look?.annotation.face ?? 'sans-500';
   const own: Record<Role, FaceId[]> = {
-    node: [title],
+    // Detail lines in a font of their own keep their widths too.
+    node: look && look.detail.role !== look.title.role ? [title, look.detail.face] : [title],
     group: [look?.groupTitle.face ?? title],
     note: [note],
     title: [title],

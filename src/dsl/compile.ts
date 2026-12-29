@@ -19,6 +19,7 @@ import {
   actionSize,
   edgeLabelSize,
   GROUP_TITLE_LINES,
+  blockHeight,
   groupHeaderFor,
   diamondMeasure,
   PHASE_TAB,
@@ -584,11 +585,12 @@ function participantWidth(o: SceneObject, look: ResolvedAppearance) {
   if (
     o.qr ||
     o.label.includes('\n') ||
-    titleArea(o.shape, o.w, o.h, look, iconRoom(o, look.scale)).width < text
+    titleArea(o.shape, o.w, o.h, look, iconRoom(o, o.shape, look)).width < text
   )
     return o.w;
   let w = SEQ_MIN_W;
-  while (w < o.w && titleArea(o.shape, w, o.h, look, iconRoom(o, look.scale)).width < text) w += 4;
+  while (w < o.w && titleArea(o.shape, w, o.h, look, iconRoom(o, o.shape, look)).width < text)
+    w += 4;
   return Math.min(w, o.w);
 }
 
@@ -601,11 +603,11 @@ function participantHeader(o: SceneObject, look: ResolvedAppearance): SceneObjec
   if (o.shape !== 'box' && o.shape !== 'pill') return { ...o, w };
   const lines = wrapTitle(
       o.label,
-      titleArea(o.shape, w, o.h, look, iconRoom(o, look.scale)).width,
+      titleArea(o.shape, w, o.h, look, iconRoom(o, o.shape, look)).width,
       look,
     ),
     h = Math.ceil(
-      textHeight(lines, look) +
+      blockHeight(o, lines, look) +
         iconLift(o, look.scale) +
         2 * Math.min(look.paddingY, SEQ_HEADER_PAD),
     );
@@ -1405,17 +1407,16 @@ const GROUP_TITLE_STRETCH = 1.25;
  * widens only as far as it takes to keep the title to `GROUP_TITLE_LINES` lines. The header grows
  * a line for each extra line instead.
  */
-function titleFit(
-  title: string,
-  inner: number,
-  look: ResolvedAppearance,
-  chrome = GROUP_TITLE_CHROME,
-) {
-  const full = Math.ceil(measureText(title, look.groupTitle)) + chrome,
-    piece = Math.ceil(widestPiece(title, look.groupTitle)) + chrome;
+function titleFit(title: string, inner: number, look: ResolvedAppearance, cells = false) {
+  const type = cells ? look.title : look.groupTitle,
+    chrome = cells ? CELLS_TITLE_CHROME : GROUP_TITLE_CHROME,
+    full = Math.ceil(measureText(title, type)) + chrome,
+    piece = Math.ceil(widestPiece(title, type)) + chrome;
+  // A title on the frame's line has no room for a second line.
+  if (!cells && look.style.groupTitle === 'border') return { w: full, lines: 1 };
   let w = Math.max(inner, Math.min(GROUP_TITLE_WIDTH, piece));
   if (full <= w * GROUP_TITLE_STRETCH) return { w: full, lines: 1 };
-  const lines = () => wrapLines(title, w - chrome, look.groupTitle, true).length;
+  const lines = () => wrapLines(title, w - chrome, type, true).length;
   while (lines() > GROUP_TITLE_LINES && w < full) w += 8;
   return { w: Math.min(w, full), lines: Math.min(lines(), GROUP_TITLE_LINES) };
 }
@@ -1528,7 +1529,7 @@ function fitWidth(o: ModelObject, base: { w: number; h: number }, look: Resolved
     );
   let w = base.w;
   while (
-    titleArea(o.shape, w, base.h, look, iconRoom(o, look.scale)).width < need &&
+    titleArea(o.shape, w, base.h, look, iconRoom(o, o.shape, look)).width < need &&
     w < base.w * MAX_GROW
   )
     w += 4;
@@ -1574,14 +1575,24 @@ export function leafSize(
       o.qr ? Math.ceil(qrSide(o.qr, look.scale) + 2 * look.paddingX) : 0,
     );
   // An icon before the title narrows its line; a tile icon over it adds to its height.
-  const area = titleArea(o.shape, w, size?.height ?? base.h, look, iconRoom(o, look.scale)),
-    text = textHeight(wrapTitle(o.label, area.width, look), look) + iconLift(o, look.scale);
+  const area = titleArea(o.shape, w, size?.height ?? base.h, look, iconRoom(o, o.shape, look)),
+    lines = wrapTitle(o.label, area.width, look),
+    lift = iconLift(o, look.scale);
   if (size?.height !== undefined)
-    return { w, h: size.height, overflow: text > area.maxHeight + 0.5 };
+    return {
+      w,
+      h: size.height,
+      overflow: textHeight(lines, look) + lift > area.maxHeight + 0.5,
+    };
   return {
     w,
     h: Math.max(
-      titleHeight(o.shape, text, o.shape === 'circle' ? base.h : 0, look),
+      titleHeight(
+        o.shape,
+        blockHeight(o, lines, look) + lift,
+        o.shape === 'circle' ? base.h : 0,
+        look,
+      ),
       size?.minHeight ?? 0,
     ),
     overflow: false,
@@ -5044,9 +5055,9 @@ function layoutPass(
         byId.get(scope)!.label,
         layoutCells(cells, shape, look, floor).w,
         look,
-        CELLS_TITLE_CHROME,
+        true,
       ),
-      band = cellsBandFor(look.groupTitle.lineHeight, title.lines),
+      band = cellsBandFor(look.title.lineHeight, title.lines),
       out = layoutCells(cells, shape, look, Math.max(floor, title.w), band);
     placeCells(scope, kids, out.boxes);
     cellBands.set(scope, band);
@@ -5100,7 +5111,7 @@ function layoutPass(
         },
         look,
       ),
-      band = cellsBandFor(look.groupTitle.lineHeight),
+      band = cellsBandFor(look.title.lineHeight),
       top = band + (out.ruler?.h ?? 0);
     placeCells(scope, kids, out.boxes);
     cellBands.set(scope, top);
