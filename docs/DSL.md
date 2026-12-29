@@ -2619,7 +2619,7 @@ scratch diagram. The format is stable, so other tools can read it:
 - **PNG:** an `iTXt` chunk with keyword `draftably`. Its text is the UTF-8 source, with the
   compression flag set to 1 (zlib) or 0 (none); readers accept both. A `tEXt` chunk with keyword
   `draftably-version` names the draftably version that drew it. Both sit before `IEND`. The
-  chunks do not change the pixels.
+  `iCCP` color profile, plain sRGB, holds the source too, in a private tag `drft` of type `data`.
 - **SVG:** a `<metadata id="draftably-source" data-draftably-version="…">` element inside the root
   `<svg>`, holding the XML-escaped source.
 - **PDF:** `draftably pdf` attaches each file's formatted source as an embedded file (the
@@ -2629,10 +2629,10 @@ scratch diagram. The format is stable, so other tools can read it:
 
 Hosts that recompress images drop the PNG chunk. A PNG of a diagram therefore also draws its source
 as a faint strip of pixels below the drawing (`--no-source-strip` leaves it out). That strip reads
-back only from an exact copy of the pixels. `--for-posting` writes a palette PNG (at most 256 colors)
-that also holds the source in its `iCCP` color profile, in a private tag `drft` of type `data`. X
-keeps a palette PNG and its profile at every size it serves, so the picture opens again after someone
-saves it from a post. A site that saves pictures as JPEG removes the profile. `check`, `extract` and
+back only from an exact copy of the pixels. An opaque drawing is a palette PNG (at most 256 colors).
+X keeps a palette PNG and its color profile at every size it serves, so the picture opens again after
+someone saves it from a post. A transparent drawing, or a slide with a photo that 256 colors would
+change, stays true-color, and X can turn it into a JPEG. A JPEG has no profile and no source. `check`, `extract` and
 `open` read a `.jpg`, `.png` or `.webp` picture.
 
 [Save, share and reopen](https://draftably.dev/docs/saving)

@@ -10,8 +10,8 @@ import {
 } from 'solid-js';
 import type { Scene } from '../../src/dsl/compile';
 import { encodeSource } from '../../src/lib/source-hash';
-import { downloadBlob, downloadText, svgToPng } from '../../src/lib/svg-export';
-import { embedPngSource, embedSvgSource } from '../../src/model/embed';
+import { downloadBlob, downloadText, sourcePng } from '../../src/lib/svg-export';
+import { embedSvgSource } from '../../src/model/embed';
 import { findExample } from '../../src/model/examples';
 import { appUrl, draw, paperOf, type Drawing } from '../draw';
 import { highlightHtml } from '../highlight';
@@ -216,9 +216,7 @@ export function LiveEditor(props: { examples: string[]; hints?: Record<string, s
   const savePng = async () => {
     const g = good();
     if (!g) return;
-    const png = new Uint8Array(await (await svgToPng(g.svg)).arrayBuffer());
-    const bytes = await embedPngSource(png, g.source);
-    downloadBlob(new Blob([bytes as BlobPart], { type: 'image/png' }), `${id()}.png`);
+    downloadBlob(await sourcePng(g.svg, g.source), `${id()}.png`);
   };
 
   return (

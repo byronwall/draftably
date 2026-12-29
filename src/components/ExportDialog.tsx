@@ -205,10 +205,10 @@ export function ExportDialog() {
               value={look().transparent && !slide() ? 'none' : 'canvas'}
               options={[
                 ['canvas', 'Canvas', 'The theme’s canvas color'],
-                ['none', 'Transparent'],
+                ['none', 'Transparent', 'A copy saved from X may not open again'],
               ]}
               onChange={v => setExportLook({ transparent: v === 'none' })}
-              disabled={slide() || look().posting}
+              disabled={slide()}
             />
             <div class="export-checks">
               <label>
@@ -252,20 +252,6 @@ export function ExportDialog() {
                       onChange={e => setExportLook({ strip: e.currentTarget.checked })}
                     />
                     Also as a pixel strip
-                  </label>
-                </Show>
-                <Show when={exportKind() === 'png'}>
-                  <label
-                    classList={{ disabled: !exportLook().source }}
-                    title="A PNG of at most 256 colors, which X keeps as it is. Someone who saves it from your post can open the diagram. Post the file: a pasted copy loses the source."
-                  >
-                    <input
-                      type="checkbox"
-                      checked={exportLook().source && exportLook().posting}
-                      disabled={!exportLook().source}
-                      onChange={e => setExportLook({ posting: e.currentTarget.checked })}
-                    />
-                    For posting: opens after X saves it
                   </label>
                 </Show>
               </Show>
