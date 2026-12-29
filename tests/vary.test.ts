@@ -430,6 +430,22 @@ node b "Second part" in=req`,
     expect(pick.metrics!.bends).toBeLessThan(file.bends);
   });
 
+  it('accepts a shape exactly at the limit for --fit', async () => {
+    // Two thirds of the `wide` aspect, which a logarithm puts just past the limit.
+    const { metrics, notes } = await draw(
+      fs.readFileSync(
+        new URL(
+          '../docs/intent/diagram-quality/population/plan-viewer-7594c88295/v0.draft',
+          import.meta.url,
+        ),
+        'utf8',
+      ),
+      { fit: 'wide' },
+    );
+    expect(metrics.height * 4).toBe(metrics.width * 3);
+    expect(notes.filter(d => d.code === 'aspect')).toEqual([]);
+  });
+
   it('counts a label that sits on its line as attached', async () => {
     const { metrics } = await draw(
       'diagram "D"\nnode a "A"\nnode b "B"\nedge e a -> b "a long label on it"\nlayout root flow direction=right',
