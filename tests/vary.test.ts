@@ -478,5 +478,10 @@ node b "Second part" in=req`,
     // Shorter, but a strip too wide for a page.
     expect(improves({ ...short, width: 2000, height: 300 }, file)).toBe(false);
     expect(improves({ ...short, width: 2000, height: 300 }, file, 'slide')).toBe(false);
+    // Shorter lines, but the drawing runs past one screen. `--fit page` asks for that.
+    const tall = { ...short, width: 640, height: 940 };
+    expect(improves(tall, file)).toBe(false);
+    expect(improves(tall, file, 'page')).toBe(true);
+    expect(improves({ ...tall, height: 840 }, file)).toBe(true);
   });
 });

@@ -981,6 +981,18 @@ export const tooWide = (m: Pick<Metrics, 'width' | 'height'>) =>
 /** Whether a drawing is an extreme strip down the page. */
 const tooTall = (m: Pick<Metrics, 'width' | 'height'>) => m.width / m.height < 1 / EXTREME_ASPECT;
 
+/** The height of a laptop's viewport. */
+const VIEWPORT_HEIGHT = 900;
+
+/**
+ * Whether a drawing runs down past one screen where the file does not, so its reader has to scroll
+ * or zoom out. `--fit page` and `tall` ask for that.
+ */
+const outgrowsScreen = (m: Metrics, base: Metrics, fit?: Fit) =>
+  !(fit && FITS[fit] < 1) &&
+  m.height > m.width &&
+  m.height > Math.max(VIEWPORT_HEIGHT, base.height * 1.15);
+
 /** Whether a drawing is an extreme strip down the page, or across it and wider than a column. */
 const isStrip = (m: Pick<Metrics, 'width' | 'height'>) =>
   tooTall(m) || (m.width / m.height > EXTREME_ASPECT && m.width > COLUMN_WIDTH);
@@ -1121,7 +1133,8 @@ const compareKeys = (a: number[], b: number[]) => {
  * little more room, and more is empty space.
  */
 export function improves(m: Metrics, base: Metrics, fit?: Fit) {
-  if (worsens(m, base, fit) || area(m) > area(base) * GROWTH) return false;
+  if (worsens(m, base, fit) || outgrowsScreen(m, base, fit)) return false;
+  if (area(m) > area(base) * GROWTH) return false;
   if (m.faults < base.faults) return true;
   if (straighter(m, base) || tighter(m, base, fit) || easier(m, base, fit)) return true;
   if (m.crossings < base.crossings && roomy(m, base, fit)) return effort(m) <= effort(base);

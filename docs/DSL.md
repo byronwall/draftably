@@ -2676,8 +2676,10 @@ Recommended: v1. Apply: draftably vary plan.draft --apply v1
   drawing conflicts, warnings, crossings, labels off their line or across a group's border, lines
   that arrive on a right or bottom side, or neighbors less than 16px apart. It also
   may not become a strip: taller than three times its width, or wider than both three times its height
-  and a 960px page column. Without `--fit`, it may not become too wide for a page either. It
-  may take at most half more area. Then it needs one clear gain:
+  and a 960px page column. Unless you pass `--fit page` or `tall`, a drawing
+  that is taller than it is wide may not run past a 900px screen if that makes it over 15% taller
+  than the file. Without `--fit`, it may not become too wide for a page either. It may take at most
+  half more area. Then it needs one clear gain:
   - fewer warnings;
   - at least two bends and half of them removed, no wider (within 5%);
   - at most 85% of the area, with no more bends and no longer lines;
