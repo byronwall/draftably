@@ -149,8 +149,13 @@ export function Playground() {
   const [page, setPage] = createSignal<string>();
   // A download is the light drawing, as the CLI makes it, whatever scheme the screen shows. A
   // deck's page draws in its own colors, so it downloads as shown.
-  const lightSvg = async () =>
-    drawing().pages ? svg() : ((await draw(source(), undefined, 'light')).svg ?? svg());
+  const lightSvg = async (from = source()) =>
+    drawing().pages ? svg() : ((await draw(from, undefined, 'light')).svg ?? svg());
+  // The picture holds the source it was drawn from, also when the text changes meanwhile.
+  const exportPng = async (posting = false) => {
+    const from = source();
+    await savePng(await lightSvg(from), from, fileName(from, 'png'), posting);
+  };
   // Ids for completion and linking, kept from the last source that parsed.
   const [items, setItems] = createSignal<Drawing['items']>([]);
   const [ms, setMs] = createSignal(0);
@@ -696,12 +701,7 @@ export function Playground() {
                   disabled={!!imageBlocked()}
                   aria-describedby={imageBlocked() ? 'export-note' : undefined}
                   tabIndex={-1}
-                  onClick={() =>
-                    choose(
-                      async () =>
-                        void savePng(await lightSvg(), source(), fileName(source(), 'png')),
-                    )
-                  }
+                  onClick={() => choose(() => exportPng())}
                 >
                   PNG<span>2×, opens again here</span>
                 </button>
@@ -713,9 +713,8 @@ export function Playground() {
                   tabIndex={-1}
                   onClick={() =>
                     choose(async () => {
-                      const name = fileName(source(), 'png');
                       try {
-                        await savePng(await lightSvg(), source(), name, true);
+                        await exportPng(true);
                       } catch (error) {
                         showFileError(error);
                       }
