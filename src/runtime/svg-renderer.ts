@@ -584,9 +584,11 @@ function sceneMarkup(
           s =>
             `<rect x="${l.x - l.w / 2}" y="${l.y - l.h / 2}" width="${l.w}" height="${l.h}" rx="4" ${s}/>`,
         ),
-        look.style.edgeLabels === 'pill' && !message
-          ? `<rect class="edge-label-pill" x="${l.x - l.w / 2}" y="${l.y - l.h / 2}" width="${l.w}" height="${l.h}" rx="4" fill="none" stroke="${ink}" stroke-width="${thick(look, 1)}"/>`
-          : '',
+        ...(look.style.edgeLabels === 'pill' && !message
+          ? [
+              `<rect class="edge-label-pill" x="${l.x - l.w / 2}" y="${l.y - l.h / 2}" width="${l.w}" height="${l.h}" rx="4" fill="none" stroke="${ink}" stroke-width="${thick(look, 1)}"/>`,
+            ]
+          : []),
         `<text x="${l.x}" y="${l.y - ((lines.length - 1) * type.lineHeight) / 2}" text-anchor="middle" dominant-baseline="central" ${font(type)} fill="${ink}"${strikeAttr(p)}>${lines.length === 1 ? esc(lines[0]) : lines.map((line, i) => `<tspan x="${l.x}" dy="${i ? type.lineHeight : 0}">${esc(line)}</tspan>`).join('')}</text>`,
       );
     out.push('</g>');
@@ -655,9 +657,11 @@ function sceneMarkup(
                 `${opts.idPrefix ?? ''}qr-${n.id}`,
               )
             : '',
-          label.tile
-            ? `<rect x="${r.x + label.tile.x}" y="${r.y + label.tile.y}" width="${label.tile.size}" height="${label.tile.size}" rx="${label.tile.radius}" fill="${tileFill(c)}"/>`
-            : '',
+          ...(label.tile
+            ? [
+                `<rect x="${r.x + label.tile.x}" y="${r.y + label.tile.y}" width="${label.tile.size}" height="${label.tile.size}" rx="${label.tile.radius}" fill="${tileFill(c)}"/>`,
+              ]
+            : []),
           n.icon && label.icon
             ? iconAt(
                 doc.icons,
@@ -796,7 +800,7 @@ function openSvg(
       markers +
       '</defs>',
     `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${look.canvas}"/>`,
-    gridMarkup(look, { x, y, w, h }, `${prefix}-dots`),
+    ...(look.grid ? [gridMarkup(look, { x, y, w, h }, `${prefix}-dots`)] : []),
     // The title and subtitle sit above the drawing, left-aligned with the legend under it.
     headingMarkup(look, doc.appearance.heading, heading.x, heading.y, heading.wrap),
   );

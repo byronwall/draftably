@@ -145,9 +145,7 @@ describe('appearance in the file', () => {
     const svg = renderSvg(projectScene(checkSource(source)));
     for (const mark of ['page-dots', 'edge-label-pill', 'stroke-dasharray'])
       expect(svg).toContain(mark);
-    expect(checkSource('theme cards grid=lines\nnode a "A"').diagnostics[0].message).toContain(
-      'dots',
-    );
+    expect(() => parseModel('theme cards grid=lines')).toThrow('grid=none|dots');
   });
 
   it('reports invalid appearance with its line', () => {
