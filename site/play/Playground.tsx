@@ -21,6 +21,7 @@ import { DiagramView } from '../live/DiagramView';
 import { addedLines, moveNote, moveObject } from '../live/move';
 import type { Scene } from '../../src/dsl/compile';
 import { embedPngSource, embedSvgSource } from '../../src/model/embed';
+import { withSourceStrip } from '../../src/model/strip';
 import {
   deliver,
   ImportCancelled,
@@ -101,8 +102,12 @@ function save(blob: Blob, name: string) {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 
-/** A PNG of the drawing at 2x, carrying its source so it opens again. */
-async function savePng(svg: string, source: string, name: string) {
+/**
+ * A PNG of the drawing at 2x, carrying its source so it opens again; `posting` also draws the
+ * source as a strip that a site's resize and JPEG save leave readable.
+ */
+async function savePng(svg: string, source: string, name: string, posting = false) {
+  if (posting) svg = await withSourceStrip(svg, source, 2, true);
   const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
   const img = new Image();
   img.src = url;
@@ -144,8 +149,13 @@ export function Playground() {
   const [page, setPage] = createSignal<string>();
   // A download is the light drawing, as the CLI makes it, whatever scheme the screen shows. A
   // deck's page draws in its own colors, so it downloads as shown.
-  const lightSvg = async () =>
-    drawing().pages ? svg() : ((await draw(source(), undefined, 'light')).svg ?? svg());
+  const lightSvg = async (from = source()) =>
+    drawing().pages ? svg() : ((await draw(from, undefined, 'light')).svg ?? svg());
+  // The picture holds the source it was drawn from, also when the text changes meanwhile.
+  const exportPng = async (posting = false) => {
+    const from = source();
+    await savePng(await lightSvg(from), from, fileName(from, 'png'), posting);
+  };
   // Ids for completion and linking, kept from the last source that parsed.
   const [items, setItems] = createSignal<Drawing['items']>([]);
   const [ms, setMs] = createSignal(0);
@@ -352,6 +362,10 @@ export function Playground() {
     })();
   });
   const [fileError, setFileError] = createSignal('');
+  const showFileError = (error: unknown) => {
+    setFileError(error instanceof Error ? error.message : String(error));
+    setTimeout(() => setFileError(''), 3500);
+  };
   const openFile = async (file: File) => {
     try {
       const text = await readDiagramFile(file);
@@ -359,8 +373,7 @@ export function Playground() {
       deliver(text);
     } catch (error) {
       if (error instanceof ImportCancelled) return;
-      setFileError(error instanceof Error ? error.message : String(error));
-      setTimeout(() => setFileError(''), 3500);
+      showFileError(error);
     }
   };
 
@@ -688,14 +701,27 @@ export function Playground() {
                   disabled={!!imageBlocked()}
                   aria-describedby={imageBlocked() ? 'export-note' : undefined}
                   tabIndex={-1}
-                  onClick={() =>
-                    choose(
-                      async () =>
-                        void savePng(await lightSvg(), source(), fileName(source(), 'png')),
-                    )
-                  }
+                  onClick={() => choose(() => exportPng())}
                 >
                   PNG<span>2×, opens again here</span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  disabled={!!imageBlocked()}
+                  aria-describedby={imageBlocked() ? 'export-note' : undefined}
+                  tabIndex={-1}
+                  onClick={() =>
+                    choose(async () => {
+                      try {
+                        await exportPng(true);
+                      } catch (error) {
+                        showFileError(error);
+                      }
+                    })
+                  }
+                >
+                  PNG to post<span>Opens again after X resizes it</span>
                 </button>
                 <Show when={imageBlocked()}>
                   <p class="menu-note" id="export-note">

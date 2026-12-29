@@ -4,6 +4,7 @@
  *
  * Bytes: [0xD8, 24-bit length, CRC-32 of the source, deflate-raw(source)...], in Reed–Solomon blocks
  * (GF(256), parity ≈ `parity` of each block) and interleaved byte by byte across the blocks.
+ * The share is not written down: the reader tries each one in `PARITIES`.
  *
  * Grid, N columns × M rows, both odd:
  * - row 0 is a clock: module on when the column is even;
@@ -314,6 +315,15 @@ export async function addSourceStrip(
 export const EXPORT_STRIP = { opacity: 0.03, parity: 0.1 };
 
 /**
+ * The strip for a picture to post. X saves it as a JPEG at most 2048 px on its longest side, and
+ * 1200 px in its medium size; `span` keeps a module near 1.9 px there, the least that reads back.
+ */
+export const POSTING_STRIP = { opacity: 0.2, parity: 0.3, span: 640, least: 2 };
+
+/** Every parity a strip was ever written with. The checksum tells the reader which one is right. */
+const PARITIES = [EXPORT_STRIP.parity, POSTING_STRIP.parity];
+
+/**
  * The strip's ink: black on a light background, white on a dark one. A transparent export has no
  * background rect and reads as on white, so it gets black.
  */
@@ -332,17 +342,33 @@ function stripInk(svg: string) {
 
 /**
  * `svg` with `source` drawn as a strip below it, for a PNG at `scale` image px per CSS px. A
- * drawing too narrow for a strip comes back unchanged.
+ * drawing too narrow for a strip comes back unchanged. `posting` draws the strip a host's resize
+ * and JPEG save leave readable.
  */
-export async function withSourceStrip(svg: string, source: string, scale: number) {
-  const ink = stripInk(svg);
-  const { svg: out } = await addSourceStrip(svg, source, {
-    module: 1 / scale,
-    scale,
-    ink,
-    ...EXPORT_STRIP,
-  });
-  return out;
+export async function withSourceStrip(svg: string, source: string, scale: number, posting = false) {
+  const look = posting ? POSTING_STRIP : EXPORT_STRIP,
+    ink = stripInk(svg);
+  let px = 1;
+  for (;;) {
+    const { svg: out, grid } = await addSourceStrip(svg, source, {
+      module: px / scale,
+      scale,
+      ink,
+      opacity: look.opacity,
+      parity: look.parity,
+    });
+    if (!posting) return out;
+    if (!grid)
+      throw Error(
+        'This drawing is too narrow to carry its source in a picture to post. Make it wider, or share the .draft file.',
+      );
+    // The strip adds height, and the longest side sets the module: grow until the two agree.
+    const vb = /viewBox="\S+ \S+ ([\d.]+) ([\d.]+)"/.exec(out)!,
+      side = Math.max(Number(vb[1]), Number(vb[2])) * scale,
+      need = Math.max(POSTING_STRIP.least, Math.ceil(side / POSTING_STRIP.span));
+    if (need <= px) return out;
+    px = need;
+  }
 }
 
 // --- Decode from pixels ---
@@ -362,7 +388,24 @@ export interface StripRead {
   why?: string;
 }
 
-export async function decodeStrip(px: Pixels, parity = EXPORT_STRIP.parity): Promise<StripRead> {
+/** The source in a corrected stream, when its header and checksum hold. */
+async function unpack(read: { data: Uint8Array; fixed: number }, g: StripGrid): Promise<StripRead> {
+  const d = read.data;
+  if (d[0] !== MAGIC) return { source: null, grid: g, why: 'bad header' };
+  const len = (d[1] << 16) | (d[2] << 8) | d[3];
+  const sum = ((d[4] << 24) | (d[5] << 16) | (d[6] << 8) | d[7]) >>> 0;
+  if (8 + len > d.length) return { source: null, grid: g, why: 'bad length' };
+  try {
+    const text = await pipe(d.subarray(8, 8 + len), new DecompressionStream('deflate-raw'));
+    // Reed–Solomon can settle on a different valid codeword: only the checksum proves the text.
+    if (crc32(text) !== sum) return { source: null, grid: g, why: 'checksum mismatch' };
+    return { source: new TextDecoder().decode(text), grid: g, fixed: read.fixed };
+  } catch {
+    return { source: null, grid: g, why: 'inflate failed' };
+  }
+}
+
+export async function decodeStrip(px: Pixels, parities = PARITIES): Promise<StripRead> {
   const { width: W, height: H, data } = px;
   if (W < MIN_COLS || H < 8) return { source: null, why: 'too small' };
   // Luminance composited over white, so a transparent export reads as it shows on a light page.
@@ -464,17 +507,11 @@ export async function decodeStrip(px: Pixels, parity = EXPORT_STRIP.parity): Pro
       const cx = ox + (c + 0.5) * px1;
       const cy = oy + (r + 0.5) * py1;
       if (px1 < 3 || py1 < 3) return bilinear(cx, cy);
-      const hx = Math.max(0.5, 0.25 * px1);
-      const hy = Math.max(0.5, 0.25 * py1);
-      let s = 0;
-      let n = 0;
-      for (let y = Math.round(cy - hy); y <= Math.round(cy + hy - 0.01); y++)
-        for (let x = Math.round(cx - hx); x <= Math.round(cx + hx - 0.01); x++)
-          if (x >= 0 && y >= 0 && x < W && y < H) {
-            s += dev(x, y);
-            n++;
-          }
-      return n ? s / n : 0;
+      // Nine points across the middle half: a mean that stays centered on the module at any pitch.
+      let sum = 0;
+      for (const dy of [-0.25, 0, 0.25])
+        for (const dx of [-0.25, 0, 0.25]) sum += bilinear(cx + dx * px1, cy + dy * py1);
+      return sum / 9;
     };
     let onS = 0;
     let offS = 0;
@@ -496,21 +533,14 @@ export async function decodeStrip(px: Pixels, parity = EXPORT_STRIP.parity): Pro
         const v = on[r * N + c] ^ whiten(c, r);
         if (v) stream[bit >> 3] |= 1 << (7 - (bit & 7));
       }
-    const read = deinterleave(stream, parity);
-    if (!read) return { source: null, grid: g, why: 'too many errors' };
-    const d = read.data;
-    if (d[0] !== MAGIC) return { source: null, grid: g, why: 'bad header' };
-    const len = (d[1] << 16) | (d[2] << 8) | d[3];
-    const sum = ((d[4] << 24) | (d[5] << 16) | (d[6] << 8) | d[7]) >>> 0;
-    if (8 + len > d.length) return { source: null, grid: g, why: 'bad length' };
-    try {
-      const text = await pipe(d.subarray(8, 8 + len), new DecompressionStream('deflate-raw'));
-      // Reed–Solomon can settle on a different valid codeword: only the checksum proves the text.
-      if (crc32(text) !== sum) return { source: null, grid: g, why: 'checksum mismatch' };
-      return { source: new TextDecoder().decode(text), grid: g, fixed: read.fixed };
-    } catch {
-      return { source: null, grid: g, why: 'inflate failed' };
+    let last: StripRead = { source: null, grid: g, why: 'too many errors' };
+    for (const parity of parities) {
+      const read = deinterleave(stream, parity);
+      if (!read) continue;
+      last = await unpack(read, g);
+      if (last.source !== null) break;
     }
+    return last;
   };
 
   // Fast path for a lossless copy: count the clock's runs along the top row and the left column.

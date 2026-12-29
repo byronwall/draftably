@@ -23,7 +23,7 @@ import {
   fileName,
 } from '../lib/svg-export';
 import { withSourceStrip } from '../model/strip';
-import { embedPngSource, readImageSource, embedSvgSource } from '../model/embed';
+import { embedPngSource, isImageName, readImageSource, embedSvgSource } from '../model/embed';
 import { inlineSources } from '../dsl/inline-sources';
 import { setFrameWidth } from '../dsl/source-edits';
 import { printSource, readSource } from '../dsl/syntax';
@@ -53,6 +53,8 @@ export interface ExportLook {
    * PNG metadata, as long as the image is not resized.
    */
   strip: boolean;
+  /** Draw that strip larger, so a host's resize and JPEG save leave it readable. */
+  posting: boolean;
 }
 
 const LOOK_KEY = 'draftably-export-look';
@@ -62,6 +64,7 @@ const [exportLook, setLook] = createSignal<ExportLook>({
   heading: true,
   source: true,
   strip: true,
+  posting: false,
   ...(() => {
     try {
       return JSON.parse(localStorage.getItem(LOOK_KEY) ?? '{}');
@@ -107,14 +110,14 @@ function documentAtPreviewWidth() {
 const SELECTION_MARGIN = 24;
 
 /**
- * Open a PNG or SVG export that carries `.draft` source as a new scratch diagram, which the
+ * Open an exported image, or a posted copy of one, that carries `.draft` source as a new scratch diagram, which the
  * example bar offers to save as a file. Resolves false when the image carries no source.
  */
 export async function openImageSource(file: File) {
-  if (!/\.(png|svg)$/i.test(file.name) && !/^image\/(png|svg\+xml)$/.test(file.type)) return false;
+  if (!isImageName(file.name) && !/^image\/(png|svg\+xml|jpeg|webp)$/.test(file.type)) return false;
   const source =
     (await readImageSource(new Uint8Array(await file.arrayBuffer()))) ??
-    (/svg/.test(file.type) || /\.svg$/i.test(file.name) ? null : await readStripSource(file));
+    (await readStripSource(file));
   if (source === null) return false;
   await openDraftSource(
     source,
@@ -528,7 +531,7 @@ export async function pngSvg(svg: string, look: ExportLook) {
   let scale = dims ? pngScale(dims.w, dims.h, look.scale) : look.scale;
   if (source === undefined || !look.strip || !dims) return { svg, scale };
   for (let i = 0; i < 8; i++) {
-    const drawn = await withSourceStrip(svg, source, scale),
+    const drawn = await withSourceStrip(svg, source, scale, look.posting),
       grown = svgDims(drawn)!,
       next = pngScale(grown.w, grown.h, look.scale);
     if (next >= scale - 1e-12) return { svg: drawn, scale };

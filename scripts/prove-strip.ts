@@ -187,7 +187,7 @@ for (const m of MODULES)
             const px = ctx.getImageData(0, 0, c.width, c.height);
             const read = await (
               window as unknown as { __strip: { decodeStrip: typeof decodeStrip } }
-            ).__strip.decodeStrip(px, parity);
+            ).__strip.decodeStrip(px, [parity]);
             const g = read.grid;
             let bad = -1;
             if (g && g.cols === want.cols && g.rows === want.rows) {

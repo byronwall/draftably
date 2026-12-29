@@ -2589,7 +2589,14 @@ scratch diagram. The format is stable, so other tools can read it:
   diagram's title as its description. `check`, `extract` and `open` read every attachment whose
   name ends in `.draft`; `diagrams.pdf#checkout.draft` names one.
 
-Hosts that recompress images drop the PNG chunk. [Save, share and reopen](https://draftably.dev/docs/saving)
+Hosts that recompress images drop the PNG chunk. A PNG of a diagram therefore also draws its source
+as a faint strip of pixels below the drawing (`--no-source-strip` leaves it out). That strip reads
+back only from an exact copy of the pixels. `--for-posting` draws it larger and darker, so it also
+reads back after a site resizes the picture to 1200 px or more and saves it as JPEG or WebP, as X
+does. The larger strip adds a visible band, about 6% of the height. `check`, `extract` and `open`
+read a `.jpg`, `.png` or `.webp` picture.
+
+[Save, share and reopen](https://draftably.dev/docs/saving)
 has more on this.
 
 ### Layout variants

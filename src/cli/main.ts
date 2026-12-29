@@ -84,6 +84,8 @@ Commands:
                             A PNG also draws the source as a faint strip of pixels below the
                             drawing, read back after a site strips the metadata (if it does
                             not resize the image); --no-source-strip leaves the strip out.
+                            --for-posting draws that strip larger, so a picture saved from
+                            X or a chat app still opens; it adds a visible band.
   inspect <deck.draft#slide[@step]> [--png <out.png>|--svg]
                             Draw one slide of a deck at its page size: #why, a continued
                             slide's part #why~2, or build step 2 as #why@2. With no #slide,
@@ -102,7 +104,7 @@ Commands:
                             for a poster or document, each page's panels.
   inspect <file> --clipboard [--scale 2]
                             Put the drawing on the macOS clipboard: a PNG with its source, and
-                            the SVG as text. --no-source-strip as for --png. On a deck it
+                            the SVG as text. --no-source-strip and --for-posting as for --png. On a deck it
                             copies one slide or page, at its size as --png draws it.
   pdf <file|folder>… -o <out.pdf>
                             Save the diagrams as one vector PDF, one per page, each with its
@@ -272,7 +274,7 @@ async function read(file: string | undefined) {
   const source = (await readImageSource(bytes)) ?? (await readStripSource(bytes));
   if (source === null)
     throw Error(
-      `${file} has no embedded draftably source. It was exported with --no-source, by another tool, or resized or recompressed by a host.`,
+      `${file} has no embedded draftably source. It was exported with --no-source, by another tool, or resized or recompressed by a host. Export with --for-posting for a picture that opens after that.`,
     );
   return source;
 }
@@ -289,11 +291,11 @@ async function printInputs(targets: string[]): Promise<PdfInput[]> {
   return (await Promise.all(inputs)).flat();
 }
 
-/** The source in a PNG's pixel strip, or null when it has none or is not a PNG this reads. */
+/** The source in an image's pixel strip, or null when it has none or is not an image this reads. */
 async function readStripSource(bytes: Uint8Array) {
-  const { readPngPixels } = await import('./png-pixels');
+  const { readImagePixels } = await import('./image-pixels');
   const { decodeStrip } = await import('../model/strip');
-  const pixels = readPngPixels(bytes);
+  const pixels = await readImagePixels(bytes);
   return pixels ? (await decodeStrip(pixels)).source : null;
 }
 
@@ -458,10 +460,25 @@ async function maybePng(
   const drawing = await svg(),
     scale = pngScale(args, drawing, slide, print);
   const { writePng } = await import('./png');
-  const strip = !slide && !args.includes('--no-source-strip');
+  const strip = stripFor(args, slide, source);
   const { w, h } = await writePng(drawing, out, scale, source, strip);
   console.log(`Wrote ${out} (${w}×${h}).`);
   return true;
+}
+
+/** The source strip `args` ask for: none, the faint one, or `posting`, the one hosts leave readable. */
+function stripFor(args: string[], slide: boolean, source: string | undefined) {
+  const off = args.includes('--no-source-strip');
+  if (!args.includes('--for-posting')) return !slide && !off;
+  if (slide)
+    throw new UsageError(
+      '--for-posting adds a band below a diagram; a slide or page keeps its own size.',
+    );
+  if (off || source === undefined)
+    throw new UsageError(
+      '--for-posting carries the source in the picture. Leave out --no-source and --no-source-strip.',
+    );
+  return 'posting';
 }
 
 /**
@@ -957,7 +974,7 @@ export async function main(argv: string[]): Promise<number> {
               withSource(svg, source),
               scale,
               embed(source),
-              !flag('--no-source-strip'),
+              stripFor(rest, false, embed(source)),
             );
           console.log(`Copied the drawing as a PNG (${w}×${h}) and SVG text.`);
           return 0;
@@ -1237,7 +1254,7 @@ export async function main(argv: string[]): Promise<number> {
       }
       case 'extract': {
         if (!file || !(isImageName(file) || /\.pdf(#|$)/i.test(file)))
-          throw new UsageError('extract needs a .png, .svg or .pdf file.');
+          throw new UsageError('extract needs a .png, .jpg, .webp, .svg or .pdf file.');
         const source = await read(file),
           out = option(rest, '--write');
         if (out) {

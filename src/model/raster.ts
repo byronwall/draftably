@@ -85,17 +85,18 @@ export type Step = <T>(
 
 /**
  * `svg` as a PNG at `scale` times its size. With `source`, the PNG carries it in a metadata chunk
- * and, unless `strip` is false, in a faint pixel strip below the drawing.
+ * and, unless `strip` is false, in a faint pixel strip below the drawing; `posting` draws the
+ * larger strip that a host's resize and JPEG save leave readable.
  */
 export async function drawPng<R extends Drawable>(
   engine: Engine<R>,
   svg: string,
-  opts: { scale: number; source?: string; strip?: boolean; step?: Step },
+  opts: { scale: number; source?: string; strip?: boolean | 'posting'; step?: Step },
 ) {
   const { scale, source } = opts,
     step: Step = opts.step ?? (async (_name, fn) => fn());
   if (source !== undefined && opts.strip !== false)
-    svg = await step('strip', () => withSourceStrip(svg, source, scale));
+    svg = await step('strip', () => withSourceStrip(svg, source, scale, opts.strip === 'posting'));
   const png = await step('rasterize', () => {
     const r = loadSvg(engine, scaleSvg(svg, scale));
     try {

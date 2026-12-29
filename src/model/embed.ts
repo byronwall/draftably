@@ -60,6 +60,14 @@ function isPng(bytes: Uint8Array) {
   return PNG_SIGNATURE.every((b, i) => bytes[i] === b);
 }
 
+/** A raster image whose pixels can hold a source strip, told by its first bytes; else null. */
+export function imageKind(bytes: Uint8Array): 'png' | 'jpeg' | 'webp' | null {
+  if (isPng(bytes)) return 'png';
+  if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return 'jpeg';
+  const riff = latin1.decode(bytes.subarray(0, 12));
+  return riff.startsWith('RIFF') && riff.endsWith('WEBP') ? 'webp' : null;
+}
+
 /** Each chunk of a PNG: its type, its data, and where the chunk starts. */
 function* chunks(bytes: Uint8Array) {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
@@ -148,9 +156,10 @@ export function readSvgSource(svg: string): string | null {
 /** The source embedded in PNG or SVG bytes, or null when there is none. */
 export async function readImageSource(bytes: Uint8Array): Promise<string | null> {
   if (isPng(bytes)) return readPngSource(bytes);
+  if (imageKind(bytes)) return null;
   const text = new TextDecoder().decode(bytes);
   return /<svg\b/.test(text) ? readSvgSource(text) : null;
 }
 
 /** True for a file name the CLI and viewer read source out of. */
-export const isImageName = (name: string) => /\.(png|svg)$/i.test(name);
+export const isImageName = (name: string) => /\.(png|svg|jpe?g|webp)$/i.test(name);
