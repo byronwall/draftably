@@ -285,7 +285,8 @@ function renameIcons(doc: SourceDoc) {
     rename = (w: Word): Word => {
       if (!isIconFile(w.value)) return w;
       if (!names.has(w.value)) names.set(w.value, `./icon${names.size + 1}.svg`);
-      return { ...w, value: names.get(w.value)! };
+      // Bare, so the pass over quoted words does not take it for text.
+      return { value: names.get(w.value)!, quoted: false };
     };
   for (const s of doc.lines) {
     if (s.kind !== 'statement') continue;
