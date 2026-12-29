@@ -12,6 +12,7 @@ import {
   NODE_SHADE,
   HEX_COLOR,
   isBuiltInFamily,
+  isDark,
   LEGEND_LINES,
   isLegendImage,
   ICON_KEY_SHADE,
@@ -2237,7 +2238,7 @@ function validateReferences(m: Model) {
     known(
       o.color,
       o.shade,
-      o.type === 'group' ? groupShadeFor(m.appearance.theme) : NODE_SHADE,
+      o.type === 'group' ? groupShadeFor(isDark(m.appearance)) : NODE_SHADE,
       o.line,
     );
     scope(o.parent, o.line);

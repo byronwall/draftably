@@ -19,7 +19,6 @@ import {
   mixColors,
   memberShadeFor,
   NODE_SHADE,
-  PRESETS,
   SHADES,
   shadesOf,
   swatchFor,
@@ -57,9 +56,9 @@ export function drawnShade(doc: Diagram, look: ResolvedAppearance, id: string): 
       lane || style.shape === 'code'
         ? laneShade(look)
         : style.card
-          ? memberShadeFor(look.theme)
+          ? memberShadeFor(look.dark)
           : group
-            ? groupShadeFor(look.theme)
+            ? groupShadeFor(look.dark)
             : NODE_SHADE,
     );
   const parentId = findObject(doc, id)?.parentId,
@@ -67,9 +66,9 @@ export function drawnShade(doc: Diagram, look: ResolvedAppearance, id: string): 
   if (!parent || styleOf(doc, parent.id).color !== family) return own;
   const outer = drawnShade(doc, look, parent.id);
   if (outer === undefined) return own;
-  const dark = !!PRESETS[look.theme]?.dark;
+  const dark = look.dark;
   if (!group && style.shade === undefined && (dark ? outer >= 700 : outer <= 300))
-    return nearestShade(look, family, memberShadeFor(look.theme));
+    return nearestShade(look, family, memberShadeFor(look.dark));
   const need = group ? GROUP_STEP : NODE_STEP,
     toward = dark ? -1 : 1,
     at = SHADES.indexOf(own),

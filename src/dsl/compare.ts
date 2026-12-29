@@ -18,7 +18,7 @@ import {
   type Statement,
   type Word,
 } from './syntax';
-import { groupShadeFor, isBuiltInFamily, NODE_SHADE } from '../model/appearance';
+import { groupShadeFor, isBuiltInFamily, isDark, NODE_SHADE } from '../model/appearance';
 import { readBodyRows } from './table-rows';
 
 const DECLARATIONS = ['node', 'group', 'edge'];
@@ -240,7 +240,7 @@ export function compareDetailed(before: string, after: string) {
   const palette = new Set(next.appearance.colors.map(c => `${c.family}:${c.shade}`)),
     shadeOf = (line: Statement) =>
       line.attrs.find(([k]) => k === 'shade')?.[1].value ??
-      String(line.command === 'group' ? groupShadeFor(next.appearance.theme) : NODE_SHADE),
+      String(line.command === 'group' ? groupShadeFor(isDark(next.appearance)) : NODE_SHADE),
     paintable = (line: Statement) => {
       const color = line.attrs.find(([k]) => k === 'color')?.[1].value;
       return (

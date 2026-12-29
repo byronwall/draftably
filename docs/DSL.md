@@ -1632,6 +1632,10 @@ with no `theme` line or with `theme drafting`, also with padding and font overri
 theme, a `theme-color` line, or `canvas=`, `text=` or `connection=` on the `theme` line keeps the
 file's colors on every page.
 
+A dark `canvas=` makes a light theme dark: `theme cards canvas="#0B0B0F"` draws dark cards with pale
+text. Boxes, frames and default shades change color; nothing moves. A `theme-color` line keeps the
+colors it sets.
+
 ```draft
 theme fieldnotes padding-x=18 padding-y=12 radius=3 title-font=serif annotation-font=sans
 theme-color blue shade=500 fill="#405D48"
