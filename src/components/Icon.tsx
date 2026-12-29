@@ -61,7 +61,7 @@ export function DiagramIcon(props: {
   return (
     <g
       pointer-events="none"
-      // Icon bodies come from the installed icon sets the compiler read, never from the file.
+      // Icon bodies come from installed sets, or were written again by `iconFromSvg`.
       // eslint-disable-next-line solid/no-innerhtml
       innerHTML={iconAt(
         props.icons,

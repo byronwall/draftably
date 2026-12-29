@@ -1,6 +1,6 @@
 # Privacy
 
-Last updated 9 December 2026.
+Last updated 29 December 2026.
 
 Draftably is made by Byron Wall. This page says what Draftably collects, why, and who else handles
 it. Questions and requests go to [hello@draftably.dev](mailto:hello@draftably.dev).
@@ -14,7 +14,13 @@ the browser never sends to a server.
 Two commands are the exception, because they make a URL for the render service: `draftably url`,
 and the MCP tools `image_url` and `share_diagram`. The section below covers what happens when that URL is opened.
 
-[Diagram reports](#diagram-reports) are the other exception, and only when you send one. The editor
+Icons are an exception on this website. A diagram on draftably.dev that names an icon from a set
+other than Lucide, such as `icon=logos:aws-s3`, makes your browser ask
+[Iconify](https://iconify.design) for that icon. Iconify receives the icon's name and your IP
+address, and nothing else from the diagram. The CLI, `draftably open` and the npm packages never
+ask.
+
+[Diagram reports](#diagram-reports) are another exception, and only when you send one. The editor
 asks draftably.dev whether reports are on when you open its Help menu or command palette. That
 request carries no diagram.
 
@@ -77,6 +83,7 @@ not your card number.
   email. Cloudflare can keep request logs, which include IP addresses and URLs, for a short time.
 - **Stripe** takes payments for credit packs.
 - **Google** runs the analytics on draftably.dev.
+- **Iconify** sends icons to the Playground and the Editor on draftably.dev, as described above.
 
 Draftably does not sell your data or share it with anyone else.
 

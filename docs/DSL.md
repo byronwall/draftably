@@ -207,7 +207,8 @@ letter or short word instead: `count=N` draws `×N`, and `count=many` draws `×m
 `icon=database` puts an icon in a box. A bare name is a [Lucide](https://lucide.dev/icons) icon,
 the set draftably ships. `prefix:name` names an icon in any other
 [Iconify](https://icon-sets.iconify.design) set, such as `logos:aws-lambda` or `ph:cloud`, once
-that set is installed (see [More icon sets](#more-icon-sets)). Nothing is fetched from the network.
+that set is installed (see [More icon sets](#more-icon-sets)). On draftably.dev the browser fetches
+those icons by name; the CLI and `draftably open` fetch nothing from the network.
 
 ```draft
 group aws "AWS us-east-1" color=slate icon=cloud
@@ -259,6 +260,11 @@ an [Iconify](https://icon-sets.iconify.design) set yourself, and draftably reads
 | `@iconify-json/ph`           | `ph:`           | Phosphor: general icons in six weights (`ph:cloud`, `ph:cloud-duotone`).                                                                                             |
 | `@iconify-json/tabler`       | `tabler:`       | A larger set of stroke icons in the Lucide style.                                                                                                                    |
 
+- **On draftably.dev** (the Playground, the docs and the hosted Editor) you install nothing. The
+  browser asks Iconify's public API for the icons the file names, so Iconify receives those names
+  and your IP address, and nothing else from the file. Without a connection the box draws a dashed
+  square and `unknown-icon` says so. Icon search there lists Lucide only; find other names at
+  [icon-sets.iconify.design](https://icon-sets.iconify.design).
 - The CLI looks in `node_modules/@iconify-json` of the working folder, the `.draft` file's
   folder, and each folder above them. `draftably open` looks from the folder it serves.
 - `logos` has few Google Cloud and Azure service icons. For a service it lacks, use a Lucide noun

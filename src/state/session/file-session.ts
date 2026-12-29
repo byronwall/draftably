@@ -664,7 +664,9 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
     const routes = runShared({ kind: 'scene', source, view, files }).then(
       ({ fingerprint, routing }) => {
         const routes = { fingerprint, result: routing };
-        void cacheScene(key, { scene, routes });
+        // An icon that did not load is asked for again the next time the file opens.
+        if (!scene.diagnostics.some(d => d.code === 'unknown-icon'))
+          void cacheScene(key, { scene, routes });
         return routes;
       },
       () => undefined,

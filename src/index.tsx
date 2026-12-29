@@ -4,6 +4,7 @@ import App from './App';
 import { DiagramSessionProvider } from './components/session-context';
 import { Dialogs } from './components/Dialogs';
 import { StartScreen } from './components/StartScreen';
+import { useIconifyIcons } from './lib/iconify-api';
 import { STORAGE_KEY } from './lib/saved-diagram';
 import { setActiveSession } from './state/active-session';
 import { closeComparison } from './state/comparison';
@@ -24,6 +25,8 @@ const session = createDiagramSession({
 // Opening a timeline closes Compare, which belongs to the app shell.
 session.setComparisonCloser(closeComparison);
 setActiveSession(session);
+
+useIconifyIcons({ unlessLocal: true });
 
 // `draftably open` serves a folder: the viewer opens a file, an example, or the start page, and
 // switches between the folder's files in place.

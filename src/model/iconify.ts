@@ -1,7 +1,8 @@
 /**
  * Icons in boxes, from Iconify icon sets. A bare name (`database`) is a Lucide icon; `prefix:name`
  * (`logos:aws-lambda`) names any other set. Lucide ships with draftably. The CLI also reads any
- * `@iconify-json/<prefix>` package installed in the project; nothing is fetched from the network.
+ * `@iconify-json/<prefix>` package installed in the project and fetches nothing. Only the pages of
+ * draftably.dev fetch the icons a file names (`src/lib/iconify-api.ts`).
  *
  * The compiler loads the sets a file names and puts the used icons' data on the scene, so every
  * renderer draws from the diagram alone and an export carries only the icons it uses.
@@ -33,9 +34,14 @@ export interface IconSet {
 /** The set a bare name belongs to. */
 export const DEFAULT_SET = 'lucide';
 
-/** Where sets beyond Lucide come from: the CLI reads installed `@iconify-json` packages. */
+/** Where sets beyond Lucide come from: whole installed packages, or single icons by name. */
 export interface IconSource {
-  load(prefix: string): Promise<IconSet | undefined> | IconSet | undefined;
+  load?(prefix: string): Promise<IconSet | undefined> | IconSet | undefined;
+  /**
+   * Some icons of a set. A name the answer leaves out does not exist, and undefined means there is
+   * no such set. A throw means the source did not answer, so the names are asked for again.
+   */
+  pick?(prefix: string, names: string[]): Promise<IconSet | undefined>;
   /** Prefixes this source can load, for search and suggestions. */
   list?(): string[];
 }
@@ -47,7 +53,41 @@ const loading = new Map<string, Promise<IconSet | null>>();
 /** Read sets beyond Lucide from `s`. The CLI calls this at start-up. */
 export function setIconSource(s: IconSource | undefined) {
   source = s;
+  asked.clear();
 }
+
+/** Stop reading from `s`, unless another source took its place. */
+export function dropIconSource(s: IconSource) {
+  if (source === s) setIconSource(undefined);
+}
+
+/** Names a `pick` source answered for, so each is asked for once. */
+const asked = new Set<string>();
+
+/** Ask a `pick` source for the names of one set that are not here yet. */
+async function pickIcons(prefix: string, names: string[]) {
+  const wanted = names.filter(n => !iconData(`${prefix}:${n}`) && !asked.has(`${prefix}:${n}`));
+  if (!wanted.length || !source?.pick) return;
+  try {
+    const got = await source.pick(prefix, wanted),
+      old = sets.get(prefix);
+    if (got)
+      sets.set(prefix, {
+        ...got,
+        icons: { ...old?.icons, ...got.icons },
+        aliases: { ...old?.aliases, ...got.aliases },
+      });
+    for (const n of wanted) asked.add(`${prefix}:${n}`);
+  } catch {
+    // Offline or refused: the box draws the missing mark, and the next compile asks again.
+  }
+}
+
+/** Why a set has no icons here, for the `unknown-icon` warning. */
+export const noSetMessage = (prefix: string) =>
+  source?.pick
+    ? `Icon set \`${prefix}\` did not load from Iconify. Check its name at https://icon-sets.iconify.design, and your connection.`
+    : `No icon set \`${prefix}\` is installed. Add it with \`pnpm add -D @iconify-json/${prefix}\`.`;
 
 /** A name as written: lower-case words joined by `-`, after an optional `prefix:`. */
 export const ICON_NAME = /^(?:[a-z0-9]+(?:-[a-z0-9]+)*:)?[a-z0-9]+(?:[-_][a-z0-9]+)*$/;
@@ -67,6 +107,7 @@ export const iconLabel = (prefix: string, icon: string) =>
 /** Load a set once; null when no source has it. */
 export function loadIconSet(prefix: string): Promise<IconSet | null> {
   if (sets.has(prefix)) return Promise.resolve(sets.get(prefix)!);
+  if (prefix !== DEFAULT_SET && source?.pick) return Promise.resolve(null);
   let p = loading.get(prefix);
   if (!p) {
     p = (async () => {
@@ -75,7 +116,7 @@ export function loadIconSet(prefix: string): Promise<IconSet | null> {
         set =
           prefix === DEFAULT_SET
             ? ((await import('../assets/icons/lucide.json')).default as IconSet)
-            : ((await source?.load(prefix)) ?? null);
+            : ((await source?.load?.(prefix)) ?? null);
       } catch {
         set = null;
       }
@@ -123,7 +164,17 @@ export function iconData(name: string): IconData | undefined {
 /** Load the sets `names` use, and return the data of each icon found. */
 export async function loadIcons(names: Iterable<string>) {
   const all = [...new Set(names)];
-  await Promise.all([...new Set(all.map(n => splitIcon(n).prefix))].map(loadIconSet));
+  const byName = !!source?.pick;
+  await Promise.all(
+    [...new Set(all.map(n => splitIcon(n).prefix))].map(prefix =>
+      byName && prefix !== DEFAULT_SET
+        ? pickIcons(
+            prefix,
+            all.map(splitIcon).flatMap(n => (n.prefix === prefix ? [n.icon] : [])),
+          )
+        : loadIconSet(prefix),
+    ),
+  );
   const out: Record<string, IconData> = {};
   for (const n of all) {
     const d = iconData(n);
