@@ -1,5 +1,20 @@
 # @draftably/solid
 
+## 0.22.0
+
+### Patch Changes
+
+- Updated dependencies [c49d025]
+- Updated dependencies [049b4c7]
+- Updated dependencies [552a2f3]
+- Updated dependencies [9dfbfeb]
+- Updated dependencies [6a17f3e]
+- Updated dependencies [bc08cb1]
+- Updated dependencies [4705f22]
+- Updated dependencies [0c8cda6]
+  - @draftably/runtime@0.22.0
+  - @draftably/editor@0.22.0
+
 ## 0.21.0
 
 ### Patch Changes

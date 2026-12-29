@@ -1,5 +1,27 @@
 # @draftably/runtime
 
+## 0.22.0
+
+### Minor Changes
+
+- c49d025: Dark cards: `theme cards canvas="#0B0B0F"` now draws dark cards and frames with pale text. Any light theme with a dark `canvas=` does the same. Before, the boxes stayed white on the dark page. No box moves.
+- 552a2f3: Vendor icons draw on draftably.dev. A diagram that names an icon from any Iconify set, such as `icon=logos:aws-s3` or `icon=k8s:pod`, now shows it in the Playground and the hosted Editor. The browser asks Iconify for those icons by name. The CLI and `draftably open` still read installed sets only and fetch nothing.
+- 6a17f3e: Use your own SVG files as icons: `icon=./icons/alb.svg` works on nodes, groups and legend entries. An exported SVG, PNG or PDF carries the drawing in its source as an `icon` line, so the picture opens again with its icons on a machine that has none of the files. draftably refuses an SVG with a script, an event attribute or a link to another file.
+- bc08cb1: Post a diagram on X and people can open it. `inspect --png --for-posting`, **PNG to post** in the Playground and **For posting** in the editor's export dialog write a PNG of at most 256 colors with the source in its color profile. X keeps both, so a picture saved from the post opens again. The picture has no visible band.
+
+  The site, the editor and the CLI now open `.jpg` and `.webp` pictures that carry their source.
+
+- 4705f22: A slide or page can be exported for posting too. It keeps its page size, and the picture opens again after someone saves it from X.
+- 0c8cda6: Service icons for cloud diagrams: `shape=text icon-pos=top` draws an icon with its name under it, and lines now meet the icon. Before, they stopped at a wide invisible box around it. The node is as wide as its name, so a file that already uses this pair is laid out closer together.
+
+### Patch Changes
+
+- 049b4c7: Drop a file anywhere in the web Editor to open it. A diagram or an exported picture dropped on the start screen or a side panel now opens. Before, the browser left the Editor to show the file.
+
+  Color icons in the Editor match the exported picture. Before, the Editor drew a dark outline over them.
+
+- 9dfbfeb: A folded group that holds other groups now makes room for the lines that run back to its second row. Before, some of those lines had no clear path and drew as red dashes through the group's title. It showed most with `group-title=border` and the themes that use it.
+
 ## 0.21.0
 
 ### Minor Changes
