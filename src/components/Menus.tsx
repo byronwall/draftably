@@ -718,9 +718,10 @@ function AppearanceMenu() {
   return (
     <div class="appearance-menu">
       <Heading>Diagram theme</Heading>
-      <div role="group" aria-label="Diagram theme">
+      <div class="theme-options" role="group" aria-label="Diagram theme">
         <For each={THEME_IDS}>{id => <ThemeOption id={id} />}</For>
       </div>
+      <p class="menu-note theme-note">{preset().description}</p>
       <hr />
       <Heading>Nodes</Heading>
       <div class="fields-3">
@@ -840,10 +841,7 @@ function ThemeOption(props: { id: ThemeId }) {
           fill={swatchFor(look(), 'secondary', 300).fill}
         />
       </svg>
-      <span class="theme-text">
-        <strong>{preset().label}</strong>
-        <span>{preset().description}</span>
-      </span>
+      <strong>{preset().label}</strong>
     </button>
   );
 }

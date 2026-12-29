@@ -247,8 +247,8 @@ try {
   const browserFaces = await renderStandalone(browser, browserSvg, 'm1-fieldnotes-browser-svg.png');
   check(
     'browser SVG embeds and renders the serif',
-    browserSvg.includes("font-family:'Draft Source Serif'") &&
-      browserFaces.includes('Draft Source Serif') &&
+    browserSvg.includes("font-family:'Draft Source Serif ") &&
+      browserFaces.some(f => f.startsWith('Draft Source Serif ')) &&
       browserSvg.includes('"appearance":{"theme":"fieldnotes"'),
     browserFaces.join(', '),
   );
@@ -257,7 +257,7 @@ try {
   const cliFaces = await renderStandalone(browser, cliSvg, 'm1-fieldnotes-cli-svg.png');
   check(
     'CLI SVG embeds and renders the serif',
-    cliFaces.includes('Draft Source Serif'),
+    cliFaces.some(f => f.startsWith('Draft Source Serif ')),
     cliFaces.join(', '),
   );
   const png = await page.evaluate(() => window.diagramStudio.exportPng());
@@ -357,7 +357,7 @@ try {
   await page.getByRole('menuitemradio', { name: /Signal/ }).click();
   check('choosing a theme saved', await settled(page));
   check('file names the theme', /^theme signal$/m.test(read()));
-  const padX = page.getByLabel('Horizontal padding');
+  const padX = page.getByLabel('Pad X');
   check('the menu stays open after choosing a theme', await padX.isVisible());
   if (!(await padX.isVisible())) await page.getByRole('button', { name: 'Appearance' }).click();
   await padX.fill('20');
