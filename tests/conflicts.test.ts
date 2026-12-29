@@ -31,6 +31,21 @@ describe('drawing conflicts', () => {
     expect(hit.message).toMatch(/Remove the pin on line 13, or change it to x=230 y=\d+\./);
   });
 
+  it('lets a set side with no clear path give way, and says so', async () => {
+    // Under the group's title there is no room above b to turn into its top.
+    const lines = [
+      'group g "Azure"',
+      'node a "Admin" in=g',
+      'node b "Vault" in=g',
+      'edge s a -> b "Secrets" from=bottom to=top',
+    ];
+    const row = await conflicts([...lines, 'layout g row']);
+    expect(row.map(d => d.code)).toEqual(['side-ignored']);
+    expect(row[0]).toMatchObject({ ids: ['s'], line: 5 });
+    // Stacked, the same sides are clear and stay.
+    expect(await conflicts([...lines, 'layout g column'])).toEqual([]);
+  });
+
   it('reports a pinned box on another scope’s member', async () => {
     const found = await conflicts([
       'group g "Payments"',

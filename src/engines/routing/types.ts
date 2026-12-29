@@ -50,6 +50,8 @@ export interface RouteEdgeInput {
   cfg: EdgeLayout;
   /** The layout supplied the waypoints. A blocked lane can use another path. */
   autoLane?: boolean;
+  /** The set sides are a wish: with no clear route that keeps them, they give way (`yieldSides`). */
+  yields?: boolean;
   /** The code ranges it ends at (`node.range`): their labels block only their text for it. */
   ranges?: string[];
 }
@@ -80,6 +82,8 @@ export interface Route {
   toOffset: number;
   points: Point[];
   blocked: boolean;
+  /** The ends whose set side had no clear route, so the router chose another. */
+  yielded?: Array<'from' | 'to'>;
   reason?: string;
 }
 
@@ -222,6 +226,8 @@ export interface Pin {
 /** An edge as routed: the input edge with a config, and the repair pass's pins. */
 export type RouteEdge = RouteEdgeInput & {
   pin?: Partial<Record<End, Pin>>;
+  /** The layout the file set, once `yieldSides` freed one of its sides. */
+  wanted?: EdgeLayout;
 };
 
 /** One choice of sides and ports for an edge, with its stubs and the obstacles it sees. */

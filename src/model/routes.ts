@@ -1237,6 +1237,9 @@ export function routeInput(doc: Diagram, vg: VisibleGraph, all: Map<string, Rect
             ...(toAt !== undefined ? [`${e.to}.${e.toRange}`] : []),
           ],
           autoLane: !!doc.layout.edges[e.id]?.lane && !doc.layout.edges[e.id]?.waypoints?.length,
+          // Sides the file sets give way when no clear route keeps them; a cell's or a range's
+          // side is where the drawing puts it.
+          ...(!side && !ranged ? { yields: true } : {}),
           cfg: laneBends(
             {
               ...doc.layout.edges[e.id],

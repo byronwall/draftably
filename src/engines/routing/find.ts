@@ -62,6 +62,9 @@ interface Stubbed {
   min: number;
 }
 
+/** Bends a route must save before both set sides give way where one would do. */
+const YIELD_BENDS = 1;
+
 // A line may cross a title band straight into any member, not only a top one, when the
 // way round the group is over `DETOUR_RATIO` times the length of the crossing route. A band is
 // also a cost to weigh, not a wall (FEEL.md): a gated route that reads against the flow, or
@@ -86,6 +89,41 @@ export function retryLane(
     return free;
   }
   return route;
+}
+
+/**
+ * A side the file sets can have no clear route: a member under its group's title has no room above
+ * it to turn, so a line from its neighbour cannot come in at the top (`a -> b` in a row with
+ * `to=top`). A line drawn through the boxes says less than one at another side, so the set sides
+ * give way: one of them when that reads about as well as freeing both. Later passes then route
+ * the edge by the sides it has left.
+ */
+export function yieldSides(
+  ctx: Context,
+  e: RouteEdge,
+  used: Route[],
+  route: Route,
+  old?: Prior,
+): Route {
+  if (!route.blocked || !e.yields || e.cfg.waypoints?.length || ctx.work.left < 0) return route;
+  const ends = (['from', 'to'] as const).filter(end => {
+    const side = e.cfg[`${end}Side`];
+    return side && side !== 'auto';
+  });
+  if (!ends.length) return route;
+  let best: { route: Route; cfg: RouteEdge['cfg']; cost: number } | undefined;
+  for (const yielded of ends.length > 1 ? [['from'], ['to'], ends] : [ends]) {
+    const cfg = { ...e.cfg };
+    for (const end of yielded) cfg[end === 'from' ? 'fromSide' : 'toSide'] = 'auto';
+    const next = find(ctx, { ...e, cfg }, used, old);
+    if (next.blocked) continue;
+    const cost = ctx.scores.get(next)! + (yielded.length > 1 ? YIELD_BENDS * ctx.s.bendPenalty : 0);
+    if (!best || cost < best.cost) best = { route: next, cfg, cost };
+  }
+  if (!best) return route;
+  e.wanted = e.cfg;
+  e.cfg = best.cfg;
+  return best.route;
 }
 
 export function find(
