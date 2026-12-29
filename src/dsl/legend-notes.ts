@@ -5,10 +5,10 @@
  */
 import {
   isBuiltInFamily,
+  isDark,
   legendFamily,
   memberShadeFor,
   NODE_SHADE,
-  PRESETS,
   resolveAppearance,
   type Shade,
 } from '../model/appearance';
@@ -112,7 +112,7 @@ function gapNotes(m: Model): Diagnostic[] {
 export function legendShade(m: Model, family: string): Shade {
   if (!isBuiltInFamily(family)) return NODE_SHADE;
   const byId = new Map(m.objects.map(o => [o.id, o])),
-    dark = !!PRESETS[m.appearance.theme]?.dark;
+    dark = isDark(m.appearance);
   const frameOf = (id: string) => {
     for (let p = byId.get(byId.get(id)?.parent ?? ''); p; p = byId.get(p.parent))
       if (p.color !== 'auto') return p;
@@ -125,7 +125,7 @@ export function legendShade(m: Model, family: string): Shade {
     const shade = frameOf(o.id)!.shade;
     return shade === undefined || (dark ? shade >= 700 : shade <= 300);
   });
-  return members.length && quiet ? memberShadeFor(m.appearance.theme) : NODE_SHADE;
+  return members.length && quiet ? memberShadeFor(dark) : NODE_SHADE;
 }
 
 /** Give each `legend family` line with no `shade=` the shade its family's nodes draw. */

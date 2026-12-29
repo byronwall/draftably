@@ -628,7 +628,7 @@ export function createActions(
         edits.setStyle(d, id, { color });
         // A file-defined family may not have the current shade; use its closest one.
         const style = d.styles[id],
-          shade = style.shade ?? (findGroup(d, id) ? groupShadeFor(look.theme) : NODE_SHADE),
+          shade = style.shade ?? (findGroup(d, id) ? groupShadeFor(look.dark) : NODE_SHADE),
           available = color === 'auto' ? [] : shadesOf(look, color);
         if (available.length && !available.includes(shade))
           style.shade = available.reduce((a, b) =>

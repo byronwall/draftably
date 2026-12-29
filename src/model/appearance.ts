@@ -34,12 +34,12 @@ export const NODE_SHADE: Shade = 500;
  * the palest stop on the canvas side of the frame (50 in light themes, 950 in dark ones), so the
  * card stands apart from its frame by fill and keeps the family's outline and ink.
  */
-export const memberShadeFor = (theme: ThemeId): Shade => (PRESETS[theme]?.dark ? 950 : 50);
+export const memberShadeFor = (dark: boolean): Shade => (dark ? 950 : 50);
 /**
  * Shade of a group that names a color without a shade. Groups are quiet surfaces behind nodes, so
  * this is a pale shade in light themes and a deep one in dark themes; the scale itself never flips.
  */
-export const groupShadeFor = (theme: ThemeId): Shade => (PRESETS[theme]?.dark ? 900 : 100);
+export const groupShadeFor = (dark: boolean): Shade => (dark ? 900 : 100);
 
 /** Built-in color families, available in every theme. `primary` and `secondary` follow the theme. */
 export const BUILT_IN_FAMILIES = [
@@ -451,11 +451,36 @@ export function forScheme(appearance: DiagramAppearance, dark: boolean): Diagram
   if (o.canvas !== undefined || o.text !== undefined || o.connection !== undefined)
     return appearance;
   // A legend swatch for member cards shows the card shade, which is the other end of the ramp.
-  const light = memberShadeFor(DEFAULT_THEME),
+  const light = memberShadeFor(false),
     legend = appearance.legend?.map(e =>
-      e.shade === light ? { ...e, shade: memberShadeFor('drafting-dark') } : e,
+      e.shade === light ? { ...e, shade: memberShadeFor(true) } : e,
     );
   return { ...appearance, theme: 'drafting-dark', ...(legend ? { legend } : {}) };
+}
+
+/** Whether a file draws on a dark page: its theme is dark, or its `canvas=` is. */
+export const isDark = (a: DiagramAppearance): boolean => presetOn(a.theme, a.overrides.canvas).dark;
+
+/**
+ * A theme's preset on a canvas color. A light theme on a dark canvas takes dark surfaces made from
+ * that canvas, and the dark default theme's inks: its own white boxes would glare there, and pale
+ * text on them could not be read.
+ */
+function presetOn(theme: ThemeId, canvas?: string): Preset {
+  const p = PRESETS[theme] ?? PRESETS[DEFAULT_THEME];
+  if (p.dark || !canvas || luminance(canvas) > 0.18) return p;
+  const { text, muted, connection } = PRESETS['drafting-dark'],
+    at = (t: number) => mixColors(canvas, text, t);
+  return {
+    ...p,
+    dark: true,
+    canvas,
+    text,
+    muted,
+    connection,
+    node: { fill: at(0.08), stroke: at(0.25), ink: text },
+    group: { fill: at(0.035), stroke: at(0.2), ink: at(0.8) },
+  };
 }
 
 // --- Color math (OKLCH) ------------------------------------------------------------------------
@@ -712,7 +737,7 @@ export function builtInFamilies(
   const key = theme + canvas;
   let families = presetFamilies.get(key);
   if (!families) {
-    const p = PRESETS[theme];
+    const p = presetOn(theme, canvas);
     families = new Map([
       ['primary', anchoredRamp(p.primary, canvas, p.dark)],
       ['secondary', anchoredRamp(p.secondary, canvas, p.dark)],
@@ -776,8 +801,8 @@ export function resolveAppearance(appearance?: DiagramAppearance): ResolvedAppea
   const key = JSON.stringify(a);
   const known = cache.get(key);
   if (known) return known;
-  const p = PRESETS[a.theme] ?? PRESETS[DEFAULT_THEME],
-    o = a.overrides,
+  const o = a.overrides,
+    p = presetOn(a.theme, o.canvas),
     k = o.scale ?? 1;
   const titleFont = o.titleFont ?? p.titleFont,
     annotationFont = o.annotationFont ?? p.annotationFont;
@@ -874,9 +899,8 @@ export function swatchFor(
     family = 'slate';
   }
   return (
-    r.families
-      .get(family)
-      ?.get(shade ?? (kind === 'group' ? groupShadeFor(r.theme) : NODE_SHADE)) ?? surface
+    r.families.get(family)?.get(shade ?? (kind === 'group' ? groupShadeFor(r.dark) : NODE_SHADE)) ??
+    surface
   );
 }
 

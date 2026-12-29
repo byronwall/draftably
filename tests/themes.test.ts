@@ -12,6 +12,7 @@ import {
   contrast,
   CONTRAST,
   linkInk,
+  luminance,
   panelSwatch,
   PRESETS,
   resolveAppearance,
@@ -19,6 +20,7 @@ import {
   swatchFor,
   THEME_IDS,
 } from '../src/model/appearance';
+import { drawnSwatch } from '../src/model/colors';
 import { normalize } from '../src/model/document';
 import { groupHeaderFor, groupTitleAt } from '../src/model/labels';
 import { FACES, measureText, wrapLines } from '../src/model/fonts';
@@ -148,6 +150,28 @@ describe('appearance in the file', () => {
     for (const mark of ['page-dots', 'edge-label-pill', 'stroke-dasharray'])
       expect(svg).toContain(mark);
     expect(() => parseModel('theme cards grid=lines')).toThrow('grid=none|dots');
+  });
+
+  it('draws a light theme on a dark canvas with dark surfaces, and moves no box', () => {
+    const body =
+        'group g "Outer"\ngroup h "Inner" color=blue\nnode a "A" in=g\nnode b "B" in=h\nedge e a -> b "calls"',
+      boxes = (s: string) => canonicalGeometry(projectScene(checkSource(s)));
+    for (const theme of THEME_IDS.filter(t => !PRESETS[t].dark)) {
+      const file = `theme ${theme} canvas="#0B0B0F"\n${body}`,
+        doc = projectScene(checkSource(file)),
+        look = resolveAppearance(doc.appearance);
+      for (const [id, kind] of [
+        ['a', 'node'],
+        ['b', 'node'],
+        ['g', 'group'],
+        ['h', 'group'],
+      ] as const) {
+        const { fill, ink } = drawnSwatch(doc, look, id, kind);
+        expect(luminance(fill), `${theme} ${id}`).toBeLessThan(0.1);
+        expect(contrast(ink, fill), `${theme} ${id}`).toBeGreaterThanOrEqual(4.5);
+      }
+      expect(boxes(file)).toEqual(boxes(`theme ${theme}\n${body}`));
+    }
   });
 
   it('keeps a title on the frame line readable outside a dark or a pale group', () => {

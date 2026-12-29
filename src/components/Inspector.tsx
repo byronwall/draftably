@@ -188,7 +188,7 @@ function Swatches(props: {
 function ShadePicker(props: { family: string; shade?: Shade; group?: boolean }) {
   const s = useDiagramSession();
   const look = () => resolveAppearance(s.doc.appearance);
-  const fallback = () => (props.group ? groupShadeFor(look().theme) : NODE_SHADE);
+  const fallback = () => (props.group ? groupShadeFor(look().dark) : NODE_SHADE);
   const current = () => props.shade ?? fallback();
   return (
     <div class="shades" role="radiogroup" aria-label={`${props.family} shade`}>
