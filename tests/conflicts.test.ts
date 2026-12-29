@@ -46,6 +46,37 @@ describe('drawing conflicts', () => {
     expect(row[0].message).toContain('no clear path with to=top, so it enters by the left');
     // Stacked, the same sides are clear and stay.
     expect(await conflicts([...lines, 'layout g column'])).toEqual([]);
+    // From the top to the top, neither side is clear, so both give way.
+    const tops = [...lines.slice(0, 3), 'edge s b -> a from=top to=top', 'layout g row'];
+    expect((await conflicts(tops)).map(d => d.message)).toEqual([
+      expect.stringContaining(
+        'with from=top to=top, so it leaves by the left and enters by the right',
+      ),
+    ]);
+    // A cell can leave by another side. A table's row can't: it is met from the left or right.
+    const cell = [
+      'group g "Stack"',
+      'node a "A" in=g',
+      'node b "B" in=g',
+      'node c "C"',
+      'edge s a -> c from=right to=left',
+      'layout g cells',
+      'layout root row',
+    ];
+    expect((await conflicts(cell)).map(d => d.code)).toEqual(['side-ignored']);
+    const rows = await conflicts([
+      'group u "users" <<T',
+      '  id uuid pk',
+      'T',
+      'layout u table',
+      'node w "Wall"',
+      'node c "C"',
+      'edge s u.id -> c from=right to=top',
+      'pin u x=0 y=0',
+      'pin w x=95 y=0',
+      'pin c x=0 y=300',
+    ]);
+    expect(rows.map(d => d.code)).toEqual(['edge-through-node', 'edge-blocked']);
   });
 
   it('reports a pinned box on another scope’s member', async () => {
