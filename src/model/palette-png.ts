@@ -185,13 +185,14 @@ const MAX_FAR = 0.005,
  * it holds a photo or a gradient that 256 colors would visibly change.
  */
 export function toPalette({ width, height, data }: Pixels): Indexed | null {
-  // A page of fractional size covers its last row and column in part. That is not transparency:
-  // those pixels take the color beside them.
+  // A page of fractional size covers its outermost pixels in part, on both sides when it is
+  // centered. That is not transparency: those pixels take the color just inside them.
   const colorAt = (x: number, y: number) => {
     let i = (y * width + x) * 4;
     if (data[i + 3] < 255) {
-      if (x === width - 1 && x > 0) i -= 4;
-      if (y === height - 1 && y > 0) i -= width * 4;
+      const inside = (v: number, size: number) => Math.max(0, Math.min(Math.max(v, 1), size - 2));
+      i = (inside(y, height) * width + inside(x, width)) * 4;
+      if (x > 0 && y > 0 && x < width - 1 && y < height - 1) return -1;
       if (data[i + 3] < 255) return -1;
     }
     return (data[i] << 16) | (data[i + 1] << 8) | data[i + 2];

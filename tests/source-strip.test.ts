@@ -68,8 +68,10 @@ describe('source strip', () => {
     });
     expect(toPalette(img(() => [255, 255, 255, 255]))?.colors).toEqual([0xffffff]);
     expect(toPalette(img(x => [0, 0, 0, x === 200 ? 0 : 255]))).toBeNull();
-    // A page of fractional size covers its last row in part, and still counts as opaque.
-    expect(toPalette(img((_, y) => [9, 9, 9, y === 399 ? 90 : 255]))?.colors).toEqual([0x090909]);
+    // A page of fractional size covers its outer pixels in part, and still counts as opaque.
+    expect(toPalette(img((x, y) => [9, 9, 9, x % 399 && y % 399 ? 255 : 90]))?.colors).toEqual([
+      0x090909,
+    ]);
     const noise = (x: number, y: number) => ((x * 7919 + y * 104_729) * 2_654_435_761) >>> 8;
     expect(
       toPalette(img((x, y) => [16, 8, 0].map(k => (noise(x, y) >> k) & 255).concat(255))),
