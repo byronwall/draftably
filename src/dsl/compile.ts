@@ -31,6 +31,9 @@ import {
   titleHeight,
   wrapTitle,
   iconLift,
+  ICON_TILE,
+  isService,
+  serviceHeight,
   iconRoom,
 } from '../model/labels';
 import { unitSize } from '../model/unit-chart';
@@ -1606,12 +1609,26 @@ export function leafSize(
   const base = defaultShapeSize(o.shape);
   if (o.shape === 'diamond') return diamondSize(o, size, base, look);
   // A QR code's square fits across the box, inside its padding.
-  const w =
+  let w =
     size?.width ??
     Math.max(
       fitWidth(o, base, look),
       o.qr ? Math.ceil(qrSide(o.qr, look.scale) + 2 * look.paddingX) : 0,
     );
+  if (isService(o, o.shape)) {
+    // No box shows, so the rectangle is as wide as the name: lines and neighbours come up to it.
+    const inner = titleArea(o.shape, w, base.h, look).width,
+      lines = wrapTitle(o.label, inner, look),
+      text = Math.max(...lines.map(l => measureText(l.text, l.detail ? look.detail : look.title)));
+    if (size?.width === undefined)
+      w = Math.max(ICON_TILE * look.scale, Math.min(inner, Math.ceil(text + 1))) + w - inner;
+    const h = Math.ceil(serviceHeight(lines, look));
+    return {
+      w,
+      h: size?.height ?? Math.max(h, size?.minHeight ?? 0),
+      overflow: size?.height !== undefined && h > size.height + 0.5,
+    };
+  }
   // An icon before the title narrows its line; a tile icon over it adds to its height.
   const area = titleArea(o.shape, w, size?.height ?? base.h, look, iconRoom(o, o.shape, look)),
     lines = wrapTitle(o.label, area.width, look),

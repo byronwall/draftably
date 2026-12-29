@@ -224,6 +224,8 @@ edge e2 api -> db "persist"
 - On a node, the icon sits before the label at the label's line height. `icon-pos=top` draws it
   large over the label instead, the tile look of cloud architecture diagrams. Boxes, pills,
   circles and text take an icon; a diamond and a code node do not.
+- `shape=text icon-pos=top` draws a service icon with its name under it and no box. Lines meet the
+  icon, and one that leaves by the bottom starts under the name.
 - On a boxed group, the icon replaces the frame mark in the title band. On a legend entry, it
   sits after the swatch.
 - A one-color icon, such as every Lucide icon, draws in the box's text color, so it follows the

@@ -823,7 +823,8 @@ See `examples/units-checkout.draft` and `examples/units-seats.draft`.
 - Give a box an icon when it names a kind of thing a reader knows by sight: `icon=database`,
   `icon=user`, `icon=server`, `icon=globe`, `icon=inbox` (a queue), `icon=lock`. A bare name is
   a [Lucide](https://lucide.dev/icons) icon; it draws in the box's text color in every theme.
-  `icon-pos=top` draws a large tile over the label, for the service boxes of a cloud diagram. Run
+  `icon-pos=top` draws a large tile over the label, for the service boxes of a cloud diagram; add
+  `shape=text` to drop the box, so lines meet the icon and the name sits under it. Run
   `npx draftably icons <word>` to find a name; `check` warns `unknown-icon` and suggests close
   names. Give every box in a row an icon or none.
 - For a poster, a handout or a slide that people read away from a screen, give a box a QR code:

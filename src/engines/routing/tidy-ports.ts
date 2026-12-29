@@ -20,7 +20,8 @@ export type Attempt = (
 ) => boolean;
 
 /** Whether a shape's sides are straight, so a port may slide along them. */
-export const flat = (r: Box) => !['pill', 'circle', 'diamond', 'icon'].includes(r.shape!);
+export const flat = (r: Box) =>
+  !r.core && !['pill', 'circle', 'diamond', 'icon'].includes(r.shape!);
 export const ends: End[] = ['from', 'to'];
 /** An end at a code range: its port stays level with the range's line, so no pass moves it. */
 export const held = (ctx: Context, r: Route, end: End) => {
