@@ -394,10 +394,15 @@ node b "Second part" in=req`,
     );
     // Straightening this chain gives a strip five times taller than it is wide.
     const issues = 'docs/intent/diagram-quality/issues';
-    const square = await vary(read(`${issues}/i1106-grid-long-chain/v0.draft`), { fit: 'square' });
-    const pick = square.variants.find(v => v.id === square.recommended)!;
-    expect(pick.metrics!.width / pick.metrics!.height).toBeGreaterThan(1 / 1.5);
-    expect(pick.metrics!.width / pick.metrics!.height).toBeLessThan(1.5);
+    for (const file of [
+      `${issues}/i1106-grid-long-chain/v0.draft`,
+      'examples/order-lifecycle.draft',
+    ]) {
+      const { variants, recommended } = await vary(read(file), { fit: 'square' });
+      const { width, height } = variants.find(v => v.id === recommended)!.metrics!;
+      expect(width / height).toBeGreaterThan(1 / 1.5);
+      expect(width / height).toBeLessThan(1.5);
+    }
   });
 
   it('counts a label that sits on its line as attached', async () => {

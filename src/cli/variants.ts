@@ -116,8 +116,10 @@ export const fitError = (m: Pick<Metrics, 'width' | 'height'>, fit: Fit) =>
   Math.abs(Math.log(m.width / m.height / FITS[fit]));
 
 /** Whether a shape is so far from the target that `check` warns about it. */
-const offShape = (m: Pick<Metrics, 'width' | 'height'>, fit: Fit) =>
-  fitError(m, fit) > Math.log(1.5);
+const offShape = (m: Pick<Metrics, 'width' | 'height'>, fit: Fit) => {
+  const aspect = m.width / m.height;
+  return Math.max(aspect / FITS[fit], FITS[fit] / aspect) > 1.5;
+};
 
 // --- Edits -------------------------------------------------------------------------------------
 
@@ -1444,8 +1446,8 @@ export async function vary(source: string, opts: VaryOptions = {}): Promise<Vary
   // and after every one whose shape `check` accepts. A stated preference ranks by its own keys.
   const easiest = (m: Metrics) => [
     m.conflicts,
-    m.faults,
     Number(!!goal.fit && offShape(m, goal.fit)),
+    m.faults,
     effort(m) * (1 + (goal.fit ? fitError(m, goal.fit) : 0)),
   ];
   const order = (a: Variant, b: Variant) =>
