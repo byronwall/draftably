@@ -39,7 +39,8 @@ import { CODE_MAX_WIDTH, CODE_TAB, codeFromBody, type CodeBlock } from '../model
 import { drawTable, readTable } from '../model/code-table';
 import { langOf, parseSrc, srcBody, type CodeFiles } from '../model/code-src';
 import { NOTE_SIDES, NOTE_WIDTH } from '../model/note';
-import { ICON_NAME } from '../model/iconify';
+import { iconFromSvg, type OwnIcon } from '../model/icon-svg';
+import { ICON_NAME, isIcon, isIconFile } from '../model/iconify';
 import { resolveUnits, type UnitStyle, type UnitChart } from './units';
 import { QR_ATTRS, readQr, type QrSpec } from '../model/qr';
 import type { TableRow } from '../model/table';
@@ -571,6 +572,11 @@ export interface Model {
   wasOrder?: { ids: string[]; line: number };
   /** `range` statements, resolved onto their code nodes by `validateReferences`. */
   ranges: ModelRange[];
+  /**
+   * The person's own icons the file uses, by path: read from an `icon` statement, else from the
+   * host's files, or why there is no drawing. Undefined: the host has no file access.
+   */
+  iconFiles?: Record<string, OwnIcon | { error: string } | undefined>;
   /** Problems that do not stop the file from drawing, such as a `config` key set twice. */
   warnings: { code: string; message: string; line: number }[];
 }
@@ -794,6 +800,7 @@ export function parseModel(
       }
     }
   }
+  const ownIcons = new Map<string, OwnIcon>();
   let diagramLine = 0;
 
   for (const s of doc.lines) {
@@ -857,7 +864,8 @@ export function parseModel(
       assert(choices.includes(value), `Expected ${key}=${choices.join('|')}; got ${value}.`);
       return value;
     };
-    // `icon=database` (Lucide) or `icon=prefix:name` (any Iconify set); `icon-pos=` places it.
+    // `icon=database` (Lucide), `icon=prefix:name` (any Iconify set) or `icon=./own.svg`;
+    // `icon-pos=` places it.
     const iconOf = (shape?: string) => {
       const w = attrs.get('icon');
       assert(
@@ -866,8 +874,8 @@ export function parseModel(
       );
       if (!w) return {};
       assert(
-        ICON_NAME.test(w.value),
-        `Expected icon=<name> such as icon=database or icon=logos:aws-lambda; got ${w.value || 'nothing'}.`,
+        command === 'units' ? ICON_NAME.test(w.value) : isIcon(w.value),
+        `Expected icon=<name> such as icon=database or icon=logos:aws-lambda${command === 'units' ? '' : ', or your own file such as icon=./alb.svg'}; got ${w.value || 'nothing'}.`,
       );
       assert(
         shape !== 'diamond' && shape !== 'code' && shape !== 'marker',
@@ -954,7 +962,7 @@ export function parseModel(
       );
     // Only a code node takes a body; the node and group case says so for those two.
     assert(
-      !s.body || command === 'node' || command === 'group',
+      !s.body || command === 'node' || command === 'group' || command === 'icon',
       `The ${command} line takes no body. Only a code node (node id shape=code <<TAG) or a group does.`,
     );
     const status: Status | undefined = s.mark && MARKS[s.mark];
@@ -1543,8 +1551,7 @@ export function parseModel(
           const value = args[1].value;
           const label = text(args[2]);
           assert(args[2].quoted && label.trim(), 'A legend entry needs its meaning in quotes.');
-          if (kind === 'icon')
-            assert(ICON_NAME.test(value), 'Expected legend icon database "Data store".');
+          if (kind === 'icon') assert(isIcon(value), 'Expected legend icon database "Data store".');
           else
             assert(
               args[1].quoted && isLegendImage(value),
@@ -1687,6 +1694,25 @@ export function parseModel(
           ...(mark ? { mark: mark.value } : {}),
         });
         m.footnoteLines.push(line);
+        break;
+      }
+      case 'icon': {
+        // `icon ./alb.svg <<SVG … SVG`: the drawing of a person's own icon, so the file needs no other.
+        count(1);
+        allow([]);
+        const name = args[0].value;
+        assert(
+          isIconFile(name),
+          `Expected a path to an SVG file, as icon= writes it: icon ./alb.svg <<SVG; got ${name}.`,
+        );
+        assert(
+          s.body,
+          'An icon line needs its SVG: end the line with <<SVG, then the SVG, then a line holding only SVG.',
+        );
+        once(`icon:${name}`);
+        const own = iconFromSvg(s.body!.lines.join('\n').trim());
+        if ('error' in own) fail(`icon ${name} ${own.error}`);
+        ownIcons.set(name, own as OwnIcon);
         break;
       }
       case 'routing':
@@ -1836,6 +1862,16 @@ export function parseModel(
     if (l.algorithm === 'timeline')
       for (const o of m.objects) if (o.type === 'group' && o.parent === l.scope) o.frame = 'none';
   validateReferences(m);
+  for (const { icon } of [...m.objects, ...(m.appearance.legend ?? [])]) {
+    if (!icon || !isIconFile(icon) || (m.iconFiles && icon in m.iconFiles)) continue;
+    const file = files?.[icon];
+    let own: OwnIcon | { error: string } | undefined = ownIcons.get(icon);
+    if (!own && file && 'text' in file) {
+      own = iconFromSvg(file.text);
+      if ('error' in own) own = { error: `icon=${icon} ${own.error}` };
+    } else own ??= file as { error: string } | undefined;
+    (m.iconFiles ??= {})[icon] = own;
+  }
   warnMembership(doc, m);
   return m;
 }

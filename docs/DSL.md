@@ -51,6 +51,7 @@ and groups. References may point to later lines.
 | `group id "label"`                  | A container. `in=group`, `color=`, `shade=`, `frame=box\|soft\|none`, `fold=never`, `icon=` in the title band. A `<<TAG` body lists its members, one per line; see [Database tables](#database-tables). See [Soft groups](#soft-groups).                                                                                                                                                                                                                                                                                                                                                                                                 |
 | `theme name`                        | The diagram's theme and diagram-wide overrides. See [Themes and colors](#themes-and-colors).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | `theme-color family`                | One shade of a color family. See [Themes and colors](#themes-and-colors).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `icon ./path.svg <<TAG`             | The drawing of an icon of your own, up to a line that holds only `TAG`. An export writes it. See [Your own icons](#your-own-icons).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | `legend family "meaning"`           | One entry of the key: a swatch of `family` (`shade=` optional; by default the shade its nodes draw), an optional `icon=`, and what it means. `legend line dashed\|solid "meaning"` explains a line style. See [Legend](#legend).                                                                                                                                                                                                                                                                                                                                                                                                         |
 | `note "text"`                       | A sentence on the diagram that never moves anything. `near=id side=below\|above\|left\|right` puts it beside an object or a sequence message; without `near` it sits under the subtitle and `check` warns `heading-prose`. `width=` (80–1200). See [Notes](#notes).                                                                                                                                                                                                                                                                                                                                                                      |
 | `range node.name lines=a-b "label"` | Names lines of a code node: a tinted band, a bar and a label. `match="pattern" span=n` instead of `lines=`, `color=`. See [Line ranges](#line-ranges).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
@@ -272,8 +273,33 @@ an [Iconify](https://icon-sets.iconify.design) set yourself, and draftably reads
 - An exported SVG, PNG or PDF carries the icons it uses, so it draws the same on a machine
   without the set. To draw the `.draft` file again there, install the set there too; until then
   `check` warns `unknown-icon` and the box draws a dashed square.
-- The official AWS, Google Cloud and Azure icon downloads are SVG files, not Iconify sets.
-  Draftably does not read icon files.
+- The official AWS, Google Cloud and Azure icon downloads are SVG files, not Iconify sets. Use them
+  as [your own icons](#your-own-icons).
+
+#### Your own icons
+
+`icon=./icons/alb.svg` draws your own SVG file on a node, a group or a legend entry. The path starts
+with `./` or `../` and is relative to the `.draft`.
+
+```draft
+node alb "Load balancer" icon=./alb.svg
+icon ./alb.svg <<SVG
+<svg viewBox="0 0 24 24"><path fill="#7C3AED" d="M4 4h16v16H4z"/></svg>
+SVG
+```
+
+- An `icon` line is optional. It holds the drawing in the `.draft`, so no other file is needed. In a
+  deck it goes above the first slide.
+- Without that line, the CLI and `draftably open` read the file and follow its changes. The file
+  must be inside the folder draftably serves and at most 200 KB.
+- An export writes the `icon` lines for you. A picture then opens again with its icons on any
+  machine, without the names and folders a drawing app left in the SVG.
+- `currentColor` in the SVG takes the box's text color, so a one-color icon follows the theme.
+- draftably refuses an SVG with a script, an event attribute, a link to another file or a DOCTYPE.
+  It also refuses `<text>`, `<image>` and CSS other than class rules: convert text to outlines and
+  use inline styles. `check` says which, as the error `icon-file`.
+- A page with no access to your files, such as draftably.dev, draws a dashed square when there is no
+  `icon` line.
 
 ## Unit charts
 

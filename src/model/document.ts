@@ -6,7 +6,7 @@ import { validMark } from './timeline';
 import { RouteLab } from '../engines/routing-engine';
 import { clamp, clone, finite } from './geometry';
 import { ICONS } from './icons';
-import { ICON_NAME } from './iconify';
+import { isIcon } from './iconify';
 import { normalizeQr } from './qr';
 import {
   defaultAppearance,
@@ -202,7 +202,7 @@ export function normalize(input: unknown): Diagram {
         ? { wasCount: n.wasCount }
         : {}),
       ...(typeof n.href === 'string' ? { href: n.href } : {}),
-      ...(typeof n.icon === 'string' && ICON_NAME.test(n.icon) ? { icon: n.icon } : {}),
+      ...(typeof n.icon === 'string' && isIcon(n.icon) ? { icon: n.icon } : {}),
       ...(n.iconPos === 'top' ? { iconPos: 'top' as const } : {}),
       ...(normalizeQr(n.qr) ? { qr: normalizeQr(n.qr) } : {}),
       // Keep authored values for paste. Only the DSL compiler can supply computed marks.
@@ -252,7 +252,7 @@ export function normalize(input: unknown): Diagram {
       title: g.title,
       ...(typeof g.was === 'string' ? { was: g.was } : {}),
       ...(typeof g.href === 'string' ? { href: g.href } : {}),
-      ...(typeof g.icon === 'string' && ICON_NAME.test(g.icon) ? { icon: g.icon } : {}),
+      ...(typeof g.icon === 'string' && isIcon(g.icon) ? { icon: g.icon } : {}),
       ...(g.parentId ? { parentId: g.parentId } : {}),
       ...(g.frame === 'soft' || g.frame === 'none' ? { frame: g.frame } : {}),
       ...(g.fold === 'never' ? { fold: 'never' as const } : {}),
@@ -629,7 +629,7 @@ export function normalizeAppearance(input: Raw): DiagramAppearance {
       legend.push({ image: e.image, label: e.label });
       continue;
     }
-    if (e?.icon !== undefined && (typeof e.icon !== 'string' || !ICON_NAME.test(e.icon)))
+    if (e?.icon !== undefined && (typeof e.icon !== 'string' || !isIcon(e.icon)))
       throw Error('Invalid legend icon.');
     const single = e?.icon && e.family === undefined && !e.line;
     if (e && (LEGEND_LINES.includes(e.line) || single)) {

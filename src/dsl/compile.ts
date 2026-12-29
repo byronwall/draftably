@@ -36,6 +36,7 @@ import {
 import { unitSize } from '../model/unit-chart';
 import { qrSide } from '../model/qr';
 import {
+  isIconFile,
   loadAllIconSets,
   loadIcons,
   loadIconSet,
@@ -196,14 +197,45 @@ export async function compileParsed(m: Model): Promise<Scene> {
 async function withIcons(scene: Scene, m: Model): Promise<Scene> {
   const uses = iconUses(m);
   if (!uses.length) return scene;
-  const icons = await loadIcons(uses.map(u => u.name));
-  scene.diagnostics.push(...(await missingIcons(uses, icons)));
+  const icons = { ...(await loadIcons(setNames(uses))), ...fileIcons(m) };
+  scene.diagnostics.push(...(await missingIcons(uses, icons)), ...badIconFiles(uses, m));
   return { ...scene, icons };
 }
 
-/** A warning for each use of an icon that is not in `icons`. */
-async function missingIcons(uses: ReturnType<typeof iconUses>, icons: Record<string, IconData>) {
-  const missing = uses.filter(u => !icons[u.name]),
+type IconUses = ReturnType<typeof iconUses>;
+
+/** The names an icon set answers for. */
+const setNames = (uses: IconUses) => uses.map(u => u.name).filter(n => !isIconFile(n));
+
+/** The file's own icons, ready to draw. */
+const fileIcons = (m: Model) =>
+  Object.fromEntries(
+    Object.entries(m.iconFiles ?? {}).flatMap(([name, i]) =>
+      i && 'body' in i ? [[name, { ...i, mono: i.body.includes('currentColor') }]] : [],
+    ),
+  ) as Record<string, IconData>;
+
+/** What is wrong with each icon file that gave no drawing, as `src=` reports a code file. */
+const badIconFiles = (uses: IconUses, m: Model): Scene['diagnostics'] =>
+  uses.flatMap(u => {
+    const own = m.iconFiles?.[u.name];
+    if (!isIconFile(u.name) || (own && 'body' in own)) return [];
+    return [
+      {
+        level: own ? 'error' : 'warning',
+        code: 'icon-file',
+        message:
+          own?.error ??
+          `icon=${u.name} needs file access, so it draws a dashed square here. Open the .draft with draftably open or the CLI to read the file.`,
+        line: u.line,
+        ids: u.ids,
+      },
+    ];
+  });
+
+/** A warning for each use of a set's icon that is not in `icons`. */
+async function missingIcons(uses: IconUses, icons: Record<string, IconData>) {
+  const missing = uses.filter(u => !icons[u.name] && !isIconFile(u.name)),
     out: Scene['diagnostics'] = [];
   if (missing.length) await loadAllIconSets();
   for (const u of missing) {
@@ -231,8 +263,8 @@ async function missingIcons(uses: ReturnType<typeof iconUses>, icons: Record<str
  */
 export async function completeIcons(scene: Scene): Promise<Scene> {
   const uses = iconUses(scene.model);
-  if (uses.every(u => scene.icons?.[u.name])) return scene;
-  const icons = { ...scene.icons, ...(await loadIcons(uses.map(u => u.name))) };
+  if (uses.every(u => scene.icons?.[u.name] || isIconFile(u.name))) return scene;
+  const icons = { ...scene.icons, ...(await loadIcons(setNames(uses))) };
   return {
     ...scene,
     icons,

@@ -246,8 +246,8 @@ export function checkFile(source: string, files?: CodeFiles) {
   else checkSource(source, files);
 }
 
-/** Lines the file shares with every slide: the theme and its colors and the file's settings. */
-const SHARED = ['theme', 'theme-color', 'config'];
+/** Lines the file shares with every slide: the theme and its colors, the file's settings and its own icons. */
+const SHARED = ['theme', 'theme-color', 'config', 'icon'];
 
 /**
  * Read a deck. Throws `DslError` with a line number for the first problem, as `parseModel`

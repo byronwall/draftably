@@ -847,6 +847,10 @@ text="https://draftably.dev"`, or `wifi=`/`password=`, or `contact=`. It lays ou
   gives one-color brand marks that follow the theme (`simple-icons:googlecloud`). Without the set
   installed, `check` warns and the box draws a dashed square, so prefer a Lucide noun when you
   cannot install one. The Playground and Editor on draftably.dev fetch these icons by name.
+- For an icon in no set, use an SVG file: `icon=./icons/alb.svg`, relative to the `.draft`. An export
+  writes it into the source as `icon ./icons/alb.svg <<SVG`, the SVG, then `SVG`, so the picture opens
+  again with it. Leave those lines alone. A file with a script, `<text>` or a link out is refused
+  (`icon-file`).
 - When a box names real code, a file or a page, link it: `href="src/orders/service.ts"`. Write
   file paths from the repository root (relative links start at the git root of the `.draft`), and
   add `:42` to open at a line. Use the URL as it is for anything on the web, such as a GitHub link.

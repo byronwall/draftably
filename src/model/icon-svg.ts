@@ -99,7 +99,14 @@ function attributes(text: string, styles: Map<string, string>, skip?: RegExp) {
   let out = '',
     style = '';
   for (const [, key, a, b] of text.matchAll(ATTR)) {
-    const value = (a ?? b).replace(/\s+/g, ' ').trim(),
+    const value = (a ?? b)
+        .replace(/\s+/g, ' ')
+        // `url('#a')` is `url(#a)`: one form, so `iconMarkup` finds every id it renames.
+        .replace(
+          /url\(\s*(?:["']|&quot;|&apos;|&#39;|&#34;)?#(.*?)(?:["']|&quot;|&apos;|&#39;|&#34;)?\s*\)/g,
+          'url(#$1)',
+        )
+        .trim(),
       name = key === 'xlink:href' ? 'href' : key;
     if (name === 'class')
       style =
@@ -112,5 +119,10 @@ function attributes(text: string, styles: Map<string, string>, skip?: RegExp) {
   }
   return style ? `${out} style="${safe(style)}"` : out;
 }
+
+/** The icon as an SVG file of one line, for an export's `icon` statement. */
+export const iconToSvg = (i: OwnIcon) =>
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${i.left} ${i.top} ${i.width} ${i.height}">${i.body}</svg>`;
+
 /** A value as read keeps its entities; only what could end the attribute or the tag is escaped. */
 const safe = (v: string) => v.replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');

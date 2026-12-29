@@ -1,11 +1,12 @@
 /**
- * Read the files a `.draft` file's `src=` code nodes name, for the CLI and the viewer's file
+ * Read the files a `.draft` file's `src=` code nodes and `icon=` name, for the CLI and the viewer's file
  * server. Paths are relative to the `.draft` file and must stay inside `root`, the folder the
  * viewer serves (or the file's git root for the CLI), as `workspace.ts` requires of `.draft` paths.
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import type { CodeFiles } from '../model/code-src';
+import { isIconFile } from '../model/iconify';
 import {
   DECK_IMAGE_MB,
   IMAGE_LIMITS,
@@ -42,7 +43,7 @@ export function srcFile(draft: string, root: string, src: string, rootName = SER
   return { full };
 }
 
-/** The text of every file `source` names with `src=`, read from beside `draft`. */
+/** The text of every file `source` names with `src=` or as its own icon, read from beside `draft`. */
 export function readCodeFiles(
   source: string,
   draft: string,
@@ -57,25 +58,26 @@ export function readCodeFiles(
     return files; // The compiler reports the syntax error.
   }
   for (const src of paths) {
-    const at = srcFile(draft, root, src, rootName);
+    const at = srcFile(draft, root, src, rootName),
+      name = isIconFile(src) ? `icon=${src}` : `src="${src}"`;
     if ('error' in at) {
-      files[src] = { error: at.error! };
+      files[src] = { error: at.error!.replace(`src="${src}"`, () => name) };
       continue;
     }
     try {
       // A link inside the folder may point out of it.
       if (!inside(fs.realpathSync(root), fs.realpathSync(at.full)))
         files[src] = {
-          error: `src="${src}" links outside ${root}, ${rootName}; draftably reads files inside it only.`,
+          error: `${name} links outside ${root}, ${rootName}; draftably reads files inside it only.`,
         };
       else if (!fs.statSync(at.full).isFile())
         // A folder, a pipe or a device: a pipe would block the read.
-        files[src] = { error: `src="${src}" is not a regular file.` };
+        files[src] = { error: `${name} is not a regular file.` };
       else if (fs.statSync(at.full).size > MAX_BYTES)
-        files[src] = { error: `src="${src}" is over 200 KB. Point it at a smaller file.` };
+        files[src] = { error: `${name} is over 200 KB. Point it at a smaller file.` };
       else files[src] = { text: fs.readFileSync(at.full, 'utf8') };
     } catch {
-      files[src] = { error: `src="${src}": no such file next to the .draft.` };
+      files[src] = { error: `${name}: no such file next to the .draft.` };
     }
   }
   return files;
