@@ -12,6 +12,7 @@ import { clamp, clone, parseOwn } from '../../model/geometry';
 import { findGroup, holdTimelines, selectionRoots } from '../../model/graph';
 import {
   handPlacements,
+  describeArrangement,
   layoutShape,
   type LayoutShape,
   type ShapeChange,
@@ -77,6 +78,8 @@ export interface LayoutPreview {
     routing?: RoutingSettings;
     /** Boxes released in this preview. A further direction or format keeps them released. */
     released?: string[];
+    /** The scope whose whole hand arrangement is released here. */
+    reset?: string;
   };
 }
 
@@ -433,6 +436,7 @@ export function createLayout(s: DocumentPart & FileSessionPart & EditorPart & Sc
       held = state.preview()?.file,
       routing = held?.routing,
       released = held?.released,
+      reset = held?.reset,
       shape: ShapeChange = { ...held?.shape, ...asked, ...change };
     // A row or column says its direction by name, so a direction chosen before the type would
     // turn the new type into the other one.
@@ -440,7 +444,8 @@ export function createLayout(s: DocumentPart & FileSessionPart & EditorPart & Sc
     for (const key of Object.keys(shape) as Array<keyof LayoutShape & keyof ShapeChange>)
       if (shape[key] === file[key]) delete shape[key];
     const fresh = !Object.keys(change).length;
-    if (!Object.keys(shape).length && !fresh && !routing && !released) return endPreview();
+    if (!Object.keys(shape).length && !fresh && !routing && !released && !reset)
+      return endPreview();
     const next =
       Object.keys(shape).length || fresh ? s.sourceWithShape(scope, shape, keepPlaced) : null;
     if (fresh && !next?.removed) {
@@ -451,6 +456,8 @@ export function createLayout(s: DocumentPart & FileSessionPart & EditorPart & Sc
     if (routing) source = s.sourceWithRouting(routing, source);
     const release = released ? s.sourceWithRelease(new Set(released), source) : null;
     if (release) source = release.source;
+    const swept = reset ? s.sourceWithReset(reset, source) : null;
+    if (swept) source = swept.source;
     const line = s.changedLines(source).join(' · ') || null;
     asked = shape;
     return showRecipe(
@@ -463,6 +470,7 @@ export function createLayout(s: DocumentPart & FileSessionPart & EditorPart & Sc
         shape,
         routing,
         released,
+        reset,
       },
       { preview: true },
     );
@@ -484,6 +492,7 @@ export function createLayout(s: DocumentPart & FileSessionPart & EditorPart & Sc
         shape: held?.shape,
         routing,
         released: held?.released,
+        reset: held?.reset,
       },
       { preview: true },
     );
@@ -766,6 +775,7 @@ export function createLayout(s: DocumentPart & FileSessionPart & EditorPart & Sc
           shape: held?.shape,
           routing: held?.routing,
           released: held ? [...(held.released ?? []), ...ids] : undefined,
+          reset: held?.reset,
         },
         { preview: !!held },
       );
@@ -775,6 +785,61 @@ export function createLayout(s: DocumentPart & FileSessionPart & EditorPart & Sc
     } finally {
       releasing = false;
     }
+  }
+
+  /** What Release all would take back in the Arrange panel's scope, in words; '' for nothing. */
+  function handSet(): string {
+    if (!s.fileMode() || !s.fileScene()) return '';
+    const source = state.preview()?.file?.source ?? s.editSource();
+    // Text that does not read has nothing to release until it is fixed.
+    try {
+      return describeArrangement(s.sourceWithReset(arrangeScope() ?? 'root', source).removed);
+    } catch (error) {
+      if (error instanceof DslError) return '';
+      throw error;
+    }
+  }
+
+  /**
+   * Release all: take back every position, size, side and alignment set by hand in `scope`, as one
+   * edit, and say what went. On top of a preview it stays part of that preview.
+   */
+  function releaseAll(scope = arrangeScope() ?? 'root'): Promise<LayoutOutcome> {
+    const run = releases.then(() => releaseAllNow(scope));
+    releases = run.catch(() => {});
+    return run;
+  }
+
+  async function releaseAllNow(scope: string): Promise<LayoutOutcome> {
+    const blocked = s.fileBlocked(),
+      scene = s.fileScene();
+    if (blocked || !scene) {
+      if (blocked) toast(blocked);
+      return { status: 'error', message: blocked ?? 'No file is open.' };
+    }
+    const held = state.preview()?.file,
+      next = s.sourceWithReset(scope, held?.source),
+      what = describeArrangement(next.removed);
+    if (!what) return { status: 'cancelled' };
+    const ids = [...handPlacements(scene, scope).keys()];
+    setPointedPlacement(null);
+    setKept(null);
+    const outcome = await showRecipe(
+      {
+        source: next.source,
+        label: 'Release all',
+        message: `released all: removed ${what}`,
+        line: held?.line ?? null,
+        removed: held?.removed ?? 0,
+        shape: held?.shape,
+        routing: held?.routing,
+        released: held ? [...(held.released ?? []), ...ids] : undefined,
+        reset: held ? scope : undefined,
+      },
+      { preview: !!held },
+    );
+    if (outcome.status !== 'cancelled' && outcome.status !== 'error') toast(`Removed ${what}.`);
+    return outcome;
   }
 
   /** The canvas bar's Undo: take back its last release and show the boxes kept again. */
@@ -831,6 +896,8 @@ export function createLayout(s: DocumentPart & FileSessionPart & EditorPart & Sc
     pointedPlacement,
     setPointedPlacement,
     releasePlacements,
+    releaseAll,
+    handSet,
     undoRelease,
   };
 }

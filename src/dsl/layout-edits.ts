@@ -447,6 +447,78 @@ export function setRouting(source: SourceDoc, routing: RoutingSettings) {
   }
 }
 
+/** Group recipes that say nothing about how the group is organized. */
+const PLAIN = ['flow', 'column'];
+
+/** What `releaseAll` removed from a scope. */
+export interface HandArrangement {
+  /** Boxes a placement line held. */
+  positions: number;
+  sizes: number;
+  groupSizes: number;
+  /** Lines with a `from=` or `to=` side. */
+  sides: number;
+  alignments: number;
+}
+
+/**
+ * Take back everything in `scope` that records where or how big someone made things: placement,
+ * `size` and `align` lines, `min-width=` and `min-height=` on `layout` lines, and the sides of
+ * lines that start and end inside it. What says how the diagram is organized stays. A group's
+ * `flow` or `column` line that held only a size goes with it; a `row`, `cells` or `table` line
+ * stays, as it says how the group is organized.
+ */
+export function releaseAll(source: SourceDoc, scene: Scene, scope: string): HandArrangement {
+  const ids = scopeIds(scene, scope),
+    // The whole diagram takes every line, also one that names something not drawn here.
+    has = (w: Word | undefined) =>
+      scope === 'root' || (!!w && (ids.has(w.value) || ids.has(w.value.split('.')[0])));
+  const held = new Set<string>(),
+    done: HandArrangement = { positions: 0, sizes: 0, groupSizes: 0, sides: 0, alignments: 0 };
+  removeWhere(source, s => {
+    if (PLACEMENTS.includes(s.command as Hint['type']) && has(s.args[0])) {
+      held.add(s.args[0].value);
+      return true;
+    }
+    if (s.command === 'size' && has(s.args[0])) return !!++done.sizes;
+    return s.command === 'align' && has(s.args[1]) && !!++done.alignments;
+  });
+  done.positions = held.size;
+  const emptied = new Set<Statement>();
+  for (const s of statements(source)) {
+    let keys: string[] = [];
+    if (s.command === 'layout' && (s.args[0]?.value === scope || has(s.args[0])))
+      keys = ['min-width', 'min-height'];
+    else if (s.command === 'edge' && has(s.args[1]) && has(s.args[3])) keys = ['from', 'to'];
+    const set = keys.filter(k => getAttr(s, k) && getAttr(s, k)!.value !== 'auto');
+    if (!set.length) continue;
+    for (const key of set) setAttr(s, key, undefined);
+    if (s.command !== 'layout') done.sides++;
+    else {
+      done.groupSizes++;
+      if (s.args[0]?.value !== 'root' && !s.attrs.length && PLAIN.includes(s.args[1]?.value))
+        emptied.add(s);
+    }
+  }
+  removeWhere(source, s => emptied.has(s));
+  return done;
+}
+
+/** "3 positions, 13 box sizes and sides on 2 lines", or '' when nothing was set by hand. */
+export function describeArrangement(a: HandArrangement): string {
+  const count = (n: number, one: string, many = `${one}s`) => n && `${n} ${n === 1 ? one : many}`;
+  const parts = [
+    count(a.positions, 'position'),
+    count(a.sizes, 'box size'),
+    count(a.groupSizes, 'group size'),
+    a.sides && `sides on ${a.sides} ${a.sides === 1 ? 'line' : 'lines'}`,
+    count(a.alignments, 'alignment'),
+  ].filter(Boolean);
+  return parts.length > 1
+    ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}`
+    : `${parts[0] ?? ''}`;
+}
+
 // --- Arrangements ----------------------------------------------------------------------------
 
 /** Why the position tools stop in a sequence. */

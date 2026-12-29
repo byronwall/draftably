@@ -24,6 +24,7 @@ export function LayoutPreviewBar() {
               {file => (
                 <span>
                   <Show when={file().line}>{line => <code>{line()}</code>}</Show>
+                  <Show when={file().reset}> · releases everything set by hand</Show>
                   <Show when={file().removed}>
                     {' '}
                     · removes {file().removed} hand placement{file().removed === 1 ? '' : 's'}

@@ -1,6 +1,7 @@
 import { createEffect, createMemo, createSignal, For, on, onCleanup, Show } from 'solid-js';
 import type { Rect } from '../../model/types';
 import { useDiagramSession } from '../session-context';
+import { tip } from '../controls';
 import '../hand-placements.css';
 
 /** How long the bar and ghosts stay after Lay out again, and after the pointer leaves them. */
@@ -153,7 +154,8 @@ export function KeptPlacements() {
               <button
                 type="button"
                 class="kept-link"
-                onClick={() => void s.releasePlacements(kept().ids, true)}
+                {...tip('Also removes box sizes, group sizes, line sides and alignments')}
+                onClick={() => void s.releaseAll(kept().scope)}
               >
                 Release all
               </button>
