@@ -138,6 +138,7 @@ Plain TypeScript with no DOM or Solid dependencies, so it is unit tested directl
 | `routes.ts`          | Ports, edge-label placement and the call into the routing engine.                                                                                                             |
 | `icons.ts`           | SVG path data for the interface and shape icons.                                                                                                                              |
 | `iconify.ts`         | Iconify icons in boxes (Lucide by default): loads sets, searches, suggests near names and draws.                                                                              |
+| `icon-svg.ts`        | Icons from SVG text that draftably did not write: rewritten from a short list of drawing elements, refused when it holds a script, an event attribute or a link out.          |
 | `static-scene.ts`    | A read-only scene for comparison candidates.                                                                                                                                  |
 | `candidates.ts`      | Compare's candidates: measures each, drops repeat drawings, picks which to show and says how each differs.                                                                    |
 | `samples.ts`         | The example catalog backed by `src/samples/*.json`.                                                                                                                           |
