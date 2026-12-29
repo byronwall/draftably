@@ -88,6 +88,44 @@ export function retryLane(
   return route;
 }
 
+/**
+ * A side the file sets can have no clear route: a member under its group's title has no room above
+ * it to turn, so a line from its neighbour cannot come in at the top (`a -> b` in a row with
+ * `to=top`). A line drawn through the boxes says less than one at another side, so the set sides
+ * give way: one of them, or both when neither can be kept. Later passes then route
+ * the edge by the sides it has left. `first`: other lines are still to move, so a side that is
+ * clear without them is kept.
+ */
+export function yieldSides(
+  ctx: Context,
+  e: RouteEdge,
+  used: Route[],
+  route: Route,
+  old?: Prior,
+  first = false,
+): Route {
+  if (!route.blocked || !e.yields || e.cfg.waypoints?.length || ctx.work.left < 0) return route;
+  const ends = (['from', 'to'] as const).filter(end => {
+    const side = e.cfg[`${end}Side`];
+    return side && side !== 'auto';
+  });
+  if (!ends.length || (first && !find(ctx, e, [], old).blocked)) return route;
+  let best: { route: Route; cfg: RouteEdge['cfg']; score: number } | undefined;
+  const retry = (yielded: typeof ends) => {
+    const cfg = { ...e.cfg };
+    for (const end of yielded) cfg[end === 'from' ? 'fromSide' : 'toSide'] = 'auto';
+    const next = find(ctx, { ...e, cfg }, used, old),
+      score = ctx.scores.get(next) ?? Infinity;
+    if (!next.blocked && (!best || score < best.score)) best = { route: next, cfg, score };
+  };
+  for (const end of ends) retry([end]);
+  if (!best && ends.length > 1) retry(ends);
+  if (!best) return route;
+  e.wanted = e.cfg;
+  e.cfg = best.cfg;
+  return best.route;
+}
+
 export function find(
   ctx: Context,
   e: RouteEdge,

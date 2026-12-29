@@ -48,6 +48,8 @@ Dense layouts can require a fresh full route to verify quality.
    change it to x=140 y=60"). Apply the fix, or remove the refinement, and run `check` again
    until no conflict is left. A conflict with no line means layout could not avoid it: move the
    boxes apart with `near`, or split the group.
+   `[side-ignored]` is a `from=` or `to=` side with no clear path: the line uses another side.
+   Remove the side the message names. `[edge-blocked]` is a line with no clear path at all.
    `[empty-group]` is a group nothing names with `in=`, so it draws as an empty frame.
    `[indent-ignored]` is an indented `node` or `group` line under a `group` line with no `in=`:
    indentation means nothing, so add the `in=` the message names. `format` keeps that

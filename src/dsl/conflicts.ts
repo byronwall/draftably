@@ -211,6 +211,27 @@ export function findConflicts(
     }
   }
 
+  // A line with no clear route at the sides its `from=` and `to=` set.
+  for (const route of routes) {
+    const e = scene.edges.find(e => e.id === route.id);
+    if (!e || (!route.yielded && !route.blocked)) continue;
+    const write = (ends: Array<'from' | 'to'>) => ends.map(end => `${end}=${e[end]}`).join(' '),
+      ends = route.yielded ?? (['from', 'to'] as const).filter(end => e[end] !== 'auto'),
+      sides = write(ends);
+    out.push({
+      level: 'warning',
+      code: route.blocked ? 'edge-blocked' : 'side-ignored',
+      message:
+        `Edge ${name(route)} has no clear path${sides && ` with ${sides}`}, so it ` +
+        (route.blocked
+          ? 'draws dashed through what is in the way.'
+          : `${ends.map(end => (end === 'from' ? `leaves by the ${route.fromSide}` : `enters by the ${route.toSide}`)).join(' and ')}.`) +
+        (sides ? ` Remove ${sides}, or move its boxes.` : ' Move its boxes apart.'),
+      line: e.line,
+      ids: [route.id],
+    });
+  }
+
   // Labels on a box or on each other. Labels are centred on their spot.
   const labels = labelBoxes(routes);
   for (const [i, l] of labels.entries()) {

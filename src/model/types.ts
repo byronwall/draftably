@@ -144,6 +144,8 @@ export interface NodeLayout extends Rect {
 export interface EdgeLayout {
   fromSide?: PortSide;
   toSide?: PortSide;
+  /** The sides are a host's ports (`route()`): a line with no clear path is blocked, never moved. */
+  fixed?: boolean;
   labelDx?: number;
   labelDy?: number;
   waypoints?: Point[];

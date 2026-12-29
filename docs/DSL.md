@@ -2752,14 +2752,16 @@ Recommended: v1. Apply: draftably vary plan.draft --apply v1
 them on their own, so a conflict usually comes from a refinement. Each warning ends with its
 rule:
 
-| Rule                 | Meaning                                                                 |
-| -------------------- | ----------------------------------------------------------------------- |
-| `edge-through-node`  | A line runs through a box that is not one of its ends.                  |
-| `edge-through-title` | A line crosses a group's title.                                         |
-| `node-overlap`       | Two boxes overlap (across scopes; siblings are an `overlap` error).     |
-| `label-collision`    | An edge label covers a box or another label.                            |
-| `outside-group`      | A box sits outside its group's frame.                                   |
-| `note-overlap`       | A `note` with `near=` found no clear spot beside its object or message. |
+| Rule                 | Meaning                                                                    |
+| -------------------- | -------------------------------------------------------------------------- |
+| `edge-through-node`  | A line runs through a box that is not one of its ends.                     |
+| `edge-through-title` | A line crosses a group's title.                                            |
+| `node-overlap`       | Two boxes overlap (across scopes; siblings are an `overlap` error).        |
+| `label-collision`    | An edge label covers a box or another label.                               |
+| `outside-group`      | A box sits outside its group's frame.                                      |
+| `note-overlap`       | A `note` with `near=` found no clear spot beside its object or message.    |
+| `side-ignored`       | A side set with `from=` or `to=` has no clear path; the line uses another. |
+| `edge-blocked`       | A line has no clear path at all, so it draws dashed through a box.         |
 
 When a refinement on one of the objects caused it, the warning names its line and a fix:
 

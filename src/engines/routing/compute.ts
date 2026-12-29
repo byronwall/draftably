@@ -1,6 +1,6 @@
 import { createContext, type Context } from './context.ts';
 import { undetour } from './detour.ts';
-import { find, retryLane } from './find.ts';
+import { find, retryLane, yieldSides } from './find.ts';
 import { cmp } from './geometry.ts';
 import { improve } from './improve.ts';
 import { centre, nudge } from './nudge.ts';
@@ -51,7 +51,10 @@ export function compute(
     }
     const plan = planned(ctx, e);
     if (plan) state.fixedPlans.add(e.id);
-    state.routes.push(plan ?? find(ctx, e, state.routes, previous.get(e.id)));
+    const old = previous.get(e.id);
+    state.routes.push(
+      plan ?? yieldSides(ctx, e, state.routes, find(ctx, e, state.routes, old), old, true),
+    );
   }
   ctx.work.lines = ctx.work.out;
   return finish(ctx, fork);
@@ -68,14 +71,11 @@ export function finish(ctx: Context, fork?: Fork): RoutingResult {
   // Keep ordinary paths in place before a blocked lane tries a different approach.
   const recover = () => {
     for (const [i, route] of state.routes.entries()) {
-      if (!route.blocked || !edges[i].autoLane) continue;
-      state.routes[i] = retryLane(
-        ctx,
-        edges[i],
-        state.routes.filter((_, j) => j !== i),
-        route,
-        previous.get(route.id),
-      );
+      const e = edges[i];
+      if (!route.blocked || (!e.autoLane && !e.yields)) continue;
+      const others = state.routes.filter((_, j) => j !== i),
+        old = previous.get(route.id);
+      state.routes[i] = yieldSides(ctx, e, others, retryLane(ctx, e, others, route, old), old);
     }
   };
   if (rawOptions.quick) recover();
@@ -110,6 +110,15 @@ export function finish(ctx: Context, fork?: Fork): RoutingResult {
       tidied = tidyOn ? tidy(ctx) : 0,
       centred = tidyOn ? centre(ctx) : 0,
       routes = state.routes;
+    for (const e of edges) {
+      const r = e.wanted && routes.find(r => r.id === e.id);
+      if (!r) continue;
+      const yielded = (['from', 'to'] as const).filter(end => {
+        const side = e.wanted![`${end}Side`];
+        return side && side !== 'auto' && side !== r[`${end}Side`];
+      });
+      if (yielded.length) r.yielded = yielded;
+    }
     routes.sort((a, b) => cmp(a.id, b.id));
     const report: RoutingReport = {
       ...metrics(routes),

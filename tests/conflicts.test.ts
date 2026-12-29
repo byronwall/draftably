@@ -31,6 +31,74 @@ describe('drawing conflicts', () => {
     expect(hit.message).toMatch(/Remove the pin on line 13, or change it to x=230 y=\d+\./);
   });
 
+  it('lets a set side with no clear path give way, and says so', async () => {
+    // Under the group's title there is no room above b to turn into its top.
+    const lines = [
+      'group g "Azure"',
+      'node a "Admin" in=g',
+      'node b "Vault" in=g',
+      'edge s a -> b "Secrets" from=bottom to=top',
+    ];
+    const row = await conflicts([...lines, 'layout g row']);
+    expect(row.map(d => d.code)).toEqual(['side-ignored']);
+    expect(row[0]).toMatchObject({ ids: ['s'], line: 5 });
+    // The bottom of a is clear, so only the top of b gives way.
+    expect(row[0].message).toContain('no clear path with to=top, so it enters by the left');
+    // Stacked, the same sides are clear and stay.
+    expect(await conflicts([...lines, 'layout g column'])).toEqual([]);
+    // From the top to the top, neither side is clear, so both give way.
+    const tops = [...lines.slice(0, 3), 'edge s b -> a from=top to=top', 'layout g row'];
+    expect((await conflicts(tops)).map(d => d.message)).toEqual([
+      expect.stringContaining(
+        'with from=top to=top, so it leaves by the left and enters by the right',
+      ),
+    ]);
+    // With one side set, that one gives way.
+    const one = await conflicts([...lines.slice(0, 3), 'edge s a -> b to=top', 'layout g row']);
+    expect(one.map(d => d.message)).toEqual([
+      expect.stringContaining('with to=top, so it enters by the left. Remove to=top,'),
+    ]);
+    // Boxes on every side of the target: no side is clear, so the line stays and is named.
+    const boxed = await conflicts([
+      'node a "A"',
+      'node b "B"',
+      ...['n', 'so', 'e', 'w'].map(id => `node ${id} "${id}"`),
+      'edge s a -> b from=right to=left',
+      'pin a x=0 y=200',
+      'pin b x=400 y=200',
+      'pin n x=400 y=140',
+      'pin so x=400 y=260',
+      'pin w x=230 y=200',
+      'pin e x=570 y=200',
+    ]);
+    expect(boxed.map(d => d.code)).toContain('edge-blocked');
+    // A cell can leave by another side. A table's row can't: it is met from the left or right.
+    const cell = [
+      'group g "Stack"',
+      'node a "A" in=g',
+      'node b "B" in=g',
+      'node c "C"',
+      'edge s a -> c from=right to=left',
+      'layout g cells',
+      'layout root row',
+    ];
+    expect((await conflicts(cell)).map(d => d.code)).toEqual(['side-ignored']);
+    const rows = await conflicts([
+      'group u "users" <<T',
+      '  id uuid pk',
+      'T',
+      'layout u table',
+      'node w "Wall"',
+      'node c "C"',
+      'edge s u.id -> c from=right to=top',
+      'pin u x=0 y=0',
+      'pin w x=95 y=0',
+      'pin c x=0 y=300',
+    ]);
+    expect(rows.map(d => d.code)).toEqual(['edge-through-node', 'edge-blocked']);
+    expect(rows[1].message).toContain('Remove from=right to=top, or move its boxes.');
+  });
+
   it('reports a pinned box on another scope’s member', async () => {
     const found = await conflicts([
       'group g "Payments"',

@@ -243,6 +243,7 @@ export function route(graph: RouteIn, previous?: Routed): Routed {
     doc.layout.edges[id] = {
       ...(e.sourceSide ? { fromSide: e.sourceSide } : {}),
       ...(e.targetSide ? { toSide: e.targetSide } : {}),
+      ...(e.sourceSide || e.targetSide ? { fixed: true } : {}),
       ...(fromAt !== undefined ? { fromAt } : {}),
       ...(toAt !== undefined ? { toAt } : {}),
     };
