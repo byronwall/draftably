@@ -107,6 +107,24 @@ describe('layout recipes', () => {
       expect(text).not.toContain(gone);
     // A second time, there is nothing left.
     expect(describeArrangement(releaseAll(source, checkSource(text), 'root'))).toBe('');
+    // A group's plain line that held only a size goes; one with another setting stays, as does a
+    // `row`, and a plain line that never had a size.
+    for (const [line, left] of [
+      ['flow min-width=600 min-height=200', null],
+      ['flow gap=56 min-width=600', 'flow gap=56'],
+      ['flow direction=down min-height=200', 'flow direction=down'],
+      ['row min-width=600', 'row'],
+      ['flow', 'flow'],
+    ] as const) {
+      const sized = checkout.replace('layout services row gap=56', `layout services ${line}`);
+      const freed = readSource(sized);
+      releaseAll(freed, checkSource(sized), 'root');
+      expect(printSource(freed)).toBe(
+        left
+          ? checkout.replace('layout services row gap=56', `layout services ${left}`)
+          : checkout.replace('layout services row gap=56\n', ''),
+      );
+    }
     // In one group, only its own: the line that leaves it and the box outside keep theirs.
     const group = readSource(placed);
     expect(describeArrangement(releaseAll(group, checkSource(placed), 'services'))).toBe(

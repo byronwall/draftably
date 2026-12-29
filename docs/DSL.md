@@ -2981,7 +2981,8 @@ drawing.
 - **You want the automatic layout back.** Select **Release all** in **Arrange**, or in the bar after
   **Lay out again**. It removes every setting that records where or how big something was made:
   `stay`, `near`, `nudge`, `pin`, `size` and `align` lines, `min-width=` and `min-height=` on
-  `layout` lines, and `from=` and `to=` on edges. Groups, layout recipes, `direction=`, `gap=`,
+  `layout` lines, and `from=` and `to=` on edges. A group's `flow` or `column` line that held only a
+  size goes too. Groups, layout recipes, `direction=`, `gap=`,
   `order` lines, colors, labels, `head=` and `tail=` stay. With one group selected, it does this
   inside that group only. One **Undo** puts everything back.
 - **Shapes are close, but a few lines are stretched or uneven.** Select **Tidy** (**L**).

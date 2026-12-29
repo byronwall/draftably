@@ -447,6 +447,9 @@ export function setRouting(source: SourceDoc, routing: RoutingSettings) {
   }
 }
 
+/** Group recipes that say nothing about how the group is organized. */
+const PLAIN = ['flow', 'column'];
+
 /** What `releaseAll` removed from a scope. */
 export interface HandArrangement {
   /** Boxes a placement line held. */
@@ -461,7 +464,9 @@ export interface HandArrangement {
 /**
  * Take back everything in `scope` that records where or how big someone made things: placement,
  * `size` and `align` lines, `min-width=` and `min-height=` on `layout` lines, and the sides of
- * lines that start and end inside it. What says how the diagram is organized stays.
+ * lines that start and end inside it. What says how the diagram is organized stays. A group's
+ * `flow` or `column` line that held only a size goes with it; a `row`, `cells` or `table` line
+ * stays, as it says how the group is organized.
  */
 export function releaseAll(source: SourceDoc, scene: Scene, scope: string): HandArrangement {
   const ids = scopeIds(scene, scope),
@@ -479,6 +484,7 @@ export function releaseAll(source: SourceDoc, scene: Scene, scope: string): Hand
     return s.command === 'align' && has(s.args[1]) && !!++done.alignments;
   });
   done.positions = held.size;
+  const emptied = new Set<Statement>();
   for (const s of statements(source)) {
     let keys: string[] = [];
     if (s.command === 'layout' && (s.args[0]?.value === scope || has(s.args[0])))
@@ -487,9 +493,14 @@ export function releaseAll(source: SourceDoc, scene: Scene, scope: string): Hand
     const set = keys.filter(k => getAttr(s, k) && getAttr(s, k)!.value !== 'auto');
     if (!set.length) continue;
     for (const key of set) setAttr(s, key, undefined);
-    if (s.command === 'layout') done.groupSizes++;
-    else done.sides++;
+    if (s.command !== 'layout') done.sides++;
+    else {
+      done.groupSizes++;
+      if (s.args[0]?.value !== 'root' && !s.attrs.length && PLAIN.includes(s.args[1]?.value))
+        emptied.add(s);
+    }
   }
+  removeWhere(source, s => emptied.has(s));
   return done;
 }
 
