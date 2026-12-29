@@ -18,6 +18,17 @@ describe('garble', () => {
     expect(await compiles(g.source)).toEqual([]);
   });
 
+  it("hides the writer's own icon files, and the copy still compiles", async () => {
+    // An exported picture's source has quoted paths and the drawings themselves.
+    const g = await garble(`node a "Alpha" icon="./pemberton-logo.svg"
+icon "./pemberton-logo.svg" <<SVG
+<svg viewBox="0 0 24 24"><path fill="red" d="M1 1h9v9z"/></svg>
+SVG
+`);
+    expect(g.source).not.toMatch(/pemberton|red/);
+    expect((await compile(g.source)).diagnostics.filter(d => d.level === 'error')).toEqual([]);
+  });
+
   it('keeps code keywords and punctuation, and renames identifiers in their case', async () => {
     const g = await garble(`diagram "Charges" version=1
 node pay "Payment worker" shape=code lang=ts <<TS
