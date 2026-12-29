@@ -64,6 +64,13 @@ describe('engine recipes', () => {
       await boxes(other);
       expect(compute).toHaveBeenCalledTimes(i + 2);
     }
+    // A nested group's settings reach it only as options.
+    const nested = (gap: number) =>
+      checkout.replace('layout services row gap=56', `layout services engine=tree rank-gap=${gap}`);
+    const calls = compute.mock.calls.length;
+    await boxes(nested(60));
+    await boxes(nested(90));
+    expect(compute).toHaveBeenCalledTimes(calls + 2);
     expect(await boxes(source)).toEqual(first);
     compute.mockRestore();
   });
