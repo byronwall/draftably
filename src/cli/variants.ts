@@ -1275,7 +1275,10 @@ async function layOut(source: string, context: CheckContext) {
   }
 }
 
-/** About what `effort` will be once the lines are routed, from where the boxes sit. */
+/**
+ * What the boxes say before the lines are routed: about what `effort` will be, how many lines run
+ * backward, and how many neighbors crowd each other.
+ */
 function outlook(scene: Scene) {
   const rects = visibleRects(projectScene(scene)).rects,
     all = [...rects.values()];
@@ -1292,13 +1295,13 @@ function outlook(scene: Scene) {
     sum += dx + dy + (dx && dy ? 40 : 0);
     if (comesBefore(b, a)) behind++;
   }
-  return { sum, behind };
+  return { sum, behind, tight: tightPairs(scene, rects) };
 }
 
 /**
  * Add moves up, one a round, while each makes the drawing easier to follow and none adds a defect
  * the file does not have. Routing takes most of the time, so a round lays every move out, then
- * routes only those whose boxes promise the shortest lines.
+ * routes only those whose boxes promise the shortest lines and do not already crowd each other.
  */
 async function combineMoves(
   source: string,
@@ -1312,7 +1315,7 @@ async function combineMoves(
   const { sum, behind } = outlook(base.scene);
   let ahead = sum;
   for (const routed of ROUTED) {
-    const laid: Array<{ move: Move; edits: Edit[]; sum: number }> = [];
+    const laid: Array<{ move: Move; edits: Edit[]; sum: number; tight: number }> = [];
     for (const move of list) {
       if (spent()) return chosen;
       const edits = [...(chosen?.edits ?? []), move.edit],
@@ -1320,11 +1323,13 @@ async function combineMoves(
       if (!scene) continue;
       const seen = outlook(scene);
       if (seen.behind <= behind && seen.sum <= ahead * EARNS)
-        laid.push({ move, edits, sum: seen.sum });
+        laid.push({ move, edits, sum: seen.sum, tight: seen.tight });
     }
     laid.sort((a, b) => a.sum - b.sum);
     let top: { move: Move; edits: Edit[]; drawn: Drawn; effort: number; sum: number } | undefined;
-    for (const { move, edits, sum } of laid.slice(0, routed)) {
+    for (const { move, edits, sum, tight } of laid.slice(0, routed)) {
+      // `worsens` would refuse it once drawn. Its place is not given to a less promising move.
+      if (tight > base.metrics.tight) continue;
       if (spent()) return chosen;
       const drawn = await draw(applyEdits(source, edits).source, context),
         { metrics } = drawn;

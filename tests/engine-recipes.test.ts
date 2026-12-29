@@ -1,9 +1,10 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { checkSource, compile } from '../src/dsl/compile';
 import { canonicalGeometry, projectScene } from '../src/dsl/project';
 import { DslError, parseModel } from '../src/dsl/syntax';
+import { LayoutLab } from '../src/engines/layout-engine';
 import { edgeLabelSize } from '../src/model/labels';
 
 const checkout = readFileSync(path.join(__dirname, '../examples/checkout.draft'), 'utf8');
@@ -40,6 +41,31 @@ describe('engine recipes', () => {
     expect(errorLine('layout root flow engine=layered')).toBe(1);
     expect(errorLine('layout root engine=separate')).toBe(1);
     expect(errorLine('node a "A"\nlayout root engine=tree root=b')).toBe(2);
+  });
+
+  it('reuses an engine layout only for the same input', async () => {
+    const compute = vi.spyOn(LayoutLab, 'compute');
+    const boxes = async (source: string) => canonicalGeometry(projectScene(await compile(source)));
+    const source = withRoot('engine=compound-spring rank-gap=97'),
+      first = await boxes(source);
+    expect(compute).toHaveBeenCalledTimes(1);
+    expect(await boxes(source)).toEqual(first);
+    // The engines never see a `near` line.
+    await boxes(`${source}\nnear db payments side=below`);
+    expect(compute).toHaveBeenCalledTimes(1);
+    // Each of these reaches the engine: a setting, a box's size, a line, and a group's direction.
+    const others = [
+      source.replace('rank-gap=97', 'rank-gap=98'),
+      `${source}\nsize db width=300`,
+      `${source}\nedge back db -> web`,
+      source.replace('compound-spring', 'compound-spring direction=down'),
+    ];
+    for (const [i, other] of others.entries()) {
+      await boxes(other);
+      expect(compute).toHaveBeenCalledTimes(i + 2);
+    }
+    expect(await boxes(source)).toEqual(first);
+    compute.mockRestore();
   });
 
   it('arranges the scope differently from the built-in recipe', async () => {

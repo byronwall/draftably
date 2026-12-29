@@ -45,10 +45,16 @@ export function createScene(input: Diagram, doc: Diagram, s: Settings, opts: Lay
       [...doc.graph.nodes, ...doc.graph.groups].map(n => [n.id, n]),
     ),
     pos = doc.layout.nodes;
-  const child = (id: ParentId) =>
-    [...entities.values()]
-      .filter(n => (n.parentId || null) === (id || null))
-      .sort((a, b) => cmp(a.id, b.id));
+  // A solve asks for these at every box it moves, and no solve changes what holds what.
+  const children = new Map<string | null, Array<DiagramNode | DiagramGroup>>(),
+    inside = new Map<string, readonly string[]>();
+  for (const n of [...entities.values()].sort((a, b) => cmp(a.id, b.id))) {
+    const siblings = children.get(n.parentId || null);
+    if (siblings) siblings.push(n);
+    else children.set(n.parentId || null, [n]);
+  }
+  const child = (id: ParentId): ReadonlyArray<DiagramNode | DiagramGroup> =>
+    children.get(id || null) ?? [];
   const parent = (id: string) => entities.get(id)?.parentId;
   const inheritedDirection = (id: ParentId): Direction => {
     for (let p = id; p; p = parent(p)) {
@@ -57,8 +63,14 @@ export function createScene(input: Diagram, doc: Diagram, s: Settings, opts: Lay
     }
     return s.direction;
   };
-  const descend = (id: string): string[] =>
-    child(id).flatMap(n => [n.id, ...(groups.has(n.id) ? descend(n.id) : [])]);
+  const descend = (id: string): readonly string[] => {
+    let ids = inside.get(id);
+    if (!ids) {
+      ids = child(id).flatMap(n => [n.id, ...(groups.has(n.id) ? descend(n.id) : [])]);
+      inside.set(id, ids);
+    }
+    return ids;
+  };
   // Source order: each node's place in the document, the order the file declares them in.
   const nodeIndex = new Map(doc.graph.nodes.map((n, i) => [n.id, i]));
   const extraFixed = new Set(opts.fixedIds || []);
