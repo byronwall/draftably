@@ -23,12 +23,11 @@ import {
   fileName,
 } from '../lib/svg-export';
 import { withSourceStrip } from '../model/strip';
-import { embedPngSource, isImageName, readImageSource, embedSvgSource } from '../model/embed';
+import { crc32, embedPngSource, isImageName, readImageSource, embedSvgSource } from '../model/embed';
 import { inlineSources } from '../dsl/inline-sources';
 import { setFrameWidth } from '../dsl/source-edits';
 import { printSource, readSource } from '../dsl/syntax';
 import { exportHref } from './links';
-import { crc32 } from '../model/embed';
 import { drawingBounds } from '../model/bounds';
 import { FRAME_PAD } from '../model/frame';
 import { readStripSource } from './strip-source';
