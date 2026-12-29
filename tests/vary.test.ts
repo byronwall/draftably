@@ -3,9 +3,11 @@ import { describe, expect, it, vi } from 'vitest';
 import { ExplorerLab } from '../src/engines/explorer-engine';
 import { compile } from '../src/dsl/compile';
 import { sceneConflicts } from '../src/dsl/conflicts';
+import { moves } from '../src/cli/moves';
 import {
   applyEdits,
   autoVariants,
+  draw,
   grid,
   improves,
   neighbors,
@@ -169,6 +171,9 @@ node b "Second part" in=req`,
       faults: 0,
       conflicts: 0,
       pairs: 0,
+      strays: 0,
+      backward: 0,
+      tight: 0,
       moved: 0,
     });
     const tall = m(700, 1000);
@@ -195,6 +200,9 @@ node b "Second part" in=req`,
       faults: 0,
       conflicts: 0,
       pairs: 0,
+      strays: 0,
+      backward: 0,
+      tight: 0,
       moved: 0,
     });
     // A chain that loses its dogleg turns tall: still better for a slide (#601).
@@ -257,14 +265,14 @@ node b "Second part" in=req`,
     ]);
   });
 
-  it('ranks a straight rightward flow first for a chain through groups (#601)', async () => {
+  it('straightens a chain through groups, and offers it on one line (#601)', async () => {
     const source = fs.readFileSync(
       'docs/intent/diagram-quality/issues/i601-straight-chain/v0.draft',
       'utf8',
     );
     const result = await vary(source, { fit: 'slide' });
     const [v0, v1] = result.variants;
-    expect(v1.title).toBe('compound-flow right');
+    expect(result.variants.map(v => v.title)).toContain('compound-flow right');
     expect(result.recommended).toBe('v1');
     expect(v1.metrics!.bends).toBe(0);
     expect(v0.metrics!.bends).toBeGreaterThan(1);
@@ -324,5 +332,71 @@ node b "Second part" in=req`,
     ]);
     const { source } = applyEdits('node a "A"\n+node b "B"\n', found[0].edits);
     expect(source).toContain('compare direction=right');
+  });
+
+  it('puts connected boxes side by side, and keeps what the author placed', async () => {
+    // One long way round: `log` hangs off the first step but draws past the last one.
+    const file = [
+      'node a "Start"',
+      'node b "Middle"',
+      'node c "End"',
+      'node log "Log"',
+      'edge e1 a -> b',
+      'edge e2 b -> c',
+      'edge e3 c -> log',
+      'edge e4 a -> log',
+      'layout root flow direction=right',
+    ];
+    const list = async (lines: string[]) => {
+      const { scene, routes } = await draw(lines.join('\n'));
+      return moves(scene, routes).map(m => m.edit);
+    };
+    const near = (edits: Edit[], id: string) => edits.filter(e => e.kind === 'near' && e.id === id);
+    const found = await list(file);
+    // A target goes right of or below its source, never before it.
+    expect(
+      near(found, 'log')
+        .map(e => e.kind === 'near' && `${e.side} ${e.ref}`)
+        .sort(),
+    ).toEqual(['below a', 'below c', 'right a', 'right c']);
+    // `b` has something before it, so it does not move to `c`.
+    expect(near(found, 'b').every(e => e.kind === 'near' && e.ref === 'a')).toBe(true);
+    // The stated direction stays; an object with a position line, or in a soft group, stays put.
+    expect(found.filter(e => e.kind === 'layout').map(e => e.attrs)).toEqual([
+      { direction: 'right', fold: 'never' },
+    ]);
+    expect(near(await list([...file, 'stay log x=0 y=200']), 'log')).toEqual([]);
+    const soft = file.map(l => (l.startsWith('node log') ? `${l} in=g` : l));
+    expect(near(await list(['group g "G" frame=soft', ...soft]), 'log')).toEqual([]);
+
+    const { source, changes } = applyEdits(file.join('\n'), near(found, 'log').slice(0, 1));
+    expect(changes).toEqual([{ line: 0, after: expect.stringMatching(/^near log /) }]);
+    expect((await compile(source)).diagnostics.filter(d => d.level === 'error')).toEqual([]);
+  });
+
+  it('keeps the file when a variant only moves boxes or adds a defect', () => {
+    const file: Metrics = {
+      width: 1000,
+      height: 600,
+      crossings: 0,
+      bends: 6,
+      length: 2000,
+      warnings: 0,
+      faults: 0,
+      conflicts: 0,
+      pairs: 0,
+      strays: 0,
+      backward: 0,
+      tight: 0,
+      moved: 0,
+    };
+    expect(improves({ ...file, width: 990 }, file)).toBe(false);
+    expect(improves({ ...file, length: 1900 }, file)).toBe(false);
+    const short = { ...file, length: 1200 };
+    expect(improves(short, file)).toBe(true);
+    for (const defect of ['crossings', 'strays', 'backward', 'tight'] as const)
+      expect(improves({ ...short, [defect]: 1 }, file)).toBe(false);
+    // Shorter, but a strip too wide for a page.
+    expect(improves({ ...short, width: 2000, height: 300 }, file)).toBe(false);
   });
 });

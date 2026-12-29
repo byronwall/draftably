@@ -14,7 +14,7 @@
  *
  * Writes `<out>/<part>/report.md`, `results.json` and each pick's source under `picks/`; `--sheet`
  * adds a sheet of file, base pick and new pick for every diagram whose recommendation changed.
- * Audits are cached by source and by this checkout's drawing code.
+ * Audits are cached by source and by this checkout's drawing code, and the base picks by ref.
  */
 import { execFileSync, spawn } from 'node:child_process';
 import crypto from 'node:crypto';
@@ -97,7 +97,10 @@ const examples = fs
   .readdirSync(path.join(root, 'examples'))
   .filter(f => f.endsWith('.draft'))
   .sort()
-  .map(f => ({ slug: `example-${path.basename(f, '.draft')}`, file: path.join(root, 'examples', f) }));
+  .map(f => ({
+    slug: `example-${path.basename(f, '.draft')}`,
+    file: path.join(root, 'examples', f),
+  }));
 const population = folders('population'),
   tune = [
     ...folders('corpus'),
@@ -145,8 +148,14 @@ async function picks(side, cwd) {
   );
   return new Map(parts.flat().map(r => [r.slug, r]));
 }
-// One side after the other, so both sides' times are taken under the same load.
-const base = await picks('base', baseRoot),
+// One side after the other, so both sides' times are taken under the same load. The base side is
+// kept for the next run.
+const inputs = crypto.createHash('sha1').update(String(jobs));
+for (const f of files) inputs.update(f.slug).update(fs.readFileSync(f.file));
+const known = path.join(home, `base-${sha}-${inputs.digest('hex').slice(0, 12)}.json`);
+if (!fs.existsSync(known))
+  fs.writeFileSync(known, JSON.stringify([...(await picks('base', baseRoot))]));
+const base = new Map(JSON.parse(fs.readFileSync(known, 'utf8'))),
   head = await picks('head', root);
 
 // ---------- audit every distinct source once ----------
@@ -294,7 +303,8 @@ if (sheet)
       ...['--sheet', path.join(out, `sheet-${i + 1}.png`), '--cols', '3'],
       ...targets.slice(i * 24, (i + 1) * 24),
     ]);
-for (const dir of ['bundle', 'audit']) fs.rmSync(path.join(out, dir), { recursive: true });
+for (const dir of ['bundle', 'audit'])
+  fs.rmSync(path.join(out, dir), { recursive: true, force: true });
 console.log(report.split('\n').slice(0, 9).join('\n'));
 console.log(`\n${path.relative(process.cwd(), path.join(out, 'report.md'))}`);
 if (good.length < rows.length) process.exitCode = 1;

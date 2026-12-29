@@ -9,7 +9,7 @@
 import { timelineRoutes } from '../model/graph';
 import { computeRoutes, type DrawnRoute } from '../model/routes';
 import type { Rect } from '../model/types';
-import { compile, type Diagnostic, type Scene } from '../dsl/compile';
+import { compile, compileParsed, type Diagnostic, type Scene } from '../dsl/compile';
 import { drawnConflicts, sceneConflicts } from '../dsl/conflicts';
 import type { CodeFiles } from '../model/code-src';
 import { projectScene, visibleRects } from '../dsl/project';
@@ -20,6 +20,7 @@ import {
   bare,
   ENGINE_PARAMS,
   ENGINES,
+  parseModel,
   printStatement,
   readSource,
   ROUTING_PARAMS,
@@ -27,7 +28,7 @@ import {
   type Statement,
   type Word,
 } from '../dsl/syntax';
-import { moves } from './moves';
+import { moves, type Move } from './moves';
 import { renderSvg } from './svg';
 
 /** One change to the source: attributes to set (a value) or remove (null) on one statement. */
@@ -69,8 +70,10 @@ export interface Metrics {
   pairs: number;
   /** Labels drawn off their own line, or across the border of a group. */
   strays: number;
-  /** Connections whose target sits behind the source: left of it or above it, and no further on. */
+  /** Connections that arrive on a box's right or bottom side, against the reading order. */
   backward: number;
+  /** Neighbours in one group, or on the canvas, with less than `TIGHT` between them. */
+  tight: number;
   /** Mean distance, in px, each box moved from where the current file draws it. */
   moved: number;
 }
@@ -345,17 +348,17 @@ export const titleOf = (edits: Edit[]) =>
         : e.kind === 'near'
           ? `${e.id} ${e.side} ${/right|left/.test(e.side) ? 'of ' : ''}${e.ref}`
           : (e.kind === 'group'
-            ? `${e.id} `
-            : e.kind === 'compare'
-              ? 'compare '
-              : e.kind === 'layout' && e.recipe
-                ? `${e.scope} ${e.recipe} `
-                : '') +
-          Object.entries(e.attrs)
-            .map(([k, v]) =>
-              v === null ? `no ${k}` : k === 'engine' || k === 'direction' ? v : `${k}=${v}`,
-            )
-            .join(' '),
+              ? `${e.id} `
+              : e.kind === 'compare'
+                ? 'compare '
+                : e.kind === 'layout' && (e.recipe || e.scope !== 'root')
+                  ? `${e.scope} ${e.recipe ? `${e.recipe} ` : ''}`
+                  : '') +
+            Object.entries(e.attrs)
+              .map(([k, v]) =>
+                v === null ? `no ${k}` : k === 'engine' || k === 'direction' ? v : `${k}=${v}`,
+              )
+              .join(' '),
     )
     .join(', ');
 
@@ -870,7 +873,8 @@ export async function draw(source: string, context: CheckContext = {}): Promise<
       conflicts: faults.filter(d => !DISTANCE.has(d.code)).length,
       pairs: notes.filter(d => d.code === 'crossing').length,
       strays: routes.filter(r => strays(r, rects)).length,
-      backward: routes.filter(r => backward(rects.get(r.from), rects.get(r.to))).length,
+      backward: routes.filter(arrivesBackward).length,
+      tight: tightPairs(scene, rects),
     },
     // The image size too: compare panels change the picture, not the geometry.
     key: [`${size[1]}x${size[2]}`, ...c]
@@ -920,9 +924,31 @@ function strays({ label: l, points, from, to }: DrawnRoute, rects: Map<string, R
   });
 }
 
+/** Two boxes closer than this read as one block. Pushing boxes apart leaves 12px (`MIN_GAP`). */
+const TIGHT = 16;
+
+function tightPairs(scene: Scene, rects: Map<string, Rect>) {
+  const rows = new Map<string, Rect[]>();
+  for (const o of scene.model.objects) {
+    const r = rects.get(o.id);
+    if (r && !o.frame) rows.set(o.parent, [...(rows.get(o.parent) ?? []), r]);
+  }
+  let n = 0;
+  for (const list of rows.values())
+    for (const [i, a] of list.entries())
+      for (const b of list.slice(i + 1)) if (gapBetween(a, b) < TIGHT) n++;
+  return n;
+}
+
+/** Whether a line's last run heads left or up. A flow reads right and down (FEEL.md). */
+function arrivesBackward({ points }: DrawnRoute) {
+  const p = points[points.length - 2],
+    q = points[points.length - 1];
+  return q.x < p.x - 0.5 || q.y < p.y - 0.5;
+}
+
 /** Whether `b` comes before `a` in reading order: left of it and not below, or above and not right. */
-function backward(a?: Rect, b?: Rect) {
-  if (!a || !b) return false;
+function comesBefore(b: Rect, a: Rect) {
   const left = b.x + b.w <= a.x,
     above = b.y + b.h <= a.y;
   return (left && b.y < a.y + a.h) || (above && b.x < a.x + a.w);
@@ -945,6 +971,9 @@ const COLUMN_WIDTH = 960,
 /** Whether a drawing shrinks, text and all, to fit a page or chat column. */
 export const tooWide = (m: Pick<Metrics, 'width' | 'height'>) =>
   m.width / m.height > WIDE_ASPECT && m.width > COLUMN_WIDTH;
+
+/** Whether a drawing is an extreme strip down the page. */
+const tooTall = (m: Pick<Metrics, 'width' | 'height'>) => m.width / m.height < 1 / EXTREME_ASPECT;
 
 /**
  * Warnings about how a drawing reads, beyond what `check` reports by default: lines that cross,
@@ -1015,7 +1044,7 @@ export function qualityNotes(
       `The drawing is ${d.metrics.width}×${d.metrics.height} (aspect ${aspect.toFixed(2)}). In a ${COLUMN_WIDTH}px page or chat column it draws at ${Math.round((COLUMN_WIDTH / d.metrics.width) * 100)}% of its size, so its text shrinks. Add fit=slide to the layout root line, or run draftably vary, unless the user wants a wide drawing.`,
       [],
     );
-  else if (aspect < 1 / EXTREME_ASPECT)
+  else if (tooTall(d.metrics))
     warn(
       'aspect',
       `The drawing is ${d.metrics.width}×${d.metrics.height} (aspect ${aspect.toFixed(2)}). Try draftably vary --fit page (or square).`,
@@ -1073,47 +1102,50 @@ const compareKeys = (a: number[], b: number[]) => {
 };
 
 /**
- * Whether `m` is at least as good as the current file on faults, crossings and size, and
- * better on one of them. Only such a variant is recommended over keeping the file as it is.
- * Fewer faults with no more crossings is better: a conflict outweighs room. A variant with more
- * conflicts or crossing pairs than the file is never better, whatever else it clears.
- * With `--fit`, size means closeness to the target shape, so a variant may grow to fit it.
- * It never grows by more than half, for either: reshaping the same content needs little more
- * room, and more is empty space.
+ * Whether `m` is clearly better than the current file. Only such a variant is recommended over
+ * keeping the file as it is, so a drawing that only moves boxes around is not.
+ *
+ * It never has more of any defect (`worsens`). Fewer faults with no more crossings is better: a
+ * conflict outweighs room. Otherwise it has to be straighter, tighter or easier to follow by a
+ * clear margin, cost fewer crossings at no more effort, or, with `--fit`, come closer to the
+ * shape at little more effort. It never grows by more than half: reshaping the same content needs
+ * little more room, and more is empty space.
  */
 export function improves(m: Metrics, base: Metrics, fit?: Fit) {
-  if (worsens(m, base)) return false;
-  if (m.faults < base.faults) return area(m) <= area(base) * GROWTH;
-  const fewer = m.crossings < base.crossings;
-  if (straighter(m, base) || easier(m, base, fit)) return true;
-  if (!fit) return area(m) <= area(base) && (fewer || area(m) < area(base));
-  const [now, was] = [fitError(m, fit), fitError(base, fit)];
+  if (worsens(m, base, fit) || area(m) > area(base) * GROWTH) return false;
+  if (m.faults < base.faults) return true;
+  if (straighter(m, base) || tighter(m, base, fit) || easier(m, base, fit)) return true;
+  if (m.crossings < base.crossings && roomy(m, base, fit)) return effort(m) <= effort(base);
   return (
-    tighter(m, base, fit) ||
-    (area(m) <= area(base) * GROWTH && now <= was + 0.01 && (fewer || now < was - 0.05))
+    !!fit && fitError(m, fit) < fitError(base, fit) - 0.05 && effort(m) <= effort(base) * FIT_EFFORT
   );
 }
 
-/** Whether `m` has more of any defect than `base`. No gain elsewhere buys one of these. */
-const worsens = (m: Metrics, base: Metrics) =>
-  (['conflicts', 'faults', 'crossings', 'pairs', 'strays', 'backward'] as const).some(
+/** How much more effort a drawing may cost to come closer to `--fit`. */
+const FIT_EFFORT = 1.1;
+
+/** Whether `m` has more of any defect than `base`, or no longer fits a page. No gain elsewhere buys one of these. */
+const worsens = (m: Defects, base: Defects, fit?: Fit) =>
+  (['conflicts', 'faults', 'crossings', 'pairs', 'strays', 'backward', 'tight'] as const).some(
     k => m[k] > base[k],
-  );
+  ) ||
+  // Without `--fit` nothing else notices a drawing that turns into a strip.
+  (!fit && ((tooWide(m) && !tooWide(base)) || (tooTall(m) && !tooTall(base))));
+type Defects = Omit<Metrics, 'moved'>;
 
 /**
  * Whether `m` is much easier to follow than `base`: at most 85% of its `effort`, in at most a
  * quarter more room, and little farther from `--fit`.
  */
-export const easier = (m: Metrics, base: Metrics, fit?: Fit) =>
+const easier = (m: Metrics, base: Metrics, fit?: Fit) =>
   effort(m) <= effort(base) * EASIER && roomy(m, base, fit);
 
 /** A drawing this share of the file's `effort` counts as easier to follow. */
 const EASIER = 0.85;
 
 /** Whether `m` takes little more room than `base` and stays about as close to `--fit`. */
-const roomy = (m: Metrics, base: Metrics, fit?: Fit) =>
-  area(m) <= area(base) * 1.25 &&
-  (!fit || fitError(m, fit) <= fitError(base, fit) + TIGHTER_DRIFT);
+const roomy = (m: Defects, base: Defects, fit?: Fit) =>
+  area(m) <= area(base) * 1.25 && (!fit || fitError(m, fit) <= fitError(base, fit) + TIGHTER_DRIFT);
 
 /**
  * Whether `m` is much tighter than `base`: at most 85% of the area, no more bends and no longer
@@ -1204,47 +1236,88 @@ export interface VaryResult {
   drawn: Map<string, Measured>;
 }
 
-/** How many moves the first round draws, and how many of the best ones each later round adds. */
-const FIRST = 24,
-  NEXT = 6,
-  ROUNDS = 4;
+/** How many moves are laid out, and how many of the most promising each round then routes. */
+const MOVES = 32,
+  ROUTED = [6, 3, 3];
+/** A line in the file must earn its place: each move cuts what is left by this much. */
+const EARNS = 0.97;
+
+/** Where the boxes sit, without routing. Undefined when two `near` lines wait for each other. */
+async function layOut(source: string, context: CheckContext) {
+  try {
+    const scene = await compileParsed(parseModel(source, context.files));
+    return scene.diagnostics.some(d => d.level === 'error') ? undefined : scene;
+  } catch {
+    return undefined;
+  }
+}
+
+/** About what `effort` will be once the lines are routed, from where the boxes sit. */
+function outlook(scene: Scene) {
+  const rects = visibleRects(projectScene(scene)).rects,
+    all = [...rects.values()];
+  const span = (at: 'x' | 'y', size: 'w' | 'h') =>
+    Math.max(...all.map(r => r[at] + r[size])) - Math.min(...all.map(r => r[at]));
+  let sum = Math.sqrt(span('x', 'w') * span('y', 'h')),
+    behind = 0;
+  for (const e of scene.model.edges) {
+    const a = rects.get(e.source),
+      b = rects.get(e.target);
+    if (!a || !b || a === b) continue;
+    const dx = Math.max(0, b.x - a.x - a.w, a.x - b.x - b.w),
+      dy = Math.max(0, b.y - a.y - a.h, a.y - b.y - b.h);
+    sum += dx + dy + (dx && dy ? 40 : 0);
+    if (comesBefore(b, a)) behind++;
+  }
+  return { sum, behind };
+}
 
 /**
  * Add moves up, one a round, while each makes the drawing easier to follow and none adds a defect
- * the file does not have. The first round draws the likeliest moves alone; later rounds add only
- * the best of those to what is already chosen.
+ * the file does not have. Routing takes most of the time, so a round lays every move out, then
+ * routes only those whose boxes promise the shortest lines.
  */
 async function combineMoves(
+  source: string,
   base: Drawn,
-  fit: Fit | undefined,
-  attempt: (edits: Edit[]) => Promise<Drawn | undefined>,
+  context: CheckContext,
   spent: () => boolean,
-): Promise<Edit[]> {
-  let chosen: Edit[] = [],
+): Promise<{ edits: Edit[]; drawn: Drawn } | undefined> {
+  let chosen: { edits: Edit[]; drawn: Drawn } | undefined,
     best = effort(base.metrics),
-    list = moves(base.scene, base.routes).slice(0, FIRST);
-  for (let round = 0; round < ROUNDS && list.length; round++) {
-    const scored: Array<{ move: (typeof list)[number]; edits: Edit[]; effort: number }> = [];
+    list = moves(base.scene, base.routes).slice(0, MOVES);
+  let { sum: ahead, behind } = outlook(base.scene);
+  for (const routed of ROUTED) {
+    const laid: Array<{ move: Move; edits: Edit[]; sum: number }> = [];
     for (const move of list) {
       if (spent()) return chosen;
-      const edits = [...chosen, move.edit],
-        d = await attempt(edits);
-      if (!d) continue;
-      const m = { ...d.metrics, moved: 0 },
-        file = { ...base.metrics, moved: 0 };
-      if (!worsens(m, file) && roomy(m, file, fit))
-        scored.push({ move, edits, effort: effort(m) });
+      const edits = [...(chosen?.edits ?? []), move.edit],
+        scene = await layOut(applyEdits(source, edits).source, context);
+      if (!scene) continue;
+      const seen = outlook(scene);
+      if (seen.behind <= behind && seen.sum <= ahead * EARNS)
+        laid.push({ move, edits, sum: seen.sum });
     }
-    scored.sort((a, b) => a.effort - b.effort);
-    const top = scored[0];
-    // A line in the file must earn its place.
-    if (!top || top.effort > best * 0.97) break;
-    chosen = top.edits;
+    laid.sort((a, b) => a.sum - b.sum);
+    let top: { move: Move; edits: Edit[]; drawn: Drawn; effort: number; sum: number } | undefined;
+    for (const { move, edits, sum } of laid.slice(0, routed)) {
+      if (spent()) return chosen;
+      const drawn = await draw(applyEdits(source, edits).source, context),
+        { metrics } = drawn;
+      if (worsens(metrics, base.metrics, context.fit) || !roomy(metrics, base.metrics, context.fit))
+        continue;
+      if (!top || effort(metrics) < top.effort)
+        top = { move, edits, drawn, effort: effort(metrics), sum };
+    }
+    if (!top || top.effort > best * EARNS) break;
+    chosen = top;
     best = top.effort;
-    list = scored
-      .map(s => s.move)
-      .filter(x => x.key !== top.move.key)
-      .slice(0, NEXT);
+    ahead = top.sum;
+    // What did not promise much alone is not laid out again.
+    list = laid
+      .slice(0, MOVES / 3)
+      .map(l => l.move)
+      .filter(x => x.key !== top.move.key);
   }
   return chosen;
 }
@@ -1307,7 +1380,7 @@ export async function vary(source: string, opts: VaryOptions = {}): Promise<Vary
   const start = Date.now();
   let skipped = 0;
   const spent = () => opts.budget !== undefined && Date.now() - start > opts.budget;
-  const attempt = async (c: Pick<Variant, 'edits' | 'why'>, left: number) => {
+  const attempt = async (c: Pick<Variant, 'edits' | 'why'>, left: number, drawn?: Drawn) => {
     const began = Date.now();
     const { source: next, changes } = applyEdits(source, c.edits);
     const variant: Variant = {
@@ -1320,7 +1393,7 @@ export async function vary(source: string, opts: VaryOptions = {}): Promise<Vary
     };
     if (!changes.length && ranked) return;
     try {
-      const d = await draw(next, context);
+      const d = drawn ?? (await draw(next, context));
       const same = seen.get(d.key);
       variant.metrics = { ...d.metrics, moved: movedFrom(base.centers, d.centers) };
       opts.progress?.(
@@ -1344,32 +1417,26 @@ export async function vary(source: string, opts: VaryOptions = {}): Promise<Vary
     await attempt(c, candidates.length - i - 1);
   }
   if (mode === 'suggest' && scope === 'root' && !spent()) {
-    let drawings = 0;
-    const edits = await combineMoves(
-      base,
-      goal.fit,
-      async edits => {
-        drawings++;
-        return draw(applyEdits(source, edits).source, context).catch(() => undefined);
-      },
-      spent,
-    );
-    if (edits.length) {
-      const why = `the ${edits.length === 1 ? 'move' : `${edits.length} moves`} that cut lines and bends most, from ${drawings} drawings`;
+    const found = await combineMoves(source, base, context, spent);
+    if (found) {
+      const { edits, drawn } = found,
+        why = `${edits.length === 1 ? 'one move' : `${edits.length} moves added up`} for shorter, straighter lines`;
       candidates.push({ edits, why });
-      await attempt({ edits, why }, 0);
+      await attempt({ edits, why }, 0, drawn);
     }
   }
   const better = (v: Variant) => improves(v.metrics!, v0.metrics!, goal.fit);
-  // Among better variants, one that removes the file's avoidable bends or packs it much tighter
-  // with shorter lines comes first, even when another is closer to `--fit`.
-  const straight = (v: Variant) =>
-    better(v) &&
-    (straighter(v.metrics!, v0.metrics!) || tighter(v.metrics!, v0.metrics!, goal.fit));
+  // Among better variants the easiest to follow comes first, less so the farther it is from `--fit`.
+  // A stated preference ranks by its own keys.
+  const cost = (m: Metrics) => effort(m) * (1 + (goal.fit ? fitError(m, goal.fit) : 0));
   const order = (a: Variant, b: Variant) =>
     Number(better(b)) - Number(better(a)) ||
-    Number(straight(b)) - Number(straight(a)) ||
-    compareKeys(keys(a.metrics!, goal), keys(b.metrics!, goal));
+    (goal.prefer === 'fewer-crossings' && better(a)
+      ? compareKeys(
+          [a.metrics!.conflicts, a.metrics!.faults, cost(a.metrics!)],
+          [b.metrics!.conflicts, b.metrics!.faults, cost(b.metrics!)],
+        )
+      : compareKeys(keys(a.metrics!, goal), keys(b.metrics!, goal)));
   if (ranked) found.sort((a, b) => order(a.variant, b.variant));
   const kept = found.slice(0, limit);
   kept.forEach((f, i) => {

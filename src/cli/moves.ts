@@ -21,6 +21,7 @@ const OPEN = ['flow', 'row', 'column'];
 /** Room between two boxes that a `near` line joins: plain, and above a label between them. */
 const GAP = 48,
   LABEL_GAP = 56;
+const FAN = 3;
 
 const along = (r: DrawnRoute) =>
   r.points
@@ -70,32 +71,40 @@ export function moves(scene: Scene, routes: DrawnRoute[]): Move[] {
   }
 
   // Each line joins two siblings: its ends, or the groups around them that share a parent.
-  const pairs = new Map<string, { a: string; b: string; reach: number; label: number }>();
+  const fed = new Set<string>(),
+    pairs = new Map<string, { a: string; b: string; reach: number; label: number }>();
   for (const { r, from, to, length } of chains) {
     const parent = from.find(id => to.includes(id)) ?? 'root',
       a = from[from.indexOf(parent) - 1] ?? (parent === 'root' ? from.at(-1) : undefined),
       b = to[to.indexOf(parent) - 1] ?? (parent === 'root' ? to.at(-1) : undefined);
     if (!a || !b || a === b || !open(parent)) continue;
+    fed.add(b);
     const key = pairs.has(`${b} ${a}`) ? `${b} ${a}` : `${a} ${b}`,
       pair = pairs.get(key) ?? { a, b, reach: 0, label: 0 };
     pair.reach += length;
     pair.label = Math.max(pair.label, r.label?.w ?? 0);
     pairs.set(key, pair);
   }
-  const placed = new Set(
-    m.hints.flatMap(h => ('ids' in h ? h.ids : h.type === 'size' ? [] : [h.id])),
-  );
+  // A box taken out of its soft group would split the group's tint.
+  const placed = new Set([
+    ...m.hints.flatMap(h => ('ids' in h ? h.ids : h.type === 'size' ? [] : [h.id])),
+    ...m.objects.filter(o => by.get(o.parent)?.frame).map(o => o.id),
+  ]);
+  const fan = new Map<string, number>();
+  for (const { a } of pairs.values()) fan.set(a, (fan.get(a) ?? 0) + 1);
   for (const { a, b, reach, label } of pairs.values()) {
     const across = label ? Math.max(GAP, Math.ceil(label / 4) * 4 + 40) : GAP,
       down = label ? LABEL_GAP : GAP;
-    // The target goes after its source in reading order, so its line never runs backward.
+    // The target goes after its source in reading order, so its line never runs backward. Only a
+    // start goes before its target: any other source stays with what feeds it. Three or more
+    // targets of one source read as a row, so none leaves it.
     for (const [id, ref, side, gap] of [
       [b, a, 'right', across],
       [b, a, 'below', down],
       [a, b, 'left', across],
       [a, b, 'above', down],
     ] as const)
-      if (!placed.has(id))
+      if (!placed.has(id) && (id === b ? fan.get(a)! < FAN : !fed.has(id)))
         out.push({ key: `near:${id}`, edit: { kind: 'near', id, ref, side, gap }, reach });
   }
   return out.sort((x, y) => y.reach - x.reach).map(({ key, edit }) => ({ key, edit }));
