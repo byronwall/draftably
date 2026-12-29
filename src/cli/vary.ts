@@ -36,7 +36,8 @@ interface Saved {
   file: string;
   source: string;
   mode: VaryResult['mode'];
-  prefer: string;
+  /** The stated preference; absent when the run ranked by effort. */
+  prefer?: string;
   recommended: string;
   failed: VaryResult['failed'];
   tried: number;
@@ -153,7 +154,7 @@ function table(result: VaryResult, file: string, dir: string, opts: RunOptions) 
     );
   lines.push(
     result.recommended === 'v0'
-      ? `Recommended: keep the current layout; no variant is as good on warnings, crossings and ${fit ? `fit to ${fit}` : 'size'}.`
+      ? `Recommended: keep the current layout; no variant is clearly better.`
       : `Recommended: ${result.recommended}. Apply: draftably vary ${word(file)} --apply ${result.recommended}${opts.out ? ` --out ${word(opts.out)}` : ''}`,
   );
   return lines.join('\n');
@@ -209,7 +210,7 @@ export async function runVary(file: string, source: string, opts: RunOptions) {
     file: path.resolve(file),
     source: hash(source),
     mode: result.mode,
-    prefer: opts.prefer ?? 'fewer-crossings',
+    prefer: opts.prefer,
     recommended: result.recommended,
     failed: result.failed,
     tried: result.tried,

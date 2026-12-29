@@ -3,9 +3,11 @@ import { describe, expect, it, vi } from 'vitest';
 import { ExplorerLab } from '../src/engines/explorer-engine';
 import { compile } from '../src/dsl/compile';
 import { sceneConflicts } from '../src/dsl/conflicts';
+import { moves } from '../src/cli/moves';
 import {
   applyEdits,
   autoVariants,
+  draw,
   grid,
   improves,
   neighbors,
@@ -153,6 +155,16 @@ node b "Second part" in=req`,
       expect(result.variants.map(v => v.id)).toEqual(['v0', 'v1']);
       expect(result.skipped).toBe(5);
       expect(seen).toEqual([result.variants[1].title]);
+
+      // Time that runs out during the search for moves leaves that search untried.
+      elapsed = 0;
+      const cut = await vary(SOURCE, {
+        budget: 0,
+        progress: (_, left) => {
+          if (!left) elapsed = 1;
+        },
+      });
+      expect(cut.skipped).toBe(1);
     } finally {
       clock.mockRestore();
     }
@@ -169,6 +181,9 @@ node b "Second part" in=req`,
       faults: 0,
       conflicts: 0,
       pairs: 0,
+      strays: 0,
+      backward: 0,
+      tight: 0,
       moved: 0,
     });
     const tall = m(700, 1000);
@@ -195,6 +210,9 @@ node b "Second part" in=req`,
       faults: 0,
       conflicts: 0,
       pairs: 0,
+      strays: 0,
+      backward: 0,
+      tight: 0,
       moved: 0,
     });
     // A chain that loses its dogleg turns tall: still better for a slide (#601).
@@ -257,14 +275,14 @@ node b "Second part" in=req`,
     ]);
   });
 
-  it('ranks a straight rightward flow first for a chain through groups (#601)', async () => {
+  it('straightens a chain through groups, and offers it on one line (#601)', async () => {
     const source = fs.readFileSync(
       'docs/intent/diagram-quality/issues/i601-straight-chain/v0.draft',
       'utf8',
     );
     const result = await vary(source, { fit: 'slide' });
     const [v0, v1] = result.variants;
-    expect(v1.title).toBe('compound-flow right');
+    expect(result.variants.map(v => v.title)).toContain('compound-flow right');
     expect(result.recommended).toBe('v1');
     expect(v1.metrics!.bends).toBe(0);
     expect(v0.metrics!.bends).toBeGreaterThan(1);
@@ -324,5 +342,146 @@ node b "Second part" in=req`,
     ]);
     const { source } = applyEdits('node a "A"\n+node b "B"\n', found[0].edits);
     expect(source).toContain('compare direction=right');
+  });
+
+  it('puts connected boxes side by side, and keeps what the author placed', async () => {
+    // One long way round: `log` hangs off the first step but draws past the last one.
+    const file = [
+      'node a "Start"',
+      'node b "Middle"',
+      'node c "End"',
+      'node log "Log"',
+      'edge e1 a -> b',
+      'edge e2 b -> c',
+      'edge e3 c -> log',
+      'edge e4 a -> log',
+      'layout root flow direction=right',
+    ];
+    const list = async (lines: string[]) => {
+      const { scene, routes } = await draw(lines.join('\n'));
+      return moves(scene, routes).map(m => m.edit);
+    };
+    const near = (edits: Edit[], id: string) => edits.filter(e => e.kind === 'near' && e.id === id);
+    const found = await list(file);
+    // A target goes right of or below its source, never before it.
+    expect(
+      near(found, 'log')
+        .map(e => e.kind === 'near' && `${e.side} ${e.ref}`)
+        .sort(),
+    ).toEqual(['below a', 'below c', 'right a', 'right c']);
+    // `b` has something before it, so it does not move to `c`.
+    expect(near(found, 'b').every(e => e.kind === 'near' && e.ref === 'a')).toBe(true);
+    // The stated direction stays; an object with a position line, or in a soft group, stays put.
+    expect(found.filter(e => e.kind === 'layout').map(e => e.attrs)).toEqual([
+      { direction: 'right', fold: 'never' },
+    ]);
+    expect(near(await list([...file, 'stay log x=0 y=200']), 'log')).toEqual([]);
+    const soft = file.map(l => (l.startsWith('node log') ? `${l} in=g` : l));
+    expect(near(await list(['group g "G" frame=soft', ...soft]), 'log')).toEqual([]);
+
+    const { source, changes } = applyEdits(file.join('\n'), near(found, 'log').slice(0, 1));
+    expect(changes).toEqual([{ line: 0, after: expect.stringMatching(/^near log /) }]);
+    expect((await compile(source)).diagnostics.filter(d => d.level === 'error')).toEqual([]);
+  });
+
+  it('puts a stated preference and an accepted shape before short lines', async () => {
+    const read = (file: string) => fs.readFileSync(new URL(`../${file}`, import.meta.url), 'utf8');
+    const lakehouse = await vary(read('examples/data-lakehouse.draft'), {
+      prefer: 'fewer-crossings',
+    });
+    expect(lakehouse.variants[1].metrics!.crossings).toBe(
+      Math.min(...lakehouse.variants.map(v => v.metrics!.crossings)),
+    );
+    // Straightening this chain gives a strip five times taller than it is wide.
+    const issues = 'docs/intent/diagram-quality/issues';
+    for (const file of [
+      `${issues}/i1106-grid-long-chain/v0.draft`,
+      'examples/order-lifecycle.draft',
+    ]) {
+      const { variants, recommended } = await vary(read(file), { fit: 'square' });
+      const { width, height } = variants.find(v => v.id === recommended)!.metrics!;
+      expect(width / height).toBeGreaterThan(1 / 1.5);
+      expect(width / height).toBeLessThan(1.5);
+    }
+  });
+
+  it('counts neighbors that crowd each other, in each group', async () => {
+    const tight = async (gap: number) =>
+      (
+        await draw(
+          `diagram "D"\ngroup g "G"\nnode a "A" in=g\nnode b "B" in=g\nnode c "C" in=g\nlayout g row gap=${gap}`,
+        )
+      ).metrics.tight;
+    expect(await tight(15)).toBe(2);
+    expect(await tight(16)).toBe(0);
+  });
+
+  it('adds up moves that make a drawing easier to follow', async () => {
+    const source = fs.readFileSync(
+      new URL('../examples/incident-response.draft', import.meta.url),
+      'utf8',
+    );
+    const { variants, recommended } = await vary(source);
+    const file = variants[0].metrics!,
+      pick = variants.find(v => v.id === recommended)!;
+    expect(pick.edits.length).toBeGreaterThan(1);
+    expect(pick.edits.every(e => e.kind === 'near')).toBe(true);
+    expect(pick.metrics!.length).toBeLessThan(file.length * 0.85);
+    expect(pick.metrics!.bends).toBeLessThan(file.bends);
+  });
+
+  it('accepts a shape exactly at the limit for --fit', async () => {
+    // Two thirds of the `wide` aspect, which a logarithm puts just past the limit.
+    const { metrics, notes } = await draw(
+      fs.readFileSync(
+        new URL(
+          '../docs/intent/diagram-quality/population/plan-viewer-7594c88295/v0.draft',
+          import.meta.url,
+        ),
+        'utf8',
+      ),
+      { fit: 'wide' },
+    );
+    expect(metrics.height * 4).toBe(metrics.width * 3);
+    expect(notes.filter(d => d.code === 'aspect')).toEqual([]);
+  });
+
+  it('counts a label that sits on its line as attached', async () => {
+    const { metrics } = await draw(
+      'diagram "D"\nnode a "A"\nnode b "B"\nedge e a -> b "a long label on it"\nlayout root flow direction=right',
+    );
+    expect(metrics.strays).toBe(0);
+  });
+
+  it('keeps the file when a variant only moves boxes or adds a defect', () => {
+    const file: Metrics = {
+      width: 1000,
+      height: 600,
+      crossings: 0,
+      bends: 6,
+      length: 2000,
+      warnings: 0,
+      faults: 0,
+      conflicts: 0,
+      pairs: 0,
+      strays: 0,
+      backward: 0,
+      tight: 0,
+      moved: 0,
+    };
+    expect(improves({ ...file, width: 990 }, file)).toBe(false);
+    expect(improves({ ...file, length: 1900 }, file)).toBe(false);
+    const short = { ...file, length: 1200 };
+    expect(improves(short, file)).toBe(true);
+    for (const defect of ['crossings', 'strays', 'backward', 'tight'] as const)
+      expect(improves({ ...short, [defect]: 1 }, file)).toBe(false);
+    // Shorter, but a strip too wide for a page.
+    expect(improves({ ...short, width: 2000, height: 300 }, file)).toBe(false);
+    expect(improves({ ...short, width: 2000, height: 300 }, file, 'slide')).toBe(false);
+    // Shorter lines, but the drawing runs past one screen. `--fit page` asks for that.
+    const tall = { ...short, width: 640, height: 940 };
+    expect(improves(tall, file)).toBe(false);
+    expect(improves(tall, file, 'page')).toBe(true);
+    expect(improves({ ...tall, height: 840 }, file)).toBe(true);
   });
 });

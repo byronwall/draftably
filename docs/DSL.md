@@ -2640,7 +2640,7 @@ has more on this.
 
 ### Layout variants
 
-`vary` tries other `layout` and `routing` lines for a file, draws each one as the CLI does, and
+`vary` tries other `layout`, `routing` and `near` lines for a file, draws each one as the CLI does, and
 ranks them against the file as it is. It reads the diagram's shape (groups, the longest chain of
 connections, a tree with one start, long connection labels) and tries the engines and settings
 that suit it: `compound-flow` for groups and `layered` without, in both reading directions,
@@ -2652,15 +2652,17 @@ Here is `plan.draft` after the `set`, `mv` and `rm` samples above:
 
 ```text
 $ draftably vary plan.draft
-5 variants tried (3 kept). Sheet: plan.vary/contact-sheet.png
+6 variants tried (4 kept). Sheet: plan.vary/contact-sheet.png
 id  change               crossings  bends   size            warnings  moved  notes
 v0  current              0          2       578×359         0
-v1  compound-flow down   0          0 (-2)  292×539 (-24%)  0         162px  recommended, smallest, fewest bends
-v2  compound-flow right  0          0 (-2)  810×254 (-1%)   0         169px  fewest bends
-v3  data frame=soft      0          2       540×387 (+1%)   0         29px   least moved
-v1: 2 groups, reading down.
-v2: 2 groups, reading right.
-v3: fewer containers: soften group data.
+v1  down                 0          0 (-2)  292×536 (-25%)  0         147px  recommended, smallest
+v2  compound-flow down   0          0 (-2)  292×539 (-24%)  0         148px
+v3  compound-flow right  0          0 (-2)  810×254 (-1%)   0         172px
+v4  data frame=soft      0          2       540×359 (-7%)   0         10px   least moved
+v1: one move for shorter, straighter lines.
+v2: 2 groups, reading down.
+v3: 2 groups, reading right.
+v4: fewer containers: soften group data.
 Recommended: v1. Apply: draftably vary plan.draft --apply v1
 ```
 
@@ -2670,16 +2672,32 @@ Recommended: v1. Apply: draftably vary plan.draft --apply v1
 - **Metrics:** crossings, bends, canvas size, the warnings `check` would print (plus `soft-split`
   notes, since a soft group drawn in pieces no longer reads as one group), and `moved`, the
   mean distance a box moved from where the file draws it. Changes from `v0` show in brackets.
-- **Ranking:** variants that draw the same picture as an earlier one are dropped. A variant
-  counts as better than the file when it has fewer warnings and no more crossings, or when it
-  has no more warnings, crossings or area and less of one; those come first. Among them, a
-  variant that removes at least two bends and half of them, no wider (within 5%), or one that
-  takes at most 85% of the area with no more bends and shorter lines, comes first even when its
-  aspect is farther from `--fit`. Then fewest warnings, crossings, area and bends.
-  `fit-direction` does not count as a warning here: the aspect already ranks it. `--limit N` keeps
-  N (default 4, up to 12). The run is deterministic: the same file gives the same variants.
-- **Recommended** is the first variant better than the file, or `v0` when none is.
+- **Better than the file:** a variant never counts as better when it has more of any defect:
+  drawing conflicts, warnings, crossings, labels off their line or across a group's border, lines
+  that arrive on a right or bottom side, or neighbors less than 16px apart. It also
+  may not become a strip: taller than three times its width, or wider than both three times its height
+  and a 960px page column. Unless you pass `--fit page` or `tall`, a drawing
+  that is taller than it is wide may not run past a 900px screen if that makes it over 15% taller
+  than the file. Without `--fit`, it may not become too wide for a page either. It may take at most
+  half more area. Then it needs one clear gain:
+  - fewer warnings;
+  - at least two bends and half of them removed, no wider (within 5%);
+  - at most 85% of the area, with no more bends and no longer lines;
+  - at most 85% of the reading effort, in at most a quarter more area. Effort is line length plus
+    40px for each bend and 300px for each crossing, plus the square root of the area;
+  - fewer crossings with no more effort.
+- **Ranking:** variants that draw the same picture as an earlier one are dropped. Better variants
+  come first, ordered by conflicts, then warnings, then effort. With `--fit`, a shape that `check`
+  would warn about comes after every shape it accepts, and effort counts more the farther the shape
+  is from the target. `fit-direction` does not count as a warning here: the aspect already ranks it.
+  `--limit N` keeps N (default 4, up to 12). The run is deterministic: the same file gives the same
+  variants.
 - **From the file itself**, the suggestions also try:
+  - moves that shorten the longest lines, added up while each one still helps (three at most): a
+    reading direction for the root or for one group (`layout pay flow direction=down`), `fold=never`
+    on the root, and `near` between two connected boxes or groups (`near db api side=below gap=56`).
+    A move leaves alone a direction, `fit=` or position line the file already has. It may place
+    one box beside a `row` or `column` that the file sets;
   - for one unbranched chain through groups, `compound-flow right`, which draws it as one
     straight line;
   - dropping the refinement lines `check` blames for drawing conflicts, so layout places those
@@ -2704,16 +2722,17 @@ Recommended: v1. Apply: draftably vary plan.draft --apply v1
   `--grid` and `--try engine=…` try engines while `v0` keeps the lanes, so lanes are one more
   option to compare.
 - `--budget 60s` (or `2m`, `5000ms`) stops trying new variants after that long and ranks the
-  ones found; the table says how many were left. Each variant prints a line to stderr as it
+  ones found; the table says how many were left. The search that adds up moves counts as one. Each variant prints a line to stderr as it
   finishes, with its crossings, size and time, so a long run shows its progress.
 - `--fit wide|slide|square|page|tall` aims for an image shape (aspect 2, 1.78, 1, 0.77, 0.6).
   It changes what is tried (the matching direction first, and the engine's `aspect` with
   folding) and what ranks first: closeness to the shape comes right after warnings. A variant
-  then counts as better when it fits the shape better and grows by at most half; more growth
-  is empty space, not a better fit. With `--fit` the
+  then also counts as better when it fits the shape better, with at most 10% more effort and half
+  more area; more growth is empty space, not a better fit. With `--fit` the
   table adds an `aspect` column.
-- `--prefer fewer-crossings|compact|stable` sets the order after warnings: crossings then area
-  (the default), area then crossings, or the least movement from the current drawing.
+- `--prefer fewer-crossings|compact|stable` sets the order after warnings: crossings then area,
+  area then crossings, or the least movement from the current drawing.
+  Without it, the least effort comes first.
 - `--from <id>` searches around a variant of the last run: that variant as it was, the other
   direction, the other rank ordering and folding, `rank-gap`, `node-gap` and `group-gap` one
   step either way, and two router settings. Each keeps the variant's own edits, so the loop is:

@@ -64,7 +64,7 @@ Dense layouts can require a fresh full route to verify quality.
    that variant, with the same `--fit`, so `[stranded]` and `[crossing]` count. A variant never
    writes `direction=` and `fit=` on one line: `direction=` stays. Look at the sheet, pick one
    (the table marks a `recommended` variant), and run `npx draftably vary diagram.draft --apply v2` (or
-   `--apply best`). It rewrites only the layout lines and runs `check`.
+   `--apply best`). It changes only the lines it lists and runs `check`.
    To explore a setting yourself, `--try engine=layered --try direction` or `--try
 engine=layered,flow --try rank-gap` sweeps exact values (12 at most; `same as v1` means the setting had no effect),
    `--grid` sweeps the main engines in both directions (on a lanes root too, keeping the lanes
@@ -72,7 +72,10 @@ engine=layered,flow --try rank-gap` sweeps exact values (12 at most; `same as v1
    group's layout line. Say what the drawing is for: `--fit slide` (or `wide`, `square`, `page`,
    `tall`) ranks by closeness to that shape, and `--prefer compact` or `--prefer stable` changes
    what wins a tie. When a variant is close, `--from v2` tries small changes around it.
-   `vary` also offers to drop refinements that `check` blames for conflicts, to draw change marks
+   `vary` also places boxes: it tries a direction for one group and `near` lines between connected
+   boxes, and recommends them only for a clear gain. Run it before you write `near` lines by hand;
+   it leaves alone any box that already has a position line.
+   It offers to drop refinements that `check` blames for conflicts, to draw change marks
    as panels, to soften groups (`frame=soft`) for fewer containers, and to pack a group of boxes
    with no edges of their own into `cells columns=2`.
    **For a crossing** (`check --metrics` warns `Edges a and b cross.`): first put boxes in the order of the

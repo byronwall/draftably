@@ -426,6 +426,20 @@ per set, the issue kinds whose counts changed, and the renders that moved most.
   there, so later runs only audit the working tree.
 - A full run of all four sets takes about two minutes. Run it in the background.
 
+### Whether `vary` picks well
+
+`node scripts/vary-eval.mjs` runs `vary` on the audit diagrams and scores three drawings of each:
+the file, the pick of `origin/main` and the pick of this checkout. The score is the audit's defect
+index, which `vary` never reads. Run it when you change `src/cli/variants.ts` or `src/cli/moves.ts`,
+and put the table in the PR.
+
+- `--part tune` (the default, 151 diagrams) is for work in progress. `--part holdout` (73) is the
+  overfitting guard: run it once, on finished code.
+- `--sheet` adds pictures of file, base pick and new pick for each changed recommendation. Look at
+  them: the index and the eye disagree on some.
+- `--only slug,slug` limits the run. A full run takes about three minutes. Output goes to
+  `tmp/vary-eval/<part>/`.
+
 ### Edge runs along node borders
 
 Run `pnpm audit:node-border tmp/audit/compare/head --check` after a diagram comparison.
