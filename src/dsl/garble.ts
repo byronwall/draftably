@@ -22,6 +22,7 @@ import {
 } from '../model/appearance';
 import { renderSvg } from '../runtime/svg-renderer';
 import type { Diagram } from '../model/types';
+import { isIconFile } from '../model/iconify';
 import type { ImageFiles } from '../model/image-file';
 import { compile } from './compile';
 import { CURATED_WORDS, KEYWORDS, RESERVED, STOPWORDS } from './garble-words';
@@ -103,7 +104,7 @@ interface Slot {
   role?: Role;
 }
 
-type Body = 'code' | 'rows' | 'prose' | 'cells' | 'text';
+type Body = 'code' | 'rows' | 'prose' | 'cells' | 'text' | 'keep';
 
 interface Rule {
   args: Slot[];
@@ -177,6 +178,7 @@ const RULES: Record<string, (s: Statement) => Rule> = {
   action: () => one([decl, id, text()]),
   layout: () => one([id, keep], { root: id, headers: text('title') }),
   legend: s => (s.args.length === 3 ? one([keep, keep, text()]) : one([keep, text()])),
+  icon: () => ({ args: [keep], body: 'keep' }),
   range: () => one([decl, text()], { match: { kind: 'regex' } }),
   note: () => one([text()], { near: id }),
   footnote: s => one(s.args.length > 1 ? [keep, text()] : [text()]),
@@ -227,6 +229,7 @@ type Grammar = 'label' | 'code' | 'regex' | 'href';
 function walk(doc: SourceDoc, v: Visit) {
   doc.lines = doc.lines.filter(l => l.kind !== 'comment');
   renameFamilies(doc);
+  renameIcons(doc);
   for (const s of doc.lines) {
     if (s.kind !== 'statement') continue;
     s.comment = undefined;
@@ -273,6 +276,30 @@ function renameFamilies(doc: SourceDoc) {
   }
 }
 
+/**
+ * The writer's own icons: a file's name says what it draws, and so does the drawing. Each becomes
+ * `./icon1.svg`, `./icon2.svg`… and a plain square of any size, since an icon's room is fixed.
+ */
+function renameIcons(doc: SourceDoc) {
+  const names = new Map<string, string>(),
+    rename = (w: Word): Word => {
+      if (!isIconFile(w.value)) return w;
+      if (!names.has(w.value)) names.set(w.value, `./icon${names.size + 1}.svg`);
+      // Bare, so the pass over quoted words does not take it for text.
+      return { value: names.get(w.value)!, quoted: false };
+    };
+  for (const s of doc.lines) {
+    if (s.kind !== 'statement') continue;
+    if (s.command === 'icon' || (s.command === 'legend' && s.args[0]?.value === 'icon'))
+      s.args = s.args.map((w, i) => (i < 2 ? rename(w) : w));
+    s.attrs = s.attrs.map(([k, w]) => [k, k === 'icon' ? rename(w) : w]);
+    if (s.command === 'icon' && s.body) s.body = { ...s.body, lines: [BLANK_ICON] };
+  }
+}
+
+const BLANK_ICON =
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="currentColor" d="M4 4h16v16H4z"/></svg>';
+
 function slotValue(w: Word, slot: Slot | undefined, v: Visit, owner: string): string {
   const kind = slot?.kind ?? (w.quoted && !HEX.test(w.value) ? 'text' : 'keep'),
     role = slot?.role ?? 'note';
@@ -307,6 +334,7 @@ function slotValue(w: Word, slot: Slot | undefined, v: Visit, owner: string): st
 
 /** Body lines in their own grammar. A table row's name is an id: `group.name`. */
 function bodyLines(lines: string[], body: Body, owner: string, v: Visit): string[] {
+  if (body === 'keep') return lines;
   if (body === 'code')
     // A diff's hunk header (`@@ -3,6 +3,4 @@`) numbers the lines after it: its digits place
     // things, so it keeps them as a pattern does.

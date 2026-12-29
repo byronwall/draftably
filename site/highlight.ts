@@ -23,6 +23,7 @@ export const COMMANDS = [
   'theme',
   'theme-color',
   'legend',
+  'icon',
   'note',
   'range',
   'footnote',

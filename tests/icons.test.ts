@@ -5,6 +5,7 @@ import { projectScene } from '../src/dsl/project';
 import { DslError, formatSource, parseModel } from '../src/dsl/syntax';
 import { normalizeAppearance } from '../src/model/document';
 import { PRESETS, THEME_IDS } from '../src/model/appearance';
+import { inlineSources } from '../src/dsl/inline-sources';
 import { nodeLabel, ICON_TILE_ROOM } from '../src/model/labels';
 import { iconFromSvg } from '../src/model/icon-svg';
 import { setIconSource } from '../src/model/iconify';
@@ -159,6 +160,41 @@ legend icon check "Pass" color=brand
       expect(calls).toEqual(['web:a,none', 'web:a,none']);
     } finally {
       setIconSource(undefined);
+    }
+  });
+
+  it("carries a person's own icon file in an export, and refuses one that could run code", async () => {
+    const source = `node a "Load balancer" icon=./alb.svg
+node b "Orders" icon=./alb.svg icon-pos=top
+legend icon ./alb.svg "Entry"
+`,
+      own = `<!-- Drawn by a person --><svg viewBox="0 0 24 24"><defs><linearGradient id="g"><stop stop-color="red"/></linearGradient></defs><rect width="24" height="24" fill="url('#g')"/><path d="M4 12h16" stroke="currentColor"/></svg>`,
+      files = { './alb.svg': { text: own } },
+      draw = async (s: string, f?: typeof files) => renderSvg(projectScene(await compile(s, f)));
+    const drawn = await draw(source, files);
+    expect(drawn.match(/<g class="icon"/g)).toHaveLength(3);
+    // Each copy has a gradient of its own.
+    const ids = [...drawn.matchAll(/<linearGradient id="([^"]+)"/g)].map(m => m[1]);
+    expect(new Set(ids).size).toBe(3);
+    for (const id of ids) expect(drawn).toContain(`url(#${id})`);
+
+    // The exported source draws the same with no files beside it.
+    const carried = formatSource(inlineSources(source, files));
+    expect(await draw(carried)).toBe(drawn);
+    expect(carried).not.toContain('Drawn by a person');
+    expect(inlineSources(carried, files)).toBe(carried);
+    const hidden = (await (await import('../src/dsl/garble')).garble(carried)).source;
+    expect(hidden).not.toMatch(/alb|linearGradient/);
+
+    const codes = async (f?: typeof files) =>
+      (await compile(source, f)).diagnostics.map(d => `${d.level} ${d.code}`);
+    expect(new Set(await codes())).toEqual(new Set(['warning icon-file']));
+    for (const bad of [
+      '<svg viewBox="0 0 9 9"><script>alert(1)</script></svg>',
+      '<svg viewBox="0 0 9 9"><path onclick="alert(1)" d="M0 0h9"/></svg>',
+    ]) {
+      expect(await codes({ './alb.svg': { text: bad } })).toContain('error icon-file');
+      expect(() => parseModel(`icon ./alb.svg <<SVG\n${bad}\nSVG\n`)).toThrow(DslError);
     }
   });
 });

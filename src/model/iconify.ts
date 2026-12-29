@@ -2,7 +2,9 @@
  * Icons in boxes, from Iconify icon sets. A bare name (`database`) is a Lucide icon; `prefix:name`
  * (`logos:aws-lambda`) names any other set. Lucide ships with draftably. The CLI also reads any
  * `@iconify-json/<prefix>` package installed in the project and fetches nothing. Only the pages of
- * draftably.dev fetch the icons a file names (`src/lib/iconify-api.ts`).
+ * draftably.dev fetch the icons a file names (`src/lib/iconify-api.ts`). A path (`./alb.svg`) names a
+ * person's own file, which the host reads as it reads `src=` code; an export carries its drawing in
+ * an `icon` statement.
  *
  * The compiler loads the sets a file names and puts the used icons' data on the scene, so every
  * renderer draws from the diagram alone and an export carries only the icons it uses.
@@ -91,6 +93,13 @@ export const noSetMessage = (prefix: string) =>
 
 /** A name as written: lower-case words joined by `-`, after an optional `prefix:`. */
 export const ICON_NAME = /^(?:[a-z0-9]+(?:-[a-z0-9]+)*:)?[a-z0-9]+(?:[-_][a-z0-9]+)*$/;
+
+/** A person's own icon: an SVG file named by its path from the `.draft`, `./icons/alb.svg`. */
+export const isIconFile = (name: string) =>
+  /^\.\.?\/[^\s"'`<>#\\]*[^\s"'`<>#\\/]\.svg$/i.test(name);
+
+/** What `icon=` takes: a name in an icon set, or a file. */
+export const isIcon = (name: string) => ICON_NAME.test(name) || isIconFile(name);
 
 /** The set and the icon of a name; a bare name is in Lucide. */
 export function splitIcon(name: string) {
@@ -389,21 +398,20 @@ const round = (n: number) => Math.round(n * 100) / 100;
 
 /**
  * An icon drawn in a `size` square at (x, y), as SVG markup. A one-color icon takes `ink`; a color
- * icon keeps its colors, with its ids made unique by `uid` so two icons never share a gradient.
+ * icon keeps its colors. `uid` makes its ids unique, so two icons never share a gradient.
  * The markup is plain shapes in a `<g transform>`, which the canvas, resvg and PDFKit all draw.
  */
 export function iconMarkup(d: IconData, x: number, y: number, size: number, ink: string, uid = '') {
   const s = size / Math.max(d.width, d.height),
     dx = x + (size - d.width * s) / 2 - d.left * s,
     dy = y + (size - d.height * s) / 2 - d.top * s;
-  const body = d.mono
-    ? d.body.replace(/currentColor/g, ink)
-    : uid
+  const own = uid
       ? d.body
           .replace(/\bid="([^"]+)"/g, `id="${uid}-$1"`)
           .replace(/url\(#([^)]+)\)/g, `url(#${uid}-$1)`)
           .replace(/href="#([^"]+)"/g, `href="#${uid}-$1"`)
-      : d.body;
+      : d.body,
+    body = d.mono ? own.replace(/currentColor/g, ink) : own;
   return `<g class="icon" pointer-events="none" transform="translate(${round(dx)} ${round(dy)}) scale(${round(s * 1000) / 1000})">${body}</g>`;
 }
 

@@ -6,7 +6,7 @@ import { UnsupportedEdit } from './translate';
 import type { CodeFiles } from '../model/code-src';
 
 /** Lines a deck shares with every slide; a new one goes above the first slide. */
-const SHARED = ['theme', 'theme-color', 'config'];
+const SHARED = ['theme', 'theme-color', 'config', 'icon'];
 
 /**
  * One slide's diagram as a source of its own, so every editor tool works on it as on a diagram file.

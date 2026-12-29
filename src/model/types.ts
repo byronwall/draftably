@@ -42,7 +42,7 @@ export interface DiagramNode {
   wasCount?: number | string;
   /** A link to open from exported drawings. */
   href?: string;
-  /** An icon by Iconify name (`database`, `logos:aws-lambda`); its data is in `Diagram.icons`. */
+  /** An icon by Iconify name (`database`, `logos:aws-lambda`) or file (`./alb.svg`); its data is in `Diagram.icons`. */
   icon?: string;
   /** `top` draws the icon large over the title; omitted means before the title. */
   iconPos?: 'left' | 'top';

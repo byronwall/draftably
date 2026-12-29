@@ -733,7 +733,7 @@ export async function main(argv: string[]): Promise<number> {
    * The source to embed in an exported image, unless `--no-source` is given, with each `src=`
    * code node's file inlined so the image opens again on its own.
    */
-  const embed = (source: string, files = codeFiles(file!, source)) =>
+  const embed = (source: string, files = codeFiles(slideTarget(file).path!, source)) =>
     flag('--no-source') ? undefined : formatSource(inlineSources(source, files));
   const withSource = (svg: string, source: string, files?: CodeFiles) => {
     const kept = embed(source, files);
@@ -1022,7 +1022,7 @@ export async function main(argv: string[]): Promise<number> {
         // and name any path. Only the files the first file's own source names are read into the
         // output, and only when it is a .draft on disk.
         const mine = codeFiles(file!, first);
-        const doc = projectScene(await compile(merged)),
+        const doc = projectScene(await compile(merged, mine)),
           draw = async () => renderSvg(doc);
         const out = option(rest, '--write');
         // The size of the change goes to stderr, so stdout stays a clean file or drawing.
