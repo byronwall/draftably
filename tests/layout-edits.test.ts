@@ -11,6 +11,8 @@ import {
   recipesFor,
   recipeText,
   releasePlacements,
+  releaseAll,
+  describeArrangement,
   setLayoutRecipe,
   setLayoutShape,
   setRouting,
@@ -86,6 +88,30 @@ describe('layout recipes', () => {
     expect(printSource(released)).toBe(refined.replace('stay orders x=12 y=-30\n', ''));
     expect(releasePlacements(released, new Set(['db']))).toBe(1);
     expect(printSource(released)).not.toContain('pin db');
+  });
+
+  it('Release all takes back sizes and line sides too, and keeps what organizes', () => {
+    const placed =
+      checkout.replace('layout services row gap=56', 'layout services row gap=56 min-width=600') +
+      'stay web x=-24 y=18\nsize db width=300 height=80\nalign y web mobile\n' +
+      'edge side web -> db "Side" from=bottom to=top head=triangle\n';
+    const source = readSource(placed);
+    const removed = releaseAll(source, checkSource(placed), 'root');
+    expect(describeArrangement(removed)).toBe(
+      '1 position, 1 box size, 1 group size, sides on 1 line and 1 alignment',
+    );
+    const text = printSource(source);
+    expect(text).toContain('layout services row gap=56\n');
+    expect(text).toContain('edge side web -> db "Side" head=triangle');
+    for (const gone of ['stay', 'size db', 'align y', 'min-width', 'from=', ' to='])
+      expect(text).not.toContain(gone);
+    // A second time, there is nothing left.
+    expect(describeArrangement(releaseAll(source, checkSource(text), 'root'))).toBe('');
+    // In one group, only its own: the line that leaves it and the box outside keep theirs.
+    const group = readSource(placed);
+    expect(describeArrangement(releaseAll(group, checkSource(placed), 'services'))).toBe(
+      '1 group size',
+    );
   });
 
   it('keeps the fit and direction the author wrote, unless a new direction is asked for', () => {

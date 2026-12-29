@@ -42,6 +42,7 @@ import { slideSource, type SlideSource } from '../../dsl/slide-source';
 import { parseDeck } from '../../dsl/slides';
 import {
   releasePlacements,
+  releaseAll,
   setLayoutRecipe,
   setLayoutShape,
   type ShapeChange,
@@ -1392,6 +1393,13 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
     return { source: printSource(source), removed };
   }
 
+  /** `base` with everything set by hand in `scope` taken back, and what that was. */
+  function sourceWithReset(scope: string, base = editSource()) {
+    const source = readSource(base),
+      removed = releaseAll(source, state.scene()!, scope);
+    return { source: printSource(source), removed };
+  }
+
   /**
    * Compile a variant of the file for its positions only: in the worker, and without routes. A
    * deck is laid out whole, and its scene is the shown slide's.
@@ -1840,6 +1848,7 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
     sourceWithRecipe,
     sourceWithShape,
     sourceWithRelease,
+    sourceWithReset,
     placeScene,
     changedLines,
     changedLine,
