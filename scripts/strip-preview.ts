@@ -92,7 +92,7 @@ async function draw() {
   const back = await createImageBitmap(blob);
   sx.clearRect(0, 0, s.width, s.height);
   sx.drawImage(back, 0, 0);
-  const read = await decodeStrip(sx.getImageData(0, 0, s.width, s.height), parity);
+  const read = await decodeStrip(sx.getImageData(0, 0, s.width, s.height), [parity]);
   if (me !== run) return;
   const shown = new Image();
   shown.src = URL.createObjectURL(blob);

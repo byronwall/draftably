@@ -1,6 +1,6 @@
 /**
- * Getting back to a diagram: a `.draft` file or its text, or a PNG or SVG that draftably exported
- * (they carry their source), dropped or pasted anywhere on the site opens in the playground, or on
+ * Getting back to a diagram: a `.draft` file or its text, or a picture that draftably exported
+ * (it carries its source, also after a site saved it as JPEG or WebP), dropped or pasted anywhere on the site opens in the playground, or on
  * the page that registered itself as the intake (/report).
  */
 import { createSignal } from 'solid-js';
@@ -64,9 +64,8 @@ export async function readDiagramFile(file: File): Promise<string | null> {
     return convert(await file.text(), file.name);
   }
   const bytes = new Uint8Array(await file.arrayBuffer());
-  // A PNG whose host dropped the metadata chunk may still hold the source as a strip of pixels.
-  const png = bytes[0] === 0x89 && bytes[1] === 0x50;
-  const image = (await readImageSource(bytes)) ?? (png ? await readStripSource(file) : null);
+  // A picture whose host dropped the metadata may still hold the source as a strip of pixels.
+  const image = (await readImageSource(bytes)) ?? (await readStripSource(file));
   if (image != null) return image;
   // Only `.draft` text is source. A NUL byte means a binary file with that name.
   if (!/\.draft$/i.test(file.name) || bytes.includes(0)) return null;
@@ -80,8 +79,9 @@ export async function readDiagramFile(file: File): Promise<string | null> {
 export function unreadableFile(name: string) {
   if (/\.pdf$/i.test(name))
     return `The site cannot read a PDF. Run draftably open ${name} to keep editing.`;
-  if (/\.(png|svg|draft)$/i.test(name))
-    return `${name} has no draftably source in it. ${REOPEN_HINT}.`;
+  if (/\.(png|jpe?g|webp)$/i.test(name))
+    return `${name} has no draftably source in it, or the site it came from made it too small to read. Try its full-size copy.`;
+  if (/\.(svg|draft)$/i.test(name)) return `${name} has no draftably source in it. ${REOPEN_HINT}.`;
   return `${name} did not open. ${REOPEN_HINT}.`;
 }
 

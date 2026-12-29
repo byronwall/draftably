@@ -298,7 +298,7 @@ function ReopenLine() {
         {error() ? 'Choose another file' : 'choose a file'}
         <input
           type="file"
-          accept=".draft,.png,.svg,.dot,.gv,.mmd,.mermaid,.d2,image/png,image/svg+xml"
+          accept=".draft,.png,.jpg,.jpeg,.webp,.svg,.dot,.gv,.mmd,.mermaid,.d2,image/png,image/jpeg,image/webp,image/svg+xml"
           class="sr-only"
           onChange={e => {
             const file = e.currentTarget.files?.[0];

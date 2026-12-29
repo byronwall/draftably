@@ -186,7 +186,7 @@ export function ReportPage() {
                   ref={fileInput}
                   type="file"
                   hidden
-                  accept=".draft,.png,.svg,image/png,image/svg+xml"
+                  accept=".draft,.png,.jpg,.jpeg,.webp,.svg,image/png,image/jpeg,image/webp,image/svg+xml"
                   onChange={e => {
                     const file = e.currentTarget.files?.[0];
                     e.currentTarget.value = '';

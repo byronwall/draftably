@@ -101,16 +101,23 @@ export function ExportDialog() {
       }
     });
   });
-  const preview = createMemo(() => {
-    const url = svg() ? URL.createObjectURL(new Blob([svg()], { type: 'image/svg+xml' })) : '';
-    onCleanup(() => url && URL.revokeObjectURL(url));
-    return url;
-  });
   // A PNG's size: the canvas it really draws, with the source strip and any clamped scale.
   const [raster] = createResource(
     () => ({ v: svg(), look: exportLook(), kind: exportKind() }),
-    ({ v, look, kind }) => (kind === 'svg' || !v ? { svg: v, scale: 1 } : pngSvg(v, look)),
+    ({ v, look, kind }) =>
+      kind === 'svg' || !v
+        ? { svg: v, scale: 1 }
+        : // Export says why a strip does not fit; the preview shows the drawing without it.
+          pngSvg(v, look).catch(() => ({ svg: v, scale: look.scale })),
   );
+  // The faint strip does not show at this size; the one for posting does.
+  const shown = () =>
+    exportKind() !== 'svg' && exportLook().posting ? (raster.latest?.svg ?? svg()) : svg();
+  const preview = createMemo(() => {
+    const url = shown() ? URL.createObjectURL(new Blob([shown()], { type: 'image/svg+xml' })) : '';
+    onCleanup(() => url && URL.revokeObjectURL(url));
+    return url;
+  });
   const size = () => {
     const r = raster.latest,
       [, w, h] = /width="([\d.]+)" height="([\d.]+)"/.exec(r?.svg ?? svg()) ?? [];
@@ -249,6 +256,18 @@ export function ExportDialog() {
                       onChange={e => setExportLook({ strip: e.currentTarget.checked })}
                     />
                     Also as a pixel strip
+                  </label>
+                  <label
+                    classList={{ disabled: !exportLook().source || !exportLook().strip }}
+                    title="Draws the strip larger. X and chat apps resize a picture and save it as JPEG; someone who saves it from there can still open the diagram."
+                  >
+                    <input
+                      type="checkbox"
+                      checked={exportLook().source && exportLook().strip && exportLook().posting}
+                      disabled={!exportLook().source || !exportLook().strip}
+                      onChange={e => setExportLook({ posting: e.currentTarget.checked })}
+                    />
+                    For posting: opens after X resizes it
                   </label>
                 </Show>
               </Show>

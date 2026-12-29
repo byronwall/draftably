@@ -35,6 +35,31 @@ describe('source strip', () => {
     expect(read.source).toBe(carried);
   });
 
+  // Exported with --for-posting, then saved as X serves a picture: resized to 1200 px, twice lossy.
+  it.each(['jpg', 'webp'])('extracts the source from a posted picture (%s)', async type => {
+    const out = path.join(dir, `posted-${type}.draft`);
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+    expect(await main(['extract', `tests/fixtures/posted.${type}`, '--write', out])).toBe(0);
+    expect(fs.readFileSync(out, 'utf8')).toBe(
+      fs.readFileSync('tests/fixtures/posted.draft', 'utf8'),
+    );
+  });
+
+  it('writes the posting strip, and refuses it without a source', async () => {
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const out = path.join(dir, 'post.png');
+    const args = ['inspect', 'examples/checkout.draft', '--png', out, '--for-posting'];
+    expect(await main(args)).toBe(0);
+    const png = fs.readFileSync(out);
+    const read = await decodeStrip(readPngPixels(scrub(png))!);
+    expect(read.source).toBe(await readPngSource(png));
+    // Rows and columns of 2 image pixels or more.
+    expect(png.readUInt32BE(16) / read.grid!.cols).toBeGreaterThan(2);
+    expect(await main([...args, '--no-source'])).toBe(1);
+    expect(error.mock.calls.join()).toContain('--for-posting carries the source');
+  });
+
   it('leaves the strip out with --no-source-strip', async () => {
     vi.spyOn(console, 'log').mockImplementation(() => {});
     const out = path.join(dir, 'plain.png');

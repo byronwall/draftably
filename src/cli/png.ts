@@ -31,7 +31,13 @@ export async function renderPng(svg: string, scale = 2) {
  * metadata chunk, and unless `strip` is false, as a faint pixel strip below the drawing. Returns
  * the image's size in pixels.
  */
-export async function writePng(svg: string, out: string, scale = 2, source?: string, strip = true) {
+export async function writePng(
+  svg: string,
+  out: string,
+  scale = 2,
+  source?: string,
+  strip: boolean | 'posting' = true,
+) {
   const png = await drawPng(await engine(), svg, { scale, source, strip });
   fs.writeFileSync(path.resolve(out), png);
   const view = new DataView(png.buffer, png.byteOffset);
@@ -48,7 +54,7 @@ export async function copyToClipboard(
   svgText: string,
   scale = 2,
   source?: string,
-  strip = true,
+  strip: boolean | 'posting' = true,
 ) {
   if (process.platform !== 'darwin')
     throw Error('--clipboard works on macOS only. Use --png or --svg to write a file instead.');

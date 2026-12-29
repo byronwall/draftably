@@ -21,6 +21,7 @@ import { DiagramView } from '../live/DiagramView';
 import { addedLines, moveNote, moveObject } from '../live/move';
 import type { Scene } from '../../src/dsl/compile';
 import { embedPngSource, embedSvgSource } from '../../src/model/embed';
+import { withSourceStrip } from '../../src/model/strip';
 import {
   deliver,
   ImportCancelled,
@@ -101,8 +102,12 @@ function save(blob: Blob, name: string) {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 
-/** A PNG of the drawing at 2x, carrying its source so it opens again. */
-async function savePng(svg: string, source: string, name: string) {
+/**
+ * A PNG of the drawing at 2x, carrying its source so it opens again; `posting` also draws the
+ * source as a strip that a site's resize and JPEG save leave readable.
+ */
+async function savePng(svg: string, source: string, name: string, posting = false) {
+  if (posting) svg = await withSourceStrip(svg, source, 2, true);
   const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
   const img = new Image();
   img.src = url;
@@ -352,6 +357,10 @@ export function Playground() {
     })();
   });
   const [fileError, setFileError] = createSignal('');
+  const showFileError = (error: unknown) => {
+    setFileError(error instanceof Error ? error.message : String(error));
+    setTimeout(() => setFileError(''), 3500);
+  };
   const openFile = async (file: File) => {
     try {
       const text = await readDiagramFile(file);
@@ -359,8 +368,7 @@ export function Playground() {
       deliver(text);
     } catch (error) {
       if (error instanceof ImportCancelled) return;
-      setFileError(error instanceof Error ? error.message : String(error));
-      setTimeout(() => setFileError(''), 3500);
+      showFileError(error);
     }
   };
 
@@ -696,6 +704,25 @@ export function Playground() {
                   }
                 >
                   PNG<span>2×, opens again here</span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  disabled={!!imageBlocked()}
+                  aria-describedby={imageBlocked() ? 'export-note' : undefined}
+                  tabIndex={-1}
+                  onClick={() =>
+                    choose(async () => {
+                      const name = fileName(source(), 'png');
+                      try {
+                        await savePng(await lightSvg(), source(), name, true);
+                      } catch (error) {
+                        showFileError(error);
+                      }
+                    })
+                  }
+                >
+                  PNG to post<span>Opens again after X resizes it</span>
                 </button>
                 <Show when={imageBlocked()}>
                   <p class="menu-note" id="export-note">

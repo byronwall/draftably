@@ -52,9 +52,28 @@ draftably inspect plan.draft --svg > plan.svg
 draftably inspect plan.draft --png plan.png --scale 2
 ```
 
+### A picture to post
+
+X and most chat apps drop the hidden source from a PNG, make the picture smaller and save it as
+JPEG. For a picture that opens again after that, use one of these:
+
+- In the Playground, select **Download**, then **PNG to post**.
+- In the Editor's export dialog, turn on **For posting**.
+- From the command line, add `--for-posting`:
+
+```sh
+draftably inspect plan.draft --png plan.png --for-posting
+```
+
+The picture has a gray band of pixels below the drawing, which holds the source. Anyone who has the
+picture can read the source, so leave private notes out of the file. Someone who saves the picture
+from the post can drop it on this site and edit your diagram. They must open the picture before
+they save it: a small preview (under about 1,000 pixels wide) loses the band.
+
 ## Reopen a diagram from an image or file
 
-1. Find a PNG, SVG or `.draft` file that draftably made.
+1. Find a PNG, SVG or `.draft` file that draftably made, or a posted JPEG or WebP copy of a picture
+   exported for posting.
 2. Drop it on any page of this site, or paste it. On a phone, use **choose a file** on the
    [home page](/).
 3. The diagram opens in the Playground. Edit it there.
