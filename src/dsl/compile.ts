@@ -4911,7 +4911,7 @@ function layoutPass(
       const off = offsets(base.axis, base.positions);
       let extraRight = 0,
         extraBottom = 0;
-      if (scope !== 'root' && fold && list.every(n => n.type === 'node')) {
+      if (scope !== 'root' && fold) {
         const boxes = new Map(
           list.map(n => {
             const p = base.positions.get(n.id)!,
@@ -4919,11 +4919,27 @@ function layoutPass(
             return [n.id, { ...n, ...o, x: p.x + o.x, y: p.y + o.y }] as const;
           }),
         );
+        // A line can end on a box inside a member group, so those boxes count too.
+        const all = new Map<string, FoldBox>(boxes);
+        const addInner = (group: FoldBox) => {
+          const origin = cellBands.has(group.id)
+            ? { x: group.x, y: group.y + cellBands.get(group.id)! }
+            : contentOrigin(group, groupHeaderFor(look, titleLines.get(group.id)));
+          for (const o of children.get(group.id) ?? []) {
+            const l = local.get(o.id);
+            if (!l) continue;
+            const { w, h } = drawn.get(o.id) ?? items.get(o.id)!,
+              box = { id: o.id, type: o.type, x: origin.x + l.x, y: origin.y + l.y, w, h };
+            all.set(o.id, box);
+            if (o.type === 'group') addInner(box);
+          }
+        };
+        for (const b of boxes.values()) if (b.type === 'group') addInner(b);
         const turns = { min: Infinity, max: -Infinity };
         wrapLanes(
           [{ scope, fold }],
-          m.edges.filter(e => boxes.has(e.source) && boxes.has(e.target)),
-          boxes,
+          m.edges.filter(e => all.has(e.source) && all.has(e.target)),
+          all,
           immediate,
           Math.max(m.routing.portGap ?? 16, m.routing.edgeGap ?? 16),
           turns,
