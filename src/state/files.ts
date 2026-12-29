@@ -23,7 +23,13 @@ import {
   fileName,
 } from '../lib/svg-export';
 import { withSourceStrip } from '../model/strip';
-import { crc32, embedPngSource, isImageName, readImageSource, embedSvgSource } from '../model/embed';
+import {
+  crc32,
+  embedPngSource,
+  isImageName,
+  readImageSource,
+  embedSvgSource,
+} from '../model/embed';
 import { inlineSources } from '../dsl/inline-sources';
 import { setFrameWidth } from '../dsl/source-edits';
 import { printSource, readSource } from '../dsl/syntax';
