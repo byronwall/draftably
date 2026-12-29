@@ -77,6 +77,7 @@ describe('drawing conflicts', () => {
       'pin c x=0 y=300',
     ]);
     expect(rows.map(d => d.code)).toEqual(['edge-through-node', 'edge-blocked']);
+    expect(rows[1].message).toContain('Remove from=right to=top, or move its boxes.');
   });
 
   it('reports a pinned box on another scope’s member', async () => {
