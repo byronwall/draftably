@@ -39,6 +39,7 @@ import {
   loadAllIconSets,
   loadIcons,
   loadIconSet,
+  noSetMessage,
   splitIcon,
   suggestIcons,
   type IconData,
@@ -195,19 +196,24 @@ export async function compileParsed(m: Model): Promise<Scene> {
 async function withIcons(scene: Scene, m: Model): Promise<Scene> {
   const uses = iconUses(m);
   if (!uses.length) return scene;
-  const icons: Record<string, IconData> = await loadIcons(uses.map(u => u.name)),
-    missing = uses.filter(u => !icons[u.name]);
+  const icons = await loadIcons(uses.map(u => u.name));
+  scene.diagnostics.push(...(await missingIcons(uses, icons)));
+  return { ...scene, icons };
+}
+
+/** A warning for each use of an icon that is not in `icons`. */
+async function missingIcons(uses: ReturnType<typeof iconUses>, icons: Record<string, IconData>) {
+  const missing = uses.filter(u => !icons[u.name]),
+    out: Scene['diagnostics'] = [];
   if (missing.length) await loadAllIconSets();
   for (const u of missing) {
     const { prefix, icon } = splitIcon(u.name),
       near = suggestIcons(u.name).map(n => `\`${n}\``);
-    scene.diagnostics.push({
+    out.push({
       level: 'warning',
       code: 'unknown-icon',
       message:
-        ((await loadIconSet(prefix))
-          ? `No icon \`${icon}\` in ${prefix}.`
-          : `No icon set \`${prefix}\` is installed. Add it with \`pnpm add -D @iconify-json/${prefix}\`.`) +
+        ((await loadIconSet(prefix)) ? `No icon \`${icon}\` in ${prefix}.` : noSetMessage(prefix)) +
         (near.length
           ? ` Did you mean ${near.join(' or ')}?`
           : ' Run `draftably icons <word>` to search.'),
@@ -215,25 +221,25 @@ async function withIcons(scene: Scene, m: Model): Promise<Scene> {
       ids: u.ids,
     });
   }
-  return { ...scene, icons };
+  return out;
 }
 
 /**
  * Add icons a worker could not load to a scene, from the sets this thread can read (the editor
- * reads a local server's installed sets), and drop their warnings. The scene as it was when every
- * icon is there or none is found.
+ * reads a local server's installed sets, or Iconify on the site), and warn about the ones that are
+ * still missing.
  */
 export async function completeIcons(scene: Scene): Promise<Scene> {
-  const uses = iconUses(scene.model).filter(u => !scene.icons?.[u.name]);
-  if (!uses.length) return scene;
-  const found = await loadIcons(uses.map(u => u.name)),
-    names = new Set(Object.keys(found));
-  if (!names.size) return scene;
-  const fixed = new Set(uses.filter(u => names.has(u.name)).map(u => u.line));
+  const uses = iconUses(scene.model);
+  if (uses.every(u => scene.icons?.[u.name])) return scene;
+  const icons = { ...scene.icons, ...(await loadIcons(uses.map(u => u.name))) };
   return {
     ...scene,
-    icons: { ...scene.icons, ...found },
-    diagnostics: scene.diagnostics.filter(d => d.code !== 'unknown-icon' || !fixed.has(d.line!)),
+    icons,
+    diagnostics: [
+      ...scene.diagnostics.filter(d => d.code !== 'unknown-icon'),
+      ...(await missingIcons(uses, icons)),
+    ],
   };
 }
 

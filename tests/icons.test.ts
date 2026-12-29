@@ -6,6 +6,8 @@ import { DslError, formatSource, parseModel } from '../src/dsl/syntax';
 import { normalizeAppearance } from '../src/model/document';
 import { PRESETS, THEME_IDS } from '../src/model/appearance';
 import { nodeLabel, ICON_TILE_ROOM } from '../src/model/labels';
+import { iconFromSvg } from '../src/model/icon-svg';
+import { setIconSource } from '../src/model/iconify';
 
 const FILE = `group aws "AWS" color=slate icon=cloud
 node api "Orders API" in=aws icon=zap
@@ -100,6 +102,63 @@ legend icon check "Pass" color=brand
         expect(l.icon!.y + l.icon!.size).toBeLessThanOrEqual(r.h);
       }
       expect(doc.layout.nodes.db.h - doc.layout.nodes.plain.h).toBe(ICON_TILE_ROOM);
+    }
+  });
+
+  it('writes outside SVG again from drawing elements, and refuses script', () => {
+    const svg = (body: string, root = '') => `<svg viewBox="0 0 10 10"${root}>${body}</svg>`;
+    expect(
+      iconFromSvg(
+        svg(
+          '<title>x</title><style>.a{fill:red}</style><path class="a" data-x="1" d="M0 0h9"/>',
+          ' fill="none"',
+        ),
+      ),
+    ).toEqual({
+      body: '<g fill="none"><path d="M0 0h9" style="fill:red;"/></g>',
+      left: 0,
+      top: 0,
+      width: 10,
+      height: 10,
+    });
+    // `--!>` ends a comment for an HTML parser but not for an XML one.
+    const hidden = iconFromSvg(svg('<!-- --!><img src=x onerror=alert(1)> --><path d="M0 0"/>'));
+    expect(hidden).toMatchObject({ body: '<path d="M0 0"/>' });
+    for (const bad of [
+      '<script>1</script>',
+      '<path onclick="x()" d="M0 0"/>',
+      '<use href="https://example.com/a.svg#b"/>',
+      '<foreignObject><p/></foreignObject>',
+      '<a href="#x"><path d="M0 0"/></a>',
+      '<path style="fill:url(https://example.com/x)" d="M0 0"/>',
+      '<text>Hi</text>',
+    ])
+      expect(iconFromSvg(svg(bad)), bad).toHaveProperty('error');
+  });
+
+  it('asks a by-name source once for each icon, and again after a failure', async () => {
+    const calls: string[] = [];
+    let down = true;
+    setIconSource({
+      pick: async (prefix, names) => {
+        calls.push(`${prefix}:${names}`);
+        if (down) throw Error('offline');
+        return { prefix, width: 8, height: 8, icons: { a: '<path d="M0 0"/>' } };
+      },
+    });
+    try {
+      const file = 'node x "X" icon=web:a\nnode y "Y" icon=web:none\nnode z "Z" icon=web:a\n';
+      const off = await compile(file);
+      expect(off.diagnostics.filter(d => d.code === 'unknown-icon')).toHaveLength(3);
+      expect(off.diagnostics.map(d => d.message).join()).toContain('did not load from Iconify');
+      down = false;
+      const on = await compile(file);
+      expect(on.icons?.['web:a']?.width).toBe(8);
+      expect(on.diagnostics.filter(d => d.code === 'unknown-icon').map(d => d.line)).toEqual([2]);
+      await compile(file);
+      expect(calls).toEqual(['web:a,none', 'web:a,none']);
+    } finally {
+      setIconSource(undefined);
     }
   });
 });

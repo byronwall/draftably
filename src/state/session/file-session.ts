@@ -609,7 +609,9 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
     if (!scene) {
       scene = isDeckSource(source) ? compileDeck(source) : compileOffThread(source, key);
       compiled.set(key, scene);
-      scene.catch(() => compiled.delete(key));
+      const forget = () => compiled.delete(key);
+      // An icon that did not load is asked for again the next time the file opens.
+      scene.then(c => c.scene.diagnostics.some(d => d.code === 'unknown-icon') && forget(), forget);
       while (compiled.size > 16) compiled.delete(compiled.keys().next().value!);
     }
     return scene;
@@ -664,7 +666,9 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
     const routes = runShared({ kind: 'scene', source, view, files }).then(
       ({ fingerprint, routing }) => {
         const routes = { fingerprint, result: routing };
-        void cacheScene(key, { scene, routes });
+        // An icon that did not load is asked for again the next time the file opens.
+        if (!scene.diagnostics.some(d => d.code === 'unknown-icon'))
+          void cacheScene(key, { scene, routes });
         return routes;
       },
       () => undefined,

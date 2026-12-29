@@ -2,6 +2,7 @@ import { Route, Router } from '@solidjs/router';
 import { ErrorBoundary, lazy } from 'solid-js';
 import { render } from 'solid-js/web';
 import { encodeSource } from '../src/lib/source-hash';
+import { useIconifyIcons } from '../src/lib/iconify-api';
 import { Docs } from './docs/Docs';
 import { Landing } from './landing/Landing';
 import { Legal } from './legal/Legal';
@@ -48,6 +49,8 @@ function PlaygroundPage() {
     </ErrorBoundary>
   );
 }
+
+useIconifyIcons();
 
 const root = document.getElementById('root')!;
 // The build writes each page's headline and links here, for crawlers and readers with no JS.
