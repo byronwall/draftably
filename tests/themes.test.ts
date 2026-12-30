@@ -200,6 +200,18 @@ describe('appearance in the file', () => {
     );
   });
 
+  it('keeps the participants of a sequence in boxes in bare', () => {
+    const shapes = (theme: string) =>
+      renderSvg(
+        projectScene(
+          checkSource(
+            `theme ${theme}\nlayout root sequence\nnode a "A"\nnode b "B"\nedge e a -> b "x"`,
+          ),
+        ),
+      ).match(/class="shape"/g)?.length;
+    expect(shapes('bare')).toBe(shapes('drafting'));
+  });
+
   it('runs a line on to the words of a bare node that grew for its lines', () => {
     const doc = projectScene(
         checkSource(
@@ -520,6 +532,7 @@ describe('levels', () => {
   });
   it.each([
     ['node a "A" shape=dot count=N', /number from 2 to 99/],
+    ['node a "A" shape=dot count=100', /number from 2 to 99/],
     ['node a "A" shape=dot icon=user', /icon/],
     ['node a "A"\nnode b "B"\nedge e a -> b icon=lock', /Add a label/],
     ['layout root sequence\nnode a "A"\nnode b "B"\nedge e a -> b "x" icon=lock', /no icon/],
@@ -528,6 +541,37 @@ describe('levels', () => {
       /no icon/,
     ],
   ])('refuses %j', (src, why) => expect(() => checkSource(src)).toThrow(why));
+
+  it.each([
+    ['node a "A" size=large', []],
+    ['layout root sequence\nnode a "A" size=large', ['size-ignored']],
+    ['group g "G"\nlayout g cells\nnode a "A" size=large in=g', ['size-ignored']],
+    [
+      'group t "T"\nlayout t timeline\ngroup g "G" in=t\nnode a "A" at=2025-01-01 size=large in=g',
+      ['size-ignored'],
+    ],
+    ['layout root engine=tree root=a stagger=on\nnode a "A"', []],
+    ['layout root engine=layered stagger=on\nnode a "A"', ['layout-attribute']],
+    ['layout root engine=layered stagger=off\nnode a "A"', []],
+  ])('warns when size= or stagger= does nothing: %j', (src, codes) =>
+    expect(
+      parseModel(src).warnings.flatMap(w =>
+        w.code === 'size-ignored' || w.code === 'layout-attribute' ? [w.code] : [],
+      ),
+    ).toEqual(codes),
+  );
+
+  it('draws a dot with its words inside its own room, and no badge or stack', () => {
+    const d = doc('node a "Nine sites" shape=dot count=9\nnode b "Next"'),
+      svg = renderSvg(d),
+      box = d.layout.nodes.a,
+      words = wordsRect(d, 'a', 'Nine sites', box);
+    expect(words.x).toBeGreaterThanOrEqual(box.x);
+    expect(words.x + words.w).toBeLessThanOrEqual(box.x + box.w);
+    expect(svg).not.toMatch(/[×x]9</);
+    // Only the other node has a frame.
+    expect(svg.match(/class="shape"/g)).toHaveLength(1);
+  });
 
   it('staggers a wide family into two rows with nothing overlapping', async () => {
     const kids = Array.from(
@@ -575,6 +619,8 @@ describe('curved lines', () => {
     }
     return out;
   };
+  const length = (p: P[]) =>
+    p.slice(1).reduce((n, b, i) => n + Math.hypot(b.x - p[i].x, b.y - p[i].y), 0);
   const side = (a: P, b: P, c: P) => (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
   const apart = (p: P[], q: P[], k: 'x' | 'y') =>
     Math.max(...p.map(a => a[k])) < Math.min(...q.map(a => a[k]));
@@ -640,7 +686,9 @@ describe('curved lines', () => {
       const ids = [...was.keys()];
       lines += ids.length;
       ids.forEach((id, i) => {
+        // A wider curve cuts its corner, so a changed line is shorter.
         if (JSON.stringify(was.get(id)) !== JSON.stringify(now.get(id))) wider++;
+        if (length(now.get(id)!) > length(was.get(id)!) + 0.01) bad.push(`${f}: ${id} is longer`);
         const extra = inside(now.get(id)!).filter(n => !inside(was.get(id)!).includes(n));
         if (extra.length) bad.push(`${f}: ${id} enters ${extra}`);
         for (const o of ids.slice(i + 1)) {
