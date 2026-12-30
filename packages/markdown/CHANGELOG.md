@@ -1,5 +1,11 @@
 # @draftably/markdown
 
+## 0.6.7
+
+### Patch Changes
+
+- @draftably/runtime@0.23.1
+
 ## 0.6.6
 
 ### Patch Changes
