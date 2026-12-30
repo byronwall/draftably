@@ -223,11 +223,16 @@ describe('appearance in the file', () => {
       hub = doc.layout.nodes.hub,
       words = wordsRect(doc, 'hub', 'Hub', hub),
       { vg, rects } = visibleRects(doc),
-      end = computeRoutes(doc, vg, rects)
-        .routes.find(r => r.id === 't')!
-        .points.at(-1)!;
+      { routes } = computeRoutes(doc, vg, rects),
+      end = routes.find(r => r.id === 't')!.points.at(-1)!,
+      rights = routes.map(r => r.points).filter(([a, b]) => a.y === b.y && a.x < b.x),
+      starts = rights.map(p => p[0]),
+      faces = (y: number) => y >= words.y && y <= words.y + words.h;
     expect(hub.h).toBeGreaterThan(words.h + 20);
     expect(end.y).toBeCloseTo(words.y);
+    // A line above or below the words has none to run on to, so it stops at the node's edge.
+    expect(new Set(starts.map(p => faces(p.y))).size).toBe(2);
+    for (const p of starts) expect(p.x).toBeCloseTo(faces(p.y) ? words.x + words.w : hub.x + hub.w);
   });
 
   it('draws a group as a panel with no line, except where the line sets it apart', () => {
@@ -534,6 +539,8 @@ describe('levels', () => {
     ['node a "A" shape=dot count=N', /number from 2 to 99/],
     ['node a "A" shape=dot count=100', /number from 2 to 99/],
     ['node a "A" shape=dot icon=user', /icon/],
+    ['group g "G"\nlayout g cells\nnode a "A" in=g shape=marker size=large', /Remove it from/],
+    ['node a "A" shape=code size=large <<T\nx\nT', /Remove it from/],
     ['node a "A"\nnode b "B"\nedge e a -> b icon=lock', /Add a label/],
     ['layout root sequence\nnode a "A"\nnode b "B"\nedge e a -> b "x" icon=lock', /no icon/],
     [
@@ -545,6 +552,7 @@ describe('levels', () => {
   it.each([
     ['node a "A" size=large', []],
     ['layout root sequence\nnode a "A" size=large', ['size-ignored']],
+    ['layout root sequence\ngroup g "G"\nnode a "A" size=large in=g', ['size-ignored']],
     ['group g "G"\nlayout g cells\nnode a "A" size=large in=g', ['size-ignored']],
     [
       'group t "T"\nlayout t timeline\ngroup g "G" in=t\nnode a "A" at=2025-01-01 size=large in=g',
@@ -571,6 +579,13 @@ describe('levels', () => {
     expect(svg).not.toMatch(/[×x]9</);
     // Only the other node has a frame.
     expect(svg.match(/class="shape"/g)).toHaveLength(1);
+  });
+
+  it('writes the words beside a colored dot in the text ink, not the ink for a filled box', () => {
+    const d = doc('node a "Nine sites" shape=dot count=9 color=blue shade=800');
+    expect(renderSvg(d)).toMatch(
+      new RegExp(`<text [^>]*fill="${resolveAppearance(d.appearance).text}"[^>]*><tspan[^>]*>Nine`),
+    );
   });
 
   it('staggers a wide family into two rows with nothing overlapping', async () => {
