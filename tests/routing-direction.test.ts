@@ -95,6 +95,21 @@ describe('a there-and-back pair between two boxes', () => {
       expect(notes.filter(d => d.code === 'backward-side')).toEqual([]);
     });
 
+  it('keeps a side the file sets', async () => {
+    const text = [
+      'diagram "Pair" version=1',
+      'node cart "Cart"',
+      'node ship "Shipping details"',
+      'edge go cart -> ship "checkout" to=top',
+      'edge back ship -> cart "back"',
+      'layout root flow direction=down',
+      'stay cart x=0 y=0',
+      'nudge ship dx=-420 dy=0',
+    ].join('\n');
+    const { routes } = await draw(text);
+    expect(routes.find(r => r.to === 'ship')?.toSide).toBe('top');
+  });
+
   it('still warns when a pair takes opposite sides by a detour', async () => {
     const text = [
       readFileSync('tests/fixtures/population-51f64997.draft', 'utf8').replace(
