@@ -1,0 +1,168 @@
+import assert from 'node:assert/strict';
+import { readFileSync, rmSync, mkdirSync } from 'node:fs';
+import { chromium } from 'playwright-core';
+import { KEYS, startService } from './lib/local-service.ts';
+
+import { createHash } from 'node:crypto';
+const padding = Array.from(
+  { length: 300 },
+  (_, n) => '# ' + createHash('sha256').update(String(n)).digest('hex'),
+).join('\n');
+const checkout = readFileSync('examples/checkout.draft', 'utf8');
+let reference = '';
+const browser = await chromium.launch({ args: ['--use-mock-keychain', '--password-store=basic'] });
+mkdirSync('tmp', { recursive: true });
+try {
+  for (const mode of ['default', 'attachment', 'inline']) {
+    const state = '.wrangler/chatgpt-' + process.pid + '-' + mode;
+    const svc = await startService(state, mode === 'default' ? {} : { CHATGPT_VIEWER: mode }).catch(
+      error => {
+        rmSync('packages/service/' + state, { recursive: true, force: true });
+        throw error;
+      },
+    );
+    try {
+      let id = 0;
+      async function rpc(method: string, params: object = {}) {
+        const response = await fetch(svc.base + '/mcp', {
+          method: 'POST',
+          headers: {
+            Authorization: 'Bearer ' + KEYS.poor,
+            'Content-Type': 'application/json',
+            Accept: 'application/json, text/event-stream',
+          },
+          body: JSON.stringify({ jsonrpc: '2.0', id: ++id, method, params }),
+        });
+        assert.equal(response.status, 200);
+        const reply = await response.json();
+        assert(!reply.error, JSON.stringify(reply.error));
+        return reply.result;
+      }
+      const { tools } = await rpc('tools/list');
+      const uri = tools.find((t: { name: string }) => t.name === 'render_diagram')._meta?.ui
+        ?.resourceUri;
+      assert.equal(
+        tools.filter((t: { _meta?: unknown }) => t._meta).length,
+        mode === 'inline' ? 1 : 0,
+      );
+      const draw = (code: string, scale = 2) =>
+        rpc('tools/call', { name: 'render_diagram', arguments: { code, scale } });
+      const result = await draw(checkout);
+      assert.equal(result.content[0].type, 'image');
+      assert.equal(result.content[1].text.includes('URL:'), mode === 'default');
+      if (mode === 'default') reference = result.content[0].data;
+      else assert(reference === result.content[0].data, 'image changed across delivery modes');
+      const long = await draw(checkout + '\n' + padding);
+      assert.equal(long.content[0].type, 'image');
+      if (mode === 'default') assert.match(long.content[1].text, /No URL/);
+      console.log(mode, result.content[0].data.length, 'base64 characters');
+      if (mode !== 'inline') {
+        assert.equal(uri, undefined);
+        continue;
+      }
+      const {
+        contents: [resource],
+      } = await rpc('resources/read', { uri });
+      assert.equal(resource.mimeType, 'text/html;profile=mcp-app');
+      const page = await browser.newPage({
+        viewport: { width: 760, height: 540 },
+        deviceScaleFactor: 2,
+      });
+      const external: string[] = [];
+      await page.route(/^https?:/, route => {
+        external.push(route.request().url());
+        return route.abort();
+      });
+      const errors: string[] = [];
+      page.on('pageerror', err => errors.push(err.message));
+      await page.setContent(
+        '<style>body{margin:0}iframe{width:100%;height:540px;border:0}</style><iframe sandbox="allow-scripts"></iframe>',
+      );
+      await page.evaluate(html => {
+        const frame = document.querySelector('iframe')!;
+        window.addEventListener('message', event => {
+          if (event.source !== frame.contentWindow) return;
+          const msg = event.data;
+          if (msg.method === 'ui/initialize') {
+            frame.contentWindow!.postMessage(
+              {
+                jsonrpc: '2.0',
+                id: msg.id,
+                result: {
+                  protocolVersion: msg.params.protocolVersion,
+                  hostInfo: { name: 'proof', version: '1' },
+                  hostCapabilities: {},
+                  hostContext: { theme: 'light', displayMode: 'inline' },
+                },
+              },
+              '*',
+            );
+          }
+          if (msg.method === 'ui/notifications/initialized') frame.dataset.ready = 'yes';
+        });
+        frame.srcdoc = html;
+      }, resource.text);
+      await page.waitForSelector('iframe[data-ready=yes]', { timeout: 5000 });
+      const send = (params: object) =>
+        page.evaluate(
+          params =>
+            document
+              .querySelector('iframe')!
+              .contentWindow!.postMessage(
+                { jsonrpc: '2.0', method: 'ui/notifications/tool-result', params },
+                '*',
+              ),
+          params,
+        );
+      const card = page.frameLocator('iframe');
+      const img = card.locator('img');
+      async function show(reply: typeof result) {
+        await send(reply);
+        await img.waitFor({ timeout: 5000 });
+        const observed = await img.evaluate(async (image: HTMLImageElement) => {
+          await image.decode();
+          const blob = await (await fetch(image.src)).blob();
+          return new Promise<string>(resolve => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(String(reader.result).split(',')[1]);
+            reader.readAsDataURL(blob);
+          });
+        });
+        assert(observed === reply.content[0].data, 'displayed PNG differs from response');
+        console.log('Decoded matching PNG', observed.length);
+      }
+      await show(result);
+      await img.screenshot({ path: 'tmp/chatgpt-inline.png' });
+      await send({ content: [] });
+      await card.getByText('No PNG preview.', { exact: false }).waitFor({ timeout: 3000 });
+      assert.equal(await img.count(), 0);
+      await send({ content: [{ type: 'image', mimeType: 'image/png', data: 'YWJj' }] });
+      await card.getByText('Unable to read the PNG.', { exact: false }).waitFor({ timeout: 3000 });
+      await show(long);
+      await send({ content: [] });
+      await img.waitFor({ state: 'detached' });
+      const large = await draw(checkout, 3);
+      assert(!large.isError, large.content[0].text);
+      await show(large);
+      const tooLarge = await draw(checkout, 4);
+      assert.equal(tooLarge.isError, true);
+      assert.match(tooLarge.content[0].text, /pixel limit/);
+      await send(tooLarge);
+      await img.waitFor({ state: 'detached' });
+      const repeat = await draw(checkout);
+      assert.match(repeat.content[1].text, /cache/);
+      await show(repeat);
+      assert.deepEqual(errors, []);
+      assert.deepEqual(external, []);
+      assert.equal(svc.sql('SELECT COUNT(*) AS n FROM shares')[0].n, 0);
+      assert.equal(svc.sql("SELECT grant_left FROM accounts WHERE id='poor'")[0].grant_left, 14);
+      console.log('No remote requests, shares or extra charges.');
+      await page.close();
+    } finally {
+      svc.stop();
+      rmSync('packages/service/' + state, { force: true, recursive: true });
+    }
+  }
+} finally {
+  await browser.close();
+}

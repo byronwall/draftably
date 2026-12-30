@@ -11,6 +11,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
 import { runtimeVersion } from '@draftably/runtime';
 import { z } from 'zod';
+import viewer from '../dist/diagram.html';
 import guide from '../../../skills/draftably/SKILL.md';
 import { ApiError, checkDiagram, errorJson } from './api';
 import { DEFAULT_FORMAT } from './draw';
@@ -315,7 +316,7 @@ function reportTools(mcp: McpServer, env: ReportEnv) {
 /** The tools, for one caller. */
 function server(
   req: Request,
-  env: ShareEnv & ReportEnv,
+  env: ShareEnv & ReportEnv & { CHATGPT_VIEWER?: string },
   ctx: ExecutionContext,
   who: Payer,
   origin: string,
@@ -324,11 +325,37 @@ function server(
   const mcp = new McpServer({ name: 'draftably', version: runtimeVersion });
   if (admin) reportTools(mcp, env);
 
+  // Opt in only on the proof endpoint until real host delivery is verified.
+  const mode = env.CHATGPT_VIEWER;
+  const withUrl = mode !== 'inline' && mode !== 'attachment';
+  const uri = 'ui://draftably/diagram-v1.html';
+  const mimeType = 'text/html;profile=mcp-app';
+  if (mode === 'inline') {
+    mcp.registerResource('diagram', uri, { mimeType }, async () => ({
+      contents: [
+        {
+          uri,
+          mimeType,
+          text: viewer,
+          _meta: {
+            ui: {
+              domain: 'https://draftably.dev',
+              csp: { connectDomains: [], resourceDomains: [] },
+            },
+          },
+        },
+      ],
+    }));
+  }
+
   mcp.registerTool(
     'render_diagram',
     {
+      ...(mode === 'inline' ? { _meta: { ui: { resourceUri: uri } } } : {}),
       description:
-        'Draw a diagram and return the image, plus a public URL that draws it again with no key. ' +
+        (!withUrl
+          ? 'Draw a diagram and return the image directly. '
+          : 'Draw a diagram and return the image, plus a public URL that draws it again with no key. ') +
         'PNG comes back as an image you can see; SVG comes back as text. Costs 2 credits for PNG, 1 for SVG. ' +
         'Call language_guide first if you have not written Draftably before.',
       inputSchema: {
@@ -344,7 +371,7 @@ function server(
       tool('render_diagram', async () => {
         const r = readRequest(args);
         // The image content and URL are built before the credits are taken.
-        const url = await embedUrl(origin, r);
+        const url = withUrl ? await embedUrl(origin, r) : null;
         const drawn = await render(
           env,
           ctx,
@@ -357,7 +384,7 @@ function server(
           who,
         );
         const summary = [
-          url ? `URL: ${url}` : 'No URL: the source is too long for one.',
+          ...(withUrl ? [url ? `URL: ${url}` : 'No URL: the source is too long for one.'] : []),
           drawn.hit
             ? 'From the cache: no credits spent.'
             : `Credits left: ${drawn.left!.grant + drawn.left!.bought}`,
@@ -467,7 +494,7 @@ async function callsReportTool(req: Request) {
 /** `/mcp`, for a caller the OAuth layer has already let in. */
 export async function handleMcp(
   req: Request,
-  env: ShareEnv & ReportEnv,
+  env: ShareEnv & ReportEnv & { CHATGPT_VIEWER?: string },
   ctx: ExecutionContext,
   who: Payer,
 ) {

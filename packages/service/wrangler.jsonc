@@ -29,7 +29,7 @@
   "rules": [
     { "type": "Data", "globs": ["**/*.ttf"], "fallthrough": true },
     // The language guide that the MCP tool returns.
-    { "type": "Text", "globs": ["**/*.md"], "fallthrough": true },
+    { "type": "Text", "globs": ["**/*.md", "**/*.html"], "fallthrough": true },
   ],
   "ratelimits": [
     // Anonymous renders per IP; cache hits don't count.
