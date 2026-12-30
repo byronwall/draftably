@@ -81,6 +81,7 @@ h1{margin:0;font-size:34px;line-height:1.1;font-weight:800;letter-spacing:-.035e
 .button.quiet:hover{background:var(--danger-soft);color:var(--danger)}
 .row{display:flex;gap:8px;flex-wrap:wrap}
 .input{height:40px;min-width:0;flex:1 1 220px;max-width:320px;padding:0 12px;border:1px solid var(--line-strong);border-radius:var(--radius);background:var(--surface);color:var(--text);font:inherit;font-size:14px;transition:border-color 140ms,box-shadow 140ms}
+.review-login{display:grid;gap:16px;max-width:320px}.review-login label{display:grid;gap:6px;font-weight:600}.review-login .input{width:100%}.review-login .actions{margin-top:0}
 .input:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
 .packs{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
 .packs form{margin:0}
