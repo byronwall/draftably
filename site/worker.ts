@@ -15,6 +15,7 @@ import { encodeSource } from '../src/lib/source-hash';
 import { SERVICE_PATH } from './service-paths';
 
 interface Env {
+  OPENAI_APPS_CHALLENGE?: string;
   ASSETS: { fetch(req: Request): Promise<Response> };
   API: { fetch(req: Request): Promise<Response> };
 }
@@ -25,6 +26,14 @@ export default {
     if (url.hostname === 'www.draftably.dev') {
       url.hostname = 'draftably.dev';
       return Response.redirect(url.toString(), 301);
+    }
+    if (url.pathname === '/.well-known/openai-apps-challenge') {
+      const token = env.OPENAI_APPS_CHALLENGE;
+      if (!token) return new Response('Not found', { status: 404 });
+      if (req.method !== 'GET' && req.method !== 'HEAD') return new Response(null, { status: 405 });
+      return new Response(req.method === 'HEAD' ? null : token, {
+        headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' },
+      });
     }
     if (SERVICE_PATH.test(url.pathname)) return env.API.fetch(req);
     const share = /^\/d\/([a-z2-7]{12})\/?$/.exec(url.pathname);

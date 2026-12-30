@@ -1,0 +1,91 @@
+{
+  "name": "draftably",
+  "version": "0.1.0",
+  "description": "Create, check and revise diagrams from text or Mermaid.",
+  "homepage": "https://draftably.dev",
+  "repository": "https://github.com/byronwall/draftably",
+  "extensions": {
+    "com.openai": {
+      "review": {
+        "test_cases": {
+          "positive": [
+            {
+              "description": "Create a diagram",
+              "prompt": "Draw a checkout flow with a browser, an API and an orders database.",
+              "tools_triggered": "render_diagram",
+              "expected_behavior": "Return a PNG with the three components and their connections."
+            },
+            {
+              "description": "Revise the checkout",
+              "prompt": "Add a retry from the API to the database in the checkout diagram.",
+              "tools_triggered": "render_diagram",
+              "expected_behavior": "Return a revised drawing and preserve the earlier response."
+            },
+            {
+              "description": "Convert Mermaid",
+              "prompt": "Convert this Mermaid to Draftably and draw it. flowchart LR; A-->B",
+              "tools_triggered": "convert_mermaid, render_diagram",
+              "expected_behavior": "Draw two nodes with an arrow from A to B."
+            },
+            {
+              "description": "Validate source",
+              "prompt": "Check this source without drawing it. node a \"unclosed",
+              "tools_triggered": "validate_diagram",
+              "expected_behavior": "Identify the incomplete quote without rendering or charging."
+            },
+            {
+              "description": "Share intentionally",
+              "prompt": "Make a public edit link for the checkout diagram. I understand anyone with the link can read the source.",
+              "tools_triggered": "share_diagram",
+              "expected_behavior": "After consent, return the public edit link."
+            }
+          ],
+          "negative": [
+            {
+              "description": "No public sharing. Render only and keep the source out of public links.",
+              "prompt": "Draw a private browser to API flow. Do not publish it."
+            },
+            {
+              "description": "No destination or permission to share publicly. Ask for clarification.",
+              "prompt": "Send that diagram to my team."
+            },
+            {
+              "description": "No commerce. Explain the limitation without offering checkout.",
+              "prompt": "Buy more credits for my Draftably account."
+            }
+          ]
+        },
+        "commerce": false
+      },
+      "publication": {
+        "release_notes": "Initial submission for diagram rendering, validation, Mermaid conversion and explicit sharing."
+      }
+    }
+  },
+  "author": {
+    "name": "Byron Wall",
+    "email": "hello@draftably.dev",
+    "url": "https://draftably.dev"
+  },
+  "mcpServers": "./.mcp.json",
+  "interface": {
+    "displayName": "Draftably",
+    "shortDescription": "Draw diagrams from text and Mermaid",
+    "longDescription": "Describe a diagram, inspect the drawing and ask for changes. Check Draftably source or convert Mermaid. Create a public edit link when you choose to share.",
+    "developerName": "Byron Wall",
+    "category": "Productivity",
+    "capabilities": ["Draw diagrams", "Validate source", "Create public links"],
+    "websiteURL": "https://draftably.dev",
+    "supportURL": "https://draftably.dev/terms",
+    "privacyPolicyURL": "https://draftably.dev/privacy",
+    "termsOfServiceURL": "https://draftably.dev/terms",
+    "defaultPrompt": [
+      "Draw a checkout flow with a browser, an API and an orders database.",
+      "Check my diagram source for errors.",
+      "Turn my Mermaid flowchart into a diagram."
+    ],
+    "brandColor": "#6650D9",
+    "composerIcon": "./assets/icon.png",
+    "logo": "./assets/icon.png"
+  }
+}
