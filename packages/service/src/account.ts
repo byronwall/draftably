@@ -187,7 +187,7 @@ export async function handleAccount(
       return page(
         'Review sign-in',
         `<div class="col narrow"><h1>Sign in for review</h1><p class="lead">Use the dedicated Draftably review account. Only use sample diagrams.</p>
-    <form method="post" action="/auth/reviewer" class="col">
+    <form method="post" action="/auth/reviewer" class="review-login">
     <label>Account<input class="input" name="email" type="email" autocomplete="username" required></label>
     <label>Password<input class="input" type="password" name="password" required autocomplete="current-password" maxlength="64"></label>
     <div class="actions"><button class="button primary">Sign in</button></div></form></div>`,
