@@ -9,7 +9,7 @@ import { CELLS_TITLE_CHROME, GROUP_TITLE_CHROME } from '../dsl/frame';
 import { measureText, truncateText, wrapLines, type TypeProfile } from './fonts';
 import { rectUnion } from './geometry';
 import type { Diagram, LabelMode, Rect, ShapeKind } from './types';
-import { findNode, isCell, styleOf } from './graph';
+import { findGroup, findNode, isCell, styleOf } from './graph';
 import { LINK_MARK_SIZE } from './link';
 import type { Status } from './status';
 import { qrLift, qrSide, type QrSpec } from './qr';
@@ -54,6 +54,22 @@ export const tileFill = (c: { fill: string; ink: string }) => mixColors(c.fill, 
  */
 export const groupDash = (r: ResolvedAppearance, status?: Status) =>
   r.style.groupLine === 'dashed' && !status ? '4 3' : undefined;
+
+/**
+ * Whether a group draws as a panel with no line (`group-line=none`). A marked group, a lane, a
+ * `cells` group and a group inside another keep theirs: only the line sets them apart.
+ */
+export const isUnlined = (doc: Diagram, r: ResolvedAppearance, id: string) => {
+  const c = doc.layout.containers[id],
+    up = findGroup(doc, findGroup(doc, id)?.parentId ?? '');
+  return (
+    r.style.groupLine === 'none' &&
+    !doc.styles[id]?.status &&
+    !c?.lane &&
+    !c?.cellsBand &&
+    (!up || up.frame === 'none')
+  );
+};
 
 /** The spot whose surface a title's patch takes: just outside the frame, over the patch. */
 export const tabPoint = (frame: Rect, tab: Rect) => ({
@@ -282,7 +298,8 @@ export function groupTitleAt(
       },
     };
   }
-  const y = titleBandFor(type.lineHeight) / 2 - 7;
+  const y =
+    titleBandFor(type.lineHeight, r.style.spacing) / 2 - (r.style.spacing === 'tight' ? 1 : 7);
   return {
     type,
     lines,

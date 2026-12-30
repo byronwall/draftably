@@ -17,6 +17,7 @@ import {
   isLegendImage,
   ICON_KEY_SHADE,
   OVERRIDE_LIMITS,
+  resolveAppearance,
   SHADES,
   STYLE_CHOICES,
   THEME_IDS,
@@ -461,6 +462,10 @@ export type OrgLeaves = (typeof ORG_LEAVES)[number];
 export const FITS = { wide: 2, slide: 1.78, square: 1, page: 0.77, tall: 0.6 } as const;
 export type Fit = keyof typeof FITS;
 
+/** Gap of a `layout` line that writes none, by `spacing=`. */
+const DEFAULT_GAP = 28,
+  TIGHT_GAP = 16;
+
 export interface ModelLayout {
   scope: string;
   algorithm: Algorithm;
@@ -621,6 +626,7 @@ export const THEME_ATTRS = {
   grid: 'grid',
   boxes: 'boxes',
   'line-ends': 'lineEnds',
+  spacing: 'spacing',
   canvas: 'canvas',
   text: 'text',
   connection: 'connection',
@@ -771,6 +777,8 @@ export function parseModel(
   unitView?: Map<string, ModelObject>,
 ): Model {
   const doc = typeof source === 'string' ? readSource(source) : source;
+  /** Scopes whose layout line writes its gap. */
+  const gapped = new Set<string>();
   const m: Model = {
     title: 'Untitled diagram',
     objects: [],
@@ -1474,6 +1482,8 @@ export function parseModel(
           algorithm !== 'cells' || scope !== 'root',
           `${table ? 'A table lays out a group; write layout <group> table.' : 'Cells lay out a group; give the cells a group and use layout <group> cells.'}`,
         );
+        if (attrs.has('gap')) gapped.add(scope);
+        else gapped.delete(scope);
         m.layouts.push({
           scope,
           algorithm,
@@ -1502,7 +1512,7 @@ export function parseModel(
                 ...(attrs.has('unit-width') ? { unitWidth: num('unit-width', 24, 8, 200) } : {}),
               }
             : {}),
-          gap: num('gap', 28, 8, 300),
+          gap: num('gap', DEFAULT_GAP, 8, 300),
           minWidth: num('min-width', 0, 0, 10_000),
           minHeight: num('min-height', 0, 0, 10_000),
           line,
@@ -1875,6 +1885,9 @@ export function parseModel(
     throw new DslError(msg, line);
   });
   addRowEdges(m);
+  // The theme line can follow a layout line, so its spacing reaches the gaps here.
+  if (resolveAppearance(m.appearance).style.spacing === 'tight')
+    for (const l of m.layouts) if (!gapped.has(l.scope)) l.gap = TIGHT_GAP;
   if (m.edges.length > 1200) throw new DslError('Limit: 1,200 edges.');
   // A timeline's bands draw as headings in its gutter, not as frames, so they are never scopes.
   for (const l of m.layouts)

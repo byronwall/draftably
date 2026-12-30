@@ -2,7 +2,7 @@
  * The two versions inside a document with change marks. Both keep the merged document's
  * positions, so every unchanged object sits at the same place in each panel.
  */
-import { GROUP_INSET, GROUP_TITLE_CHROME } from '../dsl/frame';
+import { GROUP_TITLE_CHROME } from '../dsl/frame';
 import { resolveAppearance } from './appearance';
 import { measureText } from './fonts';
 import type { Diagram } from './types';
@@ -127,15 +127,18 @@ function fitFrames(panel: Diagram, gone: Set<string>, merged: Diagram): Diagram 
     if (!frame || !inside.length) continue;
     const right = Math.min(
         frame.x + frame.w,
-        Math.max(...inside.map(r => r.x + r.w)) + GROUP_INSET,
+        Math.max(...inside.map(r => r.x + r.w)) + look.groupInset,
       ),
-      bottom = Math.min(frame.y + frame.h, Math.max(...inside.map(r => r.y + r.h)) + GROUP_INSET),
+      bottom = Math.min(
+        frame.y + frame.h,
+        Math.max(...inside.map(r => r.y + r.h)) + look.groupInset,
+      ),
       title = measureText(g.title, look.groupTitle) + GROUP_TITLE_CHROME,
-      left = Math.max(frame.x, Math.min(...inside.map(r => r.x)) - GROUP_INSET),
+      left = Math.max(frame.x, Math.min(...inside.map(r => r.x)) - look.groupInset),
       top = Math.max(frame.y, Math.min(...inside.map(r => r.y)) - look.groupHeader),
       // A title wider than what is left keeps the frame's old left edge, as far as it needs.
       x = Math.max(frame.x, Math.min(left, right - title)),
-      y = Math.max(frame.y, Math.min(top, bottom - look.groupHeader - GROUP_INSET));
+      y = Math.max(frame.y, Math.min(top, bottom - look.groupHeader - look.groupInset));
     layout[g.id] = {
       ...frame,
       x,

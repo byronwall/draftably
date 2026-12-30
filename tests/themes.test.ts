@@ -218,6 +218,37 @@ describe('appearance in the file', () => {
     expect(end.y).toBeCloseTo(words.y);
   });
 
+  it('draws a group as a panel with no line, except where the line sets it apart', () => {
+    const svg = renderSvg(
+        projectScene(
+          checkSource(
+            'theme shelves\ngroup g "Outer"\ngroup h "Inner" in=g\n+group k "New"\nnode a "A" in=h\nnode b "B" in=k',
+          ),
+        ),
+      ),
+      line = (id: string) =>
+        new RegExp(`<g data-id="${id}"[^>]*>\\s*<rect class="shape"[^>]*stroke="([^"]+)"`).exec(
+          svg,
+        )![1];
+    expect(line('g')).toBe('none');
+    expect(line('h')).not.toBe('none');
+    expect(line('k')).not.toBe('none');
+  });
+
+  it('closes up the default gaps with tight spacing and keeps a written gap', () => {
+    const gap = (spacing: string, layout = '') => {
+      const { byId } = checkSource(
+          `${layout}\ntheme drafting spacing=${spacing}\ngroup g "G"\nnode a "A" in=g\nnode b "B" in=g`,
+        ),
+        [g, a, b] = ['g', 'a', 'b'].map(id => byId.get(id)!);
+      return { between: b.y - a.y - a.h, side: a.x - g.x };
+    };
+    expect(gap('normal')).toEqual({ between: 24, side: 24 });
+    expect(gap('tight')).toEqual({ between: 12, side: 14 });
+    expect(gap('tight', 'layout g column').between).toBe(16);
+    expect(gap('tight', 'layout g column gap=40').between).toBe(40);
+  });
+
   it('follows a dark page in bare as in the default theme, and moves nothing', () => {
     const doc = projectScene(checkSource('theme bare\nnode a "A"\nnode b "B"\nedge e a -> b "to"')),
       dark = { ...doc, appearance: forScheme(doc.appearance, true) },

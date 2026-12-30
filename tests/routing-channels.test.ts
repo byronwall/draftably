@@ -111,7 +111,7 @@ describe('routing channels', () => {
 
   it('leaves groups without traffic at one inset', async () => {
     const scene = await compile(example('multi-region-failover.draft'));
-    const channels = planChannels(scene.objects, scene.model.edges);
+    const channels = planChannels(scene.objects, scene.model.edges, {}, GROUP_INSET);
     expect(channels.has('p_edge')).toBe(false);
     const edge = scene.byId.get('p_edge')!,
       lb = scene.byId.get('p_lb')!;
@@ -126,11 +126,18 @@ describe('routing channels', () => {
       { id: 'c', type: 'node', parent: 'root', x: 700, y: 48, w: 160, h: 56 },
     ];
     const edge = { id: 'e', source: 'a', target: 'c', label: '', dashed: false, line: 1 };
-    const channels = planChannels(objects, [{ ...edge, from: 'auto', to: 'auto' }]);
+    const channels = planChannels(
+      objects,
+      [{ ...edge, from: 'auto', to: 'auto' }],
+      {},
+      GROUP_INSET,
+    );
     expect(channels.get('g')).toMatchObject({ left: 24, right: 24, top: 20, bottom: 24 });
     // Lower in its group, the same member takes a channel along the bottom.
     const low = objects.map(o => (o.id === 'g' ? { ...o, y: -60, h: 188 } : o));
-    expect(planChannels(low, [{ ...edge, from: 'auto', to: 'auto' }]).get('g')).toMatchObject({
+    expect(
+      planChannels(low, [{ ...edge, from: 'auto', to: 'auto' }], {}, GROUP_INSET).get('g'),
+    ).toMatchObject({
       left: 24,
       right: 24,
       top: 0,
@@ -152,7 +159,7 @@ describe('routing channels', () => {
     ]);
     // Each channel adds 6% to a drawing of area 100.
     const measure = (c: Map<string, Channel>) => 100 + 6 * c.size;
-    expect([...trimChannels(plan, 100, measure).keys()]).toEqual(['busy']);
-    expect(trimChannels(plan, 100, () => 100).size).toBe(2);
+    expect([...trimChannels(plan, 100, measure, GROUP_INSET).keys()]).toEqual(['busy']);
+    expect(trimChannels(plan, 100, () => 100, GROUP_INSET).size).toBe(2);
   });
 });

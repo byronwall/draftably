@@ -131,7 +131,7 @@ Plain TypeScript with no DOM or Solid dependencies, so it is unit tested directl
 | `code-src.ts`        | `src=` on a code node: the path and `#La-Lb` range, `lang=` from the extension, and the placeholder body.                                                            |
 | `prose.ts`           | Slide prose: reads a Markdown subset (`readProse`), wraps it (`layoutProse`) and draws it (`proseSvg`).                                                              |
 | `image-file.ts`      | A slide `image` file: format and size from the header, size limits, and refusal of an unsafe SVG.                                                                    |
-| `appearance.ts`      | Seven preset themes and their style settings, families with numeric shades, `resolveAppearance` and the dark variant (`forScheme`).                                  |
+| `appearance.ts`      | Eight preset themes and their style settings, families with numeric shades, `resolveAppearance` and the dark variant (`forScheme`).                                  |
 | `colors.ts`          | `drawnSwatch`: the colors an object is drawn in, with the shade steps that keep nested boxes apart.                                                                  |
 | `fonts.ts`           | The bundled faces and deterministic text measurement from `font-metrics.json` (see `pnpm font-metrics`).                                                             |
 | `font-faces.ts`      | The face table (family, weight, WOFF2 file) and the version stamps of the diagram and slide-prose fonts.                                                             |
