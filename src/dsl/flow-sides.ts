@@ -3,6 +3,8 @@
  * top, or into its right or bottom, in a `direction=right` layout (top and left, bottom and right
  * going down). The router takes such a side only when no forward route is clear, so the warning
  * makes that last resort visible. A side the file sets with `from=` or `to=` is the author's call.
+ * Two lines between one pair of boxes that nest on opposite corners are the clear drawing of a
+ * there-and-back pair, not a last resort.
  */
 import type { DrawnRoute } from '../model/routes';
 import type { Diagram, Rect } from '../model/types';
@@ -10,6 +12,25 @@ import type { Diagnostic, Scene } from './compile';
 
 const BACK_OUT = { right: ['left', 'top'], down: ['top', 'left'] },
   BACK_IN = { right: ['right', 'bottom'], down: ['bottom', 'right'] };
+
+const level = (side: string) => side === 'left' || side === 'right';
+
+/** Whether another line joins the same two boxes, and each of the two turns on its own corner. */
+function nests(r: DrawnRoute, routes: DrawnRoute[]) {
+  const side = (x: DrawnRoute, id: string) => (x.from === id ? x.fromSide : x.toSide);
+  return (
+    r.points.length === 3 &&
+    routes.some(
+      q =>
+        q !== r &&
+        q.points.length === 3 &&
+        [q.from, q.to].includes(r.from) &&
+        [q.from, q.to].includes(r.to) &&
+        level(side(q, r.from)) !== level(r.fromSide) &&
+        level(side(q, r.to)) !== level(r.toSide),
+    )
+  );
+}
 
 export function flowSideNotes(
   scene: Scene,
@@ -36,7 +57,7 @@ export function flowSideNotes(
         ? [`enters ${e.target} by its ${r.toSide}`]
         : []),
     ];
-    if (!wrong.length) continue;
+    if (!wrong.length || nests(r, routes)) continue;
     out.push({
       level: 'warning',
       code: 'backward-side',

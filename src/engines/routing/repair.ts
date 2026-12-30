@@ -5,7 +5,7 @@ import { find } from './find.ts';
 import { center, inflate, segments } from './geometry.ts';
 import { offsetKey, port, sideKey } from './ports.ts';
 import { FAN_GROUP, MAX_REPAIRS, REPAIR_EDGES } from './tuning.ts';
-import type { End, Obstacle, Pin, Route, RouteEdge } from './types.ts';
+import type { End, Obstacle, Pin, Route, RouteEdge, Side } from './types.ts';
 
 /** One end of a route of the group a fan repair routes again: the route's index and the end. */
 type Fanned = { q: number; end: End };
@@ -127,6 +127,47 @@ export function repair(ctx: Context) {
         return t;
       });
     };
+    // Two lines between one pair of boxes, such as there and back, nest when each turns once on
+    // its own corner. Neither gets there alone: the first line to move needs the side the other
+    // still holds. A side or port the file sets is kept, and a side that two other lines use is
+    // left alone: a third line there leaves their labels no room.
+    const cornerTries = (i: number, j: number): Route[][] => {
+      const [r, q] = [state.routes[i], state.routes[j]];
+      if (r.from === r.to || ![r.from, r.to].every(id => id === q.from || id === q.to)) return [];
+      const a = center(rects.get(r.from)!),
+        b = center(rects.get(r.to)!),
+        level: [Side, Side] = b.x > a.x ? ['right', 'left'] : ['left', 'right'],
+        upright: [Side, Side] = b.y > a.y ? ['bottom', 'top'] : ['top', 'bottom'],
+        corners = [
+          { [r.from]: level[0], [r.to]: upright[1] },
+          { [r.from]: upright[0], [r.to]: level[1] },
+        ];
+      const at = (x: Route, corner: Record<string, Side>): RouteEdge | undefined => {
+        const e = byId.get(x.id)!,
+          { fromSide = 'auto', toSide = 'auto', fromAt, toAt } = e.cfg,
+          [fs, ts] = [corner[x.from], corner[x.to]];
+        if (fixed(e) || e.pin || fromAt !== undefined || toAt !== undefined) return undefined;
+        if ((fromSide !== 'auto' && fromSide !== fs) || (toSide !== 'auto' && toSide !== ts))
+          return undefined;
+        return { ...e, cfg: { ...e.cfg, fromSide: fs, toSide: ts } };
+      };
+      const rest = state.routes.filter(x => x !== r && x !== q),
+        full = (id: string, side: Side) =>
+          rest.filter(
+            x => (x.from === id && x.fromSide === side) || (x.to === id && x.toSide === side),
+          ).length > 1;
+      if (corners.some(c => Object.entries(c).some(([id, side]) => full(id, side)))) return [];
+      return [corners, [...corners].reverse()].flatMap(([c, d]) => {
+        const er = at(r, c),
+          eq = at(q, d);
+        if (!er || !eq) return [];
+        const one = find(ctx, er, rest, r),
+          two = find(ctx, eq, [...rest, one], q);
+        return one.blocked || two.blocked
+          ? []
+          : [state.routes.map(x => (x === r ? one : x === q ? two : x))];
+      });
+    };
     const tried = new Set();
     for (let sweep = 0; sweep < 2; sweep++) {
       let changed = false;
@@ -191,6 +232,7 @@ export function repair(ctx: Context) {
             }
             for (const t of tries) consider(t);
           }
+          for (const t of cornerTries(i, j)) consider(t);
           // The fan's order is the last resort: a pair that moves alone draws fewer changes.
           if (!best) for (const t of fanTries(i, j)) consider(t);
           if (best) {
