@@ -8,7 +8,7 @@
     "last_updated": "2026-12-29",
     "summary": "Launch free inline diagrams in ChatGPT, then test a website subscription for private cross-device history.",
     "status": "active",
-    "next_action": "Build viewer controls and private editor handoff. Verify production retention separately before rollout."
+    "next_action": "Review the free launch stack, approve rollout and validate the production plugin in the private dashboard. Keep the library pilot gated on public launch."
   },
   "artifacts": {
     "intent_brief": {
@@ -559,7 +559,8 @@
         "status": "active",
         "evidence": [
           "Local reviewer sign-in and sign-out passed. Needs private credentials and real host consent.",
-          "ChatGPT connected the dedicated lab reviewer through OAuth with draw scope."
+          "ChatGPT connected the dedicated lab reviewer through OAuth with draw scope.",
+          "The isolated account revoked its ChatGPT grant. ChatGPT refused the next drawing. The debit count stayed at 23."
         ]
       },
       {
@@ -573,7 +574,8 @@
         "status": "active",
         "evidence": [
           "Local Worker proofs checked six tools, three delivery modes, OAuth consent, one debit under contention and report access. Live OAuth remains open.",
-          "Live OAuth succeeded on the isolated Worker. The original Draftably connection was unchanged."
+          "Live OAuth succeeded on the isolated Worker. The original Draftably connection was unchanged.",
+          "Aggregate checks found zero purchases, zero bought balances and no Stripe secrets. Remove pack offers before launch."
         ]
       },
       {
@@ -584,8 +586,10 @@
         "proof": "Verify pixels, file, page, editor and consent on target clients",
         "valid_intermediate_state": "Release candidate works with ordinary attachments intact",
         "rollback": "Withdraw affected control or UI resource",
-        "status": "planned",
-        "evidence": []
+        "status": "active",
+        "evidence": [
+          "The viewer matched 349 accepted PNGs from 355 tracked files. ChatGPT web saved the PNG and opened a private copy. See integrations/chatgpt/review.md for coverage and gaps."
+        ]
       },
       {
         "id": "m6",
@@ -597,7 +601,8 @@
         "rollback": "Keep draft private and correct findings",
         "status": "active",
         "evidence": [
-          "pnpm package:chatgpt verified three archive entries and eight scenario definitions. The local challenge test passed. Portal validation and live scenarios remain open."
+          "pnpm package:chatgpt verified three archive entries and eight scenario definitions. The local challenge test passed. Portal validation and live scenarios remain open.",
+          "All eight prompts ran on the isolated account. The commerce result cited stale pricing. Repeat on production after approval, then finish portal checks."
         ]
       },
       {
