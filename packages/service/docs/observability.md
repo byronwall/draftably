@@ -45,7 +45,7 @@ top-level key: filter on `event = request` to see only these lines.
 | `error_name`                               | for `ERR_INTERNAL`, the error's class, such as `TypeError`                                                                                                                                                                                                                                                      |
 
 Every field is a number, a hash, an ID or a word from a fixed set. No field of the wide event holds
-text the caller sent (the `mcp_calls` table below does, for MCP calls): no diagram source, no error message (a diagnostic can quote a line of the diagram), no
+text the caller sent: no diagram source, no error message (a diagnostic can quote a line of the diagram), no
 email, key secret, session or sign-in token, or raw IP. The Worker sets
 `redact_query_string`, so Cloudflare's own logs and spans drop query strings: a sign-in link's
 token is in its query. Cloudflare's invocation log is its own record: it keeps request headers,
@@ -53,26 +53,15 @@ including the client IP (`x-real-ip`), and shows an image path as `/png/REDACTED
 
 ## MCP calls
 
-The wide event names each MCP tool but holds no source. To read what an agent sent and got back,
-the Worker also stores every MCP call in the D1 table `mcp_calls` (migration `0005`), after the
-answer goes out:
+The MCP request log keeps the route, event type, recognized tool name, count, status and error code. Unknown names become `unknown`. Keep request bodies and replies out of logs, including result metadata. Cloudflare invocation records and trace spans have separate settings. The credit ledger and explicit shares serve different purposes.
 
-| Column       | Value                                                                              |
-| ------------ | ---------------------------------------------------------------------------------- |
-| `at`         | when the request came in                                                           |
-| `account_id` | the account that called                                                            |
-| `client`     | the `User-Agent` header, cut at 200 characters (ChatGPT, Claude and others differ) |
-| `tool`       | the tool name as sent, also one the server lacks                                   |
-| `args`       | the arguments as JSON, in full: the diagram source is here                         |
-| `result`     | the reply as JSON; image data is replaced by its size, each text is cut at 20,000  |
-| `is_error`   | 1 when the tool or the SDK answered with an error                                  |
-| `ms`         | wall time while waiting on I/O (Workers stops the clock while code runs)           |
+### Retire historical payloads
 
-`pnpm service:calls --since 2026-11-28` prints the calls as Markdown, one section per session
-(one account and client, no gap over 10 minutes). Add `--account <id>` for one account, or
-`--local` for the `service:dev` database. A failed insert writes `mcp_calls insert failed` to
-the logs and never changes the answer. Nothing deletes old rows yet. A report tool's call
-keeps only its ids and sizes in `args` and `result`, never a report's text.
+1. Stop the old writer on every deployment. Check the deployed revision and backup retention. Never export source to audit it.
+2. Run `SELECT count(*) AS rows, sum(length(args)+length(result)) AS chars FROM mcp_calls` before and after a synthetic call. Counts must stay unchanged. Verify the target database before each step.
+3. Obtain approval for irreversible cleanup and the notice to account holders. Rehearse on local D1 with synthetic rows. Keep the table for now.
+4. After approval, delete only historical rows in bounded batches with `DELETE FROM mcp_calls WHERE id IN (SELECT id FROM mcp_calls ORDER BY id LIMIT 500)`. Repeat until the count is zero. Verify shares, reports and credit ledger counts separately.
+5. Record the completion date and backup expiry. Recheck after any restore. Update the public disclosure when copies expire. Avoid deploying a revision that resumes capture.
 
 ## The spans
 

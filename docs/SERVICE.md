@@ -184,7 +184,7 @@ its id, sizes and counts are logged. Nothing deletes reports. To delete one, run
 pnpm exec wrangler d1 execute draftably-service --remote --command "DELETE FROM reports WHERE id = '<id>'"
 ```
 
-A report tool's call in `mcp_calls` holds only ids and sizes, never the report's text.
+The Worker records no MCP call payloads. The observability guide covers historical records.
 
 ## Limits
 
@@ -344,7 +344,7 @@ D1 database `draftably-service`; the schema is in
 | `login_tokens`    | Hashed sign-in links.                                                    |
 | `shares`          | Short-link sources, their notes, the account and a hash of the IP.       |
 | `app_revocations` | Disconnected OAuth grants.                                               |
-| `mcp_calls`       | MCP tool calls: arguments and reply; ids and sizes for reports.          |
+| `mcp_calls`       | Historical MCP payloads awaiting approved removal.                       |
 | `reports`         | Diagram reports: source, marks, note, drawing, versions, state, IP hash. |
 | `causes`          | What reports have in common: a title, an issue URL and a state.          |
 | `report_causes`   | Which causes each report is in: a report may be in several.              |
@@ -415,7 +415,7 @@ off. [observability.md](../packages/service/docs/observability.md) lists the log
 queries.
 
 - `pnpm o11y` prints a brief with the next actions. It needs its own API token.
-- `pnpm service:calls` prints stored MCP calls from the deployed D1.
+- For MCP traffic, inspect tool counts and error codes in the Worker logs.
 
 ## Why it is built this way
 

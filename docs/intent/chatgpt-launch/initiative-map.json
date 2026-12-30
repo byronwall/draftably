@@ -8,7 +8,7 @@
     "last_updated": "2026-12-29",
     "summary": "Launch free inline diagrams in ChatGPT, then test a website subscription for private cross-device history.",
     "status": "active",
-    "next_action": "Reproduce the image prompt with synthetic data and compare three delivery paths."
+    "next_action": "Confirm live delivery and verify historical cleanup separately."
   },
   "artifacts": {
     "intent_brief": {
@@ -529,7 +529,9 @@
         "valid_intermediate_state": "Working attachment plus isolated viewer proof",
         "rollback": "Remove UI association",
         "status": "active",
-        "evidence": []
+        "evidence": [
+          "85a10ce35 pnpm prove:chatgpt passed locally across default, attachment and inline delivery. ChatGPT confirmation remains open."
+        ]
       },
       {
         "id": "m2",
@@ -539,7 +541,7 @@
         "proof": "Scan synthetic canaries and verify historical payload counts",
         "valid_intermediate_state": "Documented minimal logging",
         "rollback": "Disable call logging and keep corrected disclosures",
-        "status": "planned",
+        "status": "active",
         "evidence": []
       },
       {

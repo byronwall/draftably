@@ -1,6 +1,6 @@
 # Privacy
 
-Last updated 29 December 2026.
+Last updated 30 December 2026.
 
 Draftably is made by Byron Wall. This page says what Draftably collects, why, and who else handles
 it. Questions and requests go to [hello@draftably.dev](mailto:hello@draftably.dev).
@@ -50,8 +50,14 @@ The report page does not load Google Analytics.
 **Diagram source.** An image URL holds the diagram's source, so anyone with the URL can see the
 diagram. The REST API and the MCP server receive the source in the request. The service draws it
 and keeps the image in Cloudflare's cache, so the next request for the same diagram is fast and
-free. A PNG carries its source inside the file. Apart from short links (below), the service does
-not store the source anywhere else, and it never uses diagrams to train models.
+free. A PNG carries its source inside the file. We never use diagrams to train models.
+
+**MCP diagnostics.** We count calls by tool and record response status and error codes to find failures.
+We no longer save new MCP requests or replies in our diagnostic database.
+Earlier versions saved tool inputs, including diagram source, and reply text with the account,
+client and time of the call. Those records have no automatic expiry. We plan to remove them.
+To request removal, email [hello@draftably.dev](mailto:hello@draftably.dev).
+Deliberately shared diagrams and the credit records described below are separate.
 
 **Short links.** Creating a short link (`/api/link`, `/api/v1/share` or the MCP tool `share_diagram`)
 stores the diagram's source in the service's database, so the link can draw it later. Anyone with

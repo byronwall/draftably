@@ -120,6 +120,8 @@ const gte = (key: string, value: number): Filter => ({
 const SCRIPT = eq('$workers.scriptName', SERVICE);
 /** The Worker's own wide event, one per request. */
 const WIDE = [SCRIPT, eq('event', 'request')];
+// Exclude historical MCP events too when a query window spans the logging change.
+const nonMcp: Filter = { key: 'route', operation: 'neq', type: 'string', value: 'mcp' };
 
 interface Calc {
   operator: string;
@@ -318,14 +320,14 @@ async function main() {
     calc(window, [...WIDE, has('mcp_tool')], ['mcp_tool', 'status']),
     calc(
       window,
-      [...WIDE, has('account')],
+      [...WIDE, nonMcp, has('account')],
       ['account'],
       // Ranked by credits spent, the first calculation.
       [{ operator: 'sum', key: 'credits_spent', keyType: 'number' }, { operator: 'count' }],
       10,
     ),
     // An MCP call that runs out answers 200 with an error, so match the code, not the status.
-    calc(window, [...WIDE, eq('error_code', 'ERR_LIMIT_BALANCE')], ['account']),
+    calc(window, [...WIDE, nonMcp, eq('error_code', 'ERR_LIMIT_BALANCE')], ['account']),
     calc(window, [...WIDE, gte('status', 400), has('ip')], ['ip'], [{ operator: 'count' }], 5),
     issues(),
     currentBuild(),
@@ -502,13 +504,13 @@ the format in the URL, so REST and MCP are one row each.
 ${table(cache, ['format', 'cache', 'count'])}
 
 ## Usage
-Top accounts:
+Top accounts outside MCP (use the credit ledger for complete totals):
 ${table(spenders, ['account', 'count', 'sum_credits_spent'])}
 
-Out of credits (ERR_LIMIT_BALANCE: 402 over GET and REST, an error result over MCP):
+Out of credits by account outside MCP (402 over GET and REST):
 ${table(broke, ['account', 'count'])}
 
-MCP tools:
+MCP requests by tool (one row per combination for batches):
 ${table(tools, ['mcp_tool', 'status', 'count'])}
 
 ## Limits and noise
