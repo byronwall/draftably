@@ -125,8 +125,8 @@ engine=layered,flow --try rank-gap` sweeps exact values (12 at most; `same as v1
    `npx draftably extract diagram.png` prints it (`--write diagram.draft` saves it), and `check`,
    `inspect`, `format`, `compare` and `open` accept the image in place of the `.draft`. Use
    `--no-source` on `--png`/`--svg` exports when the labels must not travel with the picture.
-   For a picture that goes on X, export with `--png out.png --for-posting` and attach that file:
-   someone who saves it from the post can open the diagram. A pasted copy loses the source.
+   To post on X, export with `--png out.png` and attach that file: someone who saves it from the
+   post can open the diagram. A pasted copy, or a transparent one, loses the source.
    **A PDF of several diagrams:** `npx draftably pdf diagrams/ -o diagrams.pdf --title "…" --contents`
    writes one vector page per diagram with its heading and key, a contents page, bookmarks, and
    each file's source attached (`--order name|title`, `--page letter|a4|slide`, `--states`). Use

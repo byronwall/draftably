@@ -54,27 +54,21 @@ draftably inspect plan.draft --png plan.png --scale 2
 
 ### A picture to post
 
-X drops the hidden source from an ordinary PNG and saves it as JPEG. For a picture that still opens
-after someone saves it from your post, use one of these:
+Export a PNG and attach the file to your post. Someone who saves the picture from X can drop it on
+this site and edit your diagram.
 
-- In the Playground, select **Download**, then **PNG to post**.
-- In the Editor's export dialog, turn on **For posting**.
-- From the command line, add `--for-posting`:
+This works because the PNG has at most 256 colors and its color profile holds the source. X keeps
+such a PNG, and its profile, at every size. These pictures can lose the source on X:
 
-```sh
-draftably inspect plan.draft --png plan.png --for-posting
-```
+- A PNG with a transparent background, or a slide with a photo. X can turn it into a JPEG.
+- A picture that you paste into the post. Attach the file.
 
-The picture has at most 256 colors, and its color profile holds the source. X keeps such a PNG, and
-its profile, at every size. Attach the file to your post: a picture that you paste loses the source.
-Anyone who has the picture can read the source, so leave private notes out of the file. Someone who
-saves the picture from the post can drop it on this site and edit your diagram. A site that saves
-every picture as JPEG removes the source; share a link or the `.draft` file there.
+A site that saves every picture as JPEG removes the source; share a link or the `.draft` file there.
+Anyone who has the picture can read the source, so leave private notes out of the file.
 
 ## Reopen a diagram from an image or file
 
-1. Find a PNG, SVG or `.draft` file that draftably made, or a copy saved from X of a picture exported
-   for posting.
+1. Find a PNG, SVG or `.draft` file that draftably made, or a copy of such a PNG saved from X.
 2. Drop it on any page of this site, or paste it. On a phone, use **choose a file** on the
    [home page](/).
 3. The diagram opens in the Playground. Edit it there.

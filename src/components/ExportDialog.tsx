@@ -8,7 +8,6 @@ import {
   exportPdf,
   exportSvg,
   pdfFiles,
-  lookFor,
   pngSvg,
   setExportKind,
   setExportLook,
@@ -89,12 +88,10 @@ export function ExportDialog() {
   const slide = () => !!s.deckPage() && !onlySelection();
   const pdf = pdfState();
 
-  const look = createMemo(() => lookFor(exportKind(), exportLook(), onlySelection()));
-
   /** The SVG the chosen look produces, for the preview and its size. */
   const svg = createMemo(() => {
     if (exportKind() === 'pdf') return '';
-    const chosen = look(),
+    const chosen = exportLook(),
       only = onlySelection();
     return untrack(() => {
       try {
@@ -106,7 +103,7 @@ export function ExportDialog() {
   });
   // A PNG's size: the canvas it really draws, with the source strip and any clamped scale.
   const [raster] = createResource(
-    () => ({ v: svg(), look: look(), kind: exportKind() }),
+    () => ({ v: svg(), look: exportLook(), kind: exportKind() }),
     ({ v, look, kind }) => (kind === 'svg' || !v ? { svg: v, scale: 1 } : pngSvg(v, look)),
   );
   const preview = createMemo(() => {
@@ -180,7 +177,7 @@ export function ExportDialog() {
       />
       <Show when={exportKind() !== 'pdf'} fallback={<PdfPanel state={pdf} />}>
         <div class="export-image">
-          <div class="export-preview" classList={{ transparent: look().transparent }}>
+          <div class="export-preview" classList={{ transparent: exportLook().transparent }}>
             <Show when={preview()} fallback={<p class="hint">The canvas is not ready.</p>}>
               <img src={preview()} alt="Preview of the export" />
             </Show>
@@ -202,13 +199,13 @@ export function ExportDialog() {
             <span class="export-label">Background</span>
             <Choice
               label="Background"
-              value={look().transparent && !slide() ? 'none' : 'canvas'}
+              value={exportLook().transparent && !slide() ? 'none' : 'canvas'}
               options={[
                 ['canvas', 'Canvas', 'The theme’s canvas color'],
-                ['none', 'Transparent'],
+                ['none', 'Transparent', 'A copy saved from X may not open again'],
               ]}
               onChange={v => setExportLook({ transparent: v === 'none' })}
-              disabled={slide() || look().posting}
+              disabled={slide()}
             />
             <div class="export-checks">
               <label>
@@ -252,20 +249,6 @@ export function ExportDialog() {
                       onChange={e => setExportLook({ strip: e.currentTarget.checked })}
                     />
                     Also as a pixel strip
-                  </label>
-                </Show>
-                <Show when={exportKind() === 'png'}>
-                  <label
-                    classList={{ disabled: !exportLook().source }}
-                    title="A PNG of at most 256 colors, which X keeps as it is. Someone who saves it from your post can open the diagram. Post the file: a pasted copy loses the source."
-                  >
-                    <input
-                      type="checkbox"
-                      checked={exportLook().source && exportLook().posting}
-                      disabled={!exportLook().source}
-                      onChange={e => setExportLook({ posting: e.currentTarget.checked })}
-                    />
-                    For posting: opens after X saves it
                   </label>
                 </Show>
               </Show>

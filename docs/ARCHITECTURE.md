@@ -145,7 +145,7 @@ Plain TypeScript with no DOM or Solid dependencies, so it is unit tested directl
 | `examples.ts`        | The `examples/*.draft` files bundled into the viewer, with their titles and counts.                                                                                  |
 | `raster.ts`          | SVG to PNG through resvg (`drawPng`), shared by the CLI and the render service.                                                                                      |
 | `embed.ts`           | `.draft` source in image metadata (PNG chunk, SVG `<metadata>`): writes and reads it. It does not read the strip.                                                    |
-| `post-png.ts`        | The PNG for posting on X: at most 256 colors, with the source in its color profile.                                                                                  |
+| `palette-png.ts`     | The palette PNG that opaque exports are, and the color profile that holds the source, which X keeps.                                                                 |
 | `strip.ts`           | The source strip: source drawn as a faint pixel band under a PNG; `decodeStrip` reads it when metadata is gone.                                                      |
 | `report.ts`          | A diagram report: its body, limits, marks and `marksSvg`. The service, the CLI and the /report page share it.                                                        |
 

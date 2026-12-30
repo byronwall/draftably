@@ -266,6 +266,10 @@ export function stripRects(g: StripGrid, x: number, y: number, m: number) {
   return out;
 }
 
+/** The rect that fills the view box `vb`. A slide's starts at 0 0 and leaves out `x` and `y`. */
+const backgroundRect = ([, x, y, w, h]: string[]) =>
+  new RegExp(`<rect(?: x="${x}" y="${y}")${+x || +y ? '' : '?'} width="${w}" height="${h}"[^>]*>`);
+
 /**
  * Add the strip at the bottom of an exported SVG drawing. `scale` is the export's image px per
  * CSS px: the band snaps to that pixel grid, so a lossless copy keeps every module sharp. The
@@ -296,10 +300,7 @@ export async function addSourceStrip(
   const grown = svg
     .replace(vb[0], `viewBox="${vx} ${vy} ${vw} ${nh}"`)
     .replace(/(<svg[^>]*?) height="[\d.]+"/, `$1 height="${nh}"`)
-    .replace(
-      new RegExp(`(<rect x="${vx}" y="${vy}" width="${vw}") height="${vh}"`),
-      `$1 height="${nh}"`,
-    );
+    .replace(backgroundRect(vb), rect => rect.replace(` height="${vb[4]}"`, ` height="${nh}"`));
   return {
     svg: grown.replace(/<\/svg>\s*$/, `${band}</svg>`),
     grid: g,
@@ -324,9 +325,7 @@ const PARITIES = [EXPORT_STRIP.parity, 0.3];
 function stripInk(svg: string) {
   const vb = /viewBox="(-?[\d.]+) (-?[\d.]+) ([\d.]+) ([\d.]+)"/.exec(svg);
   const bg = vb
-    ? new RegExp(
-        `<rect x="${vb[1]}" y="${vb[2]}" width="${vb[3]}" height="${vb[4]}" fill="#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6})"`,
-      ).exec(svg)?.[1]
+    ? /fill="#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6})"/.exec(backgroundRect(vb).exec(svg)?.[0] ?? '')?.[1]
     : undefined;
   if (!bg) return '#000000';
   const hex = bg.length === 3 ? [...bg].map(c => c + c).join('') : bg;

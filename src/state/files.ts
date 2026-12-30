@@ -54,8 +54,6 @@ export interface ExportLook {
    * PNG metadata, as long as the image is not resized.
    */
   strip: boolean;
-  /** Write the PNG file that X keeps the source in (`post-png.ts`). */
-  posting: boolean;
 }
 
 const LOOK_KEY = 'draftably-export-look';
@@ -65,7 +63,6 @@ const [exportLook, setLook] = createSignal<ExportLook>({
   heading: true,
   source: true,
   strip: true,
-  posting: false,
   ...(() => {
     try {
       return JSON.parse(localStorage.getItem(LOOK_KEY) ?? '{}');
@@ -520,17 +517,6 @@ export async function exportPptx() {
 
 export type ExportFormat = 'json' | 'svg' | 'png';
 
-/**
- * The look `format` exports with. A picture for posting has no transparency, so it keeps the
- * canvas color; a slide for posting stays its page size, with no strip below it.
- */
-export function lookFor(format: string, look: ExportLook, onlySelection: boolean): ExportLook {
-  if (format !== 'png' || !look.posting || exportSource(look) === undefined)
-    return { ...look, posting: false };
-  const slide = !!activeSession().deckPage() && !onlySelection;
-  return { ...look, transparent: false, strip: look.strip && !slide };
-}
-
 /** The width and height an SVG's root declares. */
 const svgDims = (svg: string) => {
   const m = /<svg\b[^>]*?\swidth="([\d.]+)"[^>]*?\sheight="([\d.]+)"/.exec(svg);
@@ -558,26 +544,21 @@ export async function pngSvg(svg: string, look: ExportLook) {
   return { svg, scale };
 }
 
-/**
- * `svg` as a PNG at the look's scale, carrying the file's source when the look keeps it: in a
- * metadata chunk, and in a pixel strip below the drawing unless the look turns it off. `posting`
- * is for a file: a clipboard writes the PNG again.
- */
-async function pngOf(svg: string, look: ExportLook, posting = false) {
+/** `svg` as a PNG at the look's scale, carrying the file's source when the look keeps it. */
+async function pngOf(svg: string, look: ExportLook) {
   const source = exportSource(look),
     raster = await pngSvg(svg, look);
   return source === undefined
     ? svgToPng(raster.svg, raster.scale)
-    : sourcePng(raster.svg, source, raster.scale, posting);
+    : sourcePng(raster.svg, source, raster.scale);
 }
 
 export async function exportDocument(
   format: ExportFormat,
-  chosen = exportLook(),
+  look = exportLook(),
   onlySelection = false,
 ) {
   activeSession().finishInlineEdit(true);
-  const look = lookFor(format, chosen, onlySelection);
   if (format === 'json')
     downloadText(
       JSON.stringify(JSON.parse(activeSession().snapshot()), null, 2),
@@ -586,8 +567,7 @@ export async function exportDocument(
     );
   else if (format === 'svg')
     downloadText(exportSvg(look, onlySelection), filename('svg'), 'image/svg+xml');
-  else
-    downloadBlob(await pngOf(exportSvg(look, onlySelection), look, look.posting), filename('png'));
+  else downloadBlob(await pngOf(exportSvg(look, onlySelection), look), filename('png'));
   toast(format.toUpperCase() + ' export created');
 }
 

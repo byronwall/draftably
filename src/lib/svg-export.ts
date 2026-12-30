@@ -1,5 +1,5 @@
 import { embedPngSource } from '../model/embed';
-import { postingPng } from '../model/post-png';
+import { palettePng, toPalette } from '../model/palette-png';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -128,8 +128,8 @@ export function pngCanvas(w: number, h: number, scale: number) {
   };
 }
 
-/** An SVG string drawn at `scale`, within browser canvas limits, on `background` when given. */
-async function svgToCanvas(svg: string, scale: number, background?: string) {
+/** An SVG string drawn at `scale`, within browser canvas limits. */
+async function svgToCanvas(svg: string, scale: number) {
   const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
   try {
     const image = new Image();
@@ -154,10 +154,6 @@ async function svgToCanvas(svg: string, scale: number, background?: string) {
     canvas.width = width;
     canvas.height = height;
     const ctx = canvas.getContext('2d')!;
-    if (background) {
-      ctx.fillStyle = background;
-      ctx.fillRect(0, 0, width, height);
-    }
     ctx.drawImage(image, 0, 0, w * k, h * k);
     return canvas;
   } finally {
@@ -165,28 +161,28 @@ async function svgToCanvas(svg: string, scale: number, background?: string) {
   }
 }
 
-/** Rasterize an SVG string at `scale` (2× unless given), within browser canvas limits. */
-export async function svgToPng(svg: string, scale = 2): Promise<Blob> {
-  const canvas = await svgToCanvas(svg, scale);
-  return new Promise((resolve, reject) =>
+const canvasPng = (canvas: HTMLCanvasElement) =>
+  new Promise<Blob>((resolve, reject) =>
     canvas.toBlob(
       b => (b ? resolve(b) : reject(Error('PNG conversion failed. Export SVG instead.'))),
       'image/png',
     ),
   );
+
+/** Rasterize an SVG string at `scale` (2× unless given), within browser canvas limits. */
+export async function svgToPng(svg: string, scale = 2): Promise<Blob> {
+  return canvasPng(await svgToCanvas(svg, scale));
 }
 
-/** `svg` as a PNG with `source` in it; `posting` makes it the PNG that X keeps the source in. */
-export async function sourcePng(svg: string, source: string, scale: number, posting: boolean) {
-  let png: Uint8Array;
-  if (posting) {
-    const canvas = await svgToCanvas(svg, scale, '#FFFFFF'),
-      ctx = canvas.getContext('2d')!;
-    png = await postingPng(ctx.getImageData(0, 0, canvas.width, canvas.height), source);
-  } else
-    png = await embedPngSource(
-      new Uint8Array(await (await svgToPng(svg, scale)).arrayBuffer()),
-      source,
-    );
-  return new Blob([png as BlobPart], { type: 'image/png' });
+/** `svg` as a PNG with `source` in it, a palette PNG when it is opaque, as `drawPng` makes it. */
+export async function sourcePng(svg: string, source: string, scale = 2) {
+  const canvas = await svgToCanvas(svg, scale),
+    img = toPalette(
+      canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height),
+      scale,
+    ),
+    png = img
+      ? await palettePng(img)
+      : new Uint8Array(await (await canvasPng(canvas)).arrayBuffer());
+  return new Blob([(await embedPngSource(png, source)) as BlobPart], { type: 'image/png' });
 }

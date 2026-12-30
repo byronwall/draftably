@@ -3,8 +3,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { main } from '../src/cli/main';
+import { writePng } from '../src/cli/png';
 import { readPngPixels } from '../src/cli/png-pixels';
 import { readPngSource } from '../src/model/embed';
+import { toPalette } from '../src/model/palette-png';
 import { decodeStrip } from '../src/model/strip';
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'draftably-strip-'));
@@ -46,19 +48,51 @@ describe('source strip', () => {
   });
 
   // X serves a palette PNG with these chunks alone, and resizes it: only the profile is left.
-  it('carries the source in the profile of a palette PNG for posting', async () => {
+  it('carries the source in the profile of a palette PNG', async () => {
     vi.spyOn(console, 'log').mockImplementation(() => {});
-    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
     const out = path.join(dir, 'post.png');
-    const args = ['inspect', 'examples/checkout.draft', '--png', out, '--for-posting'];
-    expect(await main([...args, '--no-source-strip'])).toBe(0);
+    const args = ['inspect', 'examples/checkout.draft', '--png', out, '--no-source-strip'];
+    expect(await main(args)).toBe(0);
     const png = fs.readFileSync(out);
     expect(png[25]).toBe(3);
     const served = scrub(png);
     expect(served.length).toBeLessThan(png.length);
     expect(await readPngSource(served)).toBe(await readPngSource(png));
-    expect(await main([...args, '--no-source'])).toBe(1);
-    expect(error.mock.calls.join()).toContain('--for-posting carries the source');
+  });
+
+  // A slide's background starts at 0 0 with no x and y. The strip once sat below it, see-through.
+  it.each(['why', 'title'])('draws the strip on the background of a slide (%s)', async name => {
+    const file = `examples/slides/${name}.draft`,
+      out = path.join(dir, `${name}.png`),
+      source = fs.readFileSync(file, 'utf8');
+    let svg = '';
+    vi.spyOn(console, 'log').mockImplementation(s => (svg += s));
+    vi.spyOn(process.stdout, 'write').mockImplementation(s => !!(svg += s));
+    expect(await main(['inspect', file, '--svg'])).toBe(0);
+    vi.restoreAllMocks();
+    await writePng(svg, out, 1, source);
+    const png = fs.readFileSync(out);
+    expect(png[25]).toBe(3);
+    expect((await decodeStrip(readPngPixels(png)!)).source).toBe(source);
+  });
+
+  // 256 colors would band a photo, and a palette PNG here has no transparency.
+  it('keeps a transparent picture and a photo true-color', () => {
+    const img = (at: (x: number, y: number) => number[]) => ({
+      width: 400,
+      height: 400,
+      data: Array.from({ length: 160_000 }, (_, i) => at(i % 400, Math.floor(i / 400))).flat(),
+    });
+    expect(toPalette(img(() => [255, 255, 255, 255]))?.colors).toEqual([0xffffff]);
+    expect(toPalette(img(x => [0, 0, 0, x === 200 ? 0 : 255]))).toBeNull();
+    // A page of fractional size leaves its edge partly uncovered, up to one unit, at any scale.
+    const page = img((x, y) => [9, 9, 9, Math.min(x, y, 399 - x, 399 - y) < 3 ? 90 : 255]);
+    expect(toPalette(page, 6.25)?.colors).toEqual([0x090909]);
+    expect(toPalette(page)).toBeNull();
+    const noise = (x: number, y: number) => ((x * 7919 + y * 104_729) * 2_654_435_761) >>> 8;
+    expect(
+      toPalette(img((x, y) => [16, 8, 0].map(k => (noise(x, y) >> k) & 255).concat(255))),
+    ).toBeNull();
   });
 
   it('leaves the strip out with --no-source-strip', async () => {

@@ -129,9 +129,9 @@ export function Playground() {
   const lightSvg = async (from = source()) =>
     drawing().pages ? svg() : ((await draw(from, undefined, 'light')).svg ?? svg());
   // The picture holds the source it was drawn from, also when the text changes meanwhile.
-  const exportPng = async (posting = false) => {
+  const exportPng = async () => {
     const from = source();
-    save(await sourcePng(await lightSvg(from), from, 2, posting), fileName(from, 'png'));
+    save(await sourcePng(await lightSvg(from), from), fileName(from, 'png'));
   };
   // Ids for completion and linking, kept from the last source that parsed.
   const [items, setItems] = createSignal<Drawing['items']>([]);
@@ -678,27 +678,9 @@ export function Playground() {
                   disabled={!!imageBlocked()}
                   aria-describedby={imageBlocked() ? 'export-note' : undefined}
                   tabIndex={-1}
-                  onClick={() => choose(() => exportPng())}
+                  onClick={() => choose(() => exportPng().catch(showFileError))}
                 >
                   PNG<span>2×, opens again here</span>
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  disabled={!!imageBlocked()}
-                  aria-describedby={imageBlocked() ? 'export-note' : undefined}
-                  tabIndex={-1}
-                  onClick={() =>
-                    choose(async () => {
-                      try {
-                        await exportPng(true);
-                      } catch (error) {
-                        showFileError(error);
-                      }
-                    })
-                  }
-                >
-                  PNG to post<span>Opens again when saved from X</span>
                 </button>
                 <Show when={imageBlocked()}>
                   <p class="menu-note" id="export-note">

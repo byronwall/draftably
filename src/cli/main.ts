@@ -84,9 +84,9 @@ Commands:
                             A PNG also draws the source as a faint strip of pixels below the
                             drawing, read back after a site strips the metadata (if it does
                             not resize the image); --no-source-strip leaves the strip out.
-                            --for-posting writes a PNG of at most 256 colors that X keeps as
-                            it is, with the source in its color profile, so a picture saved
-                            from X still opens. Post the file; a pasted copy loses it.
+                            The color profile holds the source too. X keeps it when the PNG
+                            has at most 256 colors, as an opaque drawing without photos does,
+                            so a picture saved from X still opens. Post the file, not a copy.
   inspect <deck.draft#slide[@step]> [--png <out.png>|--svg]
                             Draw one slide of a deck at its page size: #why, a continued
                             slide's part #why~2, or build step 2 as #why@2. With no #slide,
@@ -275,7 +275,7 @@ async function read(file: string | undefined) {
   const source = (await readImageSource(bytes)) ?? (await readStripSource(bytes));
   if (source === null)
     throw Error(
-      `${file} has no embedded draftably source. It was exported with --no-source, by another tool, or saved again by a host. Export with --for-posting for a picture that still opens after X.`,
+      `${file} has no embedded draftably source. It was exported with --no-source, by another tool, or saved again by a host.`,
     );
   return source;
 }
@@ -461,18 +461,10 @@ async function maybePng(
   const drawing = await svg(),
     scale = pngScale(args, drawing, slide, print);
   const { writePng } = await import('./png');
-  const posting = args.includes('--for-posting');
-  if (posting && source === undefined)
-    throw new UsageError('--for-posting carries the source in the picture. Leave out --no-source.');
   const strip = !slide && !args.includes('--no-source-strip');
-  const { w, h } = await writePng(drawing, out, scale, source, strip, posting);
+  const { w, h } = await writePng(drawing, out, scale, source, strip);
   console.log(`Wrote ${out} (${w}×${h}).`);
   return true;
-}
-
-function refusePostingCopy(args: string[]) {
-  if (args.includes('--for-posting'))
-    throw new UsageError('--for-posting needs --png <file>: a pasted picture loses the source.');
 }
 
 /**
@@ -918,7 +910,6 @@ export async function main(argv: string[]): Promise<number> {
             for (const d of errors) console.error(describe(d));
           if (await maybePng(draw, rest, embed(source), true, deck.page.print)) return 0;
           if (flag('--clipboard')) {
-            refusePostingCopy(rest);
             // The PNG takes `--png`'s image links: resvg draws no WebP. The SVG text keeps it.
             const png = renderSlideSvg(layout, step, await exportHref('png', slideImages(layout))),
               { copyToClipboard } = await import('./png'),
@@ -960,7 +951,6 @@ export async function main(argv: string[]): Promise<number> {
             throw new UsageError('--states draws panels, and so does compare; use one at a time.');
         }
         if (flag('--clipboard')) {
-          refusePostingCopy(rest);
           const scale = Number(option(rest, '--scale') ?? 2);
           if (!(scale > 0 && scale <= 8)) throw new UsageError('--scale must be from 0 to 8.');
           const { copyToClipboard } = await import('./png');

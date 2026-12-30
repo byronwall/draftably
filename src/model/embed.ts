@@ -5,11 +5,11 @@
  *
  * PNG: an `iTXt` chunk with keyword `draftably`, holding the UTF-8 source (zlib-compressed or not),
  * and a `tEXt` chunk `draftably-version` naming the draftably version that drew it.
- * A PNG for posting also holds it in its color profile (`post-png.ts`).
+ * Its `iCCP` color profile holds it too, for X, which drops text chunks (`palette-png.ts`).
  * SVG: `<metadata id="draftably-source" data-draftably-version="…">` with the XML-escaped source.
  */
 import { esc } from './xml';
-import { readProfileSource } from './post-png';
+import { profileChunk, readProfileSource } from './palette-png';
 import { version } from '../../packages/cli/package.json';
 
 export const SOURCE_KEYWORD = 'draftably';
@@ -81,7 +81,10 @@ function* chunks(bytes: Uint8Array) {
   }
 }
 
-/** The PNG with `source` in a `draftably` chunk before its end, replacing any earlier one. */
+/**
+ * The sRGB PNG with `source` in its color profile and in a `draftably` chunk before its end,
+ * replacing any earlier ones.
+ */
 export async function embedPngSource(png: Uint8Array, source: string): Promise<Uint8Array> {
   if (!isPng(png)) throw Error('This is not a PNG file.');
   const kept: Uint8Array[] = [];
@@ -97,9 +100,12 @@ export async function embedPngSource(png: Uint8Array, source: string): Promise<U
     Uint8Array.of(0, 1, 0, 0, 0),
     await pipe(utf8.encode(source), new CompressionStream('deflate')),
   );
+  // A profile goes before the palette and the pixels, so right after the header chunk.
   return concat(
     png.subarray(0, 8),
-    ...kept,
+    kept[0],
+    await profileChunk(source),
+    ...kept.slice(1),
     chunk('iTXt', text),
     chunk('tEXt', concat(utf8.encode(VERSION_KEYWORD), Uint8Array.of(0), utf8.encode(version))),
     png.subarray(end),
@@ -108,6 +114,7 @@ export async function embedPngSource(png: Uint8Array, source: string): Promise<U
 
 const keywordOf = (data: Uint8Array) => latin1.decode(data.subarray(0, data.indexOf(0)));
 const isOurs = (c: { type: string; data: Uint8Array }) =>
+  /^(iCCP|sRGB|gAMA|cHRM|cICP)$/.test(c.type) ||
   (c.type === 'iTXt' && keywordOf(c.data) === SOURCE_KEYWORD) ||
   (c.type === 'tEXt' && keywordOf(c.data) === VERSION_KEYWORD);
 
