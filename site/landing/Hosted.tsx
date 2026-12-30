@@ -22,8 +22,6 @@ const TIERS: [string, string, string][] = [
   ['CLI, packages and editor', 'Run on your machine, no account', 'Free'],
   ['Image URL, no key', '60 new drawings a minute per address', 'Free'],
   ['Free account', '1,000 credits a month', 'Free'],
-  ['Small pack', '25,000 credits, on sale soon', '$5'],
-  ['Large pack', '150,000 credits, on sale soon', '$25'],
 ];
 
 /** The hosted render service: image URLs, MCP and the REST API, and what they cost. */
@@ -105,8 +103,8 @@ export function Hosted() {
           </tbody>
         </table>
         <p class="hosted-note">
-          An SVG costs 1 credit and a PNG 2. Repeat drawings, checks and conversions are free.
-          Bought credits never expire, and the monthly credits are spent first.
+          An SVG costs 1 credit and a PNG costs 2. Cached drawings, checks and conversions are free.
+          Free credits reset on the first day of each month (UTC).
         </p>
       </div>
     </section>

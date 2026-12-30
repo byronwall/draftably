@@ -106,7 +106,11 @@ async function renderNow<P>(
   await beforeDraw?.();
   const cost = COST[format];
   const outOfCredits = () =>
-    new ApiError(402, 'ERR_LIMIT_BALANCE', 'Out of credits. Buy more at /account.');
+    new ApiError(
+      402,
+      'ERR_LIMIT_BALANCE',
+      'Out of credits. Free credits reset on the first day of each month (UTC).',
+    );
   if (payer) {
     const b = await balance(env.DB, payer.account);
     note({ credits_left: b.grant + b.bought });

@@ -44,4 +44,4 @@ For a slide deck, a poster or a document, `render_diagram`, `image_url` and `sha
 the first page. Their `page` argument picks another, such as `why`.
 
 A render that the server drew before comes from the cache and costs nothing. Each account gets
-1,000 free credits a month; credit packs go on sale soon. See [Pricing](https://draftably.dev/pricing).
+1,000 free credits a month. See [Pricing](https://draftably.dev/pricing).

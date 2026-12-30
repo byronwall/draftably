@@ -223,7 +223,7 @@ GET  /api/v1/balance      -> {grant, bought, resetsAt}
                           convert_mermaid, image_url, share_diagram, language_guide.
                           Chat apps sign in with OAuth; other clients send the API key.
 
-/account                  Sign in by email, see credits, make API keys, buy credits,
+/account                  Sign in by email, see credits, make API keys,
                           disconnect apps. 1,000 free credits a month.
 
 Connect over MCP
