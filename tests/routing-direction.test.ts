@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { RouteLab, type RouteInput } from '../src/engines/routing-engine';
 import { checkSource } from '../src/dsl/compile';
+import { draw } from '../src/cli/variants';
 import { projectScene } from '../src/dsl/project';
 
 const box = (id: string, x: number, y: number, w = 140, h = 48) => ({
@@ -72,4 +73,24 @@ describe('routing along the reading direction', () => {
     expect(flows(grouped + 'layout root flow direction=right\n').e.flow).toBeUndefined();
     expect(flows(grouped + 'layout root engine=layered direction=right\n').e.flow).toBe('right');
   });
+});
+
+describe('a there-and-back pair between two boxes', () => {
+  // Past 180 px of drag the two lines crossed, as each repair moved only one of them.
+  for (const dx of [-420, -280, -230, 230, 280, 420])
+    it(`nests without a crossing at ${dx} px across the flow`, async () => {
+      const text = [
+        'diagram "Pair" version=1',
+        'node cart "Cart"',
+        'node ship "Shipping details"',
+        'edge go cart -> ship "checkout"',
+        'edge back ship -> cart "back"',
+        'layout root flow direction=down',
+        'stay cart x=0 y=0',
+        `nudge ship dx=${dx} dy=0`,
+      ].join('\n');
+      const { metrics, notes } = await draw(text);
+      expect(metrics.crossings).toBe(0);
+      expect(notes.filter(d => d.code === 'backward-side')).toEqual([]);
+    });
 });
