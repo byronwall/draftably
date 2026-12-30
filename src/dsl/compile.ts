@@ -336,21 +336,74 @@ async function compileFit(m: Model, measured = true): Promise<Scene> {
   return best.scene;
 }
 
-function compileModel(m: Model, measured = true) {
-  const flat = dissolved(m),
-    room = widestLabels(flat);
-  return engineArrangement(room).then(arranged =>
-    withMeasuredRoom(measured && room, needs =>
-      withOldOrder(
-        sequenced(
-          withSoftGroups(
-            ownLabels(layoutModel(needs ? { ...room, labelNeeds: needs } : room, arranged), flat),
-            m,
-          ),
+/** The recipes that read the way `direction=` says, or by their name. */
+const READS_ALONG = new Set(['flow', 'row', 'column']);
+
+/** The way a scope's boxes read, or undefined where the layout has no such way (`cells`, `lanes`). */
+export function scopeAxis(m: Model, scope: string): 'right' | 'down' | undefined {
+  const governing = governingLayout(m, scope),
+    layout = governing?.engine ? governing : layoutFor(m, scope);
+  if (!layout.engine && !READS_ALONG.has(layout.algorithm)) return undefined;
+  if (layout.engine) return axisOf(layout);
+  return layout.algorithm === 'row'
+    ? 'right'
+    : layout.algorithm === 'column'
+      ? 'down'
+      : axisOf(layout);
+}
+
+/**
+ * The model without the positions saved for the other direction: a drag writes `when=down` or
+ * `when=right` on its lines, and they hold only while their scope reads that way.
+ */
+function heldPositions(m: Model): { model: Model; turned: Hint[] } {
+  const parent = new Map(m.objects.map(o => [o.id, o.parent])),
+    turned = m.hints.filter(h => {
+      if (!('when' in h) || !h.when) return false;
+      const axis = scopeAxis(m, parent.get(h.id) ?? 'root');
+      return !!axis && axis !== h.when;
+    });
+  return {
+    model: turned.length ? { ...m, hints: m.hints.filter(h => !turned.includes(h)) } : m,
+    turned,
+  };
+}
+
+/** Say which saved positions were left out, and keep their lines for the tools that remove them. */
+function withTurned(scene: Scene, m: Model, turned: Hint[]): Scene {
+  if (!turned.length) return scene;
+  const ids = [...new Set(turned.flatMap(h => ('id' in h ? [h.id] : [])))];
+  return {
+    ...scene,
+    model: { ...scene.model, hints: m.hints },
+    diagnostics: [
+      ...scene.diagnostics,
+      {
+        level: 'info',
+        code: 'turned-stay',
+        message: `The saved positions of ${ids.join(', ')} are for the other direction (when=), so they are ignored. Drag again to place the boxes in this one.`,
+        line: Math.min(...turned.map(h => h.line)),
+        ids,
+      },
+    ],
+  };
+}
+
+async function compileModel(m: Model, measured = true) {
+  const { model: flat, turned } = heldPositions(dissolved(m)),
+    room = widestLabels(flat),
+    arranged = await engineArrangement(room);
+  const scene = await withMeasuredRoom(measured && room, needs =>
+    withOldOrder(
+      sequenced(
+        withSoftGroups(
+          ownLabels(layoutModel(needs ? { ...room, labelNeeds: needs } : room, arranged), flat),
+          m,
         ),
       ),
     ),
   );
+  return withTurned(scene, m, turned);
 }
 
 /**
@@ -578,9 +631,9 @@ export function checkSource(source: string | Model, files?: CodeFiles): Scene {
   const m = withOrgcharts(
     withMindmaps(typeof source === 'string' ? parseModel(source, files) : source),
   );
-  const flat = dissolved(m);
+  const { model: flat, turned } = heldPositions(dissolved(m));
   const room = widestLabels(flat);
-  return withMeasuredRoom(room, needs =>
+  const scene = withMeasuredRoom(room, needs =>
     withOldOrder(
       sequenced(
         withSoftGroups(
@@ -590,6 +643,7 @@ export function checkSource(source: string | Model, files?: CodeFiles): Scene {
       ),
     ),
   );
+  return withTurned(scene, m, turned);
 }
 
 /**
@@ -1253,7 +1307,7 @@ export function axisOf(layout: ModelLayout): 'right' | 'down' {
 }
 
 /** The explicit layout line that arranges a scope: its own, or the nearest engine above it. */
-function governingLayout(m: Model, scope: string): ModelLayout | undefined {
+export function governingLayout(m: Model, scope: string): ModelLayout | undefined {
   const parent = new Map(m.objects.map(o => [o.id, o.parent]));
   for (let s: string | undefined = scope; s; s = s === 'root' ? undefined : parent.get(s)) {
     const l = m.layouts.find(x => x.scope === s);

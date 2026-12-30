@@ -494,6 +494,8 @@ export interface ModelLayout {
   line: number;
 }
 
+/** The way a layout reads. A position with `when=` holds only while its scope reads that way. */
+export type Axis = 'right' | 'down';
 export type Hint =
   | { type: 'order'; scope: string; ids: string[]; line: number }
   | { type: 'align'; axis: 'x' | 'y'; ids: string[]; strength: Strength; line: number }
@@ -506,10 +508,11 @@ export type Hint =
       implicitGap?: boolean;
       offset: number;
       strength: Strength;
+      when?: Axis;
       line: number;
     }
-  | { type: 'nudge'; id: string; dx: number; dy: number; line: number }
-  | { type: 'stay'; id: string; x: number; y: number; weight: number; line: number }
+  | { type: 'nudge'; id: string; dx: number; dy: number; when?: Axis; line: number }
+  | { type: 'stay'; id: string; x: number; y: number; weight: number; when?: Axis; line: number }
   | { type: 'pin'; id: string; x: number; y: number; line: number }
   /** `height` is unset for `height=auto`: the title's height at that width, as without a size. */
   /** `minHeight` is a floor under `height=auto`, for a host that draws more than the title. */
@@ -1752,8 +1755,11 @@ export function parseModel(
         count(command === 'near' ? 2 : 1);
         const hid = id(args[0]);
         once(`${command}:${hid}`);
+        const when = attrs.has('when')
+          ? { when: choice('when', 'right', ['right', 'down'] as const) }
+          : {};
         if (command === 'near') {
-          allow(['side', 'gap', 'offset', 'strength']);
+          allow(['side', 'gap', 'offset', 'strength', 'when']);
           const ref = id(args[1]);
           assert(ref !== hid, 'An object cannot be placed relative to itself.');
           m.hints.push({
@@ -1765,13 +1771,21 @@ export function parseModel(
             implicitGap: !attrs.has('gap'),
             offset: num('offset', 0),
             strength: choice('strength', 'prefer', ['prefer', 'required'] as const),
+            ...when,
             line,
           });
         } else if (command === 'nudge') {
-          allow(['dx', 'dy']);
-          m.hints.push({ type: 'nudge', id: hid, dx: num('dx', 0), dy: num('dy', 0), line });
+          allow(['dx', 'dy', 'when']);
+          m.hints.push({
+            type: 'nudge',
+            id: hid,
+            dx: num('dx', 0),
+            dy: num('dy', 0),
+            ...when,
+            line,
+          });
         } else if (command === 'stay') {
-          allow(['x', 'y', 'weight']);
+          allow(['x', 'y', 'weight', 'when']);
           m.hints.push({
             type: 'stay',
             id: hid,
@@ -1779,6 +1793,7 @@ export function parseModel(
             x: num('x', 0),
             y: num('y', 0),
             weight: num('weight', 8, 1, 100),
+            ...when,
             line,
           });
         } else if (command === 'pin') {

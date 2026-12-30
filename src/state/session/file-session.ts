@@ -31,7 +31,9 @@ import {
   type Drop,
   keepDropped,
   movedOutsideEdit,
+  positionLines,
   reflowGroup,
+  tagDirection,
   translateEdit,
   KeptPlace,
   UnsupportedEdit,
@@ -1034,8 +1036,10 @@ export function createFileSession(s: DocumentPart & CanvasTextPart) {
   function arrangementEdit(scene: Scene, label: string) {
     const source = readSource(editSource()),
       after = normalize(JSON.parse(JSON.stringify(unwrap(s.doc))));
-    const placed = writeArrangement(source, scene, after),
+    const was = positionLines(source),
+      placed = writeArrangement(source, scene, after),
       anchored = anchorSurroundings(source, scene, placed);
+    tagDirection(source, scene, was);
     const notes = placed.length
       ? [`${placed.length} positions` + (anchored.length ? ` · anchored ${anchored.length}` : '')]
       : [];

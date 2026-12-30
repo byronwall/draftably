@@ -94,7 +94,7 @@ node q "Waiting" overflow-of=people`;
       d.layout.nodes.db.x = api.x + api.w + 40;
       d.layout.nodes.db.y = api.y + 200;
     });
-    expect(text).toMatch(/^near db platform side=right gap=40 offset=\d+$/m);
+    expect(text).toMatch(/^near db platform side=right gap=40 offset=\d+ when=right$/m);
     expect(result.notes[0]).toBe('Placed Postgres right of Commerce platform');
     const platform = scene.byId.get('platform')!,
       db = scene.byId.get('db')!;
@@ -122,7 +122,7 @@ node q "Waiting" overflow-of=people`;
       d.layout.nodes.ok.x = req.x + req.w + 24;
       d.layout.nodes.ok.y = req.y;
     });
-    expect(text).toMatch(/^near ok err side=below gap=29$/m);
+    expect(text).toMatch(/^near ok err side=below gap=29 when=down$/m);
     expect(result.notes[0]).toBe('Placed paid below declined (try again)');
     const req = scene.byId.get('req')!;
     expect(scene.byId.get('ok')).toMatchObject({ x: req.x + req.w + 24, y: req.y });
@@ -536,9 +536,9 @@ describe('stability after a refinement', () => {
 
   it('anchors top-level objects and siblings around the edit', () => {
     const { text, result } = drag();
-    expect(text).toMatch(/^near payments orders side=below gap=40$/m);
+    expect(text).toMatch(/^near payments orders side=below gap=40 when=right$/m);
     for (const id of ['clients', 'platform', 'db', 'api', 'orders'])
-      expect(text).toMatch(new RegExp(`^stay ${id} x=\\d+ y=\\d+$`, 'm'));
+      expect(text).toMatch(new RegExp(`^stay ${id} x=\\d+ y=\\d+ when=(right|down)$`, 'm'));
     expect(text).not.toMatch(/^stay (web|mobile)/m);
     expect(result.notes.at(-1)).toBe('anchored 6 nearby');
   });

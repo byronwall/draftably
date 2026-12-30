@@ -27,9 +27,13 @@ export async function directionNotes(
     other = root.direction === 'down' ? 'right' : 'down';
   if ((text.match(/\bdirection=(down|right)\b/g) ?? []).length !== 1) return [];
   lines[root.line - 1] = text.replace(/\bdirection=(down|right)\b/, `direction=${other}`);
+  const next = lines.join('\n');
   let alt: Drawn['metrics'];
   try {
-    alt = (await draw(lines.join('\n'), context)).metrics;
+    alt = (await draw(next, context)).metrics;
+    // The other way drops the positions saved for this one, so the note would undo a drag.
+    const turned = (await compile(next)).diagnostics.some(d => d.code === 'turned-stay');
+    if (turned) return [];
   } catch {
     return [];
   }

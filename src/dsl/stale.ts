@@ -1,18 +1,30 @@
 import type { Scene } from './compile';
 
 /**
+ * Whether the layout ignored a soft position line: a `stay` the arrangement outgrew, or a line
+ * whose `when=` names the other direction.
+ */
+export function ignoredPositions(scene: Scene) {
+  const of = (code: string) =>
+      new Set(scene.diagnostics.flatMap(d => (d.code === code ? d.ids : []))),
+    outgrown = of('stale-stay'),
+    turned = of('turned-stay');
+  return (command: string, id: string, tagged: boolean) =>
+    (tagged && turned.has(id)) || (command === 'stay' && outgrown.has(id));
+}
+
+/**
  * The source lines of refinements that no longer hold: ones that gave way past the warning, and
- * stays the arrangement outgrew. `format --drop-stale` and the Editor's layout notes remove them.
+ * ones the layout ignored. `format --drop-stale` and the Editor's layout notes remove them.
  */
 export function staleLines(scene: Scene): Set<number> {
-  const stays = scene.model.hints.filter(h => h.type === 'stay');
-  return new Set(
-    scene.diagnostics.flatMap(d =>
-      d.code === 'relaxed' && d.level === 'warning' && d.line
-        ? [d.line]
-        : d.code === 'stale-stay'
-          ? stays.filter(h => d.ids.includes(h.id)).map(h => h.line)
-          : [],
+  const ignored = ignoredPositions(scene);
+  return new Set([
+    ...scene.diagnostics.flatMap(d =>
+      d.code === 'relaxed' && d.level === 'warning' && d.line ? [d.line] : [],
     ),
-  );
+    ...scene.model.hints
+      .filter(h => 'id' in h && ignored(h.type, h.id, 'when' in h && !!h.when))
+      .map(h => h.line),
+  ]);
 }
