@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { checkSource, compile, type Scene } from '../src/dsl/compile';
-import { THEME_IDS } from '../src/model/appearance';
+import { PRESETS, THEME_IDS } from '../src/model/appearance';
 
 const read = (file: string) => readFileSync(path.join(__dirname, '..', file), 'utf8');
 const withTheme = (source: string, theme: string) =>
@@ -56,7 +56,8 @@ describe('a theme switch holds the layout', () => {
   it('keeps rows and order in every theme, with no overlaps', () => {
     // Ink's padding is generous enough that some slots grow; rows and order still hold.
     const base = centres(checkSource(withTheme(release, 'drafting')));
-    for (const theme of THEME_IDS) {
+    // `bare` fits its boxes to their words, so it lays out afresh.
+    for (const theme of THEME_IDS.filter(t => PRESETS[t].style?.boxes !== 'none')) {
       const scene = checkSource(withTheme(release, theme)),
         at = centres(scene);
       expect(overlaps(scene), theme).toEqual([]);

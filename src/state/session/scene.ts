@@ -22,6 +22,7 @@ import {
   rememberRoutes,
   routeInput,
   type DrawnRoute,
+  openWords,
 } from '../../model/routes';
 import type { NodeGeometry, NodeLayout, Rect } from '../../model/types';
 import type { DocumentPart } from './document';
@@ -138,6 +139,8 @@ export function createScene(s: DocumentPart & FileSessionPart) {
         typography,
         vg.nodes.flatMap(n => (n.code ? [[n.id, n.title]] : [])),
         vg.groups.map(g => [g.id, g.title, g.titleLines, g.frame, g.hull]),
+        // A line runs on to the words of a node with no box, and a color gives it one.
+        [...openWords(s.doc, vg, map)],
       ]);
       const signature = JSON.stringify([
         vg.edges,

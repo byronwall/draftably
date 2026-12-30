@@ -457,7 +457,10 @@ function withMeasuredRoom(m: Model | false, build: (needs?: LabelNeeds) => Scene
     route = (s: Scene) => {
       const doc = projectScene(s),
         { vg, rects } = visibleRects(doc);
-      return { rects, routes: computeRoutes(doc, vg, rects, { previous: [] }).routes };
+      return {
+        rects,
+        routes: computeRoutes(doc, vg, rects, { previous: [], anyColor: true }).routes,
+      };
     },
     crossed = (l: Array<{ crossed: boolean }>) => l.filter(x => x.crossed).length;
   const first = route(scene),
@@ -1633,6 +1636,35 @@ const MAX_GROW = 2;
  * breaks also grows the box until each of its lines fits on one row; a line too long for that
  * rewraps in balanced lines.
  */
+/** Least width of a box that fits its words, so a line still finds a side to meet. */
+const HUG_MIN = 36;
+
+/**
+ * Width of a box or pill with `boxes=none`: its longest line and no more, so lines come up to the
+ * words. A colored box takes the same width, so a color never moves anything.
+ */
+function hugWidth(
+  o: ModelObject,
+  w: number,
+  base: { w: number; h: number },
+  look: ResolvedAppearance,
+) {
+  const room = iconRoom(o, o.shape, look),
+    // The icon stands beside the measure a plain box has, not inside it.
+    inner = titleArea(o.shape, w + room, base.h, look, room).width,
+    text = Math.max(
+      ...wrapTitle(o.label, inner, look).map(l =>
+        measureText(l.text, l.detail ? look.detail : look.title),
+      ),
+    ),
+    icon = o.icon && o.iconPos === 'top' ? ICON_TILE * look.scale : 0,
+    ends = o.shape === 'pill' ? 8 : 0;
+  return Math.max(
+    HUG_MIN * look.scale,
+    Math.ceil(Math.max(text + 1, icon)) + room + 2 * look.paddingX + ends,
+  );
+}
+
 function fitWidth(o: ModelObject, base: { w: number; h: number }, look: ResolvedAppearance) {
   // Each explicit line in the type it is drawn in: the name, then detail lines.
   const rows = o.label.includes('\n') && o.shape !== 'circle' ? o.label.split('\n') : [],
@@ -1650,7 +1682,10 @@ function fitWidth(o: ModelObject, base: { w: number; h: number }, look: Resolved
     w < base.w * MAX_GROW
   )
     w += 4;
-  return Math.min(w, base.w * MAX_GROW);
+  w = Math.min(w, base.w * MAX_GROW);
+  return look.style.boxes === 'none' && (o.shape === 'box' || o.shape === 'pill')
+    ? hugWidth(o, w, base, look)
+    : w;
 }
 
 /**
@@ -3865,8 +3900,9 @@ function layoutPass(
     header = look.groupHeader,
     /** Groups whose title wraps, and to how many lines. */
     titleLines = new Map<string, number>(),
+    // Boxes that fit their words (`boxes=none`) need no slot in the default theme's size.
     ref =
-      look.theme === DEFAULT_THEME
+      look.theme === DEFAULT_THEME || look.style.boxes === 'none'
         ? look
         : resolveAppearance({ ...m.appearance, theme: DEFAULT_THEME });
   /** The size each node is drawn at, where it differs from its slot. */
@@ -4553,6 +4589,8 @@ function layoutPass(
     list: Item[],
     leaves: Map<string, { look: Size; ref: Size }>,
   ) {
+    // With no outline to meet, a grown box would leave its lines ending in empty space.
+    if (look.style.boxes === 'none') return;
     if (arranged && governingLayout(m, scope)?.engine) return;
     const across = row ? 'h' : 'w';
     for (const [i, n] of list.entries()) {

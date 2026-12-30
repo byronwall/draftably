@@ -24,9 +24,9 @@ import {
   styleOf,
 } from './graph';
 import { nodeLabel, visualBounds } from './labels';
-import type { ColorDefinition } from './appearance';
+import { resolveAppearance, type ColorDefinition } from './appearance';
 import { defaultShapeSize } from './styles';
-import type { MessageKind } from './markers';
+import { drawnHead, type MessageKind } from './markers';
 import type { Status } from './status';
 import type {
   ContainerLayout,
@@ -794,11 +794,13 @@ export function setEdge(
     Pick<DiagramEdge, 'directed' | 'dashed' | 'emphasis' | 'head' | 'tail' | 'constraint'>
   >,
 ) {
-  const e = findEdge(doc, id);
+  const e = findEdge(doc, id),
+    look = resolveAppearance(doc.appearance);
   if (!e) return;
   Object.assign(e, patch);
-  // Only a directed edge has marks to write, and a default end stays unwritten.
-  if (!e.directed || e.head === 'arrow') delete e.head;
+  // Only a directed edge has marks to write, and an end the theme draws anyway stays unwritten.
+  if (!e.directed || (e.head === 'arrow' && drawnHead(look, { ...e, head: undefined }) === 'arrow'))
+    delete e.head;
   if (!e.directed || e.tail === 'none') delete e.tail;
   if (e.constraint === undefined) delete e.constraint;
 }

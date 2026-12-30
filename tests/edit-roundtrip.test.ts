@@ -174,6 +174,37 @@ units q columns=4`;
   expect(copy.units?.columns).toBe(4);
 });
 
+it('redraws the lines when only a color changes, as a fresh open draws them', async () => {
+  const { createDiagramSession } = await import('../src/state/session');
+  const source = `theme bare
+layout root flow direction=right
+node a "API"
+node b "B" color=teal
+node c "C"
+node d "DB"
+node e "Events"
+edge e1 a -> b
+edge e2 b -> c
+edge e3 b -> d
+edge e4 b -> e`;
+  const open = async (text: string) => {
+    const s = createDiagramSession();
+    await s.openExampleSession('lines', 'Lines', text);
+    await settle(s);
+    return s;
+  };
+  const paths = (s: DiagramSession) => s.routing().routes.map(r => [r.id, r.path]);
+  const s = await open(source);
+  let was = paths(s);
+  for (const edit of [() => (s.setSelection(['b']), s.setColor('auto'))]) {
+    edit();
+    await settle(s);
+    expect(paths(s)).not.toEqual(was);
+    was = paths(s);
+    expect(was).toEqual(paths(await open(s.currentSource()!)));
+  }
+});
+
 const RUN = !!process.env.EDIT_MATRIX;
 const dir = path.join(__dirname, '../examples');
 const examples = readdirSync(dir)

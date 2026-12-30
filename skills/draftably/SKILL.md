@@ -236,11 +236,11 @@ and groups use `column gap=24`. A `column` gives its boxes the widest one's widt
 need `size` lines to line them up.
 
 Themes: `drafting` (the default), `fieldnotes`, `signal` (color-blind-safe), `ink`, `blueprint`
-(dark), `cards` (compact left-aligned cards with icon tiles, the look of many cloud diagrams; `theme cards canvas="#0B0B0F"` draws them dark). The default theme, with no `theme` line or with `theme drafting`, follows a dark page
+(dark), `cards` (compact left-aligned cards with icon tiles, the look of many cloud diagrams; `theme cards canvas="#0B0B0F"` draws them dark), `bare` (icons and words with no boxes, on quiet lines without arrowheads; compact, good for a page column. Give boxes an `icon=`, use `shape=pill` for a chip, and color only the path that matters; it follows a dark page, or `canvas="#0B0C0F"` draws it dark). The default theme, with no `theme` line or with `theme drafting`, follows a dark page
 (one whose `color-scheme` allows dark; a page that declares none stays light). Another theme, a
 `theme-color` line or a color on the `theme` line keeps its colors on every page. A `theme` line may also set `padding-x=`, `padding-y=`, `radius=`, `title-font=sans|serif|mono`,
 `detail-font=` and `annotation-font=`, and with any theme `icon-style=tile`, `title-align=left`,
-`edge-labels=pill`, `group-line=dashed`, `group-title=border` and `grid=dots` (`cards` sets all six).
+`edge-labels=pill`, `group-line=dashed`, `group-title=border` `grid=dots`, `boxes=none` (a plain box draws no box and fits its words) and `line-ends=none` (a plain line draws no arrowhead; one with `color=` or a written `head=` does).
 Padding and fonts change node sizes and so the layout; colors never move
 anything. Hex colors go in double quotes (`fill="#405D48"`), since `#` starts a comment.
 

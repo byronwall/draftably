@@ -743,6 +743,8 @@ function AppearanceMenu() {
         {style('groupLine', 'Group frame')}
         {style('groupTitle', 'Group title')}
         {style('grid', 'Page grid')}
+        {style('boxes', 'Plain boxes')}
+        {style('lineEnds', 'Plain line ends')}
       </div>
       <Heading>Colors</Heading>
       <div class="fields-3">
@@ -808,8 +810,8 @@ function ThemeOption(props: { id: ThemeId }) {
           width="28"
           height="19"
           rx={Math.min(look().radius, 6)}
-          fill={look().node.fill}
-          stroke={look().node.stroke}
+          fill={look().style.boxes === 'none' ? 'none' : look().node.fill}
+          stroke={look().style.boxes === 'none' ? 'none' : look().node.stroke}
         />
         <text
           x="18.5"
@@ -823,7 +825,7 @@ function ThemeOption(props: { id: ThemeId }) {
         >
           Aa
         </text>
-        <path d="M33 18h6" stroke={look().connection} stroke-width="1.2" />
+        <path d="M33 18h6" stroke={look().line} stroke-width="1.2" />
         <rect
           x="39.5"
           y="8.5"

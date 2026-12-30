@@ -290,9 +290,7 @@ export function normalize(input: unknown): Diagram {
       label: e.label || '',
       ...(typeof e.was === 'string' ? { was: e.was } : {}),
       directed: e.directed !== false,
-      ...(e.directed !== false && MARKERS.includes(e.head) && e.head !== 'arrow'
-        ? { head: e.head }
-        : {}),
+      ...(e.directed !== false && MARKERS.includes(e.head) ? { head: e.head } : {}),
       ...(e.directed !== false && MARKERS.includes(e.tail) && e.tail !== 'none'
         ? { tail: e.tail }
         : {}),

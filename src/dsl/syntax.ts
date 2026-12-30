@@ -619,6 +619,8 @@ export const THEME_ATTRS = {
   'group-line': 'groupLine',
   'group-title': 'groupTitle',
   grid: 'grid',
+  boxes: 'boxes',
+  'line-ends': 'lineEnds',
   canvas: 'canvas',
   text: 'text',
   connection: 'connection',
@@ -1327,7 +1329,8 @@ export function parseModel(
           from: choice('from', 'auto', SIDES),
           to: choice('to', 'auto', SIDES),
           ...(undirected ? { directed: false as const } : {}),
-          ...(head !== 'arrow' ? { head } : {}),
+          // A written arrow is kept: `line-ends=none` draws a plain line without one.
+          ...(attrs.has('head') ? { head } : {}),
           ...(tail !== 'none' ? { tail } : {}),
           ...(choice('constraint', 'true', ['true', 'false']) === 'false'
             ? { constraint: false as const }

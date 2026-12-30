@@ -90,9 +90,18 @@ export const iconRoom = (o: Iconed, shape: ShapeKind, r: ResolvedAppearance) =>
 export const isService = (o: Iconed, shape: ShapeKind) =>
   shape === 'text' && !!o.icon && o.iconPos === 'top';
 
+/**
+ * Space under a service icon's name with `boxes=none`, where lines run on to the words, so a line
+ * below clears the letters' tails.
+ */
+const SERVICE_FOOT = 3;
+
 /** Height of a service icon's rectangle: the icon, and room for the name below and above it. */
 export const serviceHeight = (lines: TitleLine[], r: ResolvedAppearance) =>
-  ICON_TILE * r.scale + 2 * (ICON_TILE_GAP * r.scale + textHeight(lines, r));
+  ICON_TILE * r.scale +
+  2 *
+    ((ICON_TILE_GAP + (r.style.boxes === 'none' ? SERVICE_FOOT : 0)) * r.scale +
+      textHeight(lines, r));
 
 /** Height of an object's title block: its lines, or its icon tile if that is taller. */
 export const blockHeight = (
@@ -399,6 +408,27 @@ export function nodeLabel(doc: Diagram, id: string, title: string, r: Rect): Nod
     ...(icon ? { icon } : {}),
     ...(tile ? { tile } : {}),
     ...(qr ? { qr } : {}),
+  };
+}
+
+/**
+ * What a node draws with no box round it (`isBare`): its words and its icon, with the padding a line
+ * keeps from them. Smaller than the node's rectangle where that grew for lines or a column.
+ */
+export function wordsRect(doc: Diagram, id: string, title: string, r: Rect): Rect {
+  const look = resolveAppearance(doc.appearance),
+    l = nodeLabel(doc, id, title, r),
+    w = Math.max(0, ...l.lines.map(t => measureText(t.text, lineType(t, look)))),
+    pic = l.tile ?? l.icon ?? l.qr,
+    words = rectUnion([
+      { x: l.left ?? l.x - w / 2, y: l.y - l.height / 2, w, h: l.height },
+      ...(pic ? [{ x: pic.x, y: pic.y, w: pic.size, h: pic.size }] : []),
+    ]);
+  return {
+    x: r.x + words.x - look.paddingX,
+    y: r.y + words.y - look.paddingY,
+    w: words.w + 2 * look.paddingX,
+    h: words.h + 2 * look.paddingY,
   };
 }
 

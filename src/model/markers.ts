@@ -161,6 +161,19 @@ export const tailOf = (e: Ends): EndMarker =>
     ? 'none'
     : ((e.message && MESSAGE_ENDS[e.message]?.tail) ?? e.tail ?? 'none');
 
+/**
+ * The head an edge draws with in this look: `line-ends=none` leaves the arrow off a line with no
+ * color and no written `head=`. Only the paint differs, so a color or a theme moves no label.
+ */
+export const drawnHead = (
+  look: { style: { lineEnds: 'arrow' | 'none' } },
+  e: Ends & { color?: string },
+  message = false,
+): EndMarker =>
+  look.style.lineEnds === 'none' && !e.head && !e.color && !e.message && !message
+    ? 'none'
+    : headOf(e);
+
 /** Whether an edge has anything beyond the plain arrow, which labels and lines ignore. */
 export const hasMarkers = (e: Ends) => headOf(e) !== 'arrow' || tailOf(e) !== 'none';
 

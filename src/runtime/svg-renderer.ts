@@ -18,10 +18,10 @@ import { diagramFrame, drawingFrame, type DiagramFrame } from '../model/frame';
 import { gridMarkup } from '../model/grid';
 import { headingMarkup } from '../model/heading';
 import { legendMarkup, markerMarkup } from '../model/legend';
-import { linePaints, routeBacking } from '../model/paint';
+import { linePaints, routeBacking, strokeOf } from '../model/paint';
 import { footnoteMarkup } from '../model/footnote';
 import { noteMarkup, placeNotes } from '../model/note';
-import { detailInk, drawnSwatch, participantAccent } from '../model/colors';
+import { detailInk, drawnSwatch, isBare, participantAccent } from '../model/colors';
 import { truncateText } from '../model/fonts';
 import { drawingBounds } from '../model/bounds';
 import { timelineOrigin, timelineSvg } from '../model/timeline';
@@ -66,7 +66,7 @@ import {
 } from '../model/labels';
 import { groupLinkMark, LINK_MARK_PATH, linkMark, linkTarget, type LinkMark } from '../model/link';
 import {
-  headOf,
+  drawnHead,
   markerBox,
   markerFill,
   MARKER_SHAPES,
@@ -548,12 +548,13 @@ function sceneMarkup(
     const edge = doc.graph.edges.find(e => e.id === route.id)!,
       p = edgePaint(look, edge),
       ink = route.blocked ? blockedInk(look) : paints.get(edge.id)!.ink,
+      line = route.blocked ? ink : strokeOf(paints.get(edge.id)!),
       backing = route.blocked
         ? undefined
         : routeBacking(paints.get(edge.id)!, route.points, under, look.canvas),
       width = thick(look, p.width ? p.width - 0.5 : 1.4),
       dash = p.dash ?? (edge.dashed || route.blocked ? '5 5' : ''),
-      head = headOf(edge),
+      head = drawnHead(look, edge, doc.layout.edges[edge.id]?.row !== undefined),
       tail = tailOf(edge);
     out.push(
       `<g data-id="${esc(edge.id)}"${fade(p)}>`,
@@ -568,7 +569,7 @@ function sceneMarkup(
       backing
         ? `<path d="${route.path}" class="edge-casing" fill="none" stroke="${backing}" stroke-width="${width + 3}" stroke-linecap="round" stroke-linejoin="round"${head === 'none' ? '' : ` marker-end="url(#${marker(head, backing, false, true)})"`}${tail === 'none' ? '' : ` marker-start="url(#${marker(tail, backing, true, true)})"`}/>`
         : '',
-      `<path d="${route.path}" class="edge-stroke" fill="none" stroke="${ink}" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round"${dash ? ` stroke-dasharray="${dash}"` : ''}${head === 'none' ? '' : ` marker-end="url(#${marker(head, ink)})"`}${tail === 'none' ? '' : ` marker-start="url(#${marker(tail, ink, true)})"`}/>`,
+      `<path d="${route.path}" class="edge-stroke" fill="none" stroke="${line}" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round"${dash ? ` stroke-dasharray="${dash}"` : ''}${head === 'none' ? '' : ` marker-end="url(#${marker(head, line)})"`}${tail === 'none' ? '' : ` marker-start="url(#${marker(tail, line, true)})"`}/>`,
     );
     const l = route.label,
       message = doc.layout.edges[route.id]?.row !== undefined,
@@ -578,7 +579,7 @@ function sceneMarkup(
       out.push(
         ...(l.leader
           ? [
-              `<path data-edge-label-leader="" d="${l.leader.path}" fill="none" stroke="${ink}" stroke-width="${thick(look, 1)}"/>`,
+              `<path data-edge-label-leader="" d="${l.leader.path}" fill="none" stroke="${line}" stroke-width="${thick(look, 1)}"/>`,
             ]
           : []),
         ...paintSurface(
@@ -588,7 +589,7 @@ function sceneMarkup(
         ),
         ...(look.style.edgeLabels === 'pill' && !message
           ? [
-              `<rect class="edge-label-pill" x="${l.x - l.w / 2}" y="${l.y - l.h / 2}" width="${l.w}" height="${l.h}" rx="4" fill="none" stroke="${ink}" stroke-width="${thick(look, 1)}"/>`,
+              `<rect class="edge-label-pill" x="${l.x - l.w / 2}" y="${l.y - l.h / 2}" width="${l.w}" height="${l.h}" rx="4" fill="none" stroke="${line}" stroke-width="${thick(look, 1)}"/>`,
             ]
           : []),
         `<text x="${l.x}" y="${l.y - ((lines.length - 1) * type.lineHeight) / 2}" text-anchor="middle" dominant-baseline="central" ${font(type)} fill="${ink}"${strikeAttr(p)}>${lines.length === 1 ? esc(lines[0]) : lines.map((line, i) => `<tspan x="${l.x}" dy="${i ? type.lineHeight : 0}">${esc(line)}</tspan>`).join('')}</text>`,
@@ -630,7 +631,9 @@ function sceneMarkup(
           p.halo ? haloMarkup(style.shape, r, look) : '',
           isOpenCell(doc, n.id)
             ? `<path d="${brokenRectPath(r)}" ${paint}/>`
-            : outline(style.shape, r, radius, paint, look.text),
+            : isBare(doc, look, n.id)
+              ? ''
+              : outline(style.shape, r, radius, paint, look.text),
           accent && style.shape === 'box'
             ? `<path d="${accentPath(r, radius)}" fill="${accent}"/>`
             : '',
@@ -692,7 +695,7 @@ function sceneMarkup(
     if (!route.cross) continue;
     const edge = doc.graph.edges.find(e => e.id === route.id)!,
       p = statusPaint(look, edge.status),
-      ink = paints.get(edge.id)!.ink,
+      ink = strokeOf(paints.get(edge.id)!),
       [a, b] = route.cross;
     out.push(
       `<g${fade(p)}>`,
@@ -731,10 +734,12 @@ function markersFor(
   const lines = docs.flatMap(d => {
     const paints = linePaints(d, look);
     return d.graph.edges.map(e =>
-      blocked.has(e.id) ? ([e, blockedInk(look)] as const) : ([e, paints.get(e.id)!.ink] as const),
+      blocked.has(e.id)
+        ? ([e, blockedInk(look)] as const)
+        : ([e, strokeOf(paints.get(e.id)!)] as const),
     );
   });
-  const inks = [...new Set([look.connection, ...lines.map(([, ink]) => ink)])];
+  const inks = [...new Set([look.line, ...lines.map(([, ink]) => ink)])];
   // A casing's ends are all in the canvas, so they need no ink in their id.
   const idOf: MarkerRef = (kind, ink, tail = false, cased = false) => {
     const i = inks.indexOf(ink);
@@ -763,7 +768,7 @@ function markersFor(
   };
   for (const ink of inks) add('arrow', ink);
   for (const [e, ink] of lines) {
-    add(headOf(e), ink);
+    add(drawnHead(look, e), ink);
     add(tailOf(e), ink, true);
   }
   // A casing's ends are defined as a drawn casing asks for them (`routeBacking`), so a file whose

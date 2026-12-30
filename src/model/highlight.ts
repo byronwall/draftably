@@ -588,7 +588,7 @@ export const TOKEN_CONTRAST = 4.5;
 type Pick = [family: string, shade: Shade];
 /**
  * Each theme's token colors, taken from its own families. Light themes use deep shades; dark ones
- * (Blueprint, and Drafting on a dark page) use pale shades. Comments sit nearest the plain ink.
+ * (Blueprint, and Drafting and Bare on a dark page) use pale shades. Comments sit nearest the plain ink.
  */
 const TOKEN_FAMILIES: Record<ThemeId, Record<TokenClass, Pick>> = {
   drafting: {
@@ -646,6 +646,24 @@ const TOKEN_FAMILIES: Record<ThemeId, Record<TokenClass, Pick>> = {
     punctuation: ['slate', 300],
   },
   'drafting-dark': {
+    keyword: ['primary', 300],
+    string: ['green', 300],
+    number: ['orange', 300],
+    comment: ['slate', 400],
+    function: ['violet', 300],
+    operator: ['teal', 300],
+    punctuation: ['slate', 300],
+  },
+  bare: {
+    keyword: ['primary', 700],
+    string: ['green', 700],
+    number: ['orange', 700],
+    comment: ['slate', 500],
+    function: ['violet', 600],
+    operator: ['teal', 700],
+    punctuation: ['slate', 600],
+  },
+  'bare-dark': {
     keyword: ['primary', 300],
     string: ['green', 300],
     number: ['orange', 300],

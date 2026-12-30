@@ -20,7 +20,9 @@ import {
   ICON_TILE,
   isService,
   SELF_LOOP,
+  wordsRect,
 } from './labels';
+import { isBare } from './colors';
 import { ARROW_HALF_HEIGHT, ARROW_REACH, hasMarkers, markerRects, stoppedPoints } from './markers';
 import { codeLayout } from './code';
 import { statusPaint } from './status';
@@ -1351,13 +1353,46 @@ export function drawnPath(
   return roundedPath(edge ? stoppedPoints(points, edge) : points, radius);
 }
 
-/** Add label positions and SVG paths to raw routes. */
+/** A route whose first point runs on, the way it points, to `words` when it faces them. */
+function reachWords(points: Point[], words?: Rect): Point[] {
+  const [a, b] = points;
+  if (!words || !b) return [...points];
+  const upright = Math.abs(a.x - b.x) < 0.5,
+    [u, v, along, across] = upright
+      ? (['x', 'y', 'w', 'h'] as const)
+      : (['y', 'x', 'h', 'w'] as const),
+    before = b[v] < a[v],
+    edge = before ? words[v] : words[v] + words[across];
+  if (a[u] < words[u] || a[u] > words[u] + words[along]) return [...points];
+  // Only ever further in: the words lie past the end of the line.
+  return (before ? edge > a[v] : edge < a[v])
+    ? [{ ...a, [v]: edge }, ...points.slice(1)]
+    : [...points];
+}
+
+/** The words of each node with no box, by id: a line runs on to them. `anyColor` as in `isBare`. */
+export function openWords(
+  doc: Diagram,
+  vg: VisibleGraph,
+  rects: Map<string, Rect>,
+  anyColor = false,
+): Map<string, Rect> {
+  const look = resolveAppearance(doc.appearance);
+  return new Map(
+    vg.nodes
+      .filter(n => isBare(doc, look, n.id, anyColor))
+      .map(n => [n.id, wordsRect(doc, n.id, n.title, rects.get(n.id)!)]),
+  );
+}
+
+/** Add label positions and SVG paths to raw routes. Layout measures with `anyColor` (`isBare`). */
 export function drawRoutes(
   doc: Diagram,
   vg: VisibleGraph,
   rects: Map<string, Rect>,
   result: Pick<RoutingResult, 'routes'> & { report?: Pick<RoutingReport, 'unfinished'> },
   halos = true,
+  anyColor = false,
 ): DrawnRoute[] {
   // A route for an edge this graph doesn't draw (a timeline's on-chart line) is dropped.
   const visible = new Set(vg.edges.map(e => e.id));
@@ -1428,6 +1463,18 @@ export function drawRoutes(
       }),
     ],
   };
+  // A node with no box has nothing for a line to meet, so the line runs on to its words.
+  const words = openWords(doc, vg, rects, anyColor);
+  if (words.size) {
+    result = {
+      ...result,
+      routes: result.routes.map(route => {
+        const e = byEdge.get(route.id)!,
+          points = reachWords(reachWords(route.points, words.get(e.a)).reverse(), words.get(e.b));
+        return { ...route, points: points.reverse() };
+      }),
+    };
+  }
   // A label too long for every run of its line gets a run of its own: the bend slides along,
   // unless the label's best spot on the moved line crosses or crowds more than it did.
   result = {
@@ -1986,13 +2033,12 @@ function clearOfLabels(
   result: RoutingResult,
   plain: () => RoutingResult,
 ) {
-  const was = throughLabels(drawRoutes(doc, vg, rects, result, false));
+  const drawn = (r: RoutingResult) => throughLabels(drawRoutes(doc, vg, rects, r, false, true)),
+    was = drawn(result);
   if (!was) return result;
   const other = plain();
   allowance?.routes.charge(other.report.spent ?? 0);
-  return !other.report.unfinished && throughLabels(drawRoutes(doc, vg, rects, other, false)) < was
-    ? other
-    : result;
+  return !other.report.unfinished && drawn(other) < was ? other : result;
 }
 
 export function routeResult(
@@ -2026,8 +2072,8 @@ export function computeRoutes(
   doc: Diagram,
   vg: VisibleGraph,
   rects: Map<string, Rect>,
-  options: { previous?: PriorRoute[]; quick?: boolean } = {},
+  options: { previous?: PriorRoute[]; quick?: boolean; anyColor?: boolean } = {},
 ): SceneRoutes {
   const result = routeResult(doc, vg, rects, options);
-  return { result, routes: drawRoutes(doc, vg, rects, result) };
+  return { result, routes: drawRoutes(doc, vg, rects, result, true, options.anyColor) };
 }

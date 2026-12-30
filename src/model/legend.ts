@@ -50,7 +50,7 @@ const entryW = (look: ResolvedAppearance, label: string, e?: LegendEntry) =>
 
 /** A key line's ink: its `color=` family, or the theme's line color. */
 export const rowInk = (look: ResolvedAppearance, e: LegendEntry) =>
-  e.color ? lineInk(look, e.color, e.shade) : look.connection;
+  e.color ? lineInk(look, e.color, e.shade) : look.line;
 
 /** A mark at one end of a key's line, tip at `x`, as the drawing's `<marker>` draws it. */
 function endMark(
@@ -59,7 +59,7 @@ function endMark(
   y: number,
   tail: boolean,
   look: ResolvedAppearance,
-  ink = look.connection,
+  ink = look.line,
 ) {
   if (kind === 'none') return '';
   // The mark's own `x` sits where the line stops, as `markerBox` places it.
