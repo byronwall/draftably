@@ -39,6 +39,18 @@ try {
         return reply.result;
       }
       const { tools } = await rpc('tools/list');
+      assert.equal(tools.length, 6);
+      for (const { name, annotations } of tools) {
+        const write = ['render_diagram', 'share_diagram'].includes(name);
+        assert.equal(annotations.readOnlyHint, !write, name);
+        assert.equal(annotations.destructiveHint, write, name);
+        assert.equal(
+          annotations.openWorldHint,
+          ['image_url', 'share_diagram'].includes(name) ||
+            (name === 'render_diagram' && mode === 'default'),
+          name,
+        );
+      }
       const uri = tools.find((t: { name: string }) => t.name === 'render_diagram')._meta?.ui
         ?.resourceUri;
       assert.equal(
@@ -50,6 +62,21 @@ try {
       const result = await draw(checkout);
       assert.equal(result.content[0].type, 'image');
       assert.equal(result.content[1].text.includes('URL:'), mode === 'default');
+      const link = await rpc('tools/call', {
+        name: 'image_url',
+        arguments: { code: checkout, format: 'png', scale: 2 },
+      });
+      const url = link.content[0].text;
+      assert.equal(new URL(url).origin, svc.base);
+      assert.equal(result.content[1].text.includes(url), mode === 'default');
+      for (const tool of tools) {
+        if (tool.name === 'image_url' || tool.name === 'render_diagram') {
+          assert.equal(
+            /public.*(whole|entire) source/.test(tool.description),
+            tool.annotations.openWorldHint,
+          );
+        }
+      }
       if (mode === 'default') reference = result.content[0].data;
       else assert(reference === result.content[0].data, 'image changed across delivery modes');
       const long = await draw(checkout + '\n' + padding);
@@ -157,6 +184,34 @@ try {
       assert.equal(svc.sql('SELECT COUNT(*) AS n FROM shares')[0].n, 0);
       assert.equal(svc.sql("SELECT grant_left FROM accounts WHERE id='poor'")[0].grant_left, 14);
       console.log('No remote requests, shares or extra charges.');
+      svc.sql("UPDATE accounts SET grant_left=2 WHERE id='poor'");
+      const codes = ['a', 'b'].map(id => checkout + '\n# distinct source ' + id);
+      for (const code of codes) {
+        const check = await rpc('tools/call', { name: 'validate_diagram', arguments: { code } });
+        assert.match(check.content[0].text, /^valid\b/);
+      }
+      const debits = () =>
+        svc.sql("SELECT COUNT(*) AS n FROM ledger WHERE account_id='poor' AND delta=-2")[0].n;
+      const before = debits();
+      const race = await Promise.all(codes.map(code => draw(code, 1)));
+      assert.equal(
+        race.filter(r => r.isError).length,
+        1,
+        JSON.stringify(race.filter(r => r.isError)),
+      );
+      const winner = race.find(r => !r.isError);
+      assert.equal(winner.content[0].mimeType, 'image/png');
+      assert.match(winner.content[0].data, /^iVBORw0KGgo/);
+      assert.equal(debits(), before + 1);
+      const failure = race.find(r => r.isError);
+      assert.equal(failure._meta['draftably/error'], 'ERR_LIMIT_BALANCE');
+      assert.doesNotMatch(failure.content[0].text, /buy|purchase|account|upgrade/i);
+      assert.match(failure.content[0].text, /reset/);
+      assert.equal(svc.sql("SELECT grant_left FROM accounts WHERE id='poor'")[0].grant_left, 0);
+      assert.match((await draw(checkout)).content[1].text, /cache/);
+      console.log(
+        'Six annotated tools. One of two renders used the last two credits. Cached drawing still available.',
+      );
       await page.close();
     } finally {
       svc.stop();

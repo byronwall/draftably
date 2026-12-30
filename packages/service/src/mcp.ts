@@ -4,7 +4,7 @@
  * token, both naming an account, and `render_diagram` draws through the same `render` (one cache,
  * one price), so REST, keys and apps can't charge differently.
  *
- * Admins also get the report triage tools (reports.ts). Nobody else sees them listed, and a call
+ * Admin API keys also get the report triage tools (reports.ts). Nobody else sees them listed, and a call
  * to one by name from anyone else is a 403.
  */
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
@@ -65,7 +65,11 @@ const text = (t: string) => ({ content: [{ type: 'text' as const, text: t }] });
 /** A refusal as a tool error, with the code REST and image URLs give in `_meta`. */
 const failure = (e: ApiError) => {
   noteError(e.code, e.diagnostic);
-  return { ...text(e.message), isError: true, _meta: { 'draftably/error': e.code } };
+  const message =
+    e.code === 'ERR_LIMIT_BALANCE'
+      ? 'Not enough credits to draw this diagram. Free credits reset on the first day of each month (UTC). Validation is free.'
+      : e.message;
+  return { ...text(message), isError: true, _meta: { 'draftably/error': e.code } };
 };
 
 /** Run a tool; a refusal becomes a tool error, anything else is thrown on. */
@@ -290,11 +294,12 @@ function server(
   mcp.registerTool(
     'render_diagram',
     {
+      annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: withUrl },
       ...(mode === 'inline' ? { _meta: { ui: { resourceUri: uri } } } : {}),
       description:
         (!withUrl
           ? 'Draw a diagram and return the image directly. '
-          : 'Draw a diagram and return the image, plus a public URL that draws it again with no key. ') +
+          : 'Draw a diagram and return the image, plus a public image URL containing the entire source when it fits, including other pages. ') +
         'PNG comes back as an image you can see; SVG comes back as text. Costs 2 credits for PNG, 1 for SVG. ' +
         'Call language_guide first if you have not written Draftably before.',
       inputSchema: {
@@ -336,6 +341,7 @@ function server(
   mcp.registerTool(
     'validate_diagram',
     {
+      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
       description:
         'Check a diagram without drawing it. Gives the same notes as `draftably check`: errors, layout warnings (overlaps, a link that leaves its box against the flow) and hints, with line numbers. Free.',
       inputSchema: { code, type },
@@ -353,6 +359,7 @@ function server(
   mcp.registerTool(
     'convert_mermaid',
     {
+      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
       description:
         'Convert a Mermaid flowchart, sequence, gantt or timeline to Draftably source. Free.',
       inputSchema: { code },
@@ -368,6 +375,7 @@ function server(
   mcp.registerTool(
     'image_url',
     {
+      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: true },
       description:
         'A long public URL that holds the whole source and draws the diagram, for Markdown or an <img> tag. Nothing is stored; share_diagram gives a short link instead. The URL is free to fetch (rate-limited per address). Free.',
       inputSchema: {
@@ -395,9 +403,10 @@ function server(
   mcp.registerTool(
     'share_diagram',
     {
+      annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true },
       description:
         'Store the diagram and return short public links: png, svg and an edit link that opens it on draftably.dev. ' +
-        'The same source always gets the same link. Use it instead of image_url for links people will read. Free.',
+        'Anyone with a link can read the source. Only create a public link on explicit request. The same source gets the same link. Free.',
       inputSchema: { code, type, scheme, scale, page },
     },
     async args =>
@@ -411,6 +420,7 @@ function server(
   mcp.registerTool(
     'language_guide',
     {
+      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
       description:
         'The Draftably language guide: syntax, layout, styling and worked examples. Read it before writing a diagram. Free.',
       inputSchema: {},
@@ -450,9 +460,9 @@ export async function handleMcp(
     return errorJson(error);
   }
   const reports = reportsOn(env);
-  const admin = reports && (await isAdmin(env, who.account));
+  const admin = reports && !!who.key && (await isAdmin(env, who.account));
   if (reports && !admin && (await callsReportTool(req.clone() as Request))) {
-    const error = new ApiError(403, 'ERR_FORBIDDEN', 'Report tools are for admins.');
+    const error = new ApiError(403, 'ERR_FORBIDDEN', 'Report tools require an admin API key.');
     noteError(error.code);
     return errorJson(error);
   }
