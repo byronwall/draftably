@@ -119,9 +119,28 @@ try {
                 result: {
                   protocolVersion: msg.params.protocolVersion,
                   hostInfo: { name: 'proof', version: '1' },
-                  hostCapabilities: {},
-                  hostContext: { theme: 'light', displayMode: 'inline' },
+                  hostCapabilities: { downloadFile: {}, openLinks: {} },
+                  hostContext: {
+                    theme: 'light',
+                    displayMode: 'inline',
+                    availableDisplayModes: ['inline', 'fullscreen'],
+                  },
                 },
+              },
+              '*',
+            );
+          }
+          if (
+            msg.method === 'ui/download-file' ||
+            msg.method === 'ui/open-link' ||
+            msg.method === 'ui/request-display-mode'
+          ) {
+            frame.dataset.lastAction = JSON.stringify(msg.params);
+            frame.contentWindow!.postMessage(
+              {
+                jsonrpc: '2.0',
+                id: msg.id,
+                result: msg.method === 'ui/request-display-mode' ? { mode: msg.params.mode } : {},
               },
               '*',
             );
@@ -161,6 +180,23 @@ try {
       }
       await show(result);
       await img.screenshot({ path: 'tmp/chatgpt-inline.png' });
+      await card.getByText('Source', { exact: true }).waitFor({ timeout: 4000 });
+      const root = card.locator('main');
+      await root.screenshot({ path: 'tmp/chatgpt-controls.png' });
+      await page.setViewportSize({ width: 360, height: 540 });
+      await root.screenshot({ path: 'tmp/chatgpt-phone.png' });
+      const view = card.getByRole('region');
+      await view.press('+');
+      assert(await view.evaluate(el => el.scrollWidth > el.clientWidth));
+      await view.press('0');
+      assert(await view.evaluate(el => el.scrollWidth === el.clientWidth));
+      await card.getByText('Save PNG').click();
+      const action = async () =>
+        JSON.parse((await page.locator('iframe').getAttribute('data-last-action'))!);
+      assert((await action()).contents[0].resource.blob === result.content[0].data);
+      await card.getByText('Expand', { exact: true }).click();
+      await card.getByText('Exit fullscreen').click();
+      await page.setViewportSize({ width: 760, height: 540 });
       await send({ content: [] });
       await card.getByText('No PNG preview.', { exact: false }).waitFor({ timeout: 3000 });
       assert.equal(await img.count(), 0);

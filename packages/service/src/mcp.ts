@@ -271,7 +271,7 @@ function server(
   // Opt in only on the proof endpoint until real host delivery is verified.
   const mode = env.CHATGPT_VIEWER;
   const withUrl = mode !== 'inline' && mode !== 'attachment';
-  const uri = 'ui://draftably/diagram-v2.html';
+  const uri = 'ui://draftably/diagram-v3.html';
   const mimeType = 'text/html;profile=mcp-app';
   if (mode === 'inline') {
     mcp.registerResource('diagram', uri, { mimeType }, async () => ({
@@ -327,14 +327,22 @@ function server(
               : { type: 'text' as const, text: body as string },
           who,
         );
+        const warning = drawn.routing
+          ? ROUTE_NOTE[drawn.routing as keyof typeof ROUTE_NOTE]
+          : undefined;
         const summary = [
           ...(withUrl ? [url ? `URL: ${url}` : 'No URL: the source is too long for one.'] : []),
           drawn.hit
             ? 'From the cache: no credits spent.'
             : `Credits left: ${drawn.left!.grant + drawn.left!.bought}`,
-          ...(drawn.routing ? [ROUTE_NOTE[drawn.routing as keyof typeof ROUTE_NOTE]] : []),
+          ...(warning ? [warning] : []),
         ].join('\n');
-        return { content: [drawn.out, { type: 'text' as const, text: summary }] };
+        return {
+          content: [drawn.out, { type: 'text' as const, text: summary }],
+          ...(mode === 'inline'
+            ? { _meta: { page: r.opts.page, scheme: r.opts.scheme, warning } }
+            : {}),
+        };
       }),
   );
 
