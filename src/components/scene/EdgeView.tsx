@@ -89,7 +89,7 @@ function EndMarkerDef(props: {
             markerUnits="userSpaceOnUse"
           >
             <path
-              transform={props.cased ? `translate(${CASE_PAD} ${CASE_PAD})` : undefined}
+              transform={box.transform}
               d={MARKER_SHAPES[kind].d}
               fill={
                 props.cased

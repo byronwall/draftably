@@ -113,7 +113,11 @@ describe('endpoint markers', () => {
     );
     expect(svg.match(/<marker id="diamond"/g)).toHaveLength(1);
     expect(svg).toContain('marker-start="url(#open-triangle-tail)"');
-    expect(svg).toContain('orient="auto-start-reverse"');
+    // resvg draws `auto-start-reverse` unturned, so a tail turns its own path (10 by 11 here).
+    expect(svg).not.toContain('auto-start-reverse');
+    expect(svg).toMatch(
+      /id="open-triangle-tail"[^>]* refX="11"[^>]*><path transform="rotate\(180 6 5.5\)"/,
+    );
     expect(svg).toContain(`d="${MARKER_SHAPES.diamond.d}"`);
   });
 

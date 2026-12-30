@@ -71,8 +71,8 @@ import {
   markerFill,
   MARKER_SHAPES,
   MARKER_STROKE,
-  CASE_PAD,
   caseBox,
+  CASE_PAD,
   tailOf,
   type EndMarker,
 } from '../model/markers';
@@ -746,9 +746,10 @@ function markersFor(
     const box = (cased ? caseBox : markerBox)(kind, tail),
       id = idOf(kind, ink, tail, cased),
       shape = MARKER_SHAPES[kind],
+      turn = box.transform ? ` transform="${box.transform}"` : '',
       path = cased
-        ? `<path transform="translate(${CASE_PAD} ${CASE_PAD})" d="${shape.d}" fill="${shape.fill === 'none' ? 'none' : ink}" stroke="${ink}" stroke-width="${MARKER_STROKE + 2 * CASE_PAD}" stroke-linecap="round" stroke-linejoin="round"/>`
-        : `<path d="${shape.d}" fill="${markerFill(kind, ink, look.canvas)}" stroke="${ink}" stroke-width="${MARKER_STROKE}" stroke-linecap="round" stroke-linejoin="round"/>`,
+        ? `<path${turn} d="${shape.d}" fill="${shape.fill === 'none' ? 'none' : ink}" stroke="${ink}" stroke-width="${MARKER_STROKE + 2 * CASE_PAD}" stroke-linecap="round" stroke-linejoin="round"/>`
+        : `<path${turn} d="${shape.d}" fill="${markerFill(kind, ink, look.canvas)}" stroke="${ink}" stroke-width="${MARKER_STROKE}" stroke-linecap="round" stroke-linejoin="round"/>`,
       // A slide's diagram (`scale` > 1) draws its ends a little larger, at the root of the scale.
       k = Math.sqrt(look.scale),
       size =
