@@ -631,6 +631,35 @@ const journeys = {
     await page.context().close();
   },
 
+  async 'the Playground refits when the layout changes, not when a label does'() {
+    const page = await open('play');
+    await page.waitForSelector('.cm-content');
+    const file = layout =>
+      `diagram "Refit" version=1\nnode a "Cart"\nnode b "Payment"\nnode c "Shipping"\nnode d "Done"\nedge e1 a -> b "pay"\nedge e2 b -> c "send"\nedge e3 c -> d "finish"\nlayout root ${layout}`;
+    const fits = () =>
+      page.evaluate(() => {
+        const frame = document.querySelector('.play-diagram').getBoundingClientRect();
+        const box = document.querySelector('.diagram-stage svg').getBoundingClientRect();
+        return box.left >= frame.left && box.right <= frame.right && box.bottom <= frame.bottom;
+      });
+    const zoom = () =>
+      page.evaluate(
+        () => /scale\(([\d.]+)/.exec(document.querySelector('.diagram-stage').style.transform)?.[1],
+      );
+    await setSource(page, file('flow direction=down'));
+    await sleep(900);
+    for (const layout of ['flow direction=right', 'sequence', 'flow direction=down']) {
+      await setSource(page, file(layout));
+      await sleep(900);
+      check(`P01 ${layout} opens inside its frame`, await fits());
+    }
+    const before = await zoom();
+    await setSource(page, file('flow direction=down').replace('Shipping', 'Shipping and handling'));
+    await sleep(900);
+    check('P02 a label edit keeps the zoom', (await zoom()) === before);
+    await page.context().close();
+  },
+
   async 'a docs edit reaches the Playground'() {
     const page = await open('docs/cells');
     const example = page.locator('.doc-example').first();
