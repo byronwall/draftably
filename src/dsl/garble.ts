@@ -1050,7 +1050,7 @@ async function drawing(source: string, images?: ImageFiles): Promise<Drawing> {
     // A themed diagram is also sized in the default theme, and each box takes the larger size
     // (`ref` in compile's layout), so words must match in both looks.
     const ref =
-      scene.look.theme === DEFAULT_THEME
+      scene.look.theme === DEFAULT_THEME || scene.look.style.boxes === 'none'
         ? undefined
         : resolveAppearance({ ...scene.model.appearance, theme: DEFAULT_THEME });
     return { boxes, faces: facesOf(scene.look, false, rows, ref) };

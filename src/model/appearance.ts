@@ -1,5 +1,5 @@
 /**
- * Diagram appearance: six preset themes, color families with numeric shades, and the overrides a
+ * Diagram appearance: seven preset themes, color families with numeric shades, and the overrides a
  * file can set. `resolveAppearance` turns a saved appearance into the concrete colors, spacing and
  * type that sizing, the canvas and both SVG exports read, so all of them agree.
  *
@@ -12,7 +12,15 @@ import type { FileConfig } from './link';
 import type { EndMarker, MessageKind } from './markers';
 
 export type ThemeId =
-  'drafting' | 'fieldnotes' | 'signal' | 'ink' | 'blueprint' | 'cards' | 'drafting-dark';
+  | 'drafting'
+  | 'fieldnotes'
+  | 'signal'
+  | 'ink'
+  | 'blueprint'
+  | 'cards'
+  | 'bare'
+  | 'drafting-dark'
+  | 'bare-dark';
 export const THEME_IDS: ThemeId[] = [
   'drafting',
   'fieldnotes',
@@ -20,8 +28,14 @@ export const THEME_IDS: ThemeId[] = [
   'ink',
   'blueprint',
   'cards',
+  'bare',
 ];
 export const DEFAULT_THEME: ThemeId = 'drafting';
+/** Themes that follow a dark page, and the preset each draws as there. No file names these presets. */
+const DARK_TWIN: Partial<Record<ThemeId, ThemeId>> = {
+  drafting: 'drafting-dark',
+  bare: 'bare-dark',
+};
 
 /** Shade stops. Lower numbers are lighter and higher numbers darker, in every theme. */
 export const SHADES = [50, 100, 200, 300, 400, 500, 600, 700, 800, 900, 950] as const;
@@ -78,8 +92,8 @@ export interface ColorDefinition {
 
 /**
  * How the parts of a drawing are built, apart from colors, spacing and type. Each is one setting on
- * the `theme` line, so any theme can mix them; the first choice is the default. `iconStyle` and
- * `groupTitle` change sizes, so sizing reads them too.
+ * the `theme` line, so any theme can mix them; the first choice is the default. `iconStyle`,
+ * `groupTitle` and `boxes` change sizes, so sizing reads them too.
  */
 export const STYLE_CHOICES = {
   /** An icon beside a title: small in the line of text, or large on a tinted tile at the left. */
@@ -90,6 +104,13 @@ export const STYLE_CHOICES = {
   /** A group's title in a band inside its frame, or small on the frame's top line. */
   groupTitle: ['inside', 'border'],
   grid: ['none', 'dots'],
+  /**
+   * With `none`, a plain box has no fill and no outline, and boxes and pills fit their words. A
+   * color still draws its box, at the same size.
+   */
+  boxes: ['filled', 'none'],
+  /** With `none`, a plain line has no arrowhead. A colored line and a written `head=` keep theirs. */
+  lineEnds: ['arrow', 'none'],
 } as const;
 export type StyleKey = keyof typeof STYLE_CHOICES;
 export type Styles = { [K in StyleKey]: (typeof STYLE_CHOICES)[K][number] };
@@ -227,6 +248,8 @@ interface Preset {
   text: string;
   muted: string;
   connection: string;
+  /** A plain line's stroke, where it is quieter than its label (`connection`). */
+  line?: string;
   node: Swatch;
   group: Swatch;
   paddingX: number;
@@ -250,6 +273,21 @@ interface Preset {
   /** Hue and chroma for built-in families this theme draws in its own way. */
   hues?: Partial<Record<string, [number, number]>>;
 }
+
+/** What `bare` and its dark preset share: every size, so a page's scheme never moves a box. */
+const BARE = {
+  paddingX: 5,
+  paddingY: 5,
+  radius: 6,
+  shadow: false,
+  titleFont: 'sans',
+  annotationFont: 'sans',
+  style: { iconStyle: 'tile', titleAlign: 'left', boxes: 'none', lineEnds: 'none' },
+  titleSize: 13,
+  titleLine: 16,
+  annotationSize: 11,
+  chroma: 0.95,
+} satisfies Partial<Preset>;
 
 export const PRESETS: Record<ThemeId, Preset> = {
   drafting: {
@@ -437,17 +475,49 @@ export const PRESETS: Record<ThemeId, Preset> = {
     primary: ['#2563EB', 600],
     secondary: ['#EA580C', 500],
   },
+  bare: {
+    label: 'Bare',
+    description: 'Icons and words with no boxes, on quiet lines',
+    dark: false,
+    canvas: '#FFFFFF',
+    text: '#14161A',
+    muted: '#5F6570',
+    connection: '#5B626E',
+    line: '#9AA1AC',
+    node: { fill: '#F3F4F6', stroke: '#D5D8DE', ink: '#14161A' },
+    group: { fill: '#F6F7F9', stroke: '#D9DCE2', ink: '#3F4652' },
+    ...BARE,
+    primary: ['#2B62D9', 600],
+    secondary: ['#E8A317', 400],
+  },
+  // `bare` on a dark page: the same type and spacing, so nothing moves.
+  'bare-dark': {
+    label: 'Bare dark',
+    description: 'Bare on a near-black page, for a dark host',
+    dark: true,
+    canvas: '#0B0C0F',
+    text: '#F2F3F5',
+    muted: '#9AA0AA',
+    connection: '#9AA0AA',
+    line: '#565B66',
+    node: { fill: '#191B20', stroke: '#3A3E47', ink: '#F2F3F5' },
+    group: { fill: '#121419', stroke: '#30343C', ink: '#C6CAD2' },
+    ...BARE,
+    primary: ['#8FB4F5', 300],
+    secondary: ['#F0B43C', 400],
+  },
 };
 
 /**
  * The appearance to draw on a page of this scheme. The default theme follows the page, with or
  * without a `theme drafting` line and its size and font overrides: dark draws it as
- * `drafting-dark`. Another named theme, a `theme-color` line or a color override on the `theme`
+ * `drafting-dark`. `theme bare` follows it too. Another named theme, a `theme-color` line or a color override on the `theme`
  * line keeps the file's colors on every page.
  */
 export function forScheme(appearance: DiagramAppearance, dark: boolean): DiagramAppearance {
-  const o = appearance.overrides;
-  if (!dark || appearance.theme !== DEFAULT_THEME || appearance.colors.length) return appearance;
+  const o = appearance.overrides,
+    twin = DARK_TWIN[appearance.theme];
+  if (!dark || !twin || appearance.colors.length) return appearance;
   if (o.canvas !== undefined || o.text !== undefined || o.connection !== undefined)
     return appearance;
   // A legend swatch for member cards shows the card shade, which is the other end of the ramp.
@@ -455,7 +525,7 @@ export function forScheme(appearance: DiagramAppearance, dark: boolean): Diagram
     legend = appearance.legend?.map(e =>
       e.shade === light ? { ...e, shade: memberShadeFor(true) } : e,
     );
-  return { ...appearance, theme: 'drafting-dark', ...(legend ? { legend } : {}) };
+  return { ...appearance, theme: twin, ...(legend ? { legend } : {}) };
 }
 
 /** Whether a file draws on a dark page: its theme is dark, or its `canvas=` is. */
@@ -463,13 +533,13 @@ export const isDark = (a: DiagramAppearance): boolean => presetOn(a.theme, a.ove
 
 /**
  * A theme's preset on a canvas color. A light theme on a dark canvas takes dark surfaces made from
- * that canvas, and the dark default theme's inks: its own white boxes would glare there, and pale
+ * that canvas, and the inks of its own dark preset or the default theme's: its own white boxes would glare there, and pale
  * text on them could not be read.
  */
 function presetOn(theme: ThemeId, canvas?: string): Preset {
   const p = PRESETS[theme] ?? PRESETS[DEFAULT_THEME];
   if (p.dark || !canvas || luminance(canvas) > 0.18) return p;
-  const { text, muted, connection } = PRESETS['drafting-dark'],
+  const { text, muted, connection, line } = PRESETS[DARK_TWIN[theme] ?? 'drafting-dark'],
     at = (t: number) => mixColors(canvas, text, t);
   return {
     ...p,
@@ -478,6 +548,7 @@ function presetOn(theme: ThemeId, canvas?: string): Preset {
     text,
     muted,
     connection,
+    line,
     node: { fill: at(0.08), stroke: at(0.25), ink: text },
     group: { fill: at(0.035), stroke: at(0.2), ink: at(0.8) },
   };
@@ -762,6 +833,8 @@ export interface ResolvedAppearance {
   text: string;
   muted: string;
   connection: string;
+  /** A plain line's stroke: `connection`, or quieter in a theme that says so. Its label keeps `connection`. */
+  line: string;
   /** Default node and group colors when nothing names a family. */
   node: Swatch;
   group: Swatch;
@@ -811,7 +884,8 @@ export function resolveAppearance(appearance?: DiagramAppearance): ResolvedAppea
       STYLE_KEYS.map(key => [key, o[key] ?? p.style?.[key] ?? STYLE_CHOICES[key][0]]),
     ) as Styles;
   const canvas = o.canvas ?? p.canvas,
-    text = o.text ?? ensureContrast(p.text, canvas, 7);
+    text = o.text ?? ensureContrast(p.text, canvas, 7),
+    connection = o.connection ?? ensureContrast(p.connection, canvas, CONTRAST.connection);
   const families = new Map(
     [...builtInFamilies(a.theme, canvas)].map(([name, shades]) => [name, new Map(shades)]),
   );
@@ -843,7 +917,8 @@ export function resolveAppearance(appearance?: DiagramAppearance): ResolvedAppea
     canvas,
     text,
     muted: ensureContrast(p.muted, canvas, CONTRAST.connection),
-    connection: o.connection ?? ensureContrast(p.connection, canvas, CONTRAST.connection),
+    connection,
+    line: o.connection ?? (p.line ? ensureContrast(p.line, canvas, CONTRAST.outline) : connection),
     node: {
       fill: p.node.fill,
       stroke: ensureContrast(p.node.stroke, canvas, CONTRAST.outline),

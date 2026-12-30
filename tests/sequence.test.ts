@@ -364,9 +364,9 @@ describe('sequence spacing', () => {
 describe('sequence headers', () => {
   it('outlines a participant with no color in every theme', () => {
     for (const theme of Object.keys(PRESETS) as ThemeId[]) {
-      // The dark default has no theme line: a dark page draws a file without one in it.
-      const dark = theme === 'drafting-dark',
-        line = dark ? '' : `theme ${theme}\n`,
+      // A dark preset has no name in a file: a dark page draws its light twin's file in it.
+      const dark = theme.endsWith('-dark'),
+        line = `theme ${theme.replace('-dark', '')}\n`,
         doc = projectScene(
           checkSource(`${line}node a "A"\nnode b "B" color=blue\nlayout root sequence`),
         ),

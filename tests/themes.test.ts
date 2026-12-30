@@ -11,6 +11,7 @@ import {
   BUILT_IN_FAMILIES,
   contrast,
   CONTRAST,
+  forScheme,
   linkInk,
   luminance,
   panelSwatch,
@@ -24,6 +25,7 @@ import { drawnSwatch } from '../src/model/colors';
 import { normalize } from '../src/model/document';
 import { groupHeaderFor, groupTitleAt } from '../src/model/labels';
 import { FACES, measureText, wrapLines } from '../src/model/fonts';
+import { setEdge } from '../src/model/edits';
 import { clone } from '../src/model/geometry';
 import type { Diagram } from '../src/model/types';
 
@@ -172,6 +174,46 @@ describe('appearance in the file', () => {
       }
       expect(boxes(file)).toEqual(boxes(`theme ${theme}\n${body}`));
     }
+  });
+
+  it('draws only words, chips and colored boxes in bare, each at the same size', () => {
+    const file = (color = '') =>
+        `theme bare\nnode a "API" icon=server\nnode b "Orders\\nchecks stock"${color}\nnode c "Paid?" shape=pill\nedge e1 a -> b\nedge e2 b -> c head=arrow\nedge e3 a -> c color=blue`,
+      draw = (s: string) => {
+        const doc = projectScene(checkSource(s));
+        return { doc, svg: renderSvg(doc) };
+      },
+      shapes = (svg: string) => svg.match(/class="shape"/g)?.length,
+      plain = draw(file()),
+      colored = draw(file(' color=blue'));
+    expect(shapes(plain.svg)).toBe(1);
+    expect(shapes(colored.svg)).toBe(2);
+    expect(canonicalGeometry(colored.doc)).toEqual(canonicalGeometry(plain.doc));
+    // The plain line has no head; the written and the colored one do.
+    expect(plain.svg.match(/marker-end/g)).toHaveLength(2);
+    // The box is no wider than its words need.
+    const look = resolveAppearance(plain.doc.appearance);
+    expect(plain.doc.layout.nodes.b.w).toBeLessThan(
+      measureText('checks stock', look.detail) + 2 * look.paddingX + 3,
+    );
+  });
+
+  it('follows a dark page in bare as in the default theme, and moves nothing', () => {
+    const doc = projectScene(checkSource('theme bare\nnode a "A"\nnode b "B"\nedge e a -> b "to"')),
+      dark = { ...doc, appearance: forScheme(doc.appearance, true) },
+      boxes = (svg: string) => svg.replace(/#[0-9A-F]{6}/gi, '').replace(/data-theme="[^"]*"/, '');
+    expect(resolveAppearance(dark.appearance).dark).toBe(true);
+    expect(boxes(renderSvg(dark))).toBe(boxes(renderSvg(doc)));
+  });
+
+  it('writes the arrow out when bare would leave it off', () => {
+    const source = 'theme bare\nnode a "A"\nnode b "B"\nedge e a -> b',
+      arrow = edit(source, d => setEdge(d, 'e', { head: 'arrow' }));
+    expect(arrow).toContain('edge e a -> b head=arrow');
+    expect(edit(arrow, d => (d.graph.nodes[0].title = 'Z'))).toContain('head=arrow');
+    // The default theme draws the arrow anyway, so nothing is written.
+    const plain = source.replace('theme bare', 'theme ink');
+    expect(edit(plain, d => setEdge(d, 'e', { head: 'arrow' }))).not.toContain('head=');
   });
 
   it('keeps a title on the frame line readable outside a dark or a pale group', () => {

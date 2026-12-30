@@ -59,7 +59,7 @@ const POINTS: Point[] = [
   },
   {
     title: 'Restyle with one line',
-    body: 'Six themes change the fonts and colors, and boxes resize to fit.',
+    body: 'Seven themes change the fonts and colors, and boxes resize to fit.',
     variants: THEME_IDS.map(id => ({
       label: id[0].toUpperCase() + id.slice(1),
       source: withLine(themed, `theme ${id}`),

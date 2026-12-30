@@ -3,7 +3,7 @@ import { findNode, isCell, isOpenCell, isTableRow, styleOf } from '../../model/g
 import { brokenRectPath } from '../../model/geometry';
 import { nodeLabel, tileFill } from '../../model/labels';
 import { resolveAppearance } from '../../model/appearance';
-import { detailInk, drawnSwatch, participantAccent } from '../../model/colors';
+import { detailInk, drawnSwatch, isBare, participantAccent } from '../../model/colors';
 import { accentPath } from '../../runtime/svg-renderer';
 import { HALO_GAP, haloInk, MARKER, statusPaint } from '../../model/status';
 import { countText, STACK_OFFSETS } from '../../model/stack';
@@ -214,7 +214,8 @@ export function NodeView(props: NodeViewProps) {
         </g>
       </Show>
       <ShapeOutline
-        shape={style().shape}
+        // A bare node keeps its hit area, as text does, and draws no box.
+        shape={isBare(props.doc, look(), props.id) ? 'text' : style().shape}
         rect={box()}
         radius={radius()}
         attrs={shapeAttrs()}

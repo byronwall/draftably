@@ -22,7 +22,7 @@ import {
   swatchFor,
   type Shade,
 } from '../model/appearance';
-import { headOf, MARKERS, tailOf } from '../model/markers';
+import { drawnHead, MARKERS, tailOf } from '../model/markers';
 import { DSL_SHAPES, type Hint } from '../dsl/syntax';
 import { NODE_ICONS, SHAPE_LABELS, SHAPES } from '../model/styles';
 import type {
@@ -633,7 +633,11 @@ function EdgeInspector(props: { id: string }) {
             />
             <SelectField
               label="Head"
-              value={headOf(edge())}
+              value={drawnHead(
+                resolveAppearance(s.doc.appearance),
+                edge(),
+                cfg().row !== undefined,
+              )}
               options={MARKER_OPTIONS}
               disabled={!edge().directed}
               onChange={v => s.transact('Edit head', d => edits.setEdge(d, props.id, { head: v }))}

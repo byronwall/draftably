@@ -13,6 +13,7 @@
  * The canvas, the CLI's SVG and exports all draw through `drawnSwatch`.
  */
 import {
+  contrast,
   CONTRAST,
   ensureContrast,
   groupShadeFor,
@@ -26,7 +27,7 @@ import {
   type Shade,
   type Swatch,
 } from './appearance';
-import { findGroup, findObject, isGroup, styleOf } from './graph';
+import { findGroup, findNode, findObject, isCell, isGroup, styleOf } from './graph';
 import { isDiff, statusSwatch } from './status';
 import type { Diagram } from './types';
 
@@ -78,6 +79,40 @@ export function drawnShade(doc: Diagram, look: ResolvedAppearance, id: string): 
   return nearestShade(look, family, SHADES[clampIndex(from + need * toward)]);
 }
 
+/**
+ * Whether a node draws as its words alone (`boxes=none`): a plain box that nothing else marks. A
+ * color, a change mark, a count, a vacant role or a table draws its box as in every theme.
+ */
+export function isBare(doc: Diagram, look: ResolvedAppearance, id: string): boolean {
+  if (look.style.boxes !== 'none' || doc.layout.sequence) return false;
+  const node = findNode(doc, id),
+    style = styleOf(doc, id);
+  return (
+    !!node &&
+    style.shape === 'box' &&
+    (!style.color || style.color === 'auto') &&
+    style.shade === undefined &&
+    !style.status &&
+    !style.role &&
+    !node.count &&
+    !node.chart &&
+    !isCell(doc, id)
+  );
+}
+
+/** A bare node's swatch: the surface it stands on, and an ink that reads there. */
+function bareSwatch(doc: Diagram, look: ResolvedAppearance, id: string): Swatch {
+  let up = findObject(doc, id)?.parentId;
+  while (up && findGroup(doc, up)?.frame === 'none') up = findObject(doc, up)?.parentId;
+  const under = up ? drawnSwatch(doc, look, up, 'group') : undefined,
+    fill = under?.fill ?? look.canvas;
+  return {
+    fill,
+    stroke: fill,
+    ink: !under || contrast(look.text, fill) >= CONTRAST.paleInk ? look.text : under.ink,
+  };
+}
+
 /** The swatch an object is drawn with. */
 export function drawnSwatch(
   doc: Diagram,
@@ -85,6 +120,7 @@ export function drawnSwatch(
   id: string,
   kind: 'node' | 'group',
 ): Swatch {
+  if (kind === 'node' && isBare(doc, look, id)) return bareSwatch(doc, look, id);
   // In a diff, color means change: the status decides the swatch, not the author's family.
   if (isDiff(doc)) return statusSwatch(look, styleOf(doc, id).status, kind);
   // Dimmed by an emphasis state: the neutral surface, so only what is in focus keeps a hue.
@@ -127,7 +163,10 @@ export function participantAccent(
  * swatch's own ink moved toward its fill on a colored one, held to 4.5:1 on the fill.
  */
 export function detailInk(look: ResolvedAppearance, swatch: Swatch): string {
-  if (swatch.fill === look.node.fill && swatch.ink === look.node.ink)
+  if (
+    (swatch.fill === look.node.fill && swatch.ink === look.node.ink) ||
+    (swatch.fill === swatch.stroke && swatch.ink === look.text)
+  )
     return ensureContrast(look.muted, swatch.fill, CONTRAST.connection);
   return ensureContrast(mixColors(swatch.ink, swatch.fill, 0.3), swatch.fill, CONTRAST.connection);
 }

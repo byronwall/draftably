@@ -15,6 +15,8 @@ import type { Diagram, Point } from './types';
 export interface LinePaint {
   /** The stroke, the arrowhead and the label ink. */
   ink: string;
+  /** The stroke and arrowhead of a plain line, in a theme that draws them quieter than its label. */
+  line?: string;
   /** The rule that won, highest first: a change mark, a stub fade, a ring, a fade or diff, `color=`, the theme. */
   by: 'status' | 'ring' | 'muted' | 'color' | 'theme';
   /** The `color=` family: set only when `by` is `color`. */
@@ -56,12 +58,21 @@ export function linePaints(doc: Diagram, look: ResolvedAppearance): Map<string, 
                   by: 'color',
                   family: e.color,
                 }
-              : { ink: quiet(look.connection), by: 'theme' };
+              : {
+                  ink: quiet(look.connection),
+                  by: 'theme',
+                  ...(fill === undefined && look.line !== look.connection
+                    ? { line: look.line }
+                    : {}),
+                };
     if (fill !== undefined && contrast(paint.ink, fill) < 4.5) paint.backing = look.canvas;
     out.set(e.id, paint);
   }
   return out;
 }
+
+/** What a line and its ends are stroked with; its label takes `ink`. */
+export const strokeOf = (p: LinePaint) => p.line ?? p.ink;
 
 /**
  * A routed line's casing: the canvas, where a fill its route passes over would hide its ink

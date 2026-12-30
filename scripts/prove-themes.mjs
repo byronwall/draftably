@@ -8,7 +8,7 @@
  *      browser geometry equal to `draftably inspect`, and SVG/PNG exports that carry the fonts.
  *   2. A shade change saves to the file without moving anything; a restart reopens the same file.
  *   3. Invalid theme source keeps the last drawing; padding changes keep pins and explicit sizes.
- *   4. All five themes from source, each matching `draftably inspect`, with titles that fit.
+ *   4. Every theme from source, each matching `draftably inspect`, with titles that fit.
  *   5. The appearance menu: choosing a theme and padding saves to the file; undo and redo.
  * Screenshots and exports go to tmp/proof-themes/.
  *
@@ -324,7 +324,7 @@ try {
   await caughtUp(page);
 
   // 4. Every theme from source.
-  for (const theme of ['drafting', 'fieldnotes', 'signal', 'ink', 'blueprint']) {
+  for (const theme of ['drafting', 'fieldnotes', 'signal', 'ink', 'blueprint', 'cards', 'bare']) {
     write(good.replace('theme fieldnotes', `theme ${theme}`));
     await caughtUp(page);
     await page.evaluate(() => document.fonts.ready);

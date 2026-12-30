@@ -336,7 +336,7 @@ port and drives the editor in Chromium. With Fieldnotes it checks serif node and
 real text bounds inside every shape, group titles clear of their content, geometry equal to
 `draftably inspect`, and that the browser SVG, CLI SVG and PNG exports render the embedded fonts
 on their own. It then saves a shade change (nothing moves), restarts the server, writes an invalid
-theme and a padding change from outside, renders all six themes from source, and uses the
+theme and a padding change from outside, renders all seven themes from source, and uses the
 **Appearance** menu to change theme and padding with undo and redo. Screenshots and exports go to
 `tmp/proof-themes/`.
 

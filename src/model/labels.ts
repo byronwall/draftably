@@ -90,9 +90,12 @@ export const iconRoom = (o: Iconed, shape: ShapeKind, r: ResolvedAppearance) =>
 export const isService = (o: Iconed, shape: ShapeKind) =>
   shape === 'text' && !!o.icon && o.iconPos === 'top';
 
+/** Space under a service icon's name, so a line below it clears the letters' tails. */
+const SERVICE_FOOT = 3;
+
 /** Height of a service icon's rectangle: the icon, and room for the name below and above it. */
 export const serviceHeight = (lines: TitleLine[], r: ResolvedAppearance) =>
-  ICON_TILE * r.scale + 2 * (ICON_TILE_GAP * r.scale + textHeight(lines, r));
+  ICON_TILE * r.scale + 2 * ((ICON_TILE_GAP + SERVICE_FOOT) * r.scale + textHeight(lines, r));
 
 /** Height of an object's title block: its lines, or its icon tile if that is taller. */
 export const blockHeight = (
