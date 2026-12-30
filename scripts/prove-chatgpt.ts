@@ -96,6 +96,11 @@ try {
         viewport: { width: 760, height: 540 },
         deviceScaleFactor: 2,
       });
+      // Match the secure context that the host gives the sandbox.
+      await page.route('https://host.invalid/', route =>
+        route.fulfill({ body: '<!doctype html>', contentType: 'text/html' }),
+      );
+      await page.goto('https://host.invalid/');
       const external: string[] = [];
       await page.route(/^https?:/, route => {
         external.push(route.request().url());
