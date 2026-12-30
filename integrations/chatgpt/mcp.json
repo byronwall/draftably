@@ -1,0 +1,20 @@
+{
+  "mcpServers": {
+    "draftably": {
+      "url": "https://draftably.dev/mcp",
+      "extensions": {
+        "com.openai": {
+          "auth": {
+            "type": "oauth",
+            "authorizationUrl": "https://draftably.dev/authorize",
+            "tokenUrl": "https://draftably.dev/oauth/token",
+            "client": {
+              "mode": "cimd"
+            },
+            "baseScopes": ["draw"]
+          }
+        }
+      }
+    }
+  }
+}

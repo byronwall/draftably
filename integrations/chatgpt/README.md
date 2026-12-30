@@ -31,3 +31,16 @@ Give the reviewer the sign-in URL and account above. Sign in before connecting D
 For a repeat review, check the grant first. To rotate access, remove the secret, revoke grants and keys for only the reserved account, and end its sessions. Replacing the secret alone cannot revoke existing sessions. Restore access with a fresh secret and update the private review details. Verify that the old session, credentials and tokens fail before handoff.
 
 Run `pnpm runtime:build` and `node scripts/prove-reviewer.ts` locally. The proof uses an ephemeral password and disposable databases.
+
+## Prepare a private submission draft
+
+Run `pnpm package:chatgpt`. Inspect `tmp/draftably-plugin.zip` with `unzip -l`. The script stages the documented Codex layout. Its allowlist includes only the plugin manifest, the remote MCP configuration and the site icon. The portable 1.0.0 MCP schema disallows the required OpenAI server extension.
+
+Use the [submission guide](https://developers.openai.com/plugins/deploy/submission) to check current requirements. The manifest includes five positive and three negative test cases. The reviewer login and the recording still need real verification.
+
+1. Check the individual identity, developer name, contact page and privacy notice. Confirm the public Worker revision matches the tools in review.
+2. Upload a private draft after authorization. Set the exact dashboard token as `OPENAI_APPS_CHALLENGE` on the **site** Worker. Verify plain text at `https://draftably.dev/.well-known/openai-apps-challenge` and recheck OAuth discovery.
+3. Connect with the review account. Check all six tool definitions and resolve scan findings. Confirm support for the configured CIMD client and draw scope.
+4. Run the manifest prompts in ChatGPT. Start the revision from the checkout result. Verify the public link only with disposable data. Check that private requests never store a share.
+5. Record those actual flows without credentials. Add the accessible walkthrough URL and approved screenshots to the draft. Keep reviewer credentials in private review details.
+6. Confirm country availability, support, data handling, commerce and release notes. Review the imported metadata before submission. Keep publication separate from review.
