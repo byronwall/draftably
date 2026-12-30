@@ -271,7 +271,7 @@ function server(
   // Opt in only on the proof endpoint until real host delivery is verified.
   const mode = env.CHATGPT_VIEWER;
   const withUrl = mode !== 'inline' && mode !== 'attachment';
-  const uri = 'ui://draftably/diagram-v3.html';
+  const uri = 'ui://draftably/diagram-v4.html';
   const mimeType = 'text/html;profile=mcp-app';
   if (mode === 'inline') {
     mcp.registerResource('diagram', uri, { mimeType }, async () => ({
@@ -414,7 +414,7 @@ function server(
       annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true },
       description:
         'Store the diagram and return short public links: png, svg and an edit link that opens it on draftably.dev. ' +
-        'Anyone with a link can read the source. Only create a public link on explicit request. The same source gets the same link. Free.',
+        'Anyone with a link can read all pages of the source. Explain this and obtain explicit public sharing consent before calling. A request to send to a team does not grant public consent. The same source gets the same link. Free.',
       inputSchema: { code, type, scheme, scale, page },
     },
     async args =>

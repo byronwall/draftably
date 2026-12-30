@@ -1888,7 +1888,12 @@ export type FileSessionPart = ReturnType<typeof createFileSession>;
 
 /** The page and step in the URL (`?slide=why@2`), when the session follows the URL. */
 function readSlideParam(urlState: boolean | undefined): { name: string | null; step: number } {
-  const raw = urlState ? new URLSearchParams(location.search).get('slide') : null;
+  const raw = urlState
+    ? (new URLSearchParams(location.search).get('slide') ??
+      (location.hash.startsWith('#s=')
+        ? new URLSearchParams(location.hash.slice(1)).get('slide')
+        : null))
+    : null;
   if (!raw) return { name: null, step: 0 };
   const [name, at] = raw.split('@');
   return { name, step: Math.max(0, Number(at) || 0) };

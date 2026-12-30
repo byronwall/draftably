@@ -272,18 +272,18 @@ describe('a report from a browser', () => {
   });
 
   // Google's script reads the whole address, and a handed-over diagram is in the fragment.
-  it('never runs Google Analytics on /report', () => {
+  it('never runs Google Analytics on reports or diagram fragments', () => {
     const tags = (
       analytics('G-TEST')!.transformIndexHtml as unknown as () => { children: string }[]
     )();
     /** Load a page at `pathname`: how many scripts the tag adds, and its `window`. */
-    const load = (pathname: string) => {
+    const load = (pathname: string, hash = '') => {
       const added: unknown[] = [];
       const document = {
         createElement: () => ({}),
         head: { appendChild: (n: unknown) => added.push(n) },
       };
-      const page: Record<string, unknown> = { location: { pathname }, document };
+      const page: Record<string, unknown> = { location: { pathname, hash }, document };
       // In a browser `window` is the global object, so `window.gtag` is also `gtag`.
       runInNewContext(`var window=globalThis;${tags[0].children}`, page);
       return { scripts: added.length, page };
@@ -291,6 +291,10 @@ describe('a report from a browser', () => {
     const paths = ['/report', '/report/', '/draftably/report', '/Report'];
     expect(paths.map(p => load(p).scripts)).toEqual([0, 0, 0, 0]);
 
+    for (const route of ['/app/', '/play', '/app/index.html']) {
+      expect(load(route, '#s=example&copy=1').scripts).toBe(0);
+      expect(load(route, '#other').scripts).toBe(1);
+    }
     // Reached inside the site: the first page loaded the tag, so /report switches it off.
     const { scripts, page } = load('/docs/report-a-diagram');
     expect(scripts).toBe(1);

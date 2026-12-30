@@ -1,6 +1,7 @@
 import { App } from '@modelcontextprotocol/ext-apps';
 import { createSignal, onCleanup, Show } from 'solid-js';
 import { render } from 'solid-js/web';
+import { encodeSource } from '../../src/lib/source-hash';
 import { readPngSource } from '../../src/model/embed';
 
 const app = new App({ name: 'Draftably', version: '1.1.0' });
@@ -24,6 +25,24 @@ function Card(props: { drawing: Drawing; failed: () => void }) {
   const [details, setDetails] = createSignal(false);
   const [saving, setSaving] = createSignal(false);
   const host = app.getHostCapabilities();
+  const [confirm, setConfirm] = createSignal(false);
+  const [fragment, setFragment] = createSignal('');
+  const editor = 'https://draftably.dev/app/';
+  async function edit() {
+    setNotice('');
+    const url = editor + '#' + fragment() + '&copy=' + crypto.randomUUID();
+    try {
+      const { isError } = await app.openLink({ url });
+      if (isError) throw Error();
+      setConfirm(false);
+      setNotice(
+        'If the editor opens without the diagram, select Source and copy it into a new draft.',
+      );
+    } catch {
+      setNotice('Could not open the editor. Copy the source into a new draft instead.');
+      setDetails(true);
+    }
+  }
   let viewport!: HTMLDivElement;
   const fitWidth = () =>
     Math.min(width(), ratio() * (fullscreen() ? Math.max(160, window.innerHeight - 130) : 420));
@@ -79,7 +98,19 @@ function Card(props: { drawing: Drawing; failed: () => void }) {
   }
   // The PNG carries the exact editable draft, including converted Mermaid.
   void readPngSource(Uint8Array.from(atob(png), c => c.charCodeAt(0))).then(
-    text => setSource(text ?? ''),
+    async text => {
+      if (!text) return;
+      setSource(text);
+      if (!host?.openLinks) return;
+      try {
+        const hash =
+          (await encodeSource(text)) + (page ? '&slide=' + encodeURIComponent(page) : '');
+        if (editor.length + hash.length + 43 <= 8192) setFragment(hash);
+        else setNotice('Too long for an editor link. Select Source and copy it into a new draft.');
+      } catch {
+        setNotice('Select Source and copy it into a new draft.');
+      }
+    },
     () => setNotice('Could not read the embedded draft.'),
   );
   return (
@@ -129,6 +160,11 @@ function Card(props: { drawing: Drawing; failed: () => void }) {
             Source
           </button>
         </Show>
+        <Show when={fragment()}>
+          <button aria-expanded={confirm()} onClick={() => setConfirm(!confirm())}>
+            Edit a copy
+          </button>
+        </Show>
         <Show when={host?.downloadFile}>
           <button class="primary" disabled={saving()} onClick={save}>
             Save PNG
@@ -139,6 +175,20 @@ function Card(props: { drawing: Drawing; failed: () => void }) {
         {page ? 'Page ' + page + ' · ' : ''}
         {dark ? 'Dark' : 'Light'} · The PNG includes editable source for all pages.
       </p>
+      <Show when={confirm()}>
+        <div class="confirm">
+          <p>
+            Open a new local draft on draftably.dev? ChatGPT will open an address containing all
+            pages. Anyone with the full address can recover the source. No public share is created.
+          </p>
+          <div class="bar">
+            <button onClick={() => setConfirm(false)}>Cancel</button>
+            <button class="primary" onClick={edit}>
+              Open editor
+            </button>
+          </div>
+        </div>
+      </Show>
       <Show when={details()}>
         <textarea
           aria-label="Draftably source"
@@ -212,6 +262,8 @@ function Viewer() {
  .bar,.zoom{display:flex;align-items:center}
  .bar{flex-wrap:wrap;gap:6px;margin-top:10px}
  .space{flex:auto}
+ .confirm{padding:4px 12px 12px;background:color-mix(in srgb,CanvasText 5%,Canvas);border-radius:10px;margin-bottom:6px}
+ @media(max-width:535px){.space{flex-basis:100%;height:0}.bar>button{flex:auto}}
  button,textarea,.zoom{border:1px solid var(--line);border-radius:9px}
  button{font:inherit;font-weight:500;color:inherit;background:Canvas;padding:7px 11px;min-height:36px;cursor:pointer}
  button:hover:not(:disabled){background:color-mix(in srgb,CanvasText 9%,Canvas)}

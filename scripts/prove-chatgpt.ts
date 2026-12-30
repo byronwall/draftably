@@ -4,6 +4,7 @@ import { chromium } from 'playwright-core';
 import { KEYS, startService } from './lib/local-service.ts';
 
 import { createHash } from 'node:crypto';
+import { decodeSource } from '../src/lib/source-hash.ts';
 const padding = Array.from(
   { length: 300 },
   (_, n) => '# ' + createHash('sha256').update(String(n)).digest('hex'),
@@ -202,6 +203,23 @@ try {
         return JSON.parse((await page.locator('iframe').getAttribute('data-last-action'))!);
       };
       assert((await action()).contents[0].resource.blob === result.content[0].data);
+      await card.getByText('Edit a copy').click();
+      await card.getByText('Cancel').click();
+      assert(!(await action()).url);
+      await card.getByText('Edit a copy').click();
+      await root.screenshot({ path: 'tmp/chatgpt-handoff.png' });
+      await page.locator('iframe').evaluate(el => el.removeAttribute('data-last-action'));
+      await card.getByText('Open editor').click();
+      const opened = new URL((await action()).url);
+      assert.equal(opened.origin + opened.pathname + opened.search, 'https://draftably.dev/app/');
+      await card.getByText('Source', { exact: true }).click();
+      const draft = await card.getByLabel('Draftably source').inputValue();
+      assert(draft.includes('Checkout architecture'));
+      assert.equal(await decodeSource(opened.hash), draft);
+      await card.getByText('Edit a copy').click();
+      await page.locator('iframe').evaluate(el => el.removeAttribute('data-last-action'));
+      await card.getByText('Open editor').click();
+      assert.notEqual((await action()).url, opened.href);
       await card.getByText('Expand', { exact: true }).click();
       await card.getByText('Exit fullscreen').click();
       await page.setViewportSize({ width: 760, height: 540 });
@@ -211,6 +229,8 @@ try {
       await send({ content: [{ type: 'image', mimeType: 'image/png', data: 'YWJj' }] });
       await card.getByText('Unable to read the PNG.', { exact: false }).waitFor({ timeout: 3000 });
       await show(long);
+      await card.getByText(/Too long for an editor link/).waitFor({ timeout: 5000 });
+      assert.equal(await card.getByText('Edit a copy').count(), 0);
       await send({ content: [] });
       await img.waitFor({ state: 'detached' });
       const large = await draw(checkout, 3);
