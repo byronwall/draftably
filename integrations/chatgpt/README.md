@@ -30,9 +30,13 @@ Test prompt with 6.3 Astra Medium in a fresh chat per mode
 
 Both the default and attachment responses claimed success but showed no diagram. The first viewer showed an error. A diagnostic frame received the same 6,336 base64 characters in the image and widget metadata. Both blob URLs failed. Both PNG data URLs worked. The shipped code uses only the original image block.
 
-The corrected viewer displayed one drawing at 2× and one at 3× without a permission prompt. Reopening both answers kept the ledger at 16 debits. The test database held zero public shares and zero MCP call records. A separate HTTPS check rendered a 20,911-byte source and repeated it from cache. The long source ran through the local browser harness and HTTPS API only.
+The corrected viewer displayed one drawing at 2× and one at 3× without a permission prompt. Reopening both answers kept the ledger at 16 debits. The test database held zero public shares and zero MCP call records. A separate HTTPS check rendered a 20,911-byte source and repeated it from cache. The later ChatGPT check below used a separate long source.
 
 Verify the drawing itself. ChatGPT's text alone did not distinguish these outcomes. Keep the host image restriction in the local proof.
+
+## Release candidate checks
+
+[Review evidence and release sequence](review.md) covers the eight manifest prompts, viewer controls, revocation and remaining gates.
 
 ## Reviewer access
 
@@ -50,7 +54,7 @@ Run `pnpm runtime:build` and `node scripts/prove-reviewer.ts` locally. The proof
 
 Run `pnpm package:chatgpt`. Inspect `tmp/draftably-plugin.zip` with `unzip -l`. The script stages the documented Codex layout. Its allowlist includes only the plugin manifest, the remote MCP configuration and the site icon. The portable 1.0.0 MCP schema disallows the required OpenAI server extension.
 
-Use the [submission guide](https://developers.openai.com/plugins/deploy/submission) to check current requirements. The manifest includes five positive and three negative test cases. The reviewer login and the recording still need real verification.
+Use the [submission guide](https://developers.openai.com/plugins/deploy/submission) to check current requirements. The manifest includes five positive and three negative test cases. The isolated review login passed. Repeat against the release endpoint before recording the final walkthrough.
 
 1. Check the individual identity, developer name, contact page and privacy notice. Confirm the public Worker revision matches the tools in review.
 2. Upload a private draft after authorization. Set the exact dashboard token as `OPENAI_APPS_CHALLENGE` on the **site** Worker. Verify plain text at `https://draftably.dev/.well-known/openai-apps-challenge` and recheck OAuth discovery.
