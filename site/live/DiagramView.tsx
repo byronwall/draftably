@@ -34,7 +34,7 @@ interface Move {
 
 /**
  * A drawing that pans with a drag and zooms around the cursor with the wheel. It fits itself when
- * `fitKey` changes (a new example), and keeps its view while the same diagram is edited, so the
+ * `fitKey` changes (a new example or layout), and keeps its view while the same diagram is edited, so the
  * picture holds still as you type. Hovering or clicking an object reports its `data-id`.
  * With `drop`, dragging a box moves it: the file is laid out again as it moves, so lines re-route,
  * and the release is written into the source. Dragging empty canvas pans.

@@ -210,6 +210,12 @@ export function Playground() {
   onMount(() => window.addEventListener('popstate', onPop));
   onCleanup(() => window.removeEventListener('popstate', onPop));
 
+  /** What says how the whole diagram is arranged: its recipe or engine, direction and shape. */
+  const layoutKey = (scene: Scene) => {
+    const root = scene.model.layouts.find(l => l.scope === 'root');
+    return JSON.stringify([root?.algorithm, root?.engine?.algorithm, root?.direction, root?.fit]);
+  };
+
   // Redraw after a short pause; a newer edit wins over an older drawing still in flight.
   let run = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -246,6 +252,10 @@ export function Playground() {
           if (mine !== run) return;
           setImported(null);
           setMs(Math.round(performance.now() - t0));
+          // Another layout moves every box, so the old view would cut it off. Other edits keep it.
+          const now = result.scene && layoutKey(result.scene),
+            was = good() && layoutKey(good()!.scene);
+          if (now && was && now !== was && result.svg !== svg()) setFitKey(`layout:${Date.now()}`);
           setDrawing(result);
           setDrawn(text);
           if (result.svg) setSvg(result.svg);
