@@ -431,7 +431,11 @@ export default {
       ev.error_name = error instanceof Error ? error.name : typeof error;
       throw error;
     } finally {
-      console.log(ev);
+      // Allowlist the MCP diagnostic fields. Other routes still use the wide request event.
+      if (route === 'mcp') {
+        const { event, mcp_tool, mcp_calls, status, error_code } = ev;
+        console.log({ event, route, mcp_tool, mcp_calls, status, error_code });
+      } else console.log(ev);
     }
   },
 } satisfies ExportedHandler<Env>;

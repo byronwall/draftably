@@ -717,26 +717,19 @@ console.log(
   'Deploy window: the old Worker grouping a report, then resetting it, reads the same through the new Worker.',
 );
 
-// Deleting a report must delete its text: the call history keeps a report tool's ids and sizes.
-// The rows are written after each answer.
+// Include a successful public call and a refusal after admin traffic.
+for (const code of ['node private "mcp-log-canary"', 'node private "unclosed']) {
+  const reply = await mcp(KEYS.rich, 'tools/call', {
+    name: 'validate_diagram',
+    arguments: { code },
+  });
+  assert.ok(reply.result?.content);
+}
+// A previous Worker scheduled inserts after returning the response.
 await new Promise(r => setTimeout(r, 1000));
-const history = svc.sql(`SELECT tool, args, result FROM mcp_calls`) as unknown as Record<
-  string,
-  string
->[];
-for (const name of ['get_report', 'list_reports'])
-  assert.ok(
-    history.some(c => c.tool === name),
-    `${name} calls are kept`,
-  );
-assert.ok(
-  history.some(c => c.tool === 'get_report' && c.args.includes(first.body.id!)),
-  'the id is kept',
-);
-const text = JSON.stringify(history);
-for (const words of ['quillnote', 'quillmark', 'quillsource', 'Boxes overlap'])
-  assert.ok(!text.includes(words), `mcp_calls holds ${words}`);
-console.log(`History: ${history.length} MCP calls kept, none with a report's text.`);
+assert.equal(svc.sql('SELECT COUNT(*) AS n FROM mcp_calls')[0].n, 0);
+assert.ok(!svc.out.log.includes('mcp-log-canary'));
+console.log('No diagnostic history for public or report tools.');
 
 // Triage re-lists a state after each group. Grouping takes a page out of `new`, so an offset would
 // skip the rest: the tool takes none.

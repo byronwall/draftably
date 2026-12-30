@@ -98,74 +98,22 @@ const REPORT_TOOLS = new Set([
 ]);
 
 interface RpcMessage {
-  id?: string | number;
   method?: string;
-  params?: { name?: unknown; arguments?: unknown };
-  result?: { isError?: boolean; content?: { type?: string; text?: string; data?: string }[] };
-  error?: { message?: string };
+  params?: { name?: unknown };
+  result?: { isError?: boolean };
+  error?: unknown;
 }
 
-/** Keep at most this much of each text in a stored reply: the language guide alone is 55 KB. */
-const KEEP = 20_000;
-const clip = (s: string) => (s.length > KEEP ? `${s.slice(0, KEEP)}…[${s.length} chars]` : s);
-
-/** A reply as stored: image data swapped for its size, long text clipped. */
-const stored = (m: RpcMessage) =>
-  JSON.stringify(
-    m.error ?? {
-      ...m.result,
-      content: m.result?.content?.map(c =>
-        c.data !== undefined
-          ? { ...c, data: `${c.data.length} base64 chars` }
-          : c.text !== undefined
-            ? { ...c, text: clip(c.text) }
-            : c,
-      ),
-    },
-  );
-
-/**
- * A report tool's call as stored: its ids and the sizes, never the text, so deleting a report
- * leaves no copy of it here.
- */
-function reportRecord(args: unknown, reply: unknown) {
-  const sent = JSON.stringify(args);
-  return {
-    args: { ids: sent.match(/(?<=")[0-9a-f]{12}(?=")/g) ?? [], chars: sent.length },
-    result: JSON.stringify({ chars: JSON.stringify(reply)?.length ?? 0 }),
-  };
-}
-
-/** One finished call, for the `mcp_calls` table. */
-interface Call {
-  tool: string;
-  args: unknown;
-  result: string;
-  isError: boolean;
-  /** Wall time while waiting on I/O; Workers stops the clock while code runs. */
-  ms: number;
-}
-
-/**
- * Put each tool call and each error answer on the request's event, at the SDK's own boundary:
- * the messages it has already parsed and accepted, and the ones it sends back. A call the SDK
- * refuses for bad arguments is counted too.
- */
-function watch(transport: WebStandardStreamableHTTPServerTransport, log: (c: Call) => void) {
-  const started = new Map<string | number, { tool: string; args: unknown; t0: number }>();
+/** Count tool calls at the SDK boundary without retaining arguments, results or caller fields. */
+function watch(transport: WebStandardStreamableHTTPServerTransport) {
   const onmessage = transport.onmessage;
   transport.onmessage = (msg, extra) => {
     const m = msg as RpcMessage;
-    // A notification (no id) runs nothing, so it is not a call.
     if (m.method === 'tools/call' && 'id' in msg) {
-      const name =
-        typeof m.params?.name === 'string' &&
-        (TOOLS.has(m.params.name) || REPORT_TOOLS.has(m.params.name));
-      const tool = name ? (m.params!.name as string) : 'unknown';
+      const name = m.params?.name;
+      const tool =
+        typeof name === 'string' && (TOOLS.has(name) || REPORT_TOOLS.has(name)) ? name : 'unknown';
       bump('mcp_calls');
-      // The table keeps the name as sent; the event keeps only known names.
-      const sent = typeof m.params?.name === 'string' ? m.params.name.slice(0, 100) : tool;
-      started.set(m.id!, { tool: sent, args: m.params?.arguments ?? {}, t0: Date.now() });
       const ev = currentEvent();
       if (ev) ev.mcp_tool = ev.mcp_tool ? `${ev.mcp_tool},${tool}` : tool;
     }
@@ -174,16 +122,7 @@ function watch(transport: WebStandardStreamableHTTPServerTransport, log: (c: Cal
   const send = transport.send.bind(transport);
   transport.send = (msg, opts) => {
     const m = msg as RpcMessage;
-    const failed = m.error?.message ?? (m.result?.isError && m.result.content?.[0]?.text);
-    if (failed) noteError('ERR_TOOL', undefined, true);
-    const call = m.id !== undefined ? started.get(m.id) : undefined;
-    if (call) {
-      started.delete(m.id!);
-      const kept = REPORT_TOOLS.has(call.tool)
-        ? reportRecord(call.args, m.error ?? m.result)
-        : { result: stored(m) };
-      log({ ...call, ...kept, isError: !!failed, ms: Date.now() - call.t0 });
-    }
+    if (m.error || m.result?.isError) noteError('ERR_TOOL', undefined, true);
     return send(msg, opts);
   };
 }
@@ -525,29 +464,7 @@ export async function handleMcp(
     maxRequestBodySize: MAX_BODY,
   });
   await server(req, env, ctx, who, url.origin, admin).connect(transport);
-  // Every call is stored after the answer goes out; a failed write only reaches the logs.
-  const at = new Date().toISOString(),
-    client = req.headers.get('User-Agent')?.slice(0, 200) ?? null;
-  watch(transport, c =>
-    ctx.waitUntil(
-      env.DB.prepare(
-        `INSERT INTO mcp_calls (at, account_id, client, tool, args, result, is_error, ms)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)`,
-      )
-        .bind(
-          at,
-          who.account,
-          client,
-          c.tool,
-          JSON.stringify(c.args),
-          c.result,
-          c.isError ? 1 : 0,
-          c.ms,
-        )
-        .run()
-        .catch((e: unknown) => console.error('mcp_calls insert failed', String(e))),
-    ),
-  );
+  watch(transport);
   const res = await transport.handleRequest(req);
   if (res.status !== 413) return res;
   const error = new ApiError(413, 'ERR_TOO_LARGE', `The request is over ${MAX_BODY / 1024} KB.`);
