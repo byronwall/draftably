@@ -22,7 +22,8 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { promisify } from 'node:util';
-import { deflateSync, inflateRawSync, inflateSync } from 'node:zlib';
+import { deflateSync, inflateRawSync } from 'node:zlib';
+import sharp from 'sharp';
 import { createHash, createHmac, randomBytes } from 'node:crypto';
 import { build } from 'esbuild';
 import { KEYS, startService } from './lib/local-service.ts';
@@ -102,38 +103,13 @@ console.log(
 );
 for (const f of tally.failed) console.log('  ' + f);
 
-/** RGBA pixels of an 8-bit RGBA, non-interlaced PNG, which is what resvg writes. */
-function pixels(png: Buffer) {
-  const w = png.readUInt32BE(16),
-    h = png.readUInt32BE(20);
-  assert.equal(png[24], 8, 'bit depth');
-  assert.equal(png[25], 6, 'RGBA');
-  const idat: Buffer[] = [];
-  for (let at = 8; at < png.length;) {
-    const len = png.readUInt32BE(at),
-      type = png.toString('latin1', at + 4, at + 8);
-    if (type === 'IDAT') idat.push(png.subarray(at + 8, at + 8 + len));
-    at += 12 + len;
-  }
-  const raw = inflateSync(Buffer.concat(idat)),
-    row = w * 4,
-    out = Buffer.alloc(row * h);
-  for (let y = 0; y < h; y++) {
-    const f = raw[y * (row + 1)],
-      src = raw.subarray(y * (row + 1) + 1, (y + 1) * (row + 1));
-    for (let x = 0; x < row; x++) {
-      const a = x >= 4 ? out[y * row + x - 4] : 0,
-        b = y ? out[(y - 1) * row + x] : 0,
-        c = x >= 4 && y ? out[(y - 1) * row + x - 4] : 0;
-      const p = a + b - c,
-        pa = Math.abs(p - a),
-        pb = Math.abs(p - b),
-        pc = Math.abs(p - c);
-      const pred = [0, a, b, (a + b) >> 1, pa <= pb && pa <= pc ? a : pb <= pc ? b : c][f];
-      out[y * row + x] = (src[x] + pred) & 0xff;
-    }
-  }
-  return { w, h, data: out };
+// The service and CLI can emit indexed or truecolor PNGs. Compare decoded RGBA pixels.
+async function pixels(file: string) {
+  const { data, info } = await sharp(file)
+    .ensureAlpha()
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+  return { w: info.width, h: info.height, data };
 }
 
 const run = promisify(execFile);
@@ -161,7 +137,7 @@ async function checkPng({ file, source, segment }: (typeof drawn)[number], n: nu
     pngRefused.add(file);
     // Over the pixel cap: refused on purpose, and the CLI's own PNG must be that big.
     await cli('inspect', copy, '--png', theirs).catch(() => {});
-    const cliPx = fs.existsSync(theirs) ? pixels(fs.readFileSync(theirs)) : undefined;
+    const cliPx = fs.existsSync(theirs) ? await pixels(theirs) : undefined;
     if (res.status === 400 && cliPx && cliPx.w * cliPx.h > 8_000_000) png.overCap++;
     else png.failed.push(`${file}: PNG ${res.status}`);
     return;
@@ -172,11 +148,9 @@ async function checkPng({ file, source, segment }: (typeof drawn)[number], n: nu
   } catch (error) {
     return void png.failed.push(`${file}: CLI failed: ${(error as Error).message.split('\n')[0]}`);
   }
-  const a = pixels(fs.readFileSync(ours)),
-    b = pixels(fs.readFileSync(theirs));
-  let diff = a.w === b.w && a.h === b.h ? 0 : 255;
-  for (let i = 0; !diff && i < a.data.length; i++) diff = a.data[i] - b.data[i];
-  if (!diff) png.same++;
+  const a = await pixels(ours),
+    b = await pixels(theirs);
+  if (a.w === b.w && a.h === b.h && a.data.equals(b.data)) png.same++;
   else if (local(source)) png.local++;
   else png.failed.push(`${file}: differs from the CLI (${a.w}×${a.h} vs ${b.w}×${b.h})`);
   const back = (await cli('extract', ours)).stdout;
