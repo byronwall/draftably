@@ -79,5 +79,5 @@ Every error has one shape:
 | ------------------- | ------ | ----------------------------------------------------------- |
 | `ERR_AUTH`          | 401    | No key, or a wrong or revoked key.                          |
 | `ERR_SOURCE`        | 400    | The source or an option is bad, or the body is over 256 KB. |
-| `ERR_LIMIT_BALANCE` | 402    | Out of credits. Buy more on the account page.               |
+| `ERR_LIMIT_BALANCE` | 402    | Free credits reset on the first day of each month (UTC).    |
 | `ERR_LIMIT_BURST`   | 429    | Too many calls this minute for this key.                    |

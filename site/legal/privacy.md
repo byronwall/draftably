@@ -71,7 +71,7 @@ kept after that.
 **Your account.** When you sign in, the service stores:
 
 - your email address, and when you made the account;
-- your credit balance, and a record of each change to it (each paid render and each purchase);
+- your credit balance, and a record of each change to it (each render that uses credits);
 - for each API key: its label, when you made it, when it was last used and whether it is revoked,
   and a SHA-256 hash of its secret. The key itself is never stored;
 - a sign-in cookie that lasts 30 days, stored as a hash. It is the only cookie the service sets;
@@ -80,14 +80,10 @@ kept after that.
 **Email.** Sign-in links are sent through Cloudflare. The service emails you only to sign in, and
 if the [terms](/terms) or this page change in a way that matters.
 
-**Payments.** Stripe takes your card details when you buy credits. Draftably receives the purchase,
-not your card number.
-
 ## Who else handles your data
 
 - **Cloudflare** hosts the site and the service, its cache and its database, and sends sign-in
   email. Cloudflare can keep request logs, which include IP addresses and URLs, for a short time.
-- **Stripe** takes payments for credit packs.
 - **Google** runs the analytics on draftably.dev.
 - **Iconify** sends icons to the Playground and the Editor on draftably.dev, as described above.
 

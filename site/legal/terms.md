@@ -18,6 +18,8 @@ That license covers the code. These terms cover the hosted service.
 
 ## Credits
 
+Draftably does not currently sell credits.
+
 - Each account gets 1,000 free credits a month. They reset at the start of each month, and unused
   free credits do not carry over.
 - Bought credits do not expire. The monthly credits are spent first.
