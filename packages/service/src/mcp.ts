@@ -271,7 +271,7 @@ function server(
   // Opt in only on the proof endpoint until real host delivery is verified.
   const mode = env.CHATGPT_VIEWER;
   const withUrl = mode !== 'inline' && mode !== 'attachment';
-  const uri = 'ui://draftably/diagram-v1.html';
+  const uri = 'ui://draftably/diagram-v2.html';
   const mimeType = 'text/html;profile=mcp-app';
   if (mode === 'inline') {
     mcp.registerResource('diagram', uri, { mimeType }, async () => ({
@@ -282,7 +282,7 @@ function server(
           text: viewer,
           _meta: {
             ui: {
-              domain: 'https://draftably.dev',
+              domain: origin,
               csp: { connectDomains: [], resourceDomains: [] },
             },
           },

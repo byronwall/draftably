@@ -20,6 +20,20 @@ Ask for the same checkout drawing at scales 2 and 3. Ask for the PNG directly. R
 
 Verify one visible drawing, no external image permission prompt and no additional debit on reopening. Repeat with a long source. Use the ordinary attachment if the host omits image blocks. Leave the UI disabled on the public service until this passes. Local Chromium cannot prove ChatGPT policy.
 
+## Live result on December 30, 2026 UTC
+
+ChatGPT web in Chrome showed the plugin under Plugins → Add → Add custom MCP server. The test used OAuth, the draw scope and the normal permission setting. Use synthetic diagrams only. Sign in to the review account before you start OAuth. Refresh tools after each deployment.
+
+Test prompt with 6.3 Astra Medium in a fresh chat per mode
+
+> Use only Draftably Lab. Draw a synthetic checkout with Browser → Checkout API → Orders DB. Call render_diagram once with PNG at scale 2 and show its result inline. No links, sharing, or other image tools.
+
+Both the default and attachment responses claimed success but showed no diagram. The first viewer showed an error. A diagnostic frame received the same 6,336 base64 characters in the image and widget metadata. Both blob URLs failed. Both PNG data URLs worked. The shipped code uses only the original image block.
+
+The corrected viewer displayed one drawing at 2× and one at 3× without a permission prompt. Reopening both answers kept the ledger at 16 debits. The test database held zero public shares and zero MCP call records. A separate HTTPS check rendered a 20,911-byte source and repeated it from cache. The long source ran through the local browser harness and HTTPS API only.
+
+Verify the drawing itself. ChatGPT's text alone did not distinguish these outcomes. Keep the host image restriction in the local proof.
+
 ## Reviewer access
 
 Keep the review login disabled until the reviewer needs it. The Worker serves `/auth/reviewer` only when the secret `REVIEW_TOKEN_HASH` contains a valid digest. The account is always `chatgpt-review@example.invalid`. Keep that reserved address out of `ADMIN_EMAILS`.
