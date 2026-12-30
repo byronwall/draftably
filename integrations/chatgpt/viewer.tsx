@@ -4,7 +4,7 @@ import { render } from 'solid-js/web';
 import { readPngSource } from '../../src/model/embed';
 
 const app = new App({ name: 'Draftably', version: '1.1.0' });
-type Drawing = { png: string; warning?: string; page?: string; dark: boolean };
+type Drawing = { png: string; page?: string; dark: boolean };
 const [fullscreen, setFullscreen] = createSignal(false);
 const [expandable, setExpandable] = createSignal(false);
 function syncHost() {
@@ -15,7 +15,7 @@ function syncHost() {
 }
 
 function Card(props: { drawing: Drawing; failed: () => void }) {
-  const { png, warning, page, dark } = props.drawing;
+  const { png, page, dark } = props.drawing;
   const [zoom, setZoom] = createSignal(1);
   const [ratio, setRatio] = createSignal(0);
   const [width, setWidth] = createSignal(0);
@@ -108,9 +108,6 @@ function Card(props: { drawing: Drawing; failed: () => void }) {
           onError={props.failed}
         />
       </div>
-      <Show when={warning}>
-        <p role="alert">{warning}</p>
-      </Show>
       <div class="bar">
         <div class="zoom" role="group" aria-label="Zoom" onKeyDown={keys}>
           <button aria-label="Zoom out" disabled={zoom() === 1} onClick={() => scale(zoom() - 0.5)}>
@@ -160,6 +157,7 @@ function Viewer() {
   const [drawing, setDrawing] = createSignal<Drawing>();
   const [status, setStatus] = createSignal('Waiting for the diagram…');
   const [svg, setSvg] = createSignal('');
+  const [warning, setWarning] = createSignal('');
   const timer = setTimeout(() => {
     if (!drawing()) setStatus('No preview received. Use the tool result.');
   }, 15000);
@@ -167,6 +165,7 @@ function Viewer() {
     clearTimeout(timer);
     setDrawing(undefined);
     setSvg('');
+    setWarning('');
     setStatus(message);
   }
   app.ontoolresult = ({ content, isError, _meta }) => {
@@ -175,6 +174,7 @@ function Viewer() {
     );
     if (isError) return;
     syncHost();
+    if (typeof _meta?.warning === 'string') setWarning(_meta.warning);
     const image = content.find(i => i.type === 'image' && i.mimeType === 'image/png');
     if (image?.type === 'image') {
       const data = image.data;
@@ -188,7 +188,6 @@ function Viewer() {
         png: data,
         page: typeof _meta?.page === 'string' ? _meta.page : undefined,
         dark: _meta?.scheme === 'dark',
-        warning: typeof _meta?.warning === 'string' ? _meta.warning : undefined,
       });
     } else if (content[0]?.type === 'text' && content[0].text.trimStart().startsWith('<svg')) {
       setStatus('SVG source');
@@ -246,6 +245,9 @@ function Viewer() {
             }}
           />
         )}
+      </Show>
+      <Show when={warning()}>
+        <p role="alert">{warning()}</p>
       </Show>
     </main>
   );

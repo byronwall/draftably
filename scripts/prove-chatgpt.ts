@@ -178,7 +178,13 @@ try {
         assert(observed === reply.content[0].data, 'displayed PNG differs from response');
         console.log('Decoded matching PNG', observed.length);
       }
+      const warning = 'Partial drawing: some connections are straight.';
+      const svg = '<svg><title>Incomplete</title></svg>';
+      await send({ content: [{ type: 'text', text: svg }], _meta: { warning } });
+      assert.equal(await card.getByLabel('SVG source').inputValue(), svg);
+      assert.equal(await card.getByRole('alert').textContent(), warning);
       await show(result);
+      assert.equal(await card.getByRole('alert').count(), 0);
       await img.screenshot({ path: 'tmp/chatgpt-inline.png' });
       await card.getByText('Source', { exact: true }).waitFor({ timeout: 4000 });
       const root = card.locator('main');
@@ -191,8 +197,10 @@ try {
       await view.press('0');
       assert(await view.evaluate(el => el.scrollWidth === el.clientWidth));
       await card.getByText('Save PNG').click();
-      const action = async () =>
-        JSON.parse((await page.locator('iframe').getAttribute('data-last-action'))!);
+      const action = async () => {
+        await page.waitForSelector('iframe[data-last-action]', { timeout: 5000 });
+        return JSON.parse((await page.locator('iframe').getAttribute('data-last-action'))!);
+      };
       assert((await action()).contents[0].resource.blob === result.content[0].data);
       await card.getByText('Expand', { exact: true }).click();
       await card.getByText('Exit fullscreen').click();
