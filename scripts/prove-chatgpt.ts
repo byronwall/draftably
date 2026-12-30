@@ -169,8 +169,14 @@ try {
       assert.equal(svc.sql("SELECT grant_left FROM accounts WHERE id='poor'")[0].grant_left, 14);
       console.log('No remote requests, shares or extra charges.');
       svc.sql("UPDATE accounts SET grant_left=2 WHERE id='poor'");
-      const race = await Promise.all(['a', 'b'].map(id => draw('node ' + id)));
-      assert.equal(race.filter(r => r.isError).length, 1);
+      const race = await Promise.all(
+        ['a', 'b'].map(id => draw(checkout + '\n# distinct source ' + id, 1)),
+      );
+      assert.equal(
+        race.filter(r => r.isError).length,
+        1,
+        JSON.stringify(race.filter(r => r.isError)),
+      );
       const failure = race.find(r => r.isError);
       assert.equal(failure._meta['draftably/error'], 'ERR_LIMIT_BALANCE');
       assert.doesNotMatch(failure.content[0].text, /buy|purchase|account|upgrade/i);
