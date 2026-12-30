@@ -11,6 +11,7 @@
  */
 import { LayoutLab } from '../engines/layout-engine';
 import { FOLD_ASPECT } from '../engines/layout/layered';
+import type { LayoutOptions } from '../engines/layout/types';
 import { DEFAULT_THEME, resolveAppearance, type ResolvedAppearance } from '../model/appearance';
 import { measureText, widestPiece, wrapLines } from '../model/fonts';
 import { rectUnion } from '../model/geometry';
@@ -1262,6 +1263,28 @@ function governingLayout(m: Model, scope: string): ModelLayout | undefined {
 }
 
 /**
+ * Recent engine layouts by their exact input, newest last. A solve can take most of a second, and
+ * the same one comes back whenever an edit does not reach the engines: a `near` line, a color, or
+ * the second compile of one file.
+ */
+const solved = new Map<string, Diagram>();
+const SOLVED = 32;
+
+/**
+ * `LayoutLab.compute`, or its earlier answer. The engine reads only its two arguments, and works on
+ * a JSON copy of the diagram, so their JSON is all that can change the answer. Callers must not
+ * change the diagram they get.
+ */
+async function solve(doc: Diagram, options: LayoutOptions): Promise<Diagram> {
+  const key = JSON.stringify([doc, options]),
+    answer = solved.get(key) ?? (await LayoutLab.compute(doc, options)).document;
+  solved.delete(key);
+  solved.set(key, answer);
+  if (solved.size > SOLVED) solved.delete(solved.keys().next().value!);
+  return answer;
+}
+
+/**
  * World positions from the layout engines named in the file, outermost scope first. The engines
  * start from the built-in recipes with sizes but no position refinements.
  */
@@ -1350,7 +1373,7 @@ async function engineArrangement(m: Model): Promise<Map<string, Pos & Size> | un
       // The compiler sizes groups to their content afterwards, so frames never constrain it.
       growContainers: true,
     });
-    const result = await LayoutLab.compute(doc, {
+    doc = await solve(doc, {
       ...settings,
       mode: 'rebuild',
       warmStart: false,
@@ -1361,7 +1384,6 @@ async function engineArrangement(m: Model): Promise<Map<string, Pos & Size> | un
       rigid,
       viewport: { w: RENDER_CONTEXT.width, h: RENDER_CONTEXT.height },
     });
-    doc = result.document;
   }
   const out = new Map(
     Object.entries(doc.layout.nodes).map(([id, r]) => [
