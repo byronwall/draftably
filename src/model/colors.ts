@@ -81,17 +81,22 @@ export function drawnShade(doc: Diagram, look: ResolvedAppearance, id: string): 
 
 /**
  * Whether a node draws as its words alone (`boxes=none`): a plain box that nothing else marks. A
- * color, a change mark, a count, a vacant role or a table draws its box as in every theme.
+ * color, a change mark, a count, a vacant role or a table draws its box as in every theme. Layout
+ * asks with `anyColor`, so a color never moves a box.
  */
-export function isBare(doc: Diagram, look: ResolvedAppearance, id: string): boolean {
+export function isBare(
+  doc: Diagram,
+  look: ResolvedAppearance,
+  id: string,
+  anyColor = false,
+): boolean {
   if (look.style.boxes !== 'none' || doc.layout.sequence) return false;
   const node = findNode(doc, id),
     style = styleOf(doc, id);
   return (
     !!node &&
     style.shape === 'box' &&
-    (!style.color || style.color === 'auto') &&
-    style.shade === undefined &&
+    (anyColor || ((!style.color || style.color === 'auto') && style.shade === undefined)) &&
     !style.status &&
     !style.role &&
     !node.count &&

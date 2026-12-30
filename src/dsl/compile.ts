@@ -457,7 +457,10 @@ function withMeasuredRoom(m: Model | false, build: (needs?: LabelNeeds) => Scene
     route = (s: Scene) => {
       const doc = projectScene(s),
         { vg, rects } = visibleRects(doc);
-      return { rects, routes: computeRoutes(doc, vg, rects, { previous: [] }).routes };
+      return {
+        rects,
+        routes: computeRoutes(doc, vg, rects, { previous: [], anyColor: true }).routes,
+      };
     },
     crossed = (l: Array<{ crossed: boolean }>) => l.filter(x => x.crossed).length;
   const first = route(scene),

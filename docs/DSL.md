@@ -1676,7 +1676,7 @@ sets the first six to the second choice, and `bare` sets `icon-style`, `title-al
 | `group-title` | `inside`, `border` | The title sits on the frame's top line, in the annotation font, on one line.     |
 | `grid`        | `none`, `dots`     | Dots on the page. Slides and posters draw none, and nor does a transparent page. |
 | `boxes`       | `filled`, `none`   | A plain box draws only its icon and words. Boxes and pills fit their words.      |
-| `line-ends`   | `arrow`, `none`    | A plain line has no arrowhead.                                                   |
+| `line-ends`   | `arrow`, `none`    | A plain line has no arrowhead. Messages and timeline links keep theirs.          |
 
 With `boxes=none`, a box that says something still draws: a color, a change mark, `count=` or
 `role=`. A pill draws as a small chip, and cells, tables and a sequence's participants keep their

@@ -1370,13 +1370,29 @@ function reachWords(points: Point[], words?: Rect): Point[] {
     : [...points];
 }
 
-/** Add label positions and SVG paths to raw routes. */
+/** The words of each node with no box, by id: a line runs on to them. `anyColor` as in `isBare`. */
+export function openWords(
+  doc: Diagram,
+  vg: VisibleGraph,
+  rects: Map<string, Rect>,
+  anyColor = false,
+): Map<string, Rect> {
+  const look = resolveAppearance(doc.appearance);
+  return new Map(
+    vg.nodes
+      .filter(n => isBare(doc, look, n.id, anyColor))
+      .map(n => [n.id, wordsRect(doc, n.id, n.title, rects.get(n.id)!)]),
+  );
+}
+
+/** Add label positions and SVG paths to raw routes. Layout measures with `anyColor` (`isBare`). */
 export function drawRoutes(
   doc: Diagram,
   vg: VisibleGraph,
   rects: Map<string, Rect>,
   result: Pick<RoutingResult, 'routes'> & { report?: Pick<RoutingReport, 'unfinished'> },
   halos = true,
+  anyColor = false,
 ): DrawnRoute[] {
   // A route for an edge this graph doesn't draw (a timeline's on-chart line) is dropped.
   const visible = new Set(vg.edges.map(e => e.id));
@@ -1448,12 +1464,8 @@ export function drawRoutes(
     ],
   };
   // A node with no box has nothing for a line to meet, so the line runs on to its words.
-  if (look.style.boxes === 'none') {
-    const words = new Map(
-      vg.nodes
-        .filter(n => isBare(doc, look, n.id))
-        .map(n => [n.id, wordsRect(doc, n.id, n.title, rects.get(n.id)!)]),
-    );
+  const words = openWords(doc, vg, rects, anyColor);
+  if (words.size) {
     result = {
       ...result,
       routes: result.routes.map(route => {
@@ -2021,13 +2033,12 @@ function clearOfLabels(
   result: RoutingResult,
   plain: () => RoutingResult,
 ) {
-  const was = throughLabels(drawRoutes(doc, vg, rects, result, false));
+  const drawn = (r: RoutingResult) => throughLabels(drawRoutes(doc, vg, rects, r, false, true)),
+    was = drawn(result);
   if (!was) return result;
   const other = plain();
   allowance?.routes.charge(other.report.spent ?? 0);
-  return !other.report.unfinished && throughLabels(drawRoutes(doc, vg, rects, other, false)) < was
-    ? other
-    : result;
+  return !other.report.unfinished && drawn(other) < was ? other : result;
 }
 
 export function routeResult(
@@ -2061,8 +2072,8 @@ export function computeRoutes(
   doc: Diagram,
   vg: VisibleGraph,
   rects: Map<string, Rect>,
-  options: { previous?: PriorRoute[]; quick?: boolean } = {},
+  options: { previous?: PriorRoute[]; quick?: boolean; anyColor?: boolean } = {},
 ): SceneRoutes {
   const result = routeResult(doc, vg, rects, options);
-  return { result, routes: drawRoutes(doc, vg, rects, result) };
+  return { result, routes: drawRoutes(doc, vg, rects, result, true, options.anyColor) };
 }
