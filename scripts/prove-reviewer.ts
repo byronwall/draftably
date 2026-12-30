@@ -67,7 +67,10 @@ for (const config of [{}, { REVIEW_TOKEN_HASH: digest }]) {
       })}`;
 
       const consent = await (await fetch(authorizeUrl, { headers: { cookie } })).text();
-      assert.match(consent, /Anyone with a public link can read the diagram source/);
+      assert.match(
+        consent,
+        /Anyone with the URL can read the entire source, including other pages/,
+      );
       assert.match(consent, /chatgpt-review@example.invalid/);
       if (process.argv.includes('--screenshot')) {
         const file = 'tmp/chatgpt-consent.html';

@@ -150,7 +150,7 @@ function consentPage(
   return page(
     `Connect ${d.clientName}`,
     `<div class="col narrow"><h1>Connect ${name}</h1>
-<p class="lead">Allow <b>${name}</b> to use your Draftably account? It can draw diagrams using your credits and create public links when you ask. Anyone with a public link can read the diagram source.</p>
+<p class="lead">Allow <b>${name}</b> to use your Draftably account? It can draw diagrams using your credits. Drawings may include a public image URL. Anyone with the URL can read the entire source, including other pages. Requested short links also store the source.</p>
 <dl class="facts" style="margin-top:20px"><dt>Account</dt><dd>${esc(email)}</dd>
 <dt>Sends access to</dt><dd><b>${esc(d.redirectHost)}</b></dd>
 <dt>App</dt><dd>${d.clientDomain ? `Published by <b>${esc(d.clientDomain)}</b>` : 'The app named itself; Draftably did not check the name.'}</dd></dl>

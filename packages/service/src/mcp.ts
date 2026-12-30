@@ -294,12 +294,12 @@ function server(
   mcp.registerTool(
     'render_diagram',
     {
-      annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false },
+      annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: withUrl },
       ...(mode === 'inline' ? { _meta: { ui: { resourceUri: uri } } } : {}),
       description:
         (!withUrl
           ? 'Draw a diagram and return the image directly. '
-          : 'Draw a diagram and return the image, plus a public URL that draws it again with no key. ') +
+          : 'Draw a diagram and return the image, plus a public image URL containing the entire source when it fits, including other pages. ') +
         'PNG comes back as an image you can see; SVG comes back as text. Costs 2 credits for PNG, 1 for SVG. ' +
         'Call language_guide first if you have not written Draftably before.',
       inputSchema: {

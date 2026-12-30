@@ -46,7 +46,8 @@ try {
         assert.equal(annotations.destructiveHint, write, name);
         assert.equal(
           annotations.openWorldHint,
-          ['image_url', 'share_diagram'].includes(name),
+          ['image_url', 'share_diagram'].includes(name) ||
+            (name === 'render_diagram' && mode === 'default'),
           name,
         );
       }
