@@ -1,0 +1,714 @@
+{
+  "schema_version": "0.5.0",
+  "initiative": {
+    "title": "Draftably in ChatGPT",
+    "slug": "chatgpt-launch",
+    "scale": "capability",
+    "current_phase": "execution",
+    "last_updated": "2026-12-29",
+    "summary": "Launch free inline diagrams in ChatGPT, then test a website subscription for private cross-device history.",
+    "status": "active",
+    "next_action": "Reproduce the image prompt with synthetic data and compare three delivery paths."
+  },
+  "artifacts": {
+    "intent_brief": {
+      "path": "intent-brief.md",
+      "status": "current",
+      "updated_at": "2026-12-29"
+    },
+    "brainstorm": {
+      "path": "brainstorm.md",
+      "status": "not-requested",
+      "updated_at": null
+    },
+    "shape_brief": {
+      "path": "shape-brief.md",
+      "status": "current",
+      "updated_at": "2026-12-29"
+    },
+    "implementation_plan": {
+      "path": "implementation-plan.md",
+      "status": "current",
+      "updated_at": "2026-12-29"
+    }
+  },
+  "sources": [
+    {
+      "id": "S1",
+      "type": "transcript",
+      "location": "conversation",
+      "anchor": "official offering and click through to see images",
+      "authority": "user"
+    },
+    {
+      "id": "S2",
+      "type": "transcript",
+      "location": "conversation",
+      "anchor": "solo developer and full process for all elements",
+      "authority": "user"
+    },
+    {
+      "id": "S3",
+      "type": "repo",
+      "location": "packages/service/src/mcp.ts",
+      "anchor": "327–366 and 501–524 at de8550d1c",
+      "authority": "repo"
+    },
+    {
+      "id": "S4",
+      "type": "repo",
+      "location": "packages/service/src/oauth.ts",
+      "anchor": "oauthOptions and handleAuthorize",
+      "authority": "repo"
+    },
+    {
+      "id": "S5",
+      "type": "repo",
+      "location": "site/legal/privacy.md",
+      "anchor": "Diagram source versus packages/service/docs/observability.md 55–75",
+      "authority": "repo"
+    },
+    {
+      "id": "S6",
+      "type": "repo",
+      "location": "scripts/prove-service.ts",
+      "anchor": "616 onward and scripts/lib/local-service.ts",
+      "authority": "repo"
+    },
+    {
+      "id": "S7",
+      "type": "repo",
+      "location": "packages/service/src/credits.ts",
+      "anchor": "spend and render.ts 109",
+      "authority": "repo"
+    },
+    {
+      "id": "S8",
+      "type": "repo",
+      "location": "packages/service/src/link.ts",
+      "anchor": "editUrl",
+      "authority": "repo"
+    },
+    {
+      "id": "D1",
+      "type": "doc",
+      "location": "https://developers.openai.com/plugins/deploy/submission",
+      "anchor": "Submit for review and domain verification",
+      "authority": "inferred"
+    },
+    {
+      "id": "D2",
+      "type": "doc",
+      "location": "https://developers.openai.com/plugins/plugin-guidelines",
+      "anchor": "Privacy, commerce and tool annotations",
+      "authority": "inferred"
+    },
+    {
+      "id": "D3",
+      "type": "doc",
+      "location": "https://developers.openai.com/plugins/build/chatgpt-ui",
+      "anchor": "UI resource and tool result",
+      "authority": "inferred"
+    },
+    {
+      "id": "D4",
+      "type": "doc",
+      "location": "https://developers.openai.com/plugins/build/plugins",
+      "anchor": "Portable plugin manifest",
+      "authority": "inferred"
+    },
+    {
+      "id": "qa-round-1",
+      "type": "question-round",
+      "location": "conversation",
+      "anchor": "1",
+      "authority": "user"
+    },
+    {
+      "id": "B0",
+      "location": "site/docs/pages/saving.md",
+      "type": "repo",
+      "anchor": "Where your work is kept",
+      "authority": "repo"
+    },
+    {
+      "id": "B1",
+      "location": "packages/service/src/share.ts",
+      "type": "repo",
+      "anchor": "shareId and draftResponse",
+      "authority": "repo"
+    },
+    {
+      "id": "B2",
+      "location": "site/legal/terms.md",
+      "type": "repo",
+      "anchor": "Credits and The service",
+      "authority": "repo"
+    },
+    {
+      "id": "B3",
+      "location": "packages/service/src/stripe.ts",
+      "type": "repo",
+      "anchor": "paidCreditsOn and paidEvents",
+      "authority": "repo"
+    },
+    {
+      "id": "B4",
+      "location": "https://draftably.dev/pricing/",
+      "type": "doc",
+      "anchor": "free monthly allowance",
+      "authority": "inferred"
+    },
+    {
+      "id": "B5",
+      "location": "https://docs.stripe.com/billing/subscriptions/webhooks",
+      "type": "doc",
+      "anchor": "invoice.paid and subscription.deleted",
+      "authority": "inferred"
+    },
+    {
+      "id": "qa-round-2",
+      "type": "question-round",
+      "location": "conversation",
+      "anchor": "2",
+      "authority": "user"
+    }
+  ],
+  "intent": {
+    "claims": [
+      {
+        "id": "C1",
+        "statement": "Publish Draftably for discovery in ChatGPT.",
+        "kind": "outcome",
+        "sources": ["S1"],
+        "status": "active",
+        "confidence": "high",
+        "commitment": "explicit",
+        "importance": "core",
+        "time_horizon": "first release"
+      },
+      {
+        "id": "C2",
+        "statement": "Show diagrams without an external-image approval click.",
+        "kind": "desired experience",
+        "sources": ["S1"],
+        "status": "active",
+        "confidence": "high",
+        "commitment": "explicit",
+        "importance": "core",
+        "time_horizon": "first release"
+      },
+      {
+        "id": "C3",
+        "statement": "Make individual publication practical from packaging through review.",
+        "kind": "audience",
+        "sources": ["S2"],
+        "status": "active",
+        "confidence": "high",
+        "commitment": "explicit",
+        "importance": "core",
+        "time_horizon": "first release"
+      },
+      {
+        "id": "C4",
+        "statement": "Test the existing PNG result before adding a new delivery channel.",
+        "kind": "implementation hypothesis",
+        "sources": ["S3"],
+        "status": "active",
+        "confidence": "medium",
+        "commitment": "derived",
+        "importance": "core",
+        "time_horizon": "proof"
+      },
+      {
+        "id": "C5",
+        "statement": "Resolve contradictory retention behavior before public use.",
+        "kind": "constraint",
+        "sources": ["S5"],
+        "status": "active",
+        "confidence": "high",
+        "commitment": "derived",
+        "importance": "core",
+        "time_horizon": "first release"
+      },
+      {
+        "id": "C6",
+        "statement": "Give reviewers a repeatable login without email.",
+        "kind": "constraint",
+        "sources": ["D1"],
+        "status": "active",
+        "confidence": "high",
+        "commitment": "derived",
+        "importance": "core",
+        "time_horizon": "first release"
+      },
+      {
+        "id": "C7",
+        "statement": "Existing sign-in and free monthly credits",
+        "kind": "decision",
+        "sources": ["qa-round-1"],
+        "importance": "core",
+        "status": "active",
+        "time_horizon": "first release",
+        "confidence": "high",
+        "commitment": "explicit"
+      },
+      {
+        "id": "C8",
+        "statement": "Operational counts and errors only, plan removal of old payloads",
+        "kind": "decision",
+        "sources": ["qa-round-1"],
+        "importance": "core",
+        "status": "active",
+        "time_horizon": "first release",
+        "confidence": "high",
+        "commitment": "explicit"
+      },
+      {
+        "id": "C9",
+        "statement": "Explore $N/month for benefits unrelated to generation. Keep free creation useful.",
+        "kind": "preference",
+        "sources": ["qa-round-1"],
+        "importance": "core",
+        "status": "resolved",
+        "time_horizon": "later",
+        "confidence": "medium",
+        "commitment": "tentative"
+      },
+      {
+        "id": "C10",
+        "statement": "Private local copy and separate public sharing",
+        "kind": "decision",
+        "sources": ["qa-round-1"],
+        "importance": "core",
+        "status": "active",
+        "time_horizon": "first release",
+        "confidence": "high",
+        "commitment": "explicit"
+      },
+      {
+        "id": "C11",
+        "statement": "A private library with history across devices",
+        "sources": ["qa-round-2"],
+        "confidence": "high",
+        "commitment": "explicit",
+        "importance": "core",
+        "status": "active",
+        "kind": "decision",
+        "time_horizon": "later"
+      },
+      {
+        "id": "C12",
+        "statement": "Ship free ChatGPT first, then test on draftably.dev",
+        "sources": ["qa-round-2"],
+        "confidence": "high",
+        "commitment": "explicit",
+        "importance": "core",
+        "status": "active",
+        "kind": "decision",
+        "time_horizon": "first release"
+      },
+      {
+        "id": "C13",
+        "statement": "Never enabled or sold packs",
+        "sources": ["qa-round-2"],
+        "confidence": "high",
+        "commitment": "explicit",
+        "importance": "core",
+        "status": "active",
+        "kind": "current repository reality",
+        "time_horizon": "first release"
+      }
+    ],
+    "themes": [],
+    "conflicts": [
+      "Legacy call payloads require authorized cleanup.",
+      "No packs sold per owner. Confirm aggregate balances before retirement."
+    ],
+    "human_questions": []
+  },
+  "brainstorm": {
+    "status": "not-requested",
+    "requested_count": 7,
+    "options": [],
+    "selected_option": null
+  },
+  "shape": {
+    "status": "ready",
+    "appetite": "Free listing followed by one monthly private library pilot.",
+    "problem": "Users click to see the image. No public distribution package exists.",
+    "recommended_shape": "Existing rendering plus inline card and local Editor handoff. Separate explicit website library saves after free launch.",
+    "success_moves": [
+      "Compare current output with attachment alone before building controls.",
+      "Replay tool results locally and verify the same payload in ChatGPT.",
+      "Reuse local D1 accounts to test billing and storage failures.",
+      "Separate login, review and publication gates.",
+      "Keep the existing attachment when UI association is withdrawn."
+    ],
+    "first_proof": {
+      "question": "Does ChatGPT show the existing PNG without another image approval?",
+      "artifact": "Paired host captures and pixel, network and credit observations",
+      "decision_rule": "Proceed with controls only after real inline display succeeds."
+    },
+    "rabbit_holes": ["Full editor runtime", "Guest identity system", "Public URLs for recovery"],
+    "open_decisions": []
+  },
+  "implementation": {
+    "status": "planned",
+    "repository_snapshot": {
+      "root": ".",
+      "revision": "de8550d1c9b5e8f35a76d7168009bfd67d4c6840",
+      "worktree_status": "Stack based on main at de8550d1c",
+      "subsystems": ["service", "site", "Editor", "MCP Apps", "Stripe"],
+      "test_commands": ["pnpm prove:service", "pnpm check:fast", "pnpm check"],
+      "deployment_surfaces": [
+        "draftably-api",
+        "draftably-site",
+        "OpenAI Plugins dashboard",
+        "Stripe"
+      ],
+      "overlap": "gh pr list checked 1242,1244,1245,1246,1247. No direct overlap on core service modules."
+    },
+    "dependencies": [
+      {
+        "id": "d1",
+        "name": "ChatGPT host",
+        "application_seam": "UI resource and tool-result notification",
+        "first_proof_role": {
+          "mode": "local-substitute",
+          "rationale": "Replay synthetic events locally first. Only a real host can establish whether ChatGPT shows an image click. Retain this live gate before controls."
+        },
+        "failure_modes": ["PNG omitted", "prompt", "timeout"],
+        "proof_rungs": [
+          "Replay results and check decoded pixels",
+          "Compare three forms in ChatGPT"
+        ],
+        "local_proof": "Replay results and check decoded pixels",
+        "live_proof": "Compare three forms in ChatGPT",
+        "rollout": "Remove the card association",
+        "material": true
+      },
+      {
+        "id": "d2",
+        "name": "Cloudflare storage",
+        "application_seam": "local-service.ts, watch and D1",
+        "first_proof_role": {
+          "mode": "real",
+          "rationale": "Use isolated workerd and disposable data."
+        },
+        "failure_modes": ["logging failure", "stale rows"],
+        "proof_rungs": ["Scan synthetic canaries", "Verify aggregate counts after approval"],
+        "local_proof": "Scan synthetic canaries",
+        "live_proof": "Verify aggregate counts after approval",
+        "rollout": "Disable capture",
+        "material": true
+      },
+      {
+        "id": "d3",
+        "name": "OAuth",
+        "application_seam": "oauthOptions and sessionAccount",
+        "first_proof_role": {
+          "mode": "absent",
+          "rationale": "Use local fixture credentials."
+        },
+        "failure_modes": ["revocation", "denied consent"],
+        "proof_rungs": ["Proof KV and D1 grant flow", "Reviewer login and disconnect"],
+        "local_proof": "Proof KV and D1 grant flow",
+        "live_proof": "Reviewer login and disconnect",
+        "rollout": "Disable reviewer credentials",
+        "material": true
+      },
+      {
+        "id": "d4",
+        "name": "D1 ledger",
+        "application_seam": "renderNow and spend",
+        "first_proof_role": {
+          "mode": "real",
+          "rationale": "Check one charge locally."
+        },
+        "failure_modes": ["races", "cache hit", "depleted grant"],
+        "proof_rungs": ["Concurrent guarded debit", "Check demo balance"],
+        "local_proof": "Concurrent guarded debit",
+        "live_proof": "Check demo balance",
+        "rollout": "Disable affected connection",
+        "material": true
+      },
+      {
+        "id": "d5",
+        "name": "Host controls",
+        "application_seam": "MCP Apps bridge and editor fragment",
+        "first_proof_role": {
+          "mode": "local-substitute",
+          "rationale": "No external navigation in first proof."
+        },
+        "failure_modes": ["blocked download", "missing fragment"],
+        "proof_rungs": ["Simulate refused actions", "Save and reopen in real clients"],
+        "local_proof": "Simulate refused actions",
+        "live_proof": "Save and reopen in real clients",
+        "rollout": "Withdraw failed control",
+        "material": true
+      },
+      {
+        "id": "d6",
+        "name": "OpenAI platform",
+        "application_seam": "ZIP, service and site binding",
+        "first_proof_role": {
+          "mode": "absent",
+          "rationale": "Test display before packaging."
+        },
+        "failure_modes": ["challenge routing", "scan failure"],
+        "proof_rungs": ["Inspect archive and route", "Dashboard verifies domain and tools"],
+        "local_proof": "Inspect archive and route",
+        "live_proof": "Dashboard verifies domain and tools",
+        "rollout": "Hold draft",
+        "material": true
+      },
+      {
+        "id": "d7",
+        "name": "Directory",
+        "application_seam": "Approved package version",
+        "first_proof_role": {
+          "mode": "absent",
+          "rationale": "Discovery requires publication."
+        },
+        "failure_modes": ["review changes", "delayed availability"],
+        "proof_rungs": ["Rehearse acceptance cases", "Clean account installation"],
+        "local_proof": "Rehearse acceptance cases",
+        "live_proof": "Clean account installation",
+        "rollout": "Withhold or withdraw release",
+        "material": true
+      },
+      {
+        "id": "d8",
+        "name": "Private library",
+        "application_seam": "authenticated owner-scoped D1 routes",
+        "first_proof_role": {
+          "mode": "absent",
+          "rationale": "Release the free viewer first."
+        },
+        "failure_modes": ["stale write", "wrong account", "lost response"],
+        "proof_rungs": ["Two accounts and two browser profiles", "Invited cross-device recovery"],
+        "local_proof": "Two accounts and two browser profiles",
+        "live_proof": "Invited cross-device recovery",
+        "rollout": "Freeze writes and retain export",
+        "material": true
+      },
+      {
+        "id": "d9",
+        "name": "Stripe subscriptions",
+        "application_seam": "website entitlement and signed webhook",
+        "first_proof_role": {
+          "mode": "absent",
+          "rationale": "Prove library value first."
+        },
+        "failure_modes": ["duplicate event", "renewal failure", "cancellation"],
+        "proof_rungs": [
+          "Simulate entitlement changes",
+          "Stripe test mode, then authorized paid pilot"
+        ],
+        "local_proof": "Simulate entitlement changes",
+        "live_proof": "Stripe test mode, then authorized paid pilot",
+        "rollout": "Stop checkout and honor existing terms",
+        "material": true
+      }
+    ],
+    "fast_local_loop": {
+      "command": "pnpm prove:chatgpt",
+      "status": "Proposed in milestone 1. Isolated workerd and synthetic replay.",
+      "network_required": false,
+      "shared_infrastructure_required": false,
+      "failure_injection": ["missing PNG", "malformed PNG", "closed host", "refused navigation"]
+    },
+    "milestones": [
+      {
+        "id": "m1",
+        "title": "See the same diagram without an image prompt",
+        "outcome": "Working attachment plus isolated viewer proof",
+        "dependencies_introduced": ["d1"],
+        "proof": "Compare three response forms in ChatGPT and local harness",
+        "valid_intermediate_state": "Working attachment plus isolated viewer proof",
+        "rollback": "Remove UI association",
+        "status": "active",
+        "evidence": []
+      },
+      {
+        "id": "m2",
+        "title": "Make diagram retention match the notice",
+        "outcome": "Documented minimal logging",
+        "dependencies_introduced": ["d2"],
+        "proof": "Scan synthetic canaries and verify historical payload counts",
+        "valid_intermediate_state": "Documented minimal logging",
+        "rollback": "Disable call logging and keep corrected disclosures",
+        "status": "planned",
+        "evidence": []
+      },
+      {
+        "id": "m3",
+        "title": "Connect a customer and a reviewer",
+        "outcome": "Reviewer accesses only a synthetic account",
+        "dependencies_introduced": ["d3"],
+        "proof": "Run sign-in, refresh, denial, disconnect and review login",
+        "valid_intermediate_state": "Reviewer accesses only a synthetic account",
+        "rollback": "Revoke review sessions and disable review sign-in",
+        "status": "planned",
+        "evidence": []
+      },
+      {
+        "id": "m4",
+        "title": "Enforce tool permissions and credit limits",
+        "outcome": "Tools honor consent and permitted balance",
+        "dependencies_introduced": ["d4"],
+        "proof": "Race competing spends and inspect tools as ordinary and admin users",
+        "valid_intermediate_state": "Tools honor consent and permitted balance",
+        "rollback": "Disable listed connection while preserving ordinary clients",
+        "status": "planned",
+        "evidence": []
+      },
+      {
+        "id": "m5",
+        "title": "Inspect, save and edit the rendered diagram",
+        "outcome": "Release candidate works with ordinary attachments intact",
+        "dependencies_introduced": ["d5"],
+        "proof": "Verify pixels, file, page, editor and consent on target clients",
+        "valid_intermediate_state": "Release candidate works with ordinary attachments intact",
+        "rollback": "Withdraw affected control or UI resource",
+        "status": "planned",
+        "evidence": []
+      },
+      {
+        "id": "m6",
+        "title": "Pass the submission checks",
+        "outcome": "Validated draft and reproducible review materials",
+        "dependencies_introduced": ["d6"],
+        "proof": "Scan ZIP and run eight scenarios with reviewer account",
+        "valid_intermediate_state": "Validated draft and reproducible review materials",
+        "rollback": "Keep draft private and correct findings",
+        "status": "planned",
+        "evidence": []
+      },
+      {
+        "id": "m7",
+        "title": "Publish and verify discovery",
+        "outcome": "Verified public release with support path",
+        "dependencies_introduced": ["d7"],
+        "proof": "Install from clean account and exercise revision and disconnect",
+        "valid_intermediate_state": "Verified public release with support path",
+        "rollback": "Withdraw listing if available and revert affected service change",
+        "status": "planned",
+        "evidence": []
+      },
+      {
+        "id": "m8",
+        "title": "Recover a private diagram on another device",
+        "outcome": "Invite-only library pilot works without billing",
+        "dependencies_introduced": ["d8"],
+        "proof": "Two accounts and two browsers test isolation, conflicting saves, restoration and deletion",
+        "valid_intermediate_state": "Invite-only library pilot works without billing",
+        "rollback": "Stop new saves and preserve retrieval",
+        "status": "planned",
+        "evidence": []
+      },
+      {
+        "id": "m9",
+        "title": "Test a monthly library subscription on the website",
+        "outcome": "Paid website pilot with independent free creation",
+        "dependencies_introduced": ["d9"],
+        "proof": "Verify Stripe test lifecycle and voluntary repeat use",
+        "valid_intermediate_state": "Paid website pilot with independent free creation",
+        "rollback": "Stop new checkouts and retain export access",
+        "status": "planned",
+        "evidence": []
+      }
+    ],
+    "cut_line": [
+      "Paid generation tiers",
+      "Mutable public links",
+      "Collaborative review",
+      "Automatic cross-device sync"
+    ],
+    "open_decisions": [
+      "Verify host byte delivery",
+      "Confirm admin OAuth reliance",
+      "Validate price and cancellation terms before live billing"
+    ]
+  },
+  "history": [
+    {
+      "date": "2026-12-30",
+      "change": "Planned against GitHub main de8550d1c. No production action."
+    },
+    {
+      "date": "2026-12-30",
+      "change": "Round 1 confirmed local editing, counts and errors only, and free sign-in. Round 2 selected private library after launch. No sales. Superseded connection-specific charging and stable publishing proposal."
+    },
+    {
+      "date": "2026-12-30",
+      "change": "Moved plan into Draftably and started the inline proof."
+    }
+  ],
+  "closure": null,
+  "question_rounds": {
+    "status": "stopped-early",
+    "planned_rounds": 3,
+    "per_round": 4,
+    "focus": "Launch and recurring value",
+    "rounds": [
+      {
+        "round": 1,
+        "theme": "Launch policy",
+        "source": "qa-round-1",
+        "questions": [
+          {
+            "n": 1,
+            "question": "Require an account for a first drawing?",
+            "answer": "Existing sign-in and free monthly credits",
+            "effect": "Keep OAuth."
+          },
+          {
+            "n": 2,
+            "question": "What should MCP calls retain?",
+            "answer": "Operational counts and errors only, plan removal of old payloads",
+            "effect": "Remove payload capture, gate legacy deletion."
+          },
+          {
+            "n": 3,
+            "question": "May ChatGPT spend purchased credits?",
+            "answer": "Explore $N/month for benefits unrelated to generation. Keep free creation useful.",
+            "effect": "Compare recurring value. Purchased credits unresolved."
+          },
+          {
+            "n": 4,
+            "question": "How should the editor open?",
+            "answer": "Private local copy and separate public sharing",
+            "effect": "Use local editor handoff."
+          }
+        ]
+      },
+      {
+        "round": 2,
+        "theme": "Paid product and order",
+        "source": "qa-round-2",
+        "questions": [
+          {
+            "n": 5,
+            "question": "Which recurring job should the subscription solve?",
+            "answer": "A private library with history across devices",
+            "effect": "Select explicit private saves, history and restore."
+          },
+          {
+            "n": 6,
+            "question": "When should it ship?",
+            "answer": "Ship free ChatGPT first, then test on draftably.dev",
+            "effect": "Move billing after verified public release."
+          },
+          {
+            "n": 7,
+            "question": "Any credit pack sales?",
+            "answer": "Never enabled or sold packs",
+            "effect": "Avoid a new client-specific ledger."
+          }
+        ]
+      }
+    ]
+  }
+}
