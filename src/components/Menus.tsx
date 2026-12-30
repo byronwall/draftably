@@ -746,6 +746,7 @@ function AppearanceMenu() {
         {style('boxes', 'Plain boxes')}
         {style('lineEnds', 'Plain line ends')}
         {style('spacing', 'Spacing')}
+        {style('lines', 'Lines')}
       </div>
       <Heading>Colors</Heading>
       <div class="fields-3">

@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { renderSvg } from '../src/cli/svg';
@@ -551,5 +551,88 @@ describe('levels', () => {
           expect(a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y).toBe(
             true,
           );
+  });
+});
+
+describe('curved lines', () => {
+  type P = { x: number; y: number };
+  /** A drawn path as short straight pieces. */
+  const flat = (d: string) => {
+    const out: P[] = [];
+    for (const [, op, nums] of d.matchAll(/([MLQ])([^MLQ]+)/g)) {
+      const [x, y, u, v] = nums.trim().split(/[ ,]+/).map(Number),
+        a = out.at(-1)!;
+      if (op !== 'Q') out.push({ x, y });
+      else
+        for (let i = 1; i <= 16; i++) {
+          const t = i / 16,
+            s = 1 - t;
+          out.push({
+            x: s * s * a.x + 2 * s * t * x + t * t * u,
+            y: s * s * a.y + 2 * s * t * y + t * t * v,
+          });
+        }
+    }
+    return out;
+  };
+  const side = (a: P, b: P, c: P) => (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+  const crossings = (p: P[], q: P[]) => {
+    let n = 0;
+    for (let i = 1; i < p.length; i++)
+      for (let j = 1; j < q.length; j++)
+        if (
+          side(p[i - 1], p[i], q[j - 1]) * side(p[i - 1], p[i], q[j]) < 0 &&
+          side(q[j - 1], q[j], p[i - 1]) * side(q[j - 1], q[j], p[i]) < 0
+        )
+          n++;
+    return n;
+  };
+  const dir = path.join(__dirname, '../examples'),
+    files = readdirSync(dir).filter(f => f.endsWith('.draft'));
+
+  it('cross no line and enter no box that the square lines did not, in every example', () => {
+    const bad: string[] = [];
+    let lines = 0,
+      wider = 0;
+    for (const f of files) {
+      const src = readFileSync(path.join(dir, f), 'utf8');
+      if (/^(slide|panel) /m.test(src)) continue;
+      const square = projectScene(checkSource(src)),
+        curved = clone(square);
+      curved.appearance.overrides.lines = 'curved';
+      const [a, b] = [square, curved].map(d => {
+          const { vg, rects } = visibleRects(d);
+          return computeRoutes(d, vg, rects).routes;
+        }),
+        rects = [...visibleRects(square).rects].filter(([id]) =>
+          square.graph.nodes.some(n => n.id === id),
+        ),
+        inside = (p: P[]) =>
+          rects.flatMap(([id, r]) =>
+            p.some(
+              q => q.x > r.x + 1 && q.x < r.x + r.w - 1 && q.y > r.y + 1 && q.y < r.y + r.h - 1,
+            )
+              ? [id]
+              : [],
+          );
+      const was = new Map(a.map(r => [r.id, flat(r.path)])),
+        now = new Map(b.map(r => [r.id, flat(r.path)]));
+      expect(b.map(r => [r.id, r.points, r.label && [r.label.x, r.label.y]])).toEqual(
+        a.map(r => [r.id, r.points, r.label && [r.label.x, r.label.y]]),
+      );
+      const ids = [...was.keys()];
+      lines += ids.length;
+      ids.forEach((id, i) => {
+        if (JSON.stringify(was.get(id)) !== JSON.stringify(now.get(id))) wider++;
+        const extra = inside(now.get(id)!).filter(n => !inside(was.get(id)!).includes(n));
+        if (extra.length) bad.push(`${f}: ${id} enters ${extra}`);
+        for (const o of ids.slice(i + 1)) {
+          const [m, n] = [was, now].map(l => crossings(l.get(id)!, l.get(o)!));
+          if (n > m) bad.push(`${f}: ${id} x ${o} ${m} -> ${n}`);
+        }
+      });
+    }
+    expect(bad).toEqual([]);
+    expect(wider).toBeGreaterThan(lines / 4);
   });
 });

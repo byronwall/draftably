@@ -1695,7 +1695,7 @@ name; the title's font by default) and `annotation-font` (`sans`, `serif` or `mo
 settings below, and `canvas`, `text` and `connection` colors. Colors are hex values in double quotes:
 `#` outside quotes starts a comment.
 
-Nine style settings change how things are drawn. Each works on its own with any theme. `cards`
+Ten style settings change how things are drawn. Each works on its own with any theme. `cards`
 sets the first six to the second choice. `bare` sets `icon-style`, `title-align`, `boxes`,
 `line-ends` and `spacing`, and `shelves` adds `group-line=none`:
 
@@ -1710,6 +1710,7 @@ sets the first six to the second choice. `bare` sets `icon-style`, `title-align`
 | `boxes`       | `filled`, `none`   | A plain box draws only its icon and words. Boxes and pills fit their words.      |
 | `line-ends`   | `arrow`, `none`    | A plain line has no arrowhead. Messages and timeline links keep theirs.          |
 | `spacing`     | `normal`, `tight`  | Less room round a group's members, and smaller gaps where a file writes none.    |
+| `lines`       | `square`, `curved` | Each corner of a line opens into a wide curve.                                   |
 
 `group-line` has a third choice, `none`: a group is a pale panel with no outline. A swim lane, a
 `cells` group, a group with a change mark and a group inside another group keep their outlines.
@@ -1717,6 +1718,10 @@ sets the first six to the second choice. `bare` sets `icon-style`, `title-align`
 `spacing=tight` lowers the default gaps: 32px at the root and 12px in a group (48 and 24 with
 `normal`), and 16px on a `layout` line that has no `gap=` (28). A written `gap=` always holds.
 Engine lines keep their own `node-gap=` and `rank-gap=`.
+
+`lines=curved` changes only the drawing of a line, not its route. A corner opens as far as the boxes,
+labels and lines around it allow, so a curve never touches what the square line kept clear of. Add
+it to any theme: `theme bare lines=curved`. A sequence's messages stay straight.
 
 With `boxes=none`, a box that says something still draws: a color, a change mark, `count=` or
 `role=`. A pill draws as a small chip, and cells, tables and a sequence's participants keep their

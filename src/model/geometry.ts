@@ -78,15 +78,30 @@ export function segmentInside([a, b]: Segment, r: Rect) {
   return t1 > t0 ? (t1 - t0) * Math.hypot(dx, dy) : 0;
 }
 
+/** A line's corner radius: one for every corner, or one per point where each corner has its own. */
+export type Corners = number | readonly number[];
+
+/** How far the corner at point `i` is cut: a shared radius takes at most half of each side. */
+export const cornerAt = (points: readonly Point[], i: number, radius: Corners) =>
+  i <= 0 || i >= points.length - 1
+    ? 0
+    : typeof radius === 'number'
+      ? Math.min(
+          radius,
+          manhattan(points[i - 1], points[i]) / 2,
+          manhattan(points[i], points[i + 1]) / 2,
+        )
+      : radius[i];
+
 /** SVG path for an orthogonal polyline with rounded corners. */
-export function roundedPath(points: readonly Point[], radius: number): string {
+export function roundedPath(points: readonly Point[], radius: Corners): string {
   if (!points.length) return '';
   let path = `M${points[0].x},${points[0].y}`;
   for (let i = 1; i < points.length; i++) {
     const a = points[i - 1],
       p = points[i],
       b = points[i + 1];
-    const r = b ? Math.min(radius, manhattan(a, p) / 2, manhattan(p, b) / 2) : 0;
+    const r = cornerAt(points, i, radius);
     if (!b || r === 0) {
       path += `L${p.x},${p.y}`;
       continue;
