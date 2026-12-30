@@ -4,6 +4,9 @@ import { bounds } from './util.ts';
 
 type Sign = 1 | -1;
 
+/** Room a staggered node keeps from a line that runs past it: the router's clearance, and a little. */
+const LINE_CLEAR = 14;
+
 /** A span-based tree: each subtree gets its own width and parents sit over their children. */
 export function treeTarget(items: Item[], t: Topology, s: Settings): Centres {
   const f = forest(t, s),
@@ -11,14 +14,51 @@ export function treeTarget(items: Item[], t: Topology, s: Settings): Centres {
     vertical = s.direction === 'DOWN',
     span = new Map<string, number>();
   const minor = (id: string) => (vertical ? byId.get(id)!.w : byId.get(id)!.h);
+  /** The families set in two rows, and each child's centre from the start of its family. */
+  const rows = new Map<string, { at: number[]; w: number }>(),
+    /** Width of a node's children together: what holds two subtrees apart below their parents. */
+    below = new Map<string, number>();
   function width(id: string): number {
     const cs = f.kids.get(id)!,
-      w = Math.max(
-        minor(id),
-        cs.reduce((a, c) => a + width(c), 0) + Math.max(0, cs.length - 1) * s.nodeGap,
-      );
+      row = cs.reduce((a, c) => a + width(c), 0) + Math.max(0, cs.length - 1) * s.nodeGap,
+      two = s.stagger === 'on' && cs.length > 2 ? stagger(cs) : undefined;
+    if (two && two.w < row - s.nodeGap) rows.set(id, two);
+    below.set(id, Math.min(row, rows.get(id)?.w ?? row));
+    const w = Math.max(minor(id), below.get(id)!);
     span.set(id, w);
     return w;
+  }
+  /**
+   * Every other child one row lower, so neighbours pass each other: each keeps clear of the line
+   * that runs past it, of the next child in its own row, and of every other subtree.
+   */
+  function stagger(cs: string[]) {
+    const clear = Math.max(LINE_CLEAR, s.nodeGap / 2),
+      at: number[] = [];
+    cs.forEach((c, i) => {
+      let x = 0;
+      for (let j = 0; j < i; j++) {
+        const b = cs[j],
+          same = (i - j) % 2 === 0;
+        x = Math.max(
+          x,
+          at[j] +
+            (same
+              ? (minor(b) + minor(c)) / 2 + s.nodeGap
+              : Math.max(minor(b), minor(c)) / 2 + clear),
+          below.get(b) && below.get(c)
+            ? at[j] + (below.get(b)! + below.get(c)!) / 2 + s.nodeGap
+            : 0,
+        );
+      }
+      at.push(x);
+    });
+    const lo = Math.min(...cs.map((c, i) => at[i] - span.get(c)! / 2)),
+      hi = Math.max(...cs.map((c, i) => at[i] + span.get(c)! / 2));
+    // An odd family hangs from its middle child, so that child's line runs straight down.
+    const mid = cs.length % 2 ? at[(cs.length - 1) / 2] : (lo + hi) / 2,
+      half = Math.max(mid - lo, hi - mid);
+    return { at: at.map(x => x - mid + half), w: 2 * half };
   }
   f.roots.forEach(width);
   const maxes: number[] = [];
@@ -26,17 +66,30 @@ export function treeTarget(items: Item[], t: Topology, s: Settings): Centres {
     const d = f.depth.get(p.id)!;
     maxes[d] = Math.max(maxes[d] || 0, vertical ? p.h : p.w);
   }
+  // A level with a staggered family is two rows deep.
+  const drops = maxes.map(() => 0);
+  for (const id of rows.keys()) {
+    const d = f.depth.get(id)! + 1;
+    drops[d] = maxes[d] + Math.max(LINE_CLEAR, s.nodeGap);
+  }
   const levels: number[] = [];
   maxes.forEach(
-    (w, i) => (levels[i] = (i ? levels[i - 1] + maxes[i - 1] / 2 + s.rankGap : 0) + w / 2),
+    (w, i) =>
+      (levels[i] = (i ? levels[i - 1] + maxes[i - 1] / 2 + drops[i - 1] + s.rankGap : 0) + w / 2),
   );
   const map: Centres = new Map();
-  function place(id: string, lo: number) {
+  function place(id: string, lo: number, low = false) {
     const cross = lo + span.get(id)! / 2,
-      along = levels[f.depth.get(id)!];
+      along = levels[f.depth.get(id)!] + (low ? drops[f.depth.get(id)!] : 0);
     map.set(id, vertical ? { x: cross, y: along } : { x: along, y: cross });
     const cs = f.kids.get(id)!,
-      total = cs.reduce((a, c) => a + span.get(c)!, 0) + Math.max(0, cs.length - 1) * s.nodeGap;
+      two = rows.get(id);
+    if (two) {
+      const start = lo + (span.get(id)! - two.w) / 2;
+      cs.forEach((c, i) => place(c, start + two.at[i] - span.get(c)! / 2, i % 2 === 1));
+      return;
+    }
+    const total = cs.reduce((a, c) => a + span.get(c)!, 0) + Math.max(0, cs.length - 1) * s.nodeGap;
     let x = lo + (span.get(id)! - total) / 2;
     for (const c of cs) {
       place(c, x);

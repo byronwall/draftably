@@ -2,7 +2,7 @@ import { createMemo, createRoot, For, Show, type Accessor } from 'solid-js';
 import { findEdge, findObject } from '../../model/graph';
 import { HALO_WIDTH, type DrawnRoute } from '../../model/routes';
 import { resolveAppearance, swatchFor } from '../../model/appearance';
-import { edgeLabelLines, edgeLabelType } from '../../model/labels';
+import { edgeLabelLines, edgeLabelType, edgeWordsAt } from '../../model/labels';
 import {
   drawnHead,
   markerBox,
@@ -14,6 +14,7 @@ import {
   tailOf,
   type EndMarker,
 } from '../../model/markers';
+import { DiagramIcon } from '../Icon';
 import { edgePaint, isDiff, statusPaint } from '../../model/status';
 import { linePaints, routeBacking, strokeOf, type LinePaint } from '../../model/paint';
 import { haloPieces, surfaces } from '../../model/surface';
@@ -128,6 +129,7 @@ export function EdgeView(props: EdgeViewProps) {
   /** A sequence message's label wraps and is set a step larger. */
   const message = () => props.doc.layout.edges[props.route.id]?.row !== undefined;
   const labelType = () => edgeLabelType(look(), message());
+  const at = () => edgeWordsAt(edge(), props.route.label!, labelLines(), look(), labelType());
   const labelLines = () => edgeLabelLines(edge().label, look(), message(), props.route.label?.wrap);
   const under = () => sharedSurfaces(props.doc)();
   /** A casing where the fill under the line would hide its ink (`linePaints`). */
@@ -311,12 +313,25 @@ export function EdgeView(props: EdgeViewProps) {
                 pointer-events="none"
               />
             </Show>
+            <Show when={at().icon}>
+              {box => (
+                <DiagramIcon
+                  icons={props.doc.icons}
+                  name={edge().icon!}
+                  x={box().x}
+                  y={box().y}
+                  size={box().size}
+                  ink={stroke()}
+                  uid={`${props.idPrefix ?? ''}icon-${props.route.id}`}
+                />
+              )}
+            </Show>
             <text
               class="edge-label"
               text-anchor="middle"
               dominant-baseline="central"
-              x={label().x}
-              y={label().y - ((labelLines().length - 1) * labelType().lineHeight) / 2}
+              x={at().x}
+              y={at().y}
               fill={stroke()}
               font-family={labelType().family}
               font-size={String(labelType().size)}
@@ -326,7 +341,7 @@ export function EdgeView(props: EdgeViewProps) {
             >
               <For each={labelLines()}>
                 {(line, i) => (
-                  <tspan x={label().x} dy={i() ? labelType().lineHeight : 0}>
+                  <tspan x={at().x} dy={i() ? labelType().lineHeight : 0}>
                     {line}
                   </tspan>
                 )}

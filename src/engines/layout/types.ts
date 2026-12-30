@@ -24,6 +24,7 @@ export type LayoutSettingKey =
   | 'gridStrength'
   | 'ordering'
   | 'fold'
+  | 'stagger'
   | 'rootId';
 
 export interface LayoutAlgorithm {

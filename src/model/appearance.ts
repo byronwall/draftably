@@ -909,6 +909,35 @@ export interface ResolvedAppearance {
   scale: number;
 }
 
+/** What `size=` does to a node: how much larger its type and its icon draw than the theme's. */
+const NODE_SIZES = {
+  large: { type: 1.25, icon: 1.7 },
+  small: { type: 0.88, icon: 0.88 },
+} as const;
+export type NodeSize = keyof typeof NODE_SIZES;
+export const isNodeSize = (v: unknown): v is NodeSize => v === 'large' || v === 'small';
+
+const sized = new WeakMap<ResolvedAppearance, Partial<Record<NodeSize, ResolvedAppearance>>>();
+
+/** The look a node of this `size=` is measured and drawn with; the theme's own without one. */
+export function sizedLook(look: ResolvedAppearance, size?: NodeSize): ResolvedAppearance {
+  if (!size) return look;
+  const known = sized.get(look) ?? {};
+  sized.set(look, known);
+  const { type, icon } = NODE_SIZES[size],
+    scale = (t: TypeProfile): TypeProfile => ({
+      ...t,
+      size: Math.round(t.size * type * 10) / 10,
+      lineHeight: Math.round(t.lineHeight * type),
+    });
+  return (known[size] ??= {
+    ...look,
+    title: scale(look.title),
+    detail: scale(look.detail),
+    scale: look.scale * icon,
+  });
+}
+
 /** Least space above a group's content when its title is on the frame's line. */
 const BORDER_HEADER = 28;
 /** Space between a group's frame and its content, by `spacing=`. */

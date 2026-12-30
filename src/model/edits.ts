@@ -727,9 +727,10 @@ export function setLabelMode(
   }
 }
 
-/** Set or clear an object's `icon=`; a node also takes where it sits (`icon-pos=`). */
+/** Set or clear the `icon=` of an object or a line; a node also takes where it sits (`icon-pos=`). */
 export function setIcon(doc: Diagram, id: string, icon?: string, pos?: 'left' | 'top') {
-  const o: { icon?: string; iconPos?: 'left' | 'top' } | undefined = findObject(doc, id);
+  const o: { icon?: string; iconPos?: 'left' | 'top' } | undefined =
+    findObject(doc, id) ?? findEdge(doc, id);
   if (!o) return;
   if (icon) o.icon = icon;
   else delete o.icon;
@@ -742,7 +743,10 @@ export function setObjectField(
   doc: Diagram,
   id: string,
   patch: Partial<
-    Pick<DiagramNode, 'href' | 'count' | 'was' | 'units' | 'on' | 'overflowOf' | 'freeOf'> &
+    Pick<
+      DiagramNode,
+      'href' | 'count' | 'was' | 'units' | 'on' | 'overflowOf' | 'freeOf' | 'size'
+    > &
       Pick<DiagramGroup, 'frame' | 'fold'>
   >,
 ) {

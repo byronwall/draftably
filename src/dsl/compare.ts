@@ -71,7 +71,7 @@ const attrChanges = (old: Statement, now: Statement) => {
  * box is a thin cut between cells, so a change to or from one keeps its report instead.
  */
 const pastNode = (old: ModelObject, now: ModelObject) => {
-  const boxed = old.shape !== 'marker' && now.shape !== 'marker',
+  const boxed = ![old.shape, now.shape].some(s => s === 'marker' || s === 'dot'),
     words: [string, Word][] = [];
   if (boxed && old.shape !== now.shape) words.push(['was-shape', bare(old.shape)]);
   if ((old.count ?? 1) !== (now.count ?? 1)) words.push(['was-count', bare(old.count ?? 1)]);

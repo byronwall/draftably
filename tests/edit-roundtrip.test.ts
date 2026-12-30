@@ -11,6 +11,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
+import { setIcon, setObjectField } from '../src/model/edits';
 import { headOf } from '../src/model/markers';
 import type { Diagram } from '../src/model/types';
 import type { DiagramSession } from '../src/state/session';
@@ -66,6 +67,16 @@ const ACTIONS: Action[] = [
   { name: 'pin', on: ['node', 'group'], run: s => s.togglePin() },
   { name: 'color', on: ['node', 'group', 'edge'], run: s => s.setColor('teal') },
   { name: 'wrap in a group', on: ['node'], run: s => s.wrapSelection() },
+  {
+    name: 'size',
+    on: ['node'],
+    run: (s, id) => s.transact('Edit size', d => setObjectField(d, id, { size: 'large' })),
+  },
+  {
+    name: 'line icon',
+    on: ['edge'],
+    run: (s, id) => s.transact('Edit icon', d => setIcon(d, id, 'lock')),
+  },
   { name: 'reverse', on: ['edge'], run: s => s.reverseSelectedEdge() },
   { name: 'reset bends', on: ['edge'], run: s => s.resetSelectedBends() },
   { name: 'fit group', on: ['group'], run: s => s.fitSelectedContainer() },

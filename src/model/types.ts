@@ -7,6 +7,7 @@ export type Direction = 'RIGHT' | 'DOWN';
 export type Theme = 'light' | 'dark';
 import type { DiagramAppearance, Shade } from './appearance';
 import type { CodeBlock } from './code';
+import type { NodeSize } from './appearance';
 import type { EndMarker, MessageKind } from './markers';
 import type { Spot, Status } from './status';
 import type { PlacedTimeline } from './timeline';
@@ -21,6 +22,8 @@ export type ShapeKind =
   | 'circle'
   | 'diamond'
   | 'text'
+  /** Small dots with no box: one, or `count` of them. */
+  | 'dot'
   | 'icon'
   | 'image'
   /** A seam between two cells of a `cells` group. */
@@ -46,6 +49,8 @@ export interface DiagramNode {
   icon?: string;
   /** `top` draws the icon large over the title; omitted means before the title. */
   iconPos?: 'left' | 'top';
+  /** Larger or smaller type and icon than the theme's, from `size=`. */
+  size?: NodeSize;
   /** A QR code of this text, from `qr=`, drawn as a square over the title. */
   qr?: QrSpec;
   units?: UnitStyle;
@@ -95,6 +100,8 @@ export interface DiagramEdge {
   label: string;
   /** Label before a change, from `was=` on a `~` line. */
   was?: string;
+  /** An icon before the label, by Iconify name; its data is in `Diagram.icons`. */
+  icon?: string;
   directed: boolean;
   /** The mark at the target end, when it isn't the plain arrow; see `headOf`. */
   head?: EndMarker;
@@ -286,6 +293,8 @@ export interface LayoutSettings {
   gridStrength: number;
   aspect: AspectSetting;
   fold: 'auto' | 'never';
+  /** Trees only: `on` sets every other child of a wide family one row lower. */
+  stagger?: 'off' | 'on';
   respectDirection: boolean;
   ordering: 'stable' | 'crossings';
   rootId: string;

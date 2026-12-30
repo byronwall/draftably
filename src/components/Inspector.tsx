@@ -11,6 +11,7 @@ import {
   findObject,
   isCell,
   isGroup,
+  onTimeline,
   styleOf,
 } from '../model/graph';
 import { nodeLabel } from '../model/labels';
@@ -514,8 +515,15 @@ function EdgeInspector(props: { id: string }) {
   const s = useDiagramSession();
   const edge = () => findEdge(s.doc, props.id)!;
   const cfg = () => s.doc.layout.edges[props.id] || {};
+  // `icon=` is drawn in a routed line's label; a message and a timeline's link take none.
+  const iconable = () =>
+    cfg().row === undefined &&
+    !!edge().label &&
+    !edge().inferred &&
+    !s.doc.layout.timelines?.some(t => t.edges.includes(props.id));
   const route = () => s.routesById().get(props.id);
   const [changeOpen, setChangeOpen] = createSignal(false);
+  const [iconOpen, setIconOpen] = createSignal(false);
   // A message just added is named next: the caret goes to its label, with the label selected.
   // The file draws again a moment later and sets the field once more, so select it then too.
   let label: HTMLInputElement | undefined;
@@ -596,6 +604,21 @@ function EdgeInspector(props: { id: string }) {
               s.transact('Edit emphasis', d => edits.setEdge(d, props.id, { emphasis: v }))
             }
           />
+        </Show>
+        <Show when={s.fileMode() && iconable()}>
+          <Disclosure
+            title="Icon"
+            summary={edge().icon ?? 'None'}
+            open={iconOpen()}
+            onToggle={setIconOpen}
+          >
+            <IconPicker
+              icon={edge().icon}
+              node={false}
+              label={edge().label}
+              onChange={icon => s.transact('Edit icon', d => edits.setIcon(d, props.id, icon))}
+            />
+          </Disclosure>
         </Show>
         <Show when={s.fileMode()}>
           <Show when={cfg().row === undefined}>
@@ -1013,6 +1036,15 @@ function ObjectInspector(props: { id: string }) {
     (container()
       ? !cellsBandOf(s.doc, props.id) && !(object() as DiagramGroup).frame
       : ['box', 'pill', 'circle', 'text'].includes(style().shape));
+  // `size=` sets a plain node's type and icon; cells and participants take the drawing's own.
+  const sizable = () =>
+    s.fileMode() &&
+    !container() &&
+    !lanes() &&
+    !isCell(s.doc, props.id) &&
+    !onTimeline(s.doc, props.id) &&
+    !node()?.units &&
+    !['marker', 'code'].includes(style().shape);
   // A sequence places everything in lanes, so only a participant's size is the file's to set.
   const lanes = () => !!s.doc.layout.sequence;
   const own = () => s.fileScene()?.byId.get(props.id)?.color;
@@ -1085,6 +1117,22 @@ function ObjectInspector(props: { id: string }) {
             inherited={s.fileMode() && own() === 'auto'}
           />
         </Field>
+        <Show when={sizable()}>
+          <SelectField
+            label="Size"
+            value={node()?.size ?? 'medium'}
+            options={[
+              ['large', 'Large'],
+              ['medium', 'Medium'],
+              ['small', 'Small'],
+            ]}
+            onChange={v =>
+              s.transact('Edit size', d =>
+                edits.setObjectField(d, props.id, { size: v === 'medium' ? undefined : v }),
+              )
+            }
+          />
+        </Show>
         <Show when={iconable()}>
           <Disclosure
             title="Icon"

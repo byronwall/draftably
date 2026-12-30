@@ -22,6 +22,7 @@ import {
   STYLE_CHOICES,
   THEME_IDS,
   type DiagramAppearance,
+  type NodeSize,
   type LegendLine,
   type Shade,
   type ThemeId,
@@ -29,6 +30,7 @@ import {
 import { FONT_ROLES, type FontRole } from '../model/fonts';
 import {
   checkWhen,
+  onChartEdges,
   readTimelineOptions,
   readWhen,
   TIMELINE_ATTRS,
@@ -364,6 +366,8 @@ export interface ModelObject {
   icon?: string;
   /** Nodes only: `top` draws the icon large over the label; omitted means before the label. */
   iconPos?: IconPos;
+  /** Nodes only: `size=large|small` draws the type and icon larger or smaller. */
+  size?: NodeSize;
   /** Nodes only: `qr="text"` draws a QR code of the text over the label; `qr-ecc=` sets its error correction. */
   qr?: QrSpec;
   units?: UnitStyle;
@@ -416,6 +420,8 @@ export interface ModelEdge {
   status?: Status;
   /** With `~`: the label before the change. */
   was?: string;
+  /** `icon=`: drawn before the label. */
+  icon?: string;
   /** `directed=false`: an undirected connection, drawn without an arrowhead. */
   directed?: false;
   /** `head=`: the mark at the target end, when it isn't the plain arrow. */
@@ -669,6 +675,7 @@ export const ENGINE_PARAMS: Record<string, Param<keyof LayoutSettings>> = {
   'grid-strength': { key: 'gridStrength', min: 0, max: 100 },
   ordering: { key: 'ordering', choices: ['stable', 'crossings'] },
   fold: { key: 'fold', choices: ['auto', 'never'] },
+  stagger: { key: 'stagger', choices: ['off', 'on'] },
   aspect: { key: 'aspect', choices: ['1', '1.333', '1.6', '2', '0.75'] },
   root: { key: 'rootId', choices: [] },
 };
@@ -713,6 +720,7 @@ export const DSL_SHAPES: DslShape[] = [
   'circle',
   'diamond',
   'text',
+  'dot',
   'marker',
   'code',
 ];
@@ -732,8 +740,8 @@ const CODE_ATTRS = [
   'max-width',
   'src',
 ];
-/** Shapes a node's box can draw as it was: a marker's box is a thin cut, so it has no other shape. */
-export const PAST_SHAPES = DSL_SHAPES.filter(s => s !== 'marker' && s !== 'code');
+/** Shapes a node's box can draw as it was: a marker's thin cut and a dot have no other shape. */
+export const PAST_SHAPES = DSL_SHAPES.filter(s => s !== 'marker' && s !== 'code' && s !== 'dot');
 const FRAMES = ['box', 'soft', 'none'] as const;
 /** A `count=` symbol for an unknown number: a letter or a short word, such as `N` or `many`. */
 const COUNT_SYMBOL = /^[A-Za-z]{1,8}$/;
@@ -892,7 +900,7 @@ export function parseModel(
         `Expected icon=<name> such as icon=database or icon=logos:aws-lambda${command === 'units' ? '' : ', or your own file such as icon=./alb.svg'}; got ${w.value || 'nothing'}.`,
       );
       assert(
-        shape !== 'diamond' && shape !== 'code' && shape !== 'marker',
+        shape !== 'diamond' && shape !== 'code' && shape !== 'marker' && shape !== 'dot',
         `A ${shape} takes no icon. Remove icon=, or use another shape.`,
       );
       const pos = choice('icon-pos', 'left', ICON_POSITIONS);
@@ -1140,6 +1148,7 @@ export function parseModel(
                 'span',
                 'icon',
                 'icon-pos',
+                'size',
                 ...QR_ATTRS,
                 'role',
                 ...TIMELINE_ATTRS,
@@ -1204,6 +1213,16 @@ export function parseModel(
               : {}),
           };
         };
+        const dot = attrs.get('shape')?.value === 'dot';
+        assert(
+          !dot || !attrs.has('count') || /^\d{1,2}$/.test(attrs.get('count')!.value),
+          'A dot draws count= dots, so its count is a number from 2 to 99.',
+        );
+        assert(
+          !attrs.has('size') || !(code || attrs.get('shape')?.value === 'marker'),
+          'size= sets the size of a title and its icon. Remove it from a code node or a marker.',
+        );
+        const size = choice('size', 'medium', ['large', 'medium', 'small'] as const);
         m.objects.push({
           id: oid,
           type: command,
@@ -1218,6 +1237,7 @@ export function parseModel(
           ...(attrs.has('href') ? { href: text(attrs.get('href')) } : {}),
           ...iconOf(command === 'node' ? (attrs.get('shape')?.value ?? 'box') : 'group'),
           ...(command === 'node' ? qrOf() : {}),
+          ...(size === 'medium' ? {} : { size }),
           ...(attrs.has('count') ? { count: countOf('count', unitIds.has(oid) ? 0 : 2) } : {}),
           ...(attrs.has('on') ? { on: id(attrs.get('on')) } : {}),
           ...(attrs.has('overflow-of') ? { overflowOf: id(attrs.get('overflow-of')) } : {}),
@@ -1299,6 +1319,7 @@ export function parseModel(
           'answers',
           'color',
           'shade',
+          'icon',
         ]);
         assert(isArrow(args[2]), 'Edges use: edge id source -> target "label".');
         const eid = id(args[0]);
@@ -1326,11 +1347,16 @@ export function parseModel(
             !message || !attrs.has(key),
             `Edge ${eid} has ${named ? `message=${named}` : 'answers='}, which sets how it is drawn. Remove ${key}=.`,
           );
+        assert(
+          !attrs.has('icon') || (args[4] && text(args[4])),
+          `Edge ${eid}'s icon is drawn in its label. Add a label, or remove icon=.`,
+        );
         m.edges.push({
           id: eid,
           source: id(args[1]),
           target: id(args[3]),
           label: label(args[4], `Edge ${eid}`),
+          ...iconOf('line'),
           dashed: choice('kind', 'sync', ['sync', 'async']) === 'async' || message === 'reply',
           ...(message ? { message } : {}),
           ...(attrs.has('answers') ? { replyTo: id(attrs.get('answers')) } : {}),
@@ -1446,6 +1472,13 @@ export function parseModel(
           );
           allow(['engine', ...common, ...Object.keys(ENGINE_PARAMS)]);
           engine = { algorithm: named, params: readParams(ENGINE_PARAMS) };
+          if (engine.params.stagger === 'on' && named !== 'tree')
+            m.warnings.push({
+              code: 'layout-attribute',
+              message:
+                'stagger= only spaces a tree, so it is ignored. Use engine=tree, or remove stagger=.',
+              line,
+            });
         } else {
           count(2);
           const recipe = args[1]?.value;
@@ -1893,8 +1926,9 @@ export function parseModel(
   for (const l of m.layouts)
     if (l.algorithm === 'timeline')
       for (const o of m.objects) if (o.type === 'group' && o.parent === l.scope) o.frame = 'none';
+  sizeOnly(m);
   validateReferences(m);
-  for (const { icon } of [...m.objects, ...(m.appearance.legend ?? [])]) {
+  for (const { icon } of [...m.objects, ...m.edges, ...(m.appearance.legend ?? [])]) {
     if (!icon || !isIconFile(icon) || (m.iconFiles && icon in m.iconFiles)) continue;
     const file = files?.[icon];
     let own: OwnIcon | { error: string } | undefined = ownIcons.get(icon);
@@ -2188,6 +2222,38 @@ function resolveRanges(
     out.set(rid, r);
   }
   return out;
+}
+
+/**
+ * Rows, cells and participants all share one size, so `size=` on one is dropped with a warning. A
+ * sequence message is set in its own type and takes no icon.
+ */
+function sizeOnly(m: Model) {
+  const recipe = new Map(m.layouts.map(l => [l.scope, l.algorithm])),
+    root = recipe.get('root'),
+    parents = new Map(m.objects.map(o => [o.id, o.parent]));
+  for (const o of m.objects) {
+    if (!o.size) continue;
+    // A timeline's rows can sit in a band, one group further in.
+    const band = recipe.get(parents.get(o.parent) ?? ''),
+      held = root === 'sequence' ? root : band === 'timeline' ? band : recipe.get(o.parent);
+    if (!o.units && held !== 'sequence' && held !== 'cells' && held !== 'timeline') continue;
+    delete o.size;
+    m.warnings.push({
+      code: 'size-ignored',
+      message: `${o.units ? 'A units box' : `A node in ${held === 'sequence' ? 'a sequence' : held === 'cells' ? 'a cells or table group' : 'a timeline'}`} takes its size from the drawing, so size= on ${o.id} is ignored.`,
+      line: o.line,
+    });
+  }
+  const e = root === 'sequence' && m.edges.find(e => e.icon);
+  if (e) throw new DslError(`A sequence message takes no icon. Remove icon= from ${e.id}.`, e.line);
+  const onChart = onChartEdges(m),
+    link = m.edges.find(e => e.icon && onChart.has(e.id));
+  if (link)
+    throw new DslError(
+      `A line between two rows of a timeline takes no icon. Remove icon= from ${link.id}.`,
+      link.line,
+    );
 }
 
 function validateReferences(m: Model) {

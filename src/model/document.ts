@@ -28,6 +28,7 @@ import {
   type DiagramAppearance,
   type EmphasisState,
   type LegendEntry,
+  isNodeSize,
 } from './appearance';
 import { FONT_ROLES } from './fonts';
 import { EDITORS, type FileConfig } from './link';
@@ -204,6 +205,7 @@ export function normalize(input: unknown): Diagram {
       ...(typeof n.href === 'string' ? { href: n.href } : {}),
       ...(typeof n.icon === 'string' && isIcon(n.icon) ? { icon: n.icon } : {}),
       ...(n.iconPos === 'top' ? { iconPos: 'top' as const } : {}),
+      ...(isNodeSize(n.size) ? { size: n.size } : {}),
       ...(normalizeQr(n.qr) ? { qr: normalizeQr(n.qr) } : {}),
       // Keep authored values for paste. Only the DSL compiler can supply computed marks.
       ...(n.units && typeof n.units === 'object'
@@ -289,6 +291,7 @@ export function normalize(input: unknown): Diagram {
       ...(validId(e.toRange) ? { toRange: e.toRange } : {}),
       label: e.label || '',
       ...(typeof e.was === 'string' ? { was: e.was } : {}),
+      ...(typeof e.icon === 'string' && isIcon(e.icon) ? { icon: e.icon } : {}),
       directed: e.directed !== false,
       ...(e.directed !== false && MARKERS.includes(e.head) ? { head: e.head } : {}),
       ...(e.directed !== false && MARKERS.includes(e.tail) && e.tail !== 'none'

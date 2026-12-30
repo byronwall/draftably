@@ -13,7 +13,7 @@ import {
   shownTimelines,
   styleOf,
 } from '../../model/graph';
-import { groupTitleAt, nodeLabel } from '../../model/labels';
+import { groupTitleAt, nodeLabel, nodeLook } from '../../model/labels';
 import { timelineFont, timelineOrigin } from '../../model/timeline';
 import { parseTextId, TEXT_NAMES } from '../../state/session/canvas-text';
 import { textBox } from './text-boxes';
@@ -104,9 +104,9 @@ function Editor(props: { id: string }) {
       const r = objectRect(s.doc, s.geometry, props.id),
         style = styleOf(s.doc, props.id),
         swatch = drawnSwatch(s.doc, look(), props.id, 'node');
-      type = look().title;
+      type = nodeLook(s.doc, props.id).title;
       // Text shapes and images keep their title off the face; those edit on the canvas color.
-      const onFace = style.shape !== 'text' && style.shape !== 'image';
+      const onFace = !['text', 'dot', 'image'].includes(style.shape);
       fill = onFace ? swatch.fill : look().canvas;
       ink = onFace ? swatch.ink : look().text;
       radius = Math.min(look().radius, r.h / 2);

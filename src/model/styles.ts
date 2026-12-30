@@ -1,6 +1,15 @@
 import type { NodeStyle, ShapeKind } from './types';
 
-export const SHAPES: ShapeKind[] = ['box', 'pill', 'circle', 'diamond', 'text', 'icon', 'image'];
+export const SHAPES: ShapeKind[] = [
+  'box',
+  'pill',
+  'circle',
+  'diamond',
+  'text',
+  'dot',
+  'icon',
+  'image',
+];
 
 export const SHAPE_LABELS: Record<ShapeKind, string> = {
   box: 'Rectangle',
@@ -8,6 +17,7 @@ export const SHAPE_LABELS: Record<ShapeKind, string> = {
   circle: 'Ellipse',
   diamond: 'Diamond',
   text: 'Text',
+  dot: 'Dot',
   icon: 'Icon',
   image: 'Image',
   marker: 'Marker',
@@ -53,5 +63,6 @@ export function defaultShapeSize(shape: ShapeKind): { w: number; h: number } {
   if (shape === 'circle' || shape === 'icon') return { w: 80, h: 80 };
   if (shape === 'diamond') return { w: 112, h: 112 };
   if (shape === 'text') return { w: 164, h: 38 };
+  if (shape === 'dot') return { w: 24, h: 24 };
   return { w: 164, h: 56 };
 }

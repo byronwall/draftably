@@ -17,6 +17,7 @@ import {
   resolveAppearance,
   type ResolvedAppearance,
   type Styles,
+  sizedLook,
 } from '../model/appearance';
 import { measureText, widestPiece, wrapLines } from '../model/fonts';
 import { rectUnion } from '../model/geometry';
@@ -41,6 +42,9 @@ import {
   isService,
   serviceHeight,
   iconRoom,
+  dotCount,
+  dotSize,
+  type LineLabel,
 } from '../model/labels';
 import { unitSize } from '../model/unit-chart';
 import { qrSide } from '../model/qr';
@@ -286,6 +290,7 @@ export async function completeIcons(scene: Scene): Promise<Scene> {
 
 /** Each icon a file names, with its line and object. */
 const iconUses = (m: Model) => [
+  ...m.edges.flatMap(e => (e.icon ? [{ name: e.icon, line: e.line, ids: [e.id] }] : [])),
   ...m.objects.flatMap(o => [
     ...(o.icon ? [{ name: o.icon, line: o.line, ids: [o.id] }] : []),
     ...Array.from(
@@ -445,7 +450,7 @@ function withMeasuredRoom(m: Model | false, build: (needs?: LabelNeeds) => Scene
       const a = scene.byId.get(e.source),
         b = scene.byId.get(e.target);
       if (!a || !b) return false;
-      const { w, h } = edgeLabelSize(e.label, scene.look);
+      const { w, h } = edgeLabelSize(e, scene.look);
       const dx = Math.abs(a.x + a.w / 2 - b.x - b.w / 2),
         dy = Math.abs(a.y + a.h / 2 - b.y - b.h / 2);
       const xGap = dx - (a.w + b.w) / 2,
@@ -472,8 +477,8 @@ function withMeasuredRoom(m: Model | false, build: (needs?: LabelNeeds) => Scene
     lacking = lackingLabels(first.routes),
     needs: LabelNeeds = {};
   for (const { id } of lacking) {
-    const label = m.edges.find(e => e.id === id)?.label;
-    if (!label) continue;
+    const label = m.edges.find(e => e.id === id);
+    if (!label?.label) continue;
     const { w, h } = edgeLabelSize(label, look);
     needs[id] = { w: 2 * (w + ROOM_BESIDE), h: 2 * (h + ROOM_BESIDE) };
   }
@@ -489,7 +494,7 @@ function withMeasuredRoom(m: Model | false, build: (needs?: LabelNeeds) => Scene
   for (const id of Object.keys(needs)) {
     const e = m.edges.find(e => e.id === id)!,
       points = first.routes.find(r => r.id === id)!.points,
-      w = edgeLabelSize(e.label, look).w + ROOM_BESIDE;
+      w = edgeLabelSize(e, look).w + ROOM_BESIDE;
     const all = uprightRoom(scene, first.rects, [e.source, e.target], points, w, needs[id].h / 2);
     if (!all.length) continue;
     needs[id] = { ...needs[id], beside: all };
@@ -1573,7 +1578,7 @@ interface LabelRoom {
 const roomAcross = (r: LabelRoom) => Math.max(r.w, r.need?.w ?? 0),
   roomDown = (r: LabelRoom) => Math.max(r.h, r.need?.h ?? 0);
 
-function labelRoom(a: string, b: string, label: string, look: ResolvedAppearance): LabelRoom {
+function labelRoom(a: string, b: string, label: LineLabel, look: ResolvedAppearance): LabelRoom {
   const size = edgeLabelSize(label, look);
   return { a, b, w: size.w + 2 * LABEL_RUN, h: size.h + 2 * LABEL_RUN };
 }
@@ -1705,8 +1710,9 @@ function fitWidth(o: ModelObject, base: { w: number; h: number }, look: Resolved
 export function leafSize(
   o: ModelObject,
   size: { width: number; height?: number; minHeight?: number } | undefined,
-  look: ResolvedAppearance,
+  theme: ResolvedAppearance,
 ) {
+  const look = sizedLook(theme, o.size);
   if (o.chart) {
     const a = unitSize(o.chart, o.label, look);
     const b = o.beforeChart ? unitSize(o.beforeChart, o.was ?? o.label, look) : a;
@@ -1725,6 +1731,14 @@ export function leafSize(
       height: size?.height,
     });
     return { w: c.w, h: Math.max(c.h, size?.minHeight ?? 0), overflow: false };
+  }
+  if (o.shape === 'dot') {
+    const own = dotSize(o.label, dotCount(o.count), look);
+    return {
+      w: size?.width ?? own.w,
+      h: size?.height ?? Math.max(own.h, size?.minHeight ?? 0),
+      overflow: !!size && (size.width < own.w || (size.height ?? own.h) < own.h),
+    };
   }
   const base = defaultShapeSize(o.shape);
   if (o.shape === 'diamond') return diamondSize(o, size, base, look);
@@ -4167,8 +4181,8 @@ function layoutPass(
     }
     // A leg's level run: its label's room, or a short stub.
     const run = (a: string, b: string) => {
-        const label = edgeOf(a, b)?.label;
-        return label ? labelRoom('', '', label, look).w : LANE_PITCH;
+        const e = edgeOf(a, b);
+        return e?.label ? labelRoom('', '', e, look).w : LANE_PITCH;
       },
       ports = Math.max(m.routing.portGap ?? 16, m.routing.edgeGap ?? 16);
     const laneEnd = new Map<string, number>(),
@@ -4205,7 +4219,7 @@ function layoutPass(
         !fixed.has(target)
       ) {
         const handoff = edgeOf(source, target);
-        const label = handoff?.label && labelRoom('', '', handoff.label, look);
+        const label = handoff?.label && labelRoom('', '', handoff, look);
         // A labelled handoff needs a visible horizontal (or vertical) run beside
         // its source. Otherwise the only label site can fall across a lane border.
         earliest = label
@@ -4271,7 +4285,7 @@ function layoutPass(
         const a = rank.get(source)!,
           b = rank.get(target)!;
         if (Math.min(a, b) !== i || a === b) continue;
-        const room = labelRoom('', '', e.label, look);
+        const room = labelRoom('', '', e, look);
         const clear = end + (right ? room.w : room.h);
         nextRank = Math.max(nextRank, clear);
         // A handoff's leg leaves the middle of its card: the label needs its room from there on.
@@ -4420,8 +4434,8 @@ function layoutPass(
       // clear the cards, or the track inside it and that track's label. Both the lane's depth
       // and the skip's plan read these offsets. Tracks above and below the cards stack apart.
       const across = (id: string) => {
-        const label = m.edges.find(e => e.id === id)?.label,
-          size = label && edgeLabelSize(label, look);
+        const e = m.edges.find(e => e.id === id),
+          size = e?.label && edgeLabelSize(e, look);
         return size ? (right ? size.h : size.w) / 2 : 0;
       };
       const stack = (side: typeof spans, below: boolean) => {
@@ -4502,7 +4516,7 @@ function layoutPass(
           rankGap,
           ...m.edges
             .filter(x => x.label && (x.source === e.source || x.target === e.source))
-            .map(x => labelRoom('', '', x.label!, look).w),
+            .map(x => labelRoom('', '', x, look).w),
         );
         // A slide that would take that room pushes the next card, and every column from it
         // on, by what it lacks. Refusing it would leave the feeder no way into the lane below
@@ -4782,7 +4796,7 @@ function layoutPass(
       const a = immediate(e.source, scope),
         b = immediate(e.target, scope);
       if ((!a && !b) || a === b || (!(a && b) && !sameWay)) return [];
-      return [{ a, b, label: e.label && !(a && b) ? edgeLabelSize(e.label, look) : undefined }];
+      return [{ a, b, label: e.label && !(a && b) ? edgeLabelSize(e, look) : undefined }];
     });
     // Label rooms are measured on the reference appearance too; a theme's label may use up to
     // one `LABEL_RUN` of the line beside it before the room grows.
@@ -4833,11 +4847,11 @@ function layoutPass(
       const a = immediate(e.source, scope),
         b = immediate(e.target, scope);
       if (!e.label || !a || !b || a === b) return [];
-      const own = labelRoom(a, b, e.label, look);
+      const own = labelRoom(a, b, e, look);
       const direct = e.source === a && e.target === b,
         need = m.labelNeeds?.[e.id];
       if (ref === look) return [{ ...own, direct, need }];
-      const r = labelRoom(a, b, e.label, ref);
+      const r = labelRoom(a, b, e, ref);
       return [
         {
           a,
@@ -5595,7 +5609,7 @@ function layoutPass(
     m.edges,
     new Map(objects.map(o => [o.id, o])),
     new Set(lanes.keys()),
-    label => edgeLabelSize(label, look),
+    e => edgeLabelSize(e, look),
   ))
     lanes.set(id, lane);
   // Report groups that are larger than their requested size because of their content.
