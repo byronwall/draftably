@@ -3,7 +3,8 @@ import { compile, type Scene } from '../src/dsl/compile';
 import { projectScene } from '../src/dsl/project';
 import { staleLines } from '../src/dsl/stale';
 import { printSource, readSource } from '../src/dsl/syntax';
-import { translateEdit } from '../src/dsl/translate';
+import { layoutDeck, parseDeck } from '../src/dsl/slides';
+import { keepDropped, reflowGroup, translateEdit } from '../src/dsl/translate';
 
 const boxes = [
   'diagram "Checkout" version=1',
@@ -157,6 +158,29 @@ describe('positions saved before a direction change', () => {
     const dragged = await drag(fork(''), { f: [100, 0] }),
       scene = await compile(dragged.replace('layout root', 'edge e2 v -> s\nlayout root'));
     expect(staleLines(scene).size).toBe(0);
+  });
+
+  it('lets go on a slide too', async () => {
+    const deck = (text: string) =>
+        text.replace('diagram "Chain" version=1', 'deck "D"\npage 16:9\nslide s "S"'),
+      drawn = async (text: string) => {
+        const [slide] = (await layoutDeck(parseDeck(deck(text)))).slides;
+        return slide.blocks.flatMap(b => (b.kind === 'diagram' ? [places(b.scene)] : []));
+      };
+    const text = chain(4, 'flow direction=down'),
+      clean = await drawn(turn(text));
+    expect(clean).toHaveLength(1);
+    expect(await drawn(turn(await drag(text, { n1: [60, 0] })))).toEqual(clean);
+  });
+
+  it('keeps when= on an exact drop, and writes it when a group reflows', async () => {
+    const dropped = readSource(await drag(chain(3, 'flow direction=down'), { n1: [60, 0] }));
+    keepDropped(dropped, [{ id: 'n1', x: 61, y: 84, local: { x: 61, y: 84 } }]);
+    expect(printSource(dropped)).toMatch(/^stay n1 x=61 y=84 when=down$/m);
+    const text = `${chain(2, 'flow direction=down')}group g "G"\nnode a "A" in=g\n`,
+      source = readSource(text);
+    reflowGroup(source, await compile(text), 'g');
+    expect(printSource(source)).toMatch(/^stay n0 .* when=down$/m);
   });
 
   it('writes no when= where fit= picks the direction', async () => {
