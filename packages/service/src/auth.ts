@@ -4,6 +4,8 @@
  */
 export interface AuthEnv {
   DB: D1Database;
+  /** Lowercase SHA-256 of a random 32-byte review credential. Absent outside review. */
+  REVIEW_TOKEN_HASH?: string;
   /** Cloudflare Email Service; sends the sign-in links. */
   EMAIL: SendEmail;
   EMAIL_FROM: string;
@@ -24,6 +26,20 @@ const randomToken = (bytes: number) => {
     .replace(/\//g, '_')
     .replace(/=+$/, '');
 };
+
+// This reserved address can never identify a customer mailbox.
+export const reviewEmail = 'chatgpt-review@example.invalid';
+
+export async function validReviewToken(hash: string, token: unknown) {
+  if (typeof token !== 'string' || !/^[a-f0-9]{64}$/.test(token)) return false;
+  const supplied = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token));
+  const expected = Uint8Array.from(hash.match(/../g)!, pair => parseInt(pair, 16));
+  // The DOM declaration shadows the extra method supplied by Workers.
+  const subtle = crypto.subtle as SubtleCrypto & {
+    timingSafeEqual(a: ArrayBuffer, b: Uint8Array): boolean;
+  };
+  return subtle.timingSafeEqual(supplied, expected);
+}
 
 /** A new key for `account`. The full key is shown once; only its hash is stored. */
 export async function createKey(db: D1Database, account: string, label: string) {

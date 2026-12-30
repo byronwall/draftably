@@ -542,7 +542,9 @@
         "valid_intermediate_state": "Documented minimal logging",
         "rollback": "Disable call logging and keep corrected disclosures",
         "status": "active",
-        "evidence": []
+        "evidence": [
+          "Local Worker proof found zero rows after public and admin calls. Historical deletion remains gated."
+        ]
       },
       {
         "id": "m3",
@@ -552,8 +554,10 @@
         "proof": "Run sign-in, refresh, denial, disconnect and review login",
         "valid_intermediate_state": "Reviewer accesses only a synthetic account",
         "rollback": "Revoke review sessions and disable review sign-in",
-        "status": "planned",
-        "evidence": []
+        "status": "active",
+        "evidence": [
+          "Local reviewer sign-in and sign-out passed. Needs private credentials and real host consent."
+        ]
       },
       {
         "id": "m4",

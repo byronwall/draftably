@@ -5,6 +5,8 @@
  */
 import {
   cleanEmail,
+  reviewEmail,
+  validReviewToken,
   createKey,
   endSession,
   loginTokenEmail,
@@ -176,6 +178,36 @@ export async function handleAccount(
   // so a form on another origin, even a sibling subdomain, is refused.
   if (req.method === 'POST' && req.headers.get('Origin') !== url.origin)
     return new Response('This form must be sent from this site.', { status: 403 });
+  if (
+    path === '/auth/reviewer' &&
+    env.REVIEW_TOKEN_HASH &&
+    /^[a-f0-9]{64}$/.test(env.REVIEW_TOKEN_HASH)
+  ) {
+    if (req.method === 'GET')
+      return page(
+        'Review sign-in',
+        `<div class="col narrow"><h1>Sign in for review</h1><p class="lead">Use the dedicated Draftably review account. Only use sample diagrams.</p>
+    <form method="post" action="/auth/reviewer" class="col">
+    <label>Account<input class="input" name="email" type="email" autocomplete="username" required></label>
+    <label>Password<input class="input" type="password" name="password" required autocomplete="current-password" maxlength="64"></label>
+    <div class="actions"><button class="button primary">Sign in</button></div></form></div>`,
+        { current: 'account' },
+      );
+    if (req.method !== 'POST') return new Response(null, { status: 405 });
+    const ip = req.headers.get('CF-Connecting-IP') ?? 'local';
+    if (!(await env.LOGIN_LIMIT.limit({ key: 'review:' + ip })).success)
+      return failed('Try again later.', 429);
+    const fields = await readForm(req);
+    if (fields instanceof Response) return fields;
+    if (
+      fields.get('email') !== reviewEmail ||
+      !(await validReviewToken(env.REVIEW_TOKEN_HASH, fields.get('password')))
+    )
+      return failed('The review credentials did not match.', 403);
+    const account = await upsertAccount(env.DB, reviewEmail);
+    if (await isAdmin(env, account)) return failed('Review account unavailable.', 403);
+    return redirect('/account', await startSession(env.DB, account));
+  }
   if (path === '/login') {
     if (req.method !== 'POST') {
       note({ login: 'form' });
