@@ -7,7 +7,11 @@ import { startService } from './lib/local-service.ts';
 const password = randomBytes(32).toString('hex');
 const email = 'chatgpt-review@example.invalid';
 const digest = createHash('sha256').update(password).digest('hex');
-for (const config of [{}, { REVIEW_TOKEN_HASH: digest }]) {
+for (const config of [
+  {},
+  { REVIEW_TOKEN_HASH: digest },
+  ...['inline', 'attachment'].map(mode => ({ REVIEW_TOKEN_HASH: digest, CHATGPT_VIEWER: mode })),
+] as Record<string, string>[]) {
   const state = '.wrangler/reviewer-' + process.pid;
   try {
     const service = await startService(state, config);
@@ -28,7 +32,7 @@ for (const config of [{}, { REVIEW_TOKEN_HASH: digest }]) {
         continue;
       }
       assert.equal(response.status, 200);
-      if (process.argv.includes('--screenshot'))
+      if (!config.CHATGPT_VIEWER && process.argv.includes('--screenshot'))
         execFileSync('pnpm', ['shoot', path, 'tmp/chatgpt-review.png', '--size', '860x610']);
       assert.match(await response.text(), /Sign in for review/);
       assert.equal((await login(email, password, 'https://example.com')).status, 403);
@@ -72,7 +76,7 @@ for (const config of [{}, { REVIEW_TOKEN_HASH: digest }]) {
         /Anyone with the URL can read the entire source, including other pages/,
       );
       assert.match(consent, /chatgpt-review@example.invalid/);
-      if (process.argv.includes('--screenshot')) {
+      if (!config.CHATGPT_VIEWER && process.argv.includes('--screenshot')) {
         const file = 'tmp/chatgpt-consent.html';
         try {
           writeFileSync(file, consent);
