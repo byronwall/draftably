@@ -185,7 +185,7 @@ units q columns=4`;
   expect(copy.units?.columns).toBe(4);
 });
 
-it('redraws the lines when only a color changes, as a fresh open draws them', async () => {
+it('redraws the lines when only a style or a color changes, as a fresh open draws them', async () => {
   const { createDiagramSession } = await import('../src/state/session');
   const source = `theme bare
 layout root flow direction=right
@@ -207,7 +207,10 @@ edge e4 b -> e`;
   const paths = (s: DiagramSession) => s.routing().routes.map(r => [r.id, r.path]);
   const s = await open(source);
   let was = paths(s);
-  for (const edit of [() => (s.setSelection(['b']), s.setColor('auto'))]) {
+  for (const edit of [
+    () => s.setAppearanceOverrides({ lines: 'curved' }, 'Edit lines'),
+    () => (s.setSelection(['b']), s.setColor('auto')),
+  ]) {
     edit();
     await settle(s);
     expect(paths(s)).not.toEqual(was);

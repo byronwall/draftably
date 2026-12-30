@@ -576,8 +576,11 @@ describe('curved lines', () => {
     return out;
   };
   const side = (a: P, b: P, c: P) => (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+  const apart = (p: P[], q: P[], k: 'x' | 'y') =>
+    Math.max(...p.map(a => a[k])) < Math.min(...q.map(a => a[k]));
   const crossings = (p: P[], q: P[]) => {
     let n = 0;
+    if (apart(p, q, 'x') || apart(q, p, 'x') || apart(p, q, 'y') || apart(q, p, 'y')) return 0;
     for (let i = 1; i < p.length; i++)
       for (let j = 1; j < q.length; j++)
         if (
@@ -588,15 +591,29 @@ describe('curved lines', () => {
     return n;
   };
   const dir = path.join(__dirname, '../examples'),
-    files = readdirSync(dir).filter(f => f.endsWith('.draft'));
+    examples = readdirSync(dir)
+      .filter(f => f.endsWith('.draft'))
+      .map(f => [f, readFileSync(path.join(dir, f), 'utf8')])
+      .filter(([, src]) => !/^(slide|panel) /m.test(src));
+  /** Boxes with twice as many lines, so lines turn close to boxes and to each other. */
+  const dense = Array.from({ length: 8 }, (_, seed) => {
+    let k = seed + 1;
+    const pick = (n: number) => (k = (k * 48271) % 2147483647) % n,
+      n = 10 + pick(10),
+      lines = Array.from({ length: n }, (_, i) => `node n${i} "Box ${i}"`);
+    for (let i = 0; i < 2 * n; i++) {
+      const a = pick(n),
+        b = pick(n);
+      if (a !== b) lines.push(`edge e${i} n${a} -> n${b}${pick(3) ? '' : ' "label"'}`);
+    }
+    return [`dense ${seed}`, lines.join('\n')];
+  });
 
-  it('cross no line and enter no box that the square lines did not, in every example', () => {
+  it('cross no line and enter no box that the square lines did not, in every example and in dense graphs', () => {
     const bad: string[] = [];
     let lines = 0,
       wider = 0;
-    for (const f of files) {
-      const src = readFileSync(path.join(dir, f), 'utf8');
-      if (/^(slide|panel) /m.test(src)) continue;
+    for (const [f, src] of [...examples, ...dense]) {
       const square = projectScene(checkSource(src)),
         curved = clone(square);
       curved.appearance.overrides.lines = 'curved';
@@ -627,12 +644,13 @@ describe('curved lines', () => {
         const extra = inside(now.get(id)!).filter(n => !inside(was.get(id)!).includes(n));
         if (extra.length) bad.push(`${f}: ${id} enters ${extra}`);
         for (const o of ids.slice(i + 1)) {
-          const [m, n] = [was, now].map(l => crossings(l.get(id)!, l.get(o)!));
+          const n = crossings(now.get(id)!, now.get(o)!),
+            m = n && crossings(was.get(id)!, was.get(o)!);
           if (n > m) bad.push(`${f}: ${id} x ${o} ${m} -> ${n}`);
         }
       });
     }
     expect(bad).toEqual([]);
     expect(wider).toBeGreaterThan(lines / 4);
-  });
+  }, 30_000);
 });

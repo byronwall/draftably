@@ -1699,18 +1699,18 @@ Ten style settings change how things are drawn. Each works on its own with any t
 sets the first six to the second choice. `bare` sets `icon-style`, `title-align`, `boxes`,
 `line-ends` and `spacing`, and `shelves` adds `group-line=none`:
 
-| Setting       | Choices            | The second choice                                                                |
-| ------------- | ------------------ | -------------------------------------------------------------------------------- |
-| `icon-style`  | `inline`, `tile`   | Icons on a small tile at the left edge, with the text left-aligned beside it.    |
-| `title-align` | `center`, `left`   | Text starts at the left padding of a plain box.                                  |
-| `edge-labels` | `plain`, `pill`    | An outline round each line label, except a sequence's messages.                  |
-| `group-line`  | `solid`, `dashed`  | Dashed group frames. A group with a change mark keeps the line of its mark.      |
-| `group-title` | `inside`, `border` | The title sits on the frame's top line, in the annotation font, on one line.     |
-| `grid`        | `none`, `dots`     | Dots on the page. Slides and posters draw none, and nor does a transparent page. |
-| `boxes`       | `filled`, `none`   | A plain box draws only its icon and words. Boxes and pills fit their words.      |
-| `line-ends`   | `arrow`, `none`    | A plain line has no arrowhead. Messages and timeline links keep theirs.          |
-| `spacing`     | `normal`, `tight`  | Less room round a group's members, and smaller gaps where a file writes none.    |
-| `lines`       | `square`, `curved` | Each corner of a line opens into a wide curve.                                   |
+| Setting       | Choices              | The second choice                                                                |
+| ------------- | -------------------- | -------------------------------------------------------------------------------- |
+| `icon-style`  | `inline`, `tile`     | Icons on a small tile at the left edge, with the text left-aligned beside it.    |
+| `title-align` | `center`, `left`     | Text starts at the left padding of a plain box.                                  |
+| `edge-labels` | `plain`, `pill`      | An outline round each line label, except a sequence's messages.                  |
+| `group-line`  | `solid`, `dashed`    | Dashed group frames. A group with a change mark keeps the line of its mark.      |
+| `group-title` | `inside`, `border`   | The title sits on the frame's top line, in the annotation font, on one line.     |
+| `grid`        | `none`, `dots`       | Dots on the page. Slides and posters draw none, and nor does a transparent page. |
+| `boxes`       | `filled`, `none`     | A plain box draws only its icon and words. Boxes and pills fit their words.      |
+| `line-ends`   | `arrow`, `none`      | A plain line has no arrowhead. Messages and timeline links keep theirs.          |
+| `spacing`     | `normal`, `tight`    | Less room round a group's members, and smaller gaps where a file writes none.    |
+| `lines`       | `straight`, `curved` | Each corner of a line opens into a wide curve.                                   |
 
 `group-line` has a third choice, `none`: a group is a pale panel with no outline. A swim lane, a
 `cells` group, a group with a change mark and a group inside another group keep their outlines.

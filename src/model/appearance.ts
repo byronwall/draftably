@@ -120,7 +120,7 @@ export const STYLE_CHOICES = {
   /** `tight` puts less room round a group's members and between boxes with no written `gap=`. */
   spacing: ['normal', 'tight'],
   /** `curved` opens each corner of a line as far as what is round it allows. */
-  lines: ['square', 'curved'],
+  lines: ['straight', 'curved'],
 } as const;
 export type StyleKey = keyof typeof STYLE_CHOICES;
 export type Styles = { [K in StyleKey]: (typeof STYLE_CHOICES)[K][number] };
