@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { renderSvg } from '../src/cli/svg';
-import { checkSource } from '../src/dsl/compile';
+import { checkSource, compile } from '../src/dsl/compile';
 import { sceneConflicts } from '../src/dsl/conflicts';
 import { canonicalGeometry, projectScene } from '../src/dsl/project';
 import { parseModel, printSource, readSource } from '../src/dsl/syntax';
@@ -504,5 +504,52 @@ describe('CLI SVG', () => {
     expect(svg).toContain('<tspan');
     expect(svg).toContain('>portal</text>');
     expect(svg).not.toContain(`font-family:'${FACES['mono-500'].family}'`);
+  });
+});
+
+describe('levels', () => {
+  const doc = (src: string) => projectScene(checkSource(src)),
+    at = (src: string) => Object.fromEntries(visibleRects(doc(src)).rects);
+  it('sizes a node by its level and draws count= as dots', () => {
+    const src =
+        'theme bare\nnode a "Same" icon=user size=large\nnode b "Same" icon=user\nnode c "Same" icon=user size=small\nnode d "" shape=dot count=9',
+      n = at(src);
+    expect(n.a.w).toBeGreaterThan(n.b.w);
+    expect(n.b.w).toBeGreaterThan(n.c.w);
+    expect(renderSvg(doc(src)).match(/<circle /g)!.length).toBeGreaterThanOrEqual(9);
+  });
+  it.each([
+    ['node a "A" shape=dot count=N', /number from 2 to 99/],
+    ['node a "A" shape=dot icon=user', /icon/],
+    ['node a "A"\nnode b "B"\nedge e a -> b icon=lock', /Add a label/],
+    ['layout root sequence\nnode a "A"\nnode b "B"\nedge e a -> b "x" icon=lock', /no icon/],
+    [
+      'layout root timeline\ngroup g "G"\nnode a "A" at=2025-01-01 in=g\nnode b "B" at=2025-01-20 in=g\nedge e a -> b "x" icon=lock',
+      /no icon/,
+    ],
+  ])('refuses %j', (src, why) => expect(() => checkSource(src)).toThrow(why));
+
+  it('staggers a wide family into two rows with nothing overlapping', async () => {
+    const kids = Array.from(
+        { length: 7 },
+        (_, i) => `node k${i} "Child ${i}"\nedge e${i} r -> k${i}`,
+      ),
+      tree = (s: string) =>
+        `layout root engine=tree root=r direction=down stagger=${s}\nnode r "Root"\n${kids.join('\n')}`,
+      wide = (n: ReturnType<typeof at>) =>
+        Math.max(...Object.values(n).map(b => b.x + b.w)) -
+        Math.min(...Object.values(n).map(b => b.x)),
+      laid = async (s: string) =>
+        Object.fromEntries(visibleRects(projectScene(await compile(tree(s)))).rects),
+      on = await laid('on'),
+      all = Object.values(on);
+    expect(wide(on)).toBeLessThan(wide(await laid('off')) * 0.75);
+    expect(new Set(all.map(b => b.y)).size).toBe(3);
+    for (const a of all)
+      for (const b of all)
+        if (a !== b)
+          expect(a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y).toBe(
+            true,
+          );
   });
 });

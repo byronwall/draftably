@@ -22,7 +22,7 @@ import { useDiagramSession } from './session-context';
 import type { DiagramSession } from '../state/session';
 
 type NumericKey = {
-  [K in keyof Diagram['settings']]: Diagram['settings'][K] extends number ? K : never;
+  [K in keyof Diagram['settings']]-?: Diagram['settings'][K] extends number ? K : never;
 }[keyof Diagram['settings']];
 
 function Slider(props: {
@@ -69,6 +69,7 @@ const ENGINE_CONTROLS: Partial<Record<LayoutSettingKey, () => JSX.Element>> = {
     <Slider label="Grid attraction" key="gridStrength" min={0} max={100} step={5} />
   ),
   fold: () => <FoldField />,
+  stagger: () => <StaggerField />,
   rootId: () => <RootField />,
 };
 
@@ -83,6 +84,17 @@ function FoldField() {
         ['never', 'Keep straight'],
       ]}
       onChange={fold => s.updateLayoutSettings({ fold })}
+    />
+  );
+}
+
+function StaggerField() {
+  const s = useDiagramSession();
+  return (
+    <Checkbox
+      label="Stagger wide families"
+      checked={s.doc.settings.stagger === 'on'}
+      onChange={on => s.updateLayoutSettings({ stagger: on ? 'on' : undefined })}
     />
   );
 }

@@ -66,6 +66,7 @@ export function projectScene(scene: Scene, view: ViewState = {}): Diagram {
       ...(o.href !== undefined ? { href: o.href } : {}),
       ...(o.icon ? { icon: o.icon } : {}),
       ...(o.iconPos ? { iconPos: o.iconPos } : {}),
+      ...(o.size ? { size: o.size } : {}),
       ...(o.chart
         ? {
             units: clone(o.units!),
@@ -133,6 +134,7 @@ export function projectScene(scene: Scene, view: ViewState = {}): Diagram {
       to: e.target,
       label: e.label,
       ...(e.was !== undefined ? { was: e.was } : {}),
+      ...(e.icon ? { icon: e.icon } : {}),
       directed: e.directed !== false,
       ...edgeEnds(e),
       ...(e.tail ? { tail: e.tail } : {}),

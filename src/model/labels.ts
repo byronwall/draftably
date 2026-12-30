@@ -3,14 +3,16 @@ import {
   groupHeaderFor as titleBandFor,
   mixColors,
   resolveAppearance,
+  sizedLook,
   type ResolvedAppearance,
 } from './appearance';
 import { CELLS_TITLE_CHROME, GROUP_TITLE_CHROME } from '../dsl/frame';
 import { measureText, truncateText, wrapLines, type TypeProfile } from './fonts';
 import { rectUnion } from './geometry';
-import type { Diagram, LabelMode, Rect, ShapeKind } from './types';
+import type { Diagram, LabelMode, Point, Rect, ShapeKind } from './types';
 import { findGroup, findNode, isCell, styleOf } from './graph';
 import { LINK_MARK_SIZE } from './link';
+import { defaultShapeSize } from './styles';
 import type { Status } from './status';
 import { qrLift, qrSide, type QrSpec } from './qr';
 
@@ -119,6 +121,45 @@ export const serviceHeight = (lines: TitleLine[], r: ResolvedAppearance) =>
     ((ICON_TILE_GAP + (r.style.boxes === 'none' ? SERVICE_FOOT : 0)) * r.scale +
       textHeight(lines, r));
 
+/** `shape=dot`: a dot's radius, the step between two, how many fill a row, and the room around. */
+const DOT = { r: 3, step: 10, row: 6, gap: 6, pad: 6 };
+
+/** The dots a `shape=dot` node draws, from the top left of the block they fill. */
+function dotGrid(count: number, r: ResolvedAppearance) {
+  const k = r.scale,
+    rows = Math.ceil(count / DOT.row),
+    // Rows after the first step in by half, so the dots pack like bricks.
+    at = Array.from({ length: count }, (_, i) => ({
+      x: ((i % DOT.row) + (Math.floor(i / DOT.row) % 2) / 2) * DOT.step * k + DOT.r * k,
+      y: Math.floor(i / DOT.row) * 0.9 * DOT.step * k + DOT.r * k,
+    }));
+  return {
+    at,
+    w: Math.max(...at.map(p => p.x)) + DOT.r * k,
+    h: (rows - 1) * 0.9 * DOT.step * k + 2 * DOT.r * k,
+  };
+}
+
+/** How many dots a node's `count=` draws. */
+export const dotCount = (count?: number | string) => (typeof count === 'number' ? count : 1);
+
+/** Size of a `shape=dot` node: its dots, then its label beside them. */
+export function dotSize(label: string, count: number, r: ResolvedAppearance) {
+  const dots = dotGrid(count, r),
+    lines = label ? wrapTitle(label, DOT_WRAP * r.scale, r) : [],
+    text = Math.max(0, ...lines.map(l => measureText(l.text, lineType(l, r)))),
+    least = defaultShapeSize('dot');
+  return {
+    w: Math.max(
+      least.w,
+      Math.ceil(dots.w + (text ? DOT.gap * r.scale + text + 1 : 0)) + 2 * DOT.pad,
+    ),
+    h: Math.max(least.h, Math.ceil(Math.max(dots.h, textHeight(lines, r))) + 2 * DOT.pad),
+  };
+}
+/** Text width a dot's label wraps to. */
+const DOT_WRAP = 140;
+
 /** Height of an object's title block: its lines, or its icon tile if that is taller. */
 export const blockHeight = (
   o: Iconed & { shape: ShapeKind },
@@ -153,6 +194,7 @@ export function titleArea(
   if (shape === 'diamond') return { width: Math.max(40, w * 0.55), maxHeight: h * 0.45 };
   // An ellipse is 71% wide at 70% of its height.
   if (shape === 'circle') return { width: Math.max(40, w * 0.7 - room), maxHeight: h * 0.7 };
+  if (shape === 'dot') return { width: Math.max(8, w - 2 * DOT.pad - room), maxHeight: h };
   const padY = shape === 'text' ? Math.min(r.paddingY, 11) : r.paddingY;
   return {
     width: Math.max(40, w - 2 * r.paddingX - room - (shape === 'pill' ? 8 : 0)),
@@ -320,6 +362,8 @@ export interface NodeLabel {
   offsets: number[];
   mode: LabelMode;
   leader: boolean;
+  /** A `shape=dot` node's dots: their centres and radius, relative to the shape's corner. */
+  dots?: { at: Point[]; r: number };
   /** The node's `icon=` square, relative to the shape's top-left corner. */
   icon?: { x: number; y: number; size: number };
   /** The tile under the icon, with `icon-style=tile`. */
@@ -330,6 +374,10 @@ export interface NodeLabel {
   qr?: { x: number; y: number; size: number };
 }
 
+/** The look a node is measured and drawn with: the theme's, at the node's own `size=`. */
+export const nodeLook = (doc: Diagram, id: string, r = resolveAppearance(doc.appearance)) =>
+  sizedLook(r, findNode(doc, id)?.size);
+
 /** Where a shape's title is drawn, relative to the shape. */
 export function nodeLabel(doc: Diagram, id: string, title: string, r: Rect): NodeLabel {
   const style = styleOf(doc, id),
@@ -339,7 +387,7 @@ export function nodeLabel(doc: Diagram, id: string, title: string, r: Rect): Nod
     (style.shape === 'icon' || style.shape === 'image' || (style.shape === 'circle' && style.icon)
       ? 'bottom'
       : 'center');
-  const look = resolveAppearance(doc.appearance);
+  const look = nodeLook(doc, id);
   const iconInside = mode === 'center' && !!style.icon && ['box', 'pill'].includes(style.shape);
   // A file's `icon=` sits before the title, or as a tile over it (`icon-pos=top`).
   const node = findNode(doc, id),
@@ -347,7 +395,14 @@ export function nodeLabel(doc: Diagram, id: string, title: string, r: Rect): Nod
     // A cell is too small for a tile, so it keeps the inline icon and its centered title.
     cell = isCell(doc, id),
     tiled = !!named && !cell && onTile(named, style.shape, look),
-    room = named ? iconRoom(named, cell ? 'text' : style.shape, look) : 0,
+    dots = style.shape === 'dot' ? dotGrid(dotCount(node?.count), look) : undefined,
+    room = dots
+      ? title
+        ? dots.w + DOT.gap * look.scale
+        : 0
+      : named
+        ? iconRoom(named, cell ? 'text' : style.shape, look)
+        : 0,
     lift = named ? iconLift(named, look.scale) : 0,
     // A slide's diagram (`look.scale`) grows its icons with its type.
     over = ICON_TILE * look.scale,
@@ -372,7 +427,7 @@ export function nodeLabel(doc: Diagram, id: string, title: string, r: Rect): Nod
   if (mode !== 'center') width = cfg.width || Math.max(142, r.w);
   // A code node draws its caption itself, in its own band.
   if (aligned) x = look.paddingX + room + width / 2;
-  const lines = style.shape === 'code' ? [] : wrapTitle(title, width, look),
+  const lines = style.shape === 'code' || (dots && !title) ? [] : wrapTitle(title, width, look),
     height = textHeight(lines, look);
   if (named && !cell && isService(named, style.shape)) y = (r.h - over + height) / 2 + lift;
   if (mode === 'top') y = -16 - height / 2;
@@ -404,12 +459,22 @@ export function nodeLabel(doc: Diagram, id: string, title: string, r: Rect): Nod
       left = x - width / 2 - room;
     tile = { x: left, y: y - size / 2, size, radius: CARD_TILE.radius * look.scale };
     icon = { x: left + (size - inner) / 2, y: y - inner / 2, size: inner };
-  } else if (room) {
+  } else if (room && !dots) {
     const text = Math.max(0, ...lines.map(l => measureText(l.text, lineType(l, look))));
     icon = {
       x: (aligned ? x - width / 2 : x - text / 2) - room,
       y: y + (offsets[0] ?? 0) - small / 2,
       size: small,
+    };
+  }
+  let drawn: NodeLabel['dots'];
+  if (dots) {
+    const text = Math.max(0, ...lines.map(l => measureText(l.text, lineType(l, look)))),
+      left = mode === 'center' && title ? x - text / 2 - room : r.w / 2 - dots.w / 2,
+      top = r.h / 2 - dots.h / 2;
+    drawn = {
+      at: dots.at.map(p => ({ x: left + p.x, y: top + p.y })),
+      r: DOT.r * look.scale,
     };
   }
   return {
@@ -425,27 +490,36 @@ export function nodeLabel(doc: Diagram, id: string, title: string, r: Rect): Nod
     ...(icon ? { icon } : {}),
     ...(tile ? { tile } : {}),
     ...(qr ? { qr } : {}),
+    ...(drawn ? { dots: drawn } : {}),
   };
 }
 
+/** Space between a dot and the line that meets it. */
+const DOT_REACH = 3;
+
 /**
- * What a node draws with no box round it (`isBare`): its words and its icon, with the padding a line
- * keeps from them. Smaller than the node's rectangle where that grew for lines or a column.
+ * What a node draws with no box round it (`isBare`, or a dot): its words and its icon or dots, with
+ * the padding a line keeps from them. Smaller than the node's rectangle where that grew for lines or a column.
  */
 export function wordsRect(doc: Diagram, id: string, title: string, r: Rect): Rect {
-  const look = resolveAppearance(doc.appearance),
+  const look = nodeLook(doc, id),
     l = nodeLabel(doc, id, title, r),
     w = Math.max(0, ...l.lines.map(t => measureText(t.text, lineType(t, look)))),
     pic = l.tile ?? l.icon ?? l.qr,
+    d = l.dots,
     words = rectUnion([
-      { x: l.left ?? l.x - w / 2, y: l.y - l.height / 2, w, h: l.height },
+      ...(l.lines.length
+        ? [{ x: l.left ?? l.x - w / 2, y: l.y - l.height / 2, w, h: l.height }]
+        : []),
       ...(pic ? [{ x: pic.x, y: pic.y, w: pic.size, h: pic.size }] : []),
-    ]);
+      ...(d ? d.at.map(p => ({ x: p.x - d.r, y: p.y - d.r, w: 2 * d.r, h: 2 * d.r })) : []),
+    ]),
+    [padX, padY] = d ? [DOT_REACH, DOT_REACH] : [look.paddingX, look.paddingY];
   return {
-    x: r.x + words.x - look.paddingX,
-    y: r.y + words.y - look.paddingY,
-    w: words.w + 2 * look.paddingX,
-    h: words.h + 2 * look.paddingY,
+    x: r.x + words.x - padX,
+    y: r.y + words.y - padY,
+    w: words.w + 2 * padX,
+    h: words.h + 2 * padY,
   };
 }
 
@@ -508,16 +582,43 @@ export const edgeLabelLines = (
  */
 export const SELF_LOOP = { out: 36, down: 22, label: 4 };
 
+/** A line's label: its words, and the icon drawn before them. */
+export type LineLabel = string | { label: string; icon?: string };
+/** The words of a line's label. */
+export const wordsOf = (l: LineLabel) => (typeof l === 'string' ? l : l.label);
+/** An icon in a line's label, and its space from the words. */
+const EDGE_ICON = 14,
+  EDGE_ICON_GAP = 5;
+/** Width an icon takes from a line's label. */
+export const edgeIconRoom = (l: LineLabel, r: ResolvedAppearance) =>
+  typeof l !== 'string' && l.icon ? (EDGE_ICON + EDGE_ICON_GAP) * r.scale : 0;
+
+/** Where a line's label draws its words and its icon, centred in its box. */
+export function edgeWordsAt(
+  l: LineLabel,
+  box: Point,
+  lines: string[],
+  r: ResolvedAppearance,
+  type: TypeProfile = r.annotation,
+) {
+  const room = edgeIconRoom(l, r),
+    x = box.x + room / 2,
+    y = box.y - ((lines.length - 1) * type.lineHeight) / 2,
+    size = EDGE_ICON * r.scale,
+    text = Math.max(...lines.map(t => measureText(t, type)));
+  return { x, y, icon: room ? { x: x - text / 2 - room, y: y - size / 2, size } : undefined };
+}
+
 /** Box for a connection label in the diagram's annotation type. */
 export function edgeLabelSize(
-  label: string,
+  label: LineLabel,
   r: ResolvedAppearance = resolveAppearance(),
   message = false,
   wrap?: number,
 ) {
   const type = edgeLabelType(r, message),
-    lines = edgeLabelLines(label, r, message, wrap);
-  const w = Math.max(...lines.map(l => measureText(l, type))) + 16;
+    lines = edgeLabelLines(wordsOf(label), r, message, wrap);
+  const w = Math.max(...lines.map(l => measureText(l, type))) + 16 + edgeIconRoom(label, r);
   return {
     w: Math.round(Math.max(36, w)),
     h: Math.round(lines.length * type.lineHeight + 6),

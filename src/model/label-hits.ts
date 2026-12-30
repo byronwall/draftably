@@ -7,7 +7,7 @@ import { resolveAppearance, type ResolvedAppearance } from './appearance';
 import { measureText } from './fonts';
 import { covers, segments, segmentInside, shrink } from './geometry';
 import { cellsBandOf, isCell, styleOf } from './graph';
-import { diamondMeasure, groupTitleAt, nodeLabel, titleArea } from './labels';
+import { diamondMeasure, groupTitleAt, nodeLabel, nodeLook, titleArea } from './labels';
 import type { DrawnRoute } from './routes';
 import type { StaticScene } from './static-scene';
 import type { DiagramGroup, Rect } from './types';
@@ -53,7 +53,7 @@ function titleFits(scene: StaticScene, id: string, title: string, r: Rect) {
   const { doc } = scene,
     label = nodeLabel(doc, id, title, r);
   if (label.mode !== 'center') return true;
-  const look = resolveAppearance(doc.appearance),
+  const look = nodeLook(doc, id),
     { shape, icon } = styleOf(doc, id);
   if (shape === 'diamond') return !!diamondMeasure(title, Math.min(r.w, r.h), look);
   // A cell's title takes its whole box; its padding is small and part of the design.

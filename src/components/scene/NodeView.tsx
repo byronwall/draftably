@@ -1,9 +1,9 @@
 import { createMemo, For, Match, Show, Switch } from 'solid-js';
 import { findNode, isCell, isOpenCell, isTableRow, styleOf } from '../../model/graph';
 import { brokenRectPath } from '../../model/geometry';
-import { nodeLabel, tileFill } from '../../model/labels';
+import { nodeLabel, nodeLook, tileFill } from '../../model/labels';
 import { resolveAppearance } from '../../model/appearance';
-import { detailInk, drawnSwatch, isBare, participantAccent } from '../../model/colors';
+import { detailInk, dotInk, drawnSwatch, isBare, participantAccent } from '../../model/colors';
 import { accentPath } from '../../runtime/svg-renderer';
 import { HALO_GAP, haloInk, MARKER, statusPaint } from '../../model/status';
 import { countText, STACK_OFFSETS } from '../../model/stack';
@@ -103,17 +103,17 @@ export function NodeView(props: NodeViewProps) {
         }
       : props.rect;
   });
-  const inside = () => label().mode === 'center' && style().shape !== 'text';
+  const unframed = () => style().shape === 'text' || style().shape === 'dot';
+  const inside = () => label().mode === 'center' && !unframed();
+  /** A dot draws its count as dots, so it has no badge. */
+  const badge = () => (node().chart || style().shape === 'dot' ? undefined : node().count);
   const ringRadius = () => {
     const { shape } = style(),
       r = props.rect;
     return shape === 'icon' || shape === 'circle' ? (r.h + 8) / 2 : shape === 'pill' ? r.h / 2 : 14;
   };
   /** Width of the `count` badge on the top-right corner, which the link mark steps left of. */
-  const badgeWidth = () =>
-    !node().chart && node().count
-      ? measureText(countText(node().count!), look().annotation) + 12
-      : 0;
+  const badgeWidth = () => (badge() ? measureText(countText(badge()!), look().annotation) + 12 : 0);
   /** Cells share their borders, so their corners are square and they cast no shadow. */
   const cell = () => isCell(props.doc, props.id);
   const radius = () => (cell() ? 0 : look().radius);
@@ -185,7 +185,7 @@ export function NodeView(props: NodeViewProps) {
           rx={ringRadius()}
         />
       </Show>
-      <Show when={!node().chart && node().count && style().shape !== 'text'}>
+      <Show when={badge() && !unframed()}>
         <For each={STACK_OFFSETS}>
           {d => (
             <g transform={`translate(${d},${d})`}>
@@ -202,7 +202,7 @@ export function NodeView(props: NodeViewProps) {
       <Show when={paint().halo}>
         <g transform={`translate(${-HALO_GAP},${-HALO_GAP})`}>
           <ShapeOutline
-            shape={style().shape === 'text' ? 'box' : style().shape}
+            shape={unframed() ? 'box' : style().shape}
             rect={{
               ...props.rect,
               w: box().w + 2 * HALO_GAP,
@@ -215,7 +215,7 @@ export function NodeView(props: NodeViewProps) {
       </Show>
       <ShapeOutline
         // A bare node keeps its hit area, as text does, and draws no box.
-        shape={isBare(props.doc, look(), props.id) ? 'text' : style().shape}
+        shape={unframed() || isBare(props.doc, look(), props.id) ? 'text' : style().shape}
         rect={box()}
         radius={radius()}
         attrs={shapeAttrs()}
@@ -291,6 +291,17 @@ export function NodeView(props: NodeViewProps) {
           />
         )}
       </Show>
+      <For each={label().dots?.at}>
+        {d => (
+          <circle
+            cx={d.x}
+            cy={d.y}
+            r={label().dots!.r}
+            fill={dotInk(look(), style(), color())}
+            pointer-events="none"
+          />
+        )}
+      </For>
       <Show when={node().icon ? label().icon : undefined}>
         {box => (
           <DiagramIcon
@@ -335,7 +346,7 @@ export function NodeView(props: NodeViewProps) {
             fallback={
               <NodeTitle
                 label={label()}
-                look={look()}
+                look={nodeLook(props.doc, props.id, look())}
                 fill={inside() ? color().ink : look().text}
                 detailFill={inside() ? detailInk(look(), color()) : look().muted}
                 strike={paint().strike}
@@ -376,7 +387,7 @@ export function NodeView(props: NodeViewProps) {
           />
         )}
       </Show>
-      <Show when={paint().marker && !node().count}>
+      <Show when={paint().marker && !badge()}>
         <RemovedMarker
           x={box().w - MARKER.inset}
           y={MARKER.inset}
@@ -384,7 +395,7 @@ export function NodeView(props: NodeViewProps) {
           canvas={look().canvas}
         />
       </Show>
-      <Show when={!node().chart && node().count}>
+      <Show when={badge()}>
         {count => {
           const text = () => countText(count()),
             w = () => measureText(text(), look().annotation) + 12,

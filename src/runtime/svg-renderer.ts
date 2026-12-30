@@ -21,7 +21,7 @@ import { legendMarkup, markerMarkup } from '../model/legend';
 import { linePaints, routeBacking, strokeOf } from '../model/paint';
 import { footnoteMarkup } from '../model/footnote';
 import { noteMarkup, placeNotes } from '../model/note';
-import { detailInk, drawnSwatch, isBare, participantAccent } from '../model/colors';
+import { detailInk, dotInk, drawnSwatch, isBare, participantAccent } from '../model/colors';
 import { truncateText } from '../model/fonts';
 import { drawingBounds } from '../model/bounds';
 import { timelineOrigin, timelineSvg } from '../model/timeline';
@@ -64,6 +64,8 @@ import {
   phaseLabelLines,
   tabPoint,
   tileFill,
+  edgeWordsAt,
+  nodeLook,
 } from '../model/labels';
 import { groupLinkMark, LINK_MARK_PATH, linkMark, linkTarget, type LinkMark } from '../model/link';
 import {
@@ -214,7 +216,7 @@ function outline(shape: string, r: Rect, radius: number, paint: string, ink = ''
     return `<path d="M${r.x + r.w / 2},${r.y} L${r.x + r.w},${r.y + r.h / 2} L${r.x + r.w / 2},${r.y + r.h} L${r.x},${r.y + r.h / 2} Z" ${paint}/>`;
   if (shape === 'circle')
     return `<ellipse cx="${r.x + r.w / 2}" cy="${r.y + r.h / 2}" rx="${r.w / 2}" ry="${r.h / 2}" ${paint}/>`;
-  if (shape === 'text') return '';
+  if (shape === 'text' || shape === 'dot') return '';
   if (shape === 'marker')
     return `<rect x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" rx="2" class="node-marker" fill="${ink}"/>`;
   const rx = shape === 'pill' ? r.h / 2 : radius;
@@ -342,7 +344,7 @@ function tagMarkup(m: RangeMark, r: Rect, look: ResolvedAppearance) {
 /** The accent ring around an object a `rest=plain` state focuses. */
 const haloMarkup = (shape: string, r: Rect, look: ResolvedAppearance) =>
   outline(
-    shape === 'text' ? 'box' : shape,
+    shape === 'text' || shape === 'dot' ? 'box' : shape,
     { x: r.x - HALO_GAP, y: r.y - HALO_GAP, w: r.w + 2 * HALO_GAP, h: r.h + 2 * HALO_GAP },
     look.radius + HALO_GAP,
     `fill="none" stroke="${haloInk(look)}" stroke-width="2"`,
@@ -576,7 +578,8 @@ function sceneMarkup(
       message = doc.layout.edges[route.id]?.row !== undefined,
       type = edgeLabelType(look, message),
       lines = edgeLabelLines(edge.label, look, message, l?.wrap);
-    if (l)
+    if (l) {
+      const at = edgeWordsAt(edge, l, lines, look, type);
       out.push(
         ...(l.leader
           ? [
@@ -593,8 +596,22 @@ function sceneMarkup(
               `<rect class="edge-label-pill" x="${l.x - l.w / 2}" y="${l.y - l.h / 2}" width="${l.w}" height="${l.h}" rx="4" fill="none" stroke="${line}" stroke-width="${thick(look, 1)}"/>`,
             ]
           : []),
-        `<text x="${l.x}" y="${l.y - ((lines.length - 1) * type.lineHeight) / 2}" text-anchor="middle" dominant-baseline="central" ${font(type)} fill="${ink}"${strikeAttr(p)}>${lines.length === 1 ? esc(lines[0]) : lines.map((line, i) => `<tspan x="${l.x}" dy="${i ? type.lineHeight : 0}">${esc(line)}</tspan>`).join('')}</text>`,
+        ...(at.icon && edge.icon
+          ? [
+              iconAt(
+                doc.icons,
+                edge.icon,
+                at.icon.x,
+                at.icon.y,
+                at.icon.size,
+                ink,
+                `${opts.idPrefix ?? ''}icon-${edge.id}`,
+              ),
+            ]
+          : []),
+        `<text x="${at.x}" y="${at.y}" text-anchor="middle" dominant-baseline="central" ${font(type)} fill="${ink}"${strikeAttr(p)}>${lines.length === 1 ? esc(lines[0]) : lines.map((line, i) => `<tspan x="${at.x}" dy="${i ? type.lineHeight : 0}">${esc(line)}</tspan>`).join('')}</text>`,
       );
+    }
     out.push('</g>');
   }
   for (const n of vg.nodes) {
@@ -610,12 +627,14 @@ function sceneMarkup(
       radius = isCell(doc, n.id) ? 0 : look.radius,
       label = nodeLabel(doc, n.id, n.title, r),
       textX = label.left ?? label.x,
-      inside = label.mode === 'center' && style.shape !== 'text',
+      type = nodeLook(doc, n.id, look),
+      inside = label.mode === 'center' && style.shape !== 'text' && style.shape !== 'dot',
       ink = inside ? c.ink : look.text,
-      detail = `${look.detail.role === look.title.role ? '' : `font-family="${esc(look.detail.family)}" `}font-size="${look.detail.size}" font-weight="${look.detail.weight}" fill="${inside ? detailInk(look, c) : look.muted}"`,
+      detail = `${look.detail.role === look.title.role ? '' : `font-family="${esc(look.detail.family)}" `}font-size="${type.detail.size}" font-weight="${look.detail.weight}" fill="${inside ? detailInk(look, c) : look.muted}"`,
       accent = participantAccent(doc, look, n.id),
       paint = `class="shape" fill="${c.fill}" stroke="${c.stroke}" stroke-width="${thick(look, p.width ?? (accent ? 1.5 : 1.2))}"${p.dash ? ` stroke-dasharray="${p.dash}"` : ''}`;
-    const badge = !n.chart && n.count ? countText(n.count) : '',
+    const stacked = !n.chart && !!n.count && style.shape !== 'text' && style.shape !== 'dot',
+      badge = !n.chart && n.count && style.shape !== 'dot' ? countText(n.count) : '',
       bw = measureText(badge, look.annotation) + 12,
       bh = look.annotation.lineHeight + 4;
     const mark = n.href ? linkMark(style.shape, r.w, r.h, badge ? bw : 0) : undefined;
@@ -624,7 +643,7 @@ function sceneMarkup(
         n.href,
         [
           `<g data-id="${esc(n.id)}"${fade(p)}>`,
-          ...(!n.chart && n.count && style.shape !== 'text'
+          ...(stacked
             ? STACK_OFFSETS.map(d =>
                 outline(style.shape, { ...r, x: r.x + d, y: r.y + d }, radius, paint),
               )
@@ -644,7 +663,7 @@ function sceneMarkup(
               ? codeMarkup(n, full, look, c, p, radius)
               : isTableRow(doc, n.id) && n.row
                 ? rowMarkup(n.title, n.row, r, look, c.ink, detailInk(look, c), p)
-                : `<text x="${r.x + textX}" y="${r.y + label.y}" text-anchor="${label.left === undefined ? 'middle' : 'start'}" dominant-baseline="central" ${font(look.title)} fill="${ink}"${strikeAttr(p)}>` +
+                : `<text x="${r.x + textX}" y="${r.y + label.y}" text-anchor="${label.left === undefined ? 'middle' : 'start'}" dominant-baseline="central" ${font(type.title)} fill="${ink}"${strikeAttr(p)}>` +
                   label.lines
                     .map(
                       (line, i) =>
@@ -663,6 +682,10 @@ function sceneMarkup(
                 `${opts.idPrefix ?? ''}qr-${n.id}`,
               )
             : '',
+          ...(label.dots?.at ?? []).map(
+            d =>
+              `<circle cx="${r.x + d.x}" cy="${r.y + d.y}" r="${label.dots!.r}" fill="${dotInk(look, style, c)}"/>`,
+          ),
           ...(label.tile
             ? [
                 `<rect x="${r.x + label.tile.x}" y="${r.y + label.tile.y}" width="${label.tile.size}" height="${label.tile.size}" rx="${label.tile.radius}" fill="${tileFill(c)}"/>`,

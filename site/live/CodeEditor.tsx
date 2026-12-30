@@ -184,6 +184,7 @@ function completions() {
     else if (attr === 'shape') options = words(DSL_SHAPES, 'constant');
     else if (attr === 'kind') options = words(EDGE_KINDS, 'constant');
     else if (attr === 'icon-pos') options = words(['left', 'top'], 'constant');
+    else if (attr === 'size') options = words(['large', 'small'], 'constant');
     else if (attr) return null;
     else if (/^\s*theme\s+$/.test(head)) options = words(THEME_IDS, 'constant');
     else {

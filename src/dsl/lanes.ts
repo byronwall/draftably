@@ -47,7 +47,7 @@ export function returnLanes(
   edges: ModelEdge[],
   byId: Map<string, Box>,
   taken: Set<string>,
-  labelSize: (label: string) => { w: number; h: number } = label => edgeLabelSize(label),
+  labelSize: (e: ModelEdge) => { w: number; h: number } = e => edgeLabelSize(e),
 ): Map<string, Lane> {
   const out = new Map<string, Lane>();
   // Only the drawing's own flow: inside a group, the side before the band is the title band and
@@ -151,7 +151,7 @@ export function returnLanes(
               (target.shape === 'diamond' && near.length > 0) ||
               near.some(x => {
                 if (!x.label) return false;
-                const { w, h } = labelSize(x.label);
+                const { w, h } = labelSize(x);
                 return (level ? h : w) / 2 + 2 > port;
               }),
             enter = face ? um(target) : p.back ? u1(target) + gap / 2 : u0(target) - gap / 2;

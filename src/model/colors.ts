@@ -29,7 +29,7 @@ import {
 } from './appearance';
 import { findGroup, findNode, findObject, isCell, isGroup, styleOf } from './graph';
 import { isDiff, statusSwatch } from './status';
-import type { Diagram } from './types';
+import type { Diagram, NodeStyle } from './types';
 
 /** Steps a nested container keeps from its parent, and a shape from its container. */
 const GROUP_STEP = 1,
@@ -104,6 +104,10 @@ export function isBare(
     !isCell(doc, id)
   );
 }
+
+/** A dot's fill: quiet on its own, and its color's line where the file or a mark gives one. */
+export const dotInk = (look: ResolvedAppearance, style: NodeStyle, c: Swatch) =>
+  (!style.color || style.color === 'auto') && !style.status ? look.muted : c.stroke;
 
 /** A bare node's swatch: the surface it stands on, and an ink that reads there. */
 function bareSwatch(doc: Diagram, look: ResolvedAppearance, id: string): Swatch {

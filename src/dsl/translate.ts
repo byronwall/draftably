@@ -178,6 +178,7 @@ const OBJECT_ATTRS: Array<
   ['fold', 'group', o => (o.fold ? bare(o.fold) : undefined)],
   ['icon', 'both', o => (o.icon ? bare(o.icon) : undefined)],
   ['icon-pos', 'node', o => (o.iconPos === 'top' ? bare('top') : undefined)],
+  ['size', 'node', o => (o.size ? bare(o.size) : undefined)],
   // A QR code writes back the way the file wrote it: `qr=href`, a Wi-Fi network, a contact card
   // or the text itself.
   [
@@ -697,6 +698,8 @@ export function translateEdit(input: EditInput): EditResult {
       setAttr(s, 'color', e.color ? bare(e.color) : undefined);
       setAttr(s, 'shade', e.color && e.shade ? bare(String(e.shade)) : undefined);
     }
+    if (!old || old.icon !== e.icon || !e.label)
+      setAttr(s, 'icon', e.icon && e.label ? bare(e.icon) : undefined);
     ports(after.layout.edges[e.id], s);
   };
   for (const e of after.graph.edges) {

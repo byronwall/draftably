@@ -207,7 +207,7 @@ export function arrangeOrgchart(
     bar = barDrop(clearance);
   for (const e of doc.graph.edges)
     if (e.branch && e.label && at.has(e.from) && at.has(e.to)) {
-      const { w, h } = edgeLabelSize(e.label, look),
+      const { w, h } = edgeLabelSize(e, look),
         alone = below(e.from).length < 2;
       legs.indent = Math.max(legs.indent, w + 2 * clearance);
       if ((modes.get(e.from) ?? 'row') !== 'row' || aside(e.to))

@@ -100,7 +100,7 @@ export const ALGORITHMS: LayoutAlgorithm[] = [
     name: 'Subtree tree',
     family: 'Tree drawing',
     short: 'Centre parents above their children and give each subtree its own space.',
-    controls: ['rankGap', 'rootId'],
+    controls: ['rankGap', 'stagger', 'rootId'],
     detail:
       'Builds a deterministic breadth-first spanning forest, reserves subtree spans, and centres parents over their children. Non-tree edges are kept. This is a span-based implementation, not Buchheim’s linear-time tidy-tree algorithm.',
   },
@@ -160,6 +160,7 @@ export function settings(values: object = {}): LayoutSettings {
   if (!['RIGHT', 'DOWN'].includes(s.direction)) throw Error('Direction must be RIGHT or DOWN.');
   if (!['pass', 'rebuild'].includes(s.mode)) throw Error('Mode must be pass or rebuild.');
   if (!['auto', 'never'].includes(s.fold)) throw Error('Fold must be auto or never.');
+  if (!['off', 'on', undefined].includes(s.stagger)) throw Error('Stagger must be off or on.');
   if (!['stable', 'crossings'].includes(s.ordering))
     throw Error('Ordering must be stable or crossings.');
   const ranges: Record<RangeKey, [number, number]> = {

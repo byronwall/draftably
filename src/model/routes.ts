@@ -15,12 +15,16 @@ import {
   actionSize,
   edgeLabelLines,
   edgeLabelSize,
+  edgeIconRoom,
   LABEL_NARROW_WRAPS,
   groupTitleAt,
   ICON_TILE,
   isService,
   SELF_LOOP,
+  nodeLook,
+  wordsOf,
   wordsRect,
+  type LineLabel,
 } from './labels';
 import { isBare } from './colors';
 import { ARROW_HALF_HEIGHT, ARROW_REACH, hasMarkers, markerRects, stoppedPoints } from './markers';
@@ -343,7 +347,7 @@ const CROSSED = 10;
 const RESCUE_COST = 4;
 
 function labelSpots(
-  label: string,
+  label: LineLabel,
   points: Point[],
   obstacles: Rect[],
   look: ResolvedAppearance,
@@ -376,7 +380,7 @@ function labelSpots(
   // The text itself, inside the label's padding: 8px each side, its lines of the annotation type.
   const ink =
     look.annotation.size +
-    (edgeLabelLines(label, look, false, wrap).length - 1) * look.annotation.lineHeight;
+    (edgeLabelLines(wordsOf(label), look, false, wrap).length - 1) * look.annotation.lineHeight;
   const textOf = (p: Point) => ({
     x: p.x - w / 2 + 8,
     y: p.y - ink / 2,
@@ -605,7 +609,7 @@ export function lackingLabels(routes: Array<Pick<DrawnRoute, 'id' | 'points' | '
 
 /** One edge label for `placeEdgeLabels`: its text, its route, and what it should keep clear of. */
 export interface LabelJob {
-  label: string;
+  label: LineLabel;
   points: Point[];
   avoid?: LabelAvoid;
   /** The user's nudge, added to the chosen spot. */
@@ -631,7 +635,7 @@ export function placeEdgeLabels(
   const out = () => !!work && work.over;
   const prepared = jobs.map(j => {
       const at = labelSpots(j.label, j.points, obstacles, look, j.avoid ?? {}, undefined, work),
-        full = edgeLabelLines(j.label, look).length;
+        full = edgeLabelLines(wordsOf(j.label), look).length;
       // A label that no spot clears of the lines around it also tries narrower wraps. Each extra
       // line costs a little, so a label keeps its own shape wherever that is about as clear.
       if (Math.min(Infinity, ...at.spots.map(s => s.cost)) < 3) return at;
@@ -641,7 +645,7 @@ export function placeEdgeLabels(
           break;
         }
         const narrow = labelSpots(j.label, j.points, obstacles, look, j.avoid ?? {}, wrap, work),
-          extra = edgeLabelLines(j.label, look, false, wrap).length - full;
+          extra = edgeLabelLines(wordsOf(j.label), look, false, wrap).length - full;
         if (narrow.w >= at.w - 8 || extra <= 0) continue;
         at.spots.push(...narrow.spots.map(s => ({ ...s, cost: s.cost + extra })));
       }
@@ -740,11 +744,11 @@ export function placeEdgeLabels(
     if (out()) break;
     if (!chosen[i] || j.dx || j.dy || !lacks(i, chosen[i]!, -1)) continue;
     const others = othersOf(i),
-      full = edgeLabelLines(j.label, look).length;
+      full = edgeLabelLines(wordsOf(j.label), look).length;
     let best: LabelSpot | null = null;
     for (const wrap of [undefined, ...LABEL_NARROW_WRAPS]) {
       const at = labelSpots(j.label, j.points, obstacles, look, j.avoid ?? {}, wrap, work, true),
-        extra = wrap ? edgeLabelLines(j.label, look, false, wrap).length - full : 0;
+        extra = wrap ? edgeLabelLines(wordsOf(j.label), look, false, wrap).length - full : 0;
       if (wrap && (at.w >= prepared[i].w - 8 || extra <= 0)) continue;
       for (const s of at.spots) {
         const c = s.cost + extra;
@@ -1150,7 +1154,12 @@ export function routeInput(doc: Diagram, vg: VisibleGraph, all: Map<string, Rect
         // lines at its middle.
         return shape === 'marker' && r.w < 32
           ? { ...n, ...r, x: r.x + r.w / 2 - 16, w: 32, shape }
-          : { ...n, ...r, shape, ...(service(n) ? { core: ICON_TILE * look.scale } : {}) };
+          : {
+              ...n,
+              ...r,
+              shape,
+              ...(service(n) ? { core: ICON_TILE * nodeLook(doc, n.id, look).scale } : {}),
+            };
       }),
       ...[...stubs].map(([id, r]) => ({
         id,
@@ -1380,7 +1389,7 @@ export function openWords(
   const look = resolveAppearance(doc.appearance);
   return new Map(
     vg.nodes
-      .filter(n => isBare(doc, look, n.id, anyColor))
+      .filter(n => isBare(doc, look, n.id, anyColor) || styleOf(doc, n.id).shape === 'dot')
       .map(n => [n.id, wordsRect(doc, n.id, n.title, rects.get(n.id)!)]),
   );
 }
@@ -1480,9 +1489,9 @@ export function drawRoutes(
   result = {
     ...result,
     routes: result.routes.map((route, i) => {
-      const label = byEdge.get(route.id)?.label;
+      const label = byEdge.get(route.id);
       if (
-        !label ||
+        !label?.label ||
         route.blocked ||
         route.retainedLane ||
         message(route) ||
@@ -1531,7 +1540,7 @@ export function drawRoutes(
       labelled.map(route => {
         const cfg = doc.layout.edges[route.id] || {};
         return {
-          label: byEdge.get(route.id)!.label!,
+          label: byEdge.get(route.id)!,
           points: route.points,
           avoid: {
             // Lines that stopped at the work limit run through everything: labels then keep
@@ -1576,7 +1585,8 @@ export function drawRoutes(
     // Preserve the full line box for accented, combining or fallback glyphs.
     if (!flat && lines.some(line => /[^ -~]/u.test(line))) continue;
     const ink = flat
-      ? Math.max(...lines.map(line => measureText(line, look.annotation)))
+      ? Math.max(...lines.map(line => measureText(line, look.annotation))) +
+        edgeIconRoom(edge, look)
       : look.annotation.size + (lines.length - 1) * look.annotation.lineHeight;
     label[size] = Math.min(label[size], Math.max(ink + 4, room));
   }

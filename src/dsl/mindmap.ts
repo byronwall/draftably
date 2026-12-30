@@ -110,7 +110,7 @@ export function arrangeMindmap(
   // for the widest such label (its height when the map reads down).
   for (const e of doc.graph.edges)
     if (e.branch && e.label && ids.has(owner(e.from)!) && ids.has(owner(e.to)!)) {
-      const box = edgeLabelSize(e.label, look);
+      const box = edgeLabelSize(e, look);
       s.rankGap = Math.max(s.rankGap, (vertical ? box.h : box.w) + 2 * LABEL_CLEAR);
     }
   const at = bilateralTarget(items, t, s);
