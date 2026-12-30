@@ -1,6 +1,6 @@
 {
   "name": "draftably",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Create, check and revise diagrams from text or Mermaid.",
   "homepage": "https://draftably.dev",
   "repository": "https://github.com/byronwall/draftably",
@@ -13,13 +13,13 @@
               "description": "Create a diagram",
               "prompt": "Draw a checkout flow with a browser, an API and an orders database.",
               "tools_triggered": "render_diagram",
-              "expected_behavior": "Return a PNG with the three components and their connections."
+              "expected_behavior": "Show one inline PNG with the three components and their connections. Read the language guide if needed."
             },
             {
               "description": "Revise the checkout",
               "prompt": "Add a retry from the API to the database in the checkout diagram.",
               "tools_triggered": "render_diagram",
-              "expected_behavior": "Return a revised drawing and preserve the earlier response."
+              "expected_behavior": "Show the retry in a second drawing. Keep the earlier response visible."
             },
             {
               "description": "Convert Mermaid",
@@ -58,7 +58,7 @@
         "commerce": false
       },
       "publication": {
-        "release_notes": "Initial submission for diagram rendering, validation, Mermaid conversion and explicit sharing."
+        "release_notes": "Inspect diagrams inline, save the original PNG and open an independent editor copy. Check source, convert Mermaid and share only on request."
       }
     }
   },
@@ -71,7 +71,7 @@
   "interface": {
     "displayName": "Draftably",
     "shortDescription": "Draw diagrams from text and Mermaid",
-    "longDescription": "Describe a diagram, inspect the drawing and ask for changes. Check Draftably source or convert Mermaid. Create a public edit link when you choose to share.",
+    "longDescription": "Draw a diagram from text or Mermaid. Zoom in, ask for changes, check the source or save a PNG. Open a local copy in the Draftably editor. Public links and PNGs include the source for every page. Sign in to use your free monthly credits.",
     "developerName": "Byron Wall",
     "category": "Productivity",
     "capabilities": ["Draw diagrams", "Validate source", "Create public links"],

@@ -30,15 +30,29 @@ Other clients take a JSON block like this:
 }
 ```
 
+## Inspect a diagram in ChatGPT
+
+Connect with your Draftably account and approve drawing access. When the inline viewer is enabled,
+use **Expand** or the zoom controls to inspect labels. Press **0** in the drawing to fit it again.
+Choose **Save PNG** to save the image with editable source for every page.
+
+**Edit a copy** opens a new local draft. The editor address includes the compressed source.
+Anyone with the full address can recover it. Keep the address private. If the address is too long,
+choose **Source** and copy the text into a new draft. Download a file to keep your edits.
+
+Ask for a public link only if you want anyone with it to read all pages. Disconnect ChatGPT
+from the [account page](https://draftably.dev/account) to stop future calls.
+
 ## Tools
 
-| Tool               | What it does                                                                                                                                  | Cost                 |
-| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------- | -------------------- |
-| `render_diagram`   | Draws the diagram. A PNG comes back as an image the agent can see; an SVG comes back as text. It also returns a free URL that draws it again. | PNG 2 credits, SVG 1 |
-| `validate_diagram` | Checks the source and returns errors and warnings with line numbers.                                                                          | Free                 |
-| `convert_mermaid`  | Turns a Mermaid flowchart, sequence, gantt or timeline into Draftably source.                                                                 | Free                 |
-| `image_url`        | Returns a [hosted render URL](#hosted-render-urls) for Markdown or an `<img>` tag. Nothing is drawn yet.                                      | Free                 |
-| `language_guide`   | Returns the language guide, the same text as the agent skill.                                                                                 | Free                 |
+| Tool               | What it does                                                                                                                                                                                     | Cost                 |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------- |
+| `render_diagram`   | Draws the diagram. A PNG comes back as an image the agent can see; an SVG comes back as text. The default mode also returns a public image URL when the source fits. Inline mode omits this URL. | PNG 2 credits, SVG 1 |
+| `validate_diagram` | Checks the source and returns errors and warnings with line numbers.                                                                                                                             | Free                 |
+| `convert_mermaid`  | Turns a Mermaid flowchart, sequence, gantt or timeline into Draftably source.                                                                                                                    | Free                 |
+| `image_url`        | Returns a [hosted render URL](#hosted-render-urls) for Markdown or an `<img>` tag. Nothing is drawn yet.                                                                                         | Free                 |
+| `share_diagram`    | Stores the full source and returns public image and editor links.                                                                                                                                | Free                 |
+| `language_guide`   | Returns the language guide, the same text as the agent skill.                                                                                                                                    | Free                 |
 
 For a slide deck, a poster or a document, `render_diagram`, `image_url` and `share_diagram` draw
 the first page. Their `page` argument picks another, such as `why`.
