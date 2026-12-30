@@ -1,5 +1,11 @@
 # draftably
 
+## 0.32.1
+
+### Patch Changes
+
+- f782d44: The editor keeps separate local edits when you open two independent copies of the same diagram. Reopen the same copy to recover its unsaved edits in that browser.
+
 ## 0.32.0
 
 ### Minor Changes

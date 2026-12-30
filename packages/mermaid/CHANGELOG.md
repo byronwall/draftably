@@ -1,5 +1,11 @@
 # @draftably/mermaid
 
+## 0.6.16
+
+### Patch Changes
+
+- @draftably/runtime@0.23.1
+
 ## 0.6.15
 
 ### Patch Changes
