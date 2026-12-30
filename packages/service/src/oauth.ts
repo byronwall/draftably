@@ -72,7 +72,7 @@ export function oauthOptions<E extends ShareEnv & OAuthEnv & ReportEnv>(
           noteError('ERR_AUTH');
           return errorJson(new ApiError(401, 'ERR_AUTH', 'This app was disconnected.'));
         }
-        return handleMcp(req, env, ctx, { account: who.account });
+        return handleMcp(req, env, ctx, who);
       },
     },
     defaultHandler: app,
@@ -150,7 +150,7 @@ function consentPage(
   return page(
     `Connect ${d.clientName}`,
     `<div class="col narrow"><h1>Connect ${name}</h1>
-<p class="lead">Allow <b>${name}</b> to use your Draftably account? It can render diagrams, spending your credits.</p>
+<p class="lead">Allow <b>${name}</b> to use your Draftably account? It can draw diagrams using your credits and create public links when you ask. Anyone with a public link can read the diagram source.</p>
 <dl class="facts" style="margin-top:20px"><dt>Account</dt><dd>${esc(email)}</dd>
 <dt>Sends access to</dt><dd><b>${esc(d.redirectHost)}</b></dd>
 <dt>App</dt><dd>${d.clientDomain ? `Published by <b>${esc(d.clientDomain)}</b>` : 'The app named itself; Draftably did not check the name.'}</dd></dl>

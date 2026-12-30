@@ -91,7 +91,7 @@ of its own.
 | `share_diagram`    | Short `png`, `svg` and `edit` links                         | free         |
 | `language_guide`   | [`skills/draftably/SKILL.md`](../skills/draftably/SKILL.md) | free         |
 
-Admins also get the [report tools](#diagram-reports).
+Admin API keys also get the [report tools](#diagram-reports). OAuth connections expose only the six diagram tools.
 
 ## Diagram reports
 
@@ -136,7 +136,7 @@ refused posts included.
 
 **Admins** are the accounts whose email is in `ADMIN_EMAILS` (comma-separated). The pages take a
 session cookie or an API key; anyone else gets 403. `/mcp` takes a key or an OAuth app, lists the
-report tools only for an admin, and answers 403 when anyone else calls one by name.
+report tools only for an admin API key, and answers 403 when anyone else calls one by name.
 
 | Tool            | Does                                                                             |
 | --------------- | -------------------------------------------------------------------------------- |

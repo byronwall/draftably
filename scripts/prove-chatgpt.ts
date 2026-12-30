@@ -39,6 +39,17 @@ try {
         return reply.result;
       }
       const { tools } = await rpc('tools/list');
+      assert.equal(tools.length, 6);
+      for (const { name, annotations } of tools) {
+        const write = ['render_diagram', 'share_diagram'].includes(name);
+        assert.equal(annotations.readOnlyHint, !write, name);
+        assert.equal(annotations.destructiveHint, write, name);
+        assert.equal(
+          annotations.openWorldHint,
+          ['image_url', 'share_diagram'].includes(name),
+          name,
+        );
+      }
       const uri = tools.find((t: { name: string }) => t.name === 'render_diagram')._meta?.ui
         ?.resourceUri;
       assert.equal(
@@ -157,6 +168,18 @@ try {
       assert.equal(svc.sql('SELECT COUNT(*) AS n FROM shares')[0].n, 0);
       assert.equal(svc.sql("SELECT grant_left FROM accounts WHERE id='poor'")[0].grant_left, 14);
       console.log('No remote requests, shares or extra charges.');
+      svc.sql("UPDATE accounts SET grant_left=2 WHERE id='poor'");
+      const race = await Promise.all(['a', 'b'].map(id => draw('node ' + id)));
+      assert.equal(race.filter(r => r.isError).length, 1);
+      const failure = race.find(r => r.isError);
+      assert.equal(failure._meta['draftably/error'], 'ERR_LIMIT_BALANCE');
+      assert.doesNotMatch(failure.content[0].text, /buy|purchase|account|upgrade/i);
+      assert.match(failure.content[0].text, /reset/);
+      assert.equal(svc.sql("SELECT grant_left FROM accounts WHERE id='poor'")[0].grant_left, 0);
+      assert.match((await draw(checkout)).content[1].text, /cache/);
+      console.log(
+        'Six annotated tools. One of two renders used the last two credits. Cached drawing still available.',
+      );
       await page.close();
     } finally {
       svc.stop();
