@@ -660,6 +660,27 @@ const journeys = {
     await page.context().close();
   },
 
+  async 'the Playground shows an error only after a pause in typing'() {
+    const page = await open('play?example=checkout');
+    await page.waitForSelector('.diagram-stage svg');
+    const failing = () => page.evaluate(() => !!document.querySelector('.play-status.is-error'));
+    await setSource(
+      page,
+      'diagram "Pause" version=1\nnode a "A"\nnode b "B"\nedge e a -> b\nlayout root ',
+    );
+    let early = 0;
+    for (const letter of 'sequence') {
+      await page.keyboard.type(letter);
+      await sleep(250);
+      if (await failing()) early++;
+    }
+    check('P03 no error while a layout name is typed', early === 0, `${early} letters`);
+    await page.keyboard.type('x');
+    await sleep(1300);
+    check('P04 a mistake still shows after a pause', await failing());
+    await page.context().close();
+  },
+
   async 'a docs edit reaches the Playground'() {
     const page = await open('docs/cells');
     const example = page.locator('.doc-example').first();

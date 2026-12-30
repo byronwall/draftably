@@ -216,6 +216,9 @@ export function Playground() {
     return JSON.stringify([root?.algorithm, root?.engine?.algorithm, root?.direction, root?.fit]);
   };
 
+  /** How long after a failed redraw the error shows, in ms; the next key cancels it. */
+  const ERROR_PAUSE = 650;
+
   // Redraw after a short pause; a newer edit wins over an older drawing still in flight.
   let run = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -250,18 +253,26 @@ export function Playground() {
           }
           const result = await drawSource(text, page());
           if (mine !== run) return;
-          setImported(null);
-          setMs(Math.round(performance.now() - t0));
-          // Another layout moves every box, so the old view would cut it off. Other edits keep it.
-          const now = result.scene && layoutKey(result.scene),
-            was = good() && layoutKey(good()!.scene);
-          if (now && was && now !== was && result.svg !== svg()) setFitKey(`layout:${Date.now()}`);
-          setDrawing(result);
-          setDrawn(text);
-          if (result.svg) setSvg(result.svg);
-          // A deck's page has no scene, so nothing on it drags.
-          if (result.svg) setGood(result.scene ? { source: text, scene: result.scene } : undefined);
-          if (result.items.length || result.pages) setItems(result.items);
+          const took = Math.round(performance.now() - t0);
+          const show = () => {
+            setImported(null);
+            setMs(took);
+            // Another layout moves every box, so the old view would cut it off. Other edits keep it.
+            const now = result.scene && layoutKey(result.scene),
+              was = good() && layoutKey(good()!.scene);
+            if (now && was && now !== was && result.svg !== svg())
+              setFitKey(`layout:${Date.now()}`);
+            setDrawing(result);
+            setDrawn(text);
+            if (result.svg) setSvg(result.svg);
+            // A deck's page has no scene, so nothing on it drags.
+            if (result.svg)
+              setGood(result.scene ? { source: text, scene: result.scene } : undefined);
+            if (result.items.length || result.pages) setItems(result.items);
+          };
+          // A half-typed word is not a mistake yet: over a good drawing, an error waits for a pause.
+          if (!result.svg && drawing().svg) timer = setTimeout(show, ERROR_PAUSE);
+          else show();
         },
         svg() ? 150 : 0,
       );
