@@ -20,7 +20,9 @@ import {
   ICON_TILE,
   isService,
   SELF_LOOP,
+  wordsRect,
 } from './labels';
+import { isBare } from './colors';
 import { ARROW_HALF_HEIGHT, ARROW_REACH, hasMarkers, markerRects, stoppedPoints } from './markers';
 import { codeLayout } from './code';
 import { statusPaint } from './status';
@@ -1351,6 +1353,23 @@ export function drawnPath(
   return roundedPath(edge ? stoppedPoints(points, edge) : points, radius);
 }
 
+/** A route whose first point runs on, the way it points, to `words` when it faces them. */
+function reachWords(points: Point[], words?: Rect): Point[] {
+  const [a, b] = points;
+  if (!words || !b) return [...points];
+  const upright = Math.abs(a.x - b.x) < 0.5,
+    [u, v, along, across] = upright
+      ? (['x', 'y', 'w', 'h'] as const)
+      : (['y', 'x', 'h', 'w'] as const),
+    before = b[v] < a[v],
+    edge = before ? words[v] : words[v] + words[across];
+  if (a[u] < words[u] || a[u] > words[u] + words[along]) return [...points];
+  // Only ever further in: the words lie past the end of the line.
+  return (before ? edge > a[v] : edge < a[v])
+    ? [{ ...a, [v]: edge }, ...points.slice(1)]
+    : [...points];
+}
+
 /** Add label positions and SVG paths to raw routes. */
 export function drawRoutes(
   doc: Diagram,
@@ -1428,6 +1447,22 @@ export function drawRoutes(
       }),
     ],
   };
+  // A node with no box has nothing for a line to meet, so the line runs on to its words.
+  if (look.style.boxes === 'none') {
+    const words = new Map(
+      vg.nodes
+        .filter(n => isBare(doc, look, n.id))
+        .map(n => [n.id, wordsRect(doc, n.id, n.title, rects.get(n.id)!)]),
+    );
+    result = {
+      ...result,
+      routes: result.routes.map(route => {
+        const e = byEdge.get(route.id)!,
+          points = reachWords(reachWords(route.points, words.get(e.a)).reverse(), words.get(e.b));
+        return { ...route, points: points.reverse() };
+      }),
+    };
+  }
   // A label too long for every run of its line gets a run of its own: the bend slides along,
   // unless the label's best spot on the moved line crosses or crowds more than it did.
   result = {

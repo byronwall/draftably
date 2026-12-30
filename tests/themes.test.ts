@@ -23,10 +23,12 @@ import {
 } from '../src/model/appearance';
 import { drawnSwatch } from '../src/model/colors';
 import { normalize } from '../src/model/document';
-import { groupHeaderFor, groupTitleAt } from '../src/model/labels';
+import { groupHeaderFor, groupTitleAt, wordsRect } from '../src/model/labels';
 import { FACES, measureText, wrapLines } from '../src/model/fonts';
 import { setEdge } from '../src/model/edits';
 import { clone } from '../src/model/geometry';
+import { visibleRects } from '../src/dsl/project';
+import { computeRoutes } from '../src/model/routes';
 import type { Diagram } from '../src/model/types';
 
 const proof = readFileSync(path.join(__dirname, '../examples/theme-proof.draft'), 'utf8');
@@ -188,7 +190,7 @@ describe('appearance in the file', () => {
       colored = draw(file(' color=blue'));
     expect(shapes(plain.svg)).toBe(1);
     expect(shapes(colored.svg)).toBe(2);
-    expect(canonicalGeometry(colored.doc)).toEqual(canonicalGeometry(plain.doc));
+    expect(colored.doc.layout.nodes).toEqual(plain.doc.layout.nodes);
     // The plain line has no head; the written and the colored one do.
     expect(plain.svg.match(/marker-end/g)).toHaveLength(2);
     // The box is no wider than its words need.
@@ -196,6 +198,24 @@ describe('appearance in the file', () => {
     expect(plain.doc.layout.nodes.b.w).toBeLessThan(
       measureText('checks stock', look.detail) + 2 * look.paddingX + 3,
     );
+  });
+
+  it('runs a line on to the words of a bare node that grew for its lines', () => {
+    const doc = projectScene(
+        checkSource(
+          'theme bare\nnode hub "Hub" icon=server\nnode top "Top"\n' +
+            [1, 2, 3, 4, 5].map(i => `node n${i} "Box ${i}"\nedge e${i} hub -> n${i}`).join('\n') +
+            '\nedge t top -> hub from=bottom to=top\nlayout root flow direction=right',
+        ),
+      ),
+      hub = doc.layout.nodes.hub,
+      words = wordsRect(doc, 'hub', 'Hub', hub),
+      { vg, rects } = visibleRects(doc),
+      end = computeRoutes(doc, vg, rects)
+        .routes.find(r => r.id === 't')!
+        .points.at(-1)!;
+    expect(hub.h).toBeGreaterThan(words.h + 20);
+    expect(end.y).toBeCloseTo(words.y);
   });
 
   it('follows a dark page in bare as in the default theme, and moves nothing', () => {
