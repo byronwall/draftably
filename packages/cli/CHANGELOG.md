@@ -1,5 +1,28 @@
 # draftably
 
+## 0.32.0
+
+### Minor Changes
+
+- 54e593f: A new theme, bare, draws icons and words with no boxes, on quiet lines. Boxes and pills fit their words, so a diagram takes much less room, and a color still draws its box or its arrowhead. It follows a dark page. Its two new parts are settings for any theme: boxes=none and line-ends=none.
+
+  A line that leaves a service icon downward now starts a little lower, clear of the name.
+
+- e0b83c9: `lines=curved` on the `theme` line draws connections with wide curves in place of square corners, in any theme. The routes, boxes and labels stay where they are, and a curve opens only as far as the boxes, labels and other lines around it allow.
+- 98575ed: PNG exports keep their source on X. An opaque PNG now has at most 256 colors and holds the source in its color profile, so a picture saved from X can open again, and the file is about 60% smaller. A transparent PNG, or a slide with a photo, stays full color. The `--for-posting` option, **PNG to post** and **For posting** are gone: every export does this. A slide's pixel strip now sits on the slide's own background; before, it was a thin see-through band.
+- 6aebef3: A drawing can show levels without boxes. `size=large` and `size=small` set the size of a node's icon and words, `shape=dot` with `count=N` draws N small dots, and `icon=` on an edge draws an icon before its label. `stagger=on` on an `engine=tree` layout drops every other child of a wide family one row, so a tree that reads down is narrower.
+- cba6d4c: A line whose `from=` or `to=` side has no clear path now uses another side there and keeps its other end, instead of drawing dashed and red through its boxes. `check` names the line (`side-ignored`), and also reports any line that still has no clear path (`edge-blocked`).
+- 614b2e8: A new theme, shelves, draws icons and words on pale panels, one panel per group, with no outlines. Its two new parts are settings for any theme: group-line=none, and spacing=tight for smaller default gaps and less padding in a group. The bare theme uses tight spacing too.
+- ca143af: Changing `direction=` in the text after a drag now draws the clean layout. Before, the positions saved around the drag held the boxes in the old row or column, and `check` reported nothing. Each position a drag saves now ends in `when=down` or `when=right`, and it holds only while its layout reads that way. An ignored line is named in a note, the next drag replaces it, and `format --drop-stale` removes it. A line without `when=`, which includes every drag saved by an earlier version, holds in either direction as before.
+- fd45d7f: `draftably vary` now places boxes too. It tries a reading direction for one group and `near` lines between connected boxes, and adds them up while the lines get shorter and straighter. It recommends a change only when it is clearly better, so more files keep the layout they have.
+
+### Patch Changes
+
+- 65df833: **Release all** in the editor now resets a hand arrangement completely. It removes box sizes, group `min-width` and `min-height`, line sides (`from=`, `to=`) and `align` lines along with the positions (and a group's `flow` or `column` line that held only a size), so the diagram goes back to automatic layout. It says what it removed, one Undo restores it, and it is offered when only sizes or sides are left.
+- 36b5fce: Tail marks (`tail=arrow`, crow's feet and the rest) now point the right way in PNG output.
+- bae5b02: Two lines that go there and back between two boxes no longer cross when one box is dragged to the side. The router now moves both lines together, so each one turns on its own corner. `check` no longer warns about the sides of such a pair.
+- ead8faf: `draftably vary` is faster, and recommends the same layouts. It does not route a move whose boxes are too close together. The compiler also reuses a layout that the engine has already worked out for the same input.
+
 ## 0.31.0
 
 ### Minor Changes
