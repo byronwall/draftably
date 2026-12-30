@@ -536,7 +536,7 @@ content area.
 | `size id width=164 height=56`                       | Requested node size; `height=auto` fits the title, `min-height=` sets a floor under it; a diamond stays square.          |
 | `nudge id dx= dy=`                                  | Offset from the automatic position.                                                                                      |
 | `pin id x= y=`                                      | Exact position; layout never moves it. Use sparingly.                                                                    |
-| `stay id x= y= weight=8`                            | Soft position. The viewer's tools write these; leave them.                                                               |
+| `stay id x= y= weight=8`                            | Soft position. The viewer's tools write these; leave them. After a `direction=` change, saved ones are ignored.          |
 
 A preferred `near` hint with no `gap=` can leave extra space for a label on the connecting edge.
 Specify `gap=` when the distance matters. A detached label can use a short curved leader to identify its edge.

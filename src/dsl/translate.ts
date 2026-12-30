@@ -70,6 +70,7 @@ import {
   type Statement,
   type Word,
 } from './syntax';
+import { ignoredPositions } from './stale';
 
 export class UnsupportedEdit extends Error {}
 /** A drop that saves nothing because the boxes go back to the places they have. */
@@ -1661,9 +1662,13 @@ export function anchorSurroundings(
 ): string[] {
   if (!edited.length) return [];
   const scene = layoutView(drawn);
+  // A saved position the layout ignores holds nothing, so the box gets a new one.
+  const ignored = ignoredPositions(drawn),
+    dropped = (s: Statement) =>
+      ignored(s.command, s.args[0]?.value, getAttr(s, 'strength')?.value === 'required');
   const hinted = new Set(
     statements(source)
-      .filter(s => POSITION_HINTS.includes(s.command as never))
+      .filter(s => POSITION_HINTS.includes(s.command as never) && !dropped(s))
       .map(s => s.args[0]?.value),
   );
   const scopes = new Set(['root']);
@@ -1676,6 +1681,7 @@ export function anchorSurroundings(
     if (!scopes.has(o.parent) || editedSet.has(o.id) || hinted.has(o.id) || !exists.has(o.id))
       continue;
     if (o.parent !== 'root' && left.has(o.parent)) continue;
+    removeWhere(source, s => s.args[0]?.value === o.id && dropped(s));
     addRefinement(
       source,
       statement(

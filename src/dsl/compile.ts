@@ -300,7 +300,8 @@ const iconUses = (m: Model) => [
 
 async function compileFit(m: Model, measured = true): Promise<Scene> {
   const root = m.layouts.find(l => l.scope === 'root' && l.fit);
-  if (!root?.fit) return compileModel(m, measured);
+  // `fit=` picks the direction itself, so only a file without it can have been turned.
+  if (!root?.fit) return withoutTurned(m, x => compileModel(x, measured));
   // `fit=`: lay the drawing out each way it can read and fold, and keep the one whose shape is
   // closest to the target. The file as written goes first, so it wins a tie.
   const target = FITS[root.fit],
@@ -334,6 +335,80 @@ async function compileFit(m: Model, measured = true): Promise<Scene> {
       ids: [],
     });
   return best.scene;
+}
+
+/** How far, in px, a `stay` may sit from a layout's own place for its box and still record it. */
+const STAY_DRIFT = 2;
+/** The recipes that read the way `direction=` says, or by their name. */
+const READS_ALONG = new Set(['flow', 'row', 'column']);
+
+/**
+ * Compile a model, ignoring the `stay`s of a scope that was turned since they were written. A drag
+ * writes a `stay` for each box around it, at its place in the arrangement of the time. When the
+ * scope's direction then changes in the text, those lines would hold the boxes in the old row or
+ * column. They are known by their places: most of them match the scope laid out the other way, and
+ * fewer match the way it reads now. A box the author moved matches neither, so an arrangement made
+ * by hand is kept. The scope's `nudge`s and `near`s go with them, as the Editor's direction
+ * control removes all three. The extra layout runs only when at least half the stays sit off their layout's place.
+ */
+async function withoutTurned(m: Model, build: (m: Model) => Promise<Scene>): Promise<Scene> {
+  const scene = await build(m),
+    turned = new Set<Hint>();
+  const off = (h: Pos, p: Pos) =>
+    Math.abs(h.x - p.x) > STAY_DRIFT || Math.abs(h.y - p.y) > STAY_DRIFT;
+  const placed = layoutView(scene);
+  for (const scope of new Set(['root', ...m.layouts.map(l => l.scope)])) {
+    const layout = layoutFor(m, scope),
+      stays = m.hints.flatMap(h =>
+        h.type === 'stay' && placed.byId.get(h.id)?.parent === scope ? [h] : [],
+      );
+    if (stays.length < 2) continue;
+    if (!layout.engine && !READS_ALONG.has(layout.algorithm)) continue;
+    const now = stays.filter(h => {
+      const o = placed.byId.get(h.id)!;
+      return !off(h, { x: o.baseX, y: o.baseY });
+    }).length;
+    if (now > stays.length / 2) continue;
+    const direction = axisOf(layout) === 'right' ? 'down' : 'right',
+      other: ModelLayout = {
+        ...layout,
+        direction,
+        ...(layout.algorithm === 'row' ? { algorithm: 'column' as const } : {}),
+        ...(layout.algorithm === 'column' ? { algorithm: 'row' as const } : {}),
+      };
+    const before = layoutView(
+      await build({
+        ...m,
+        hints: m.hints.filter(h => h.type === 'size' || h.type === 'order'),
+        layouts: [...m.layouts.filter(l => l.scope !== scope), other],
+      }),
+    );
+    const then = stays.filter(h => {
+      const o = before.byId.get(h.id);
+      return o && !off(h, { x: o.localX, y: o.localY });
+    }).length;
+    if (then > stays.length / 2 && then > now)
+      for (const h of m.hints)
+        if (
+          (h.type === 'stay' ||
+            h.type === 'nudge' ||
+            (h.type === 'near' && h.strength !== 'required')) &&
+          placed.byId.get(h.id)?.parent === scope
+        )
+          turned.add(h);
+  }
+  if (!turned.size) return scene;
+  const next = await build({ ...m, hints: m.hints.filter(h => !turned.has(h)) }),
+    ids = Array.from(new Set([...turned].flatMap(h => ('id' in h ? [h.id] : []))));
+  next.diagnostics.push({
+    level: 'info',
+    code: 'turned-stay',
+    message: `The saved positions of ${ids.join(', ')} were for the other direction, so they were ignored. Drag again to anchor the new layout.`,
+    line: Math.min(...[...turned].map(h => h.line)),
+    ids,
+  });
+  // The file still holds the lines, for the tools that list or remove them.
+  return { ...next, model: { ...next.model, hints: m.hints } };
 }
 
 function compileModel(m: Model, measured = true) {

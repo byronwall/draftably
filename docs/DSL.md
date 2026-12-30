@@ -2970,6 +2970,11 @@ give way, the status bar's **layout notes** name it with its line, and the chang
 objects outside the edit that moved. **Reflow group** (Edit menu or Inspector) removes the soft
 refinements inside a group so its recipe arranges it again, and anchors what is around it.
 
+Anchors hold for the direction they were saved in. When you change a scope's `direction=` in the
+text and most of its `stay` lines are the places of the old direction, they and the scope's `nudge`
+and preferred `near` lines are ignored, and a note names them. The next drag replaces them, and
+`format --drop-stale` removes them. An arrangement you made by hand keeps its places.
+
 Each save is checked against the file's revision. If the file changed on disk first, the Editor
 shows the file and keeps your edit aside: **Keep file** discards the edit, and **Save my edit over
 it** replaces the newer file. Undo and redo step through the file's versions; a change from
