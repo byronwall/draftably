@@ -4,6 +4,7 @@
  */
 import { createMemo, createSignal } from 'solid-js';
 import type { PriorRoute, RoutingResult } from '../../engines/routing-engine';
+import { resolveAppearance } from '../../model/appearance';
 import { routingFingerprint, routingTypography } from '../../model/document';
 import { drawingBounds } from '../../model/bounds';
 import { drawingFrame } from '../../model/frame';
@@ -141,6 +142,7 @@ export function createScene(s: DocumentPart & FileSessionPart) {
         vg.groups.map(g => [g.id, g.title, g.titleLines, g.frame, g.hull]),
         // A line runs on to the words of a node with no box, and a color gives it one.
         [...openWords(s.doc, vg, map)],
+        resolveAppearance(s.doc.appearance).style.lines,
       ]);
       const signature = JSON.stringify([
         vg.edges,

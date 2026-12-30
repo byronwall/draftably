@@ -6,7 +6,17 @@ import {
   type RoutingResult,
 } from '../engines/routing-engine';
 import { TITLE_CLEAR } from '../engines/routing/tuning';
-import { clamp, contains, inside, manhattan, overlaps, rounded, roundedPath } from './geometry';
+import {
+  clamp,
+  contains,
+  cornerAt,
+  inside,
+  manhattan,
+  overlaps,
+  rounded,
+  roundedPath,
+  type Corners,
+} from './geometry';
 import { resolveAppearance, type ResolvedAppearance } from './appearance';
 import { measureText, truncateText } from './fonts';
 import { SOFT_PAD, SOFT_TITLE } from '../dsl/frame';
@@ -117,11 +127,11 @@ const segmentHits = (a: Point, b: Point, r: Rect) =>
   Math.min(a.y, b.y) < r.y + r.h;
 
 /** Bounds of the quadratic corner bends drawn by roundedPath. */
-export function routeBends(points: Point[], radius: number): Rect[] {
+export function routeBends(points: Point[], radius: Corners): Rect[] {
   return points.slice(1, -1).flatMap((p, i) => {
     const a = points[i],
       b = points[i + 2],
-      r = Math.min(radius, manhattan(a, p) / 2, manhattan(p, b) / 2);
+      r = cornerAt(points, i + 1, radius);
     if (!r || (a.x === p.x && p.x === b.x) || (a.y === p.y && p.y === b.y)) return [];
     const before = { x: p.x + Math.sign(a.x - p.x) * r, y: p.y + Math.sign(a.y - p.y) * r },
       after = { x: p.x + Math.sign(b.x - p.x) * r, y: p.y + Math.sign(b.y - p.y) * r };
@@ -144,15 +154,8 @@ const CORNER_LENGTH = 1.6232;
  * from its start, and how far that part starts in from the segment's first point. The dash
  * pattern runs from the drawn start, through each rounded corner (`roundedPath`).
  */
-function dashStarts(drawn: Point[], radius: number) {
-  const corner = (k: number) =>
-    k > 0 && k < drawn.length - 1
-      ? Math.min(
-          radius,
-          manhattan(drawn[k - 1], drawn[k]) / 2,
-          manhattan(drawn[k], drawn[k + 1]) / 2,
-        )
-      : 0;
+function dashStarts(drawn: Point[], radius: Corners) {
+  const corner = (k: number) => cornerAt(drawn, k, radius);
   const out: Array<{ at: number; inset: number }> = [];
   let at = 0;
   for (let i = 1; i < drawn.length; i++) {
@@ -177,7 +180,7 @@ export function labelLeader(
   obstacles: Rect[],
   otherRoutes: Point[][],
   dash?: string,
-  radius = 6,
+  radius: Corners = 6,
   drawn: Point[] = points,
   work?: Budget,
 ): { path: string; points: Point[] } | undefined {
@@ -197,15 +200,8 @@ export function labelLeader(
       b = points[i],
       flat = a.y === b.y;
     if (!flat && a.x !== b.x) continue;
-    const length = manhattan(a, b),
-      startInset = Math.max(
-        10,
-        i > 1 ? Math.min(radius, length / 2, manhattan(points[i - 2], a) / 2) : 0,
-      ),
-      endInset = Math.max(
-        10,
-        i < points.length - 1 ? Math.min(radius, length / 2, manhattan(b, points[i + 1]) / 2) : 0,
-      ),
+    const startInset = Math.max(10, cornerAt(points, i - 1, radius)),
+      endInset = Math.max(10, cornerAt(points, i, radius)),
       forward = flat ? b.x > a.x : b.y > a.y,
       lo = (flat ? Math.min(a.x, b.x) : Math.min(a.y, b.y)) + (forward ? startInset : endInset),
       hi = (flat ? Math.max(a.x, b.x) : Math.max(a.y, b.y)) - (forward ? endInset : startInset),
@@ -1357,9 +1353,51 @@ export function roomForLabel(
 export function drawnPath(
   points: Point[],
   edge: Diagram['graph']['edges'][number] | undefined,
-  radius: number,
+  radius: Corners,
 ) {
   return roundedPath(edge ? stoppedPoints(points, edge) : points, radius);
+}
+
+/**
+ * The widest corner a curved line takes, the straight run it keeps at its ends, and its clearance.
+ * `line` is one more than `HALO_REACH`, so a halo lies on a straight run.
+ */
+const CURVE = { max: 96, stub: 6, box: 4, line: 8 };
+
+/**
+ * The corners of a line under `lines=curved`. A corner of radius `r` stays between its two sides
+ * and the curve `√u + √v = √r`, with `u` and `v` measured along the sides, so the widest radius
+ * that clears a rectangle comes straight from its nearest point. `solid` is what the line must
+ * keep off: boxes, labels, marks and other lines, already grown by their clearance. A line that
+ * crosses another does it on a straight run, where its halo is drawn.
+ */
+export function curveRadii(points: Point[], radius: number, solid: Rect[]): number[] {
+  return points.map((p, i) => {
+    const least = cornerAt(points, i, radius),
+      a = points[i - 1],
+      b = points[i + 1];
+    if (!a || !b || a.x === b.x || a.y === b.y) return least;
+    // An end segment has one corner to serve; the others share theirs between two.
+    const side = (q: Point, end: boolean) =>
+      end ? manhattan(p, q) - CURVE.stub : manhattan(p, q) / 2;
+    let r = Math.min(CURVE.max, side(a, i === 1), side(b, i === points.length - 2));
+    const reach = (q: Point, o: Rect) =>
+      q.x > p.x
+        ? [o.x - p.x, o.x + o.w - p.x]
+        : q.x < p.x
+          ? [p.x - o.x - o.w, p.x - o.x]
+          : q.y > p.y
+            ? [o.y - p.y, o.y + o.h - p.y]
+            : [p.y - o.y - o.h, p.y - o.y];
+    for (const o of solid) {
+      if (r <= least) break;
+      const [u, uEnd] = reach(a, o),
+        [v, vEnd] = reach(b, o);
+      if (uEnd <= 0 || vEnd <= 0 || u >= r || v >= r) continue;
+      r = Math.min(r, (Math.sqrt(Math.max(u, 0)) + Math.sqrt(Math.max(v, 0))) ** 2);
+    }
+    return Math.max(r, least);
+  });
 }
 
 /** A route whose first point runs on, the way it points, to `words` when it faces them. */
@@ -1595,9 +1633,40 @@ export function drawRoutes(
     const edge = findEdge(doc, route.id);
     return edge ? markerRects(route.points, edge) : [];
   });
+  const curved = look.style.lines === 'curved' ? new Map<Route, number[]>() : undefined;
+  if (curved) {
+    const solid = [
+        ...obstacles.map(r => grown(r, CURVE.box)),
+        ...leaderMarks.map(r => grown(r, 2)),
+        ...[...labels.values()].map(l => ({ x: l.x - l.w / 2, y: l.y - l.h / 2, w: l.w, h: l.h })),
+        ...borders.map(r => grown(r, CURVE.line)),
+      ],
+      runs = result.routes.map(r =>
+        segsOf(r.points).map(([a, b]) => {
+          const x = Math.min(a.x, b.x),
+            y = Math.min(a.y, b.y);
+          return grown({ x, y, w: Math.abs(a.x - b.x), h: Math.abs(a.y - b.y) }, CURVE.line);
+        }),
+      );
+    result.routes.forEach((route, i) => {
+      if (message(route)) return;
+      // Out of budget, the lines left keep the corners every other look draws.
+      if (labelWork?.over) return labelWork.skip();
+      labelWork?.charge((solid.length + result.routes.length) >> 4);
+      const edge = findEdge(doc, route.id);
+      curved.set(
+        route,
+        curveRadii(edge ? stoppedPoints(route.points, edge) : route.points, radius, [
+          ...solid,
+          ...runs.flatMap((s, j) => (j === i ? [] : s)),
+        ]),
+      );
+    });
+  }
+  const corners = (route: Route): Corners => curved?.get(route) ?? radius;
   const bends = result.routes.flatMap(route => {
     const edge = findEdge(doc, route.id);
-    return routeBends(edge ? stoppedPoints(route.points, edge) : route.points, radius);
+    return routeBends(edge ? stoppedPoints(route.points, edge) : route.points, corners(route));
   });
   const leaders: Point[][] = [];
   for (const [route, label] of labels) {
@@ -1617,7 +1686,7 @@ export function drawRoutes(
       [...obstacles, ...borders, ...leaderMarks, ...bends, ...otherLabels],
       [...result.routes.filter(r => r !== route).map(r => r.points), ...leaders],
       dash,
-      radius,
+      corners(route),
       stoppedPoints(route.points, findEdge(doc, route.id)!),
       labelWork,
     );
@@ -1670,7 +1739,7 @@ export function drawRoutes(
     return {
       ...route,
       label: labels.get(route) ?? null,
-      path: drawnPath(route.points, edge, radius),
+      path: drawnPath(route.points, edge, corners(route)),
       // Past the label share, the lines left get no halo where they cross.
       halo:
         halos && !(labelWork && labelWork.over && (labelWork.skip(), true))

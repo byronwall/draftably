@@ -240,7 +240,7 @@ Themes: `drafting` (the default), `fieldnotes`, `signal` (color-blind-safe), `in
 (one whose `color-scheme` allows dark; a page that declares none stays light). Another theme, a
 `theme-color` line or a color on the `theme` line keeps its colors on every page. A `theme` line may also set `padding-x=`, `padding-y=`, `radius=`, `title-font=sans|serif|mono`,
 `detail-font=` and `annotation-font=`, and with any theme `icon-style=tile`, `title-align=left`,
-`edge-labels=pill`, `group-line=dashed`, `group-title=border` `grid=dots`, `boxes=none` (a plain box draws no box and fits its words), `line-ends=none` (a plain line draws no arrowhead; one with `color=` or a written `head=` does), `group-line=none` (groups are panels with no outline) and `spacing=tight` (smaller default gaps and group padding).
+`edge-labels=pill`, `group-line=dashed`, `group-title=border` `grid=dots`, `boxes=none` (a plain box draws no box and fits its words), `line-ends=none` (a plain line draws no arrowhead; one with `color=` or a written `head=` does), `group-line=none` (groups are panels with no outline) , `spacing=tight` (smaller default gaps and group padding) and `lines=curved` (wide curves in place of square corners; nothing else moves).
 Padding and fonts change node sizes and so the layout; colors never move
 anything. Hex colors go in double quotes (`fill="#405D48"`), since `#` starts a comment.
 

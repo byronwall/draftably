@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { renderSvg } from '../src/cli/svg';
@@ -200,6 +200,18 @@ describe('appearance in the file', () => {
     );
   });
 
+  it('keeps the participants of a sequence in boxes in bare', () => {
+    const shapes = (theme: string) =>
+      renderSvg(
+        projectScene(
+          checkSource(
+            `theme ${theme}\nlayout root sequence\nnode a "A"\nnode b "B"\nedge e a -> b "x"`,
+          ),
+        ),
+      ).match(/class="shape"/g)?.length;
+    expect(shapes('bare')).toBe(shapes('drafting'));
+  });
+
   it('runs a line on to the words of a bare node that grew for its lines', () => {
     const doc = projectScene(
         checkSource(
@@ -211,12 +223,42 @@ describe('appearance in the file', () => {
       hub = doc.layout.nodes.hub,
       words = wordsRect(doc, 'hub', 'Hub', hub),
       { vg, rects } = visibleRects(doc),
-      end = computeRoutes(doc, vg, rects)
-        .routes.find(r => r.id === 't')!
-        .points.at(-1)!;
+      { routes } = computeRoutes(doc, vg, rects),
+      end = routes.find(r => r.id === 't')!.points.at(-1)!,
+      rights = routes.map(r => r.points).filter(([a, b]) => a.y === b.y && a.x < b.x),
+      starts = rights.map(p => p[0]),
+      faces = (y: number) => y >= words.y && y <= words.y + words.h;
     expect(hub.h).toBeGreaterThan(words.h + 20);
     expect(end.y).toBeCloseTo(words.y);
+    // A line above or below the words has none to run on to, so it stops at the node's edge.
+    expect(new Set(starts.map(p => faces(p.y))).size).toBe(2);
+    for (const p of starts) expect(p.x).toBeCloseTo(faces(p.y) ? words.x + words.w : hub.x + hub.w);
   });
+
+  it('moves no box when one node takes a color, for every node of every file', async () => {
+    const dir = (d: string) => {
+        const at = path.join(__dirname, d);
+        return readdirSync(at).flatMap(f => (f.endsWith('.draft') ? [path.join(at, f)] : []));
+      },
+      moved: string[] = [];
+    let count = 0;
+    for (const f of [...dir('fixtures'), ...dir('../examples')]) {
+      const file = readFileSync(f, 'utf8');
+      if (/^(slide|panel) /m.test(file)) continue;
+      const src = `theme bare\n${file.replace(/^theme .*$/m, '').replace(/ (color|shade)=\S+/g, '')}`,
+        boxes = async (s: string) =>
+          JSON.stringify((await compile(s)).objects.map(o => [o.id, o.x, o.y, o.w, o.h])),
+        was = await boxes(src);
+      for (const [line, id] of src.matchAll(/^node (\S+) ".*$/gm)) {
+        if (line.includes('<<')) continue;
+        count++;
+        if ((await boxes(src.replace(line, `${line} color=blue`))) !== was)
+          moved.push(`${path.basename(f)}: ${id}`);
+      }
+    }
+    expect(moved).toEqual([]);
+    expect(count).toBeGreaterThan(300);
+  }, 60_000);
 
   it('draws a group as a panel with no line, except where the line sets it apart', () => {
     const svg = renderSvg(
@@ -520,7 +562,10 @@ describe('levels', () => {
   });
   it.each([
     ['node a "A" shape=dot count=N', /number from 2 to 99/],
+    ['node a "A" shape=dot count=100', /number from 2 to 99/],
     ['node a "A" shape=dot icon=user', /icon/],
+    ['group g "G"\nlayout g cells\nnode a "A" in=g shape=marker size=large', /Remove it from/],
+    ['node a "A" shape=code size=large <<T\nx\nT', /Remove it from/],
     ['node a "A"\nnode b "B"\nedge e a -> b icon=lock', /Add a label/],
     ['layout root sequence\nnode a "A"\nnode b "B"\nedge e a -> b "x" icon=lock', /no icon/],
     [
@@ -528,6 +573,45 @@ describe('levels', () => {
       /no icon/,
     ],
   ])('refuses %j', (src, why) => expect(() => checkSource(src)).toThrow(why));
+
+  it.each([
+    ['node a "A" size=large', []],
+    ['layout root sequence\nnode a "A" size=large', ['size-ignored']],
+    ['layout root sequence\ngroup g "G"\nnode a "A" size=large in=g', ['size-ignored']],
+    ['group g "G"\nlayout g cells\nnode a "A" size=large in=g', ['size-ignored']],
+    [
+      'group t "T"\nlayout t timeline\ngroup g "G" in=t\nnode a "A" at=2025-01-01 size=large in=g',
+      ['size-ignored'],
+    ],
+    ['layout root engine=tree root=a stagger=on\nnode a "A"', []],
+    ['layout root engine=layered stagger=on\nnode a "A"', ['layout-attribute']],
+    ['layout root engine=layered stagger=off\nnode a "A"', []],
+  ])('warns when size= or stagger= does nothing: %j', (src, codes) =>
+    expect(
+      parseModel(src).warnings.flatMap(w =>
+        w.code === 'size-ignored' || w.code === 'layout-attribute' ? [w.code] : [],
+      ),
+    ).toEqual(codes),
+  );
+
+  it('draws a dot with its words inside its own room, and no badge or stack', () => {
+    const d = doc('node a "Nine sites" shape=dot count=9\nnode b "Next"'),
+      svg = renderSvg(d),
+      box = d.layout.nodes.a,
+      words = wordsRect(d, 'a', 'Nine sites', box);
+    expect(words.x).toBeGreaterThanOrEqual(box.x);
+    expect(words.x + words.w).toBeLessThanOrEqual(box.x + box.w);
+    expect(svg).not.toMatch(/[×x]9</);
+    // Only the other node has a frame.
+    expect(svg.match(/class="shape"/g)).toHaveLength(1);
+  });
+
+  it('writes the words beside a colored dot in the text ink, not the ink for a filled box', () => {
+    const d = doc('node a "Nine sites" shape=dot count=9 color=blue shade=800');
+    expect(renderSvg(d)).toMatch(
+      new RegExp(`<text [^>]*fill="${resolveAppearance(d.appearance).text}"[^>]*><tspan[^>]*>Nine`),
+    );
+  });
 
   it('staggers a wide family into two rows with nothing overlapping', async () => {
     const kids = Array.from(
@@ -552,4 +636,169 @@ describe('levels', () => {
             true,
           );
   });
+});
+
+describe('staggered trees', () => {
+  /** A tree of 8 to 30 nodes with uneven families, words and sizes. */
+  const tree = (seed: number, direction: string, stagger: string) => {
+    let k = seed + 1;
+    const pick = (n: number) => (k = (k * 48271) % 2147483647) % n,
+      n = 8 + pick(23),
+      words = ['A', 'Linux box', 'Payments and orders', 'Search ranking\\noffline for everyone'],
+      extras = ['', ' size=small', ' size=large', ' icon=user', ' shape=dot count=12'],
+      lines = ['node n0 "Root"'];
+    for (let i = 1; i < n; i++)
+      lines.push(
+        `node n${i} "${words[pick(4)]}"${extras[pick(5)]}`,
+        `edge e${i} n${pick(Math.ceil(i / 3))} -> n${i}`,
+      );
+    return `theme ${pick(2) ? 'bare' : 'shelves'}\nlayout root engine=tree root=n0 direction=${direction} stagger=${stagger}\n${lines.join('\n')}`;
+  };
+
+  it.each([
+    ['down', 'x', 'w'],
+    ['right', 'y', 'h'],
+  ] as const)(
+    'keep nodes apart, in two rows a level at most, and take no more room across, reading %s',
+    async (direction, at, size) => {
+      const bad: string[] = [];
+      let narrower = 0;
+      for (let seed = 0; seed < 30; seed++) {
+        const [on, off] = await Promise.all(
+            ['on', 'off'].map(async s => (await compile(tree(seed, direction, s))).objects),
+          ),
+          across = (n: typeof on) =>
+            Math.max(...n.map(b => b[at] + b[size])) - Math.min(...n.map(b => b[at]));
+        on.forEach((a, i) => {
+          for (const b of on.slice(i + 1))
+            if (a.x + a.w > b.x && b.x + b.w > a.x && a.y + a.h > b.y && b.y + b.h > a.y)
+              bad.push(`seed ${seed}: ${a.id} is on ${b.id}`);
+        });
+        // Layout pushes nodes that meet apart, out of their rows, so an overlap shows as a third row.
+        const depth = new Map([['n0', 0]]),
+          rows = new Map<number, number[]>();
+        for (const [, a, b] of tree(seed, direction, 'on').matchAll(/ (n\d+) -> (n\d+)/g))
+          depth.set(b, depth.get(a)! + 1);
+        for (const n of on) {
+          const mid = direction === 'down' ? n.y + n.h / 2 : n.x + n.w / 2,
+            at = rows.get(depth.get(n.id)!) ?? [];
+          rows.set(depth.get(n.id)!, at);
+          // Positions are whole pixels, so one row's middles can differ by a half.
+          if (!at.some(y => Math.abs(y - mid) <= 1)) at.push(mid);
+        }
+        for (const [d, at] of rows)
+          if (at.length > 2) bad.push(`seed ${seed}: level ${d} has ${at.length} rows`);
+        if (across(on) > across(off) + 1) bad.push(`seed ${seed}: wider`);
+        if (across(on) < across(off) - 1) narrower++;
+      }
+      expect(bad).toEqual([]);
+      expect(narrower).toBeGreaterThan(10);
+    },
+    30_000,
+  );
+});
+
+describe('curved lines', () => {
+  type P = { x: number; y: number };
+  /** A drawn path as short straight pieces. */
+  const flat = (d: string) => {
+    const out: P[] = [];
+    for (const [, op, nums] of d.matchAll(/([MLQ])([^MLQ]+)/g)) {
+      const [x, y, u, v] = nums.trim().split(/[ ,]+/).map(Number),
+        a = out.at(-1)!;
+      if (op !== 'Q') out.push({ x, y });
+      else
+        for (let i = 1; i <= 16; i++) {
+          const t = i / 16,
+            s = 1 - t;
+          out.push({
+            x: s * s * a.x + 2 * s * t * x + t * t * u,
+            y: s * s * a.y + 2 * s * t * y + t * t * v,
+          });
+        }
+    }
+    return out;
+  };
+  const length = (p: P[]) =>
+    p.slice(1).reduce((n, b, i) => n + Math.hypot(b.x - p[i].x, b.y - p[i].y), 0);
+  const side = (a: P, b: P, c: P) => (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+  const apart = (p: P[], q: P[], k: 'x' | 'y') =>
+    Math.max(...p.map(a => a[k])) < Math.min(...q.map(a => a[k]));
+  const crossings = (p: P[], q: P[]) => {
+    let n = 0;
+    if (apart(p, q, 'x') || apart(q, p, 'x') || apart(p, q, 'y') || apart(q, p, 'y')) return 0;
+    for (let i = 1; i < p.length; i++)
+      for (let j = 1; j < q.length; j++)
+        if (
+          side(p[i - 1], p[i], q[j - 1]) * side(p[i - 1], p[i], q[j]) < 0 &&
+          side(q[j - 1], q[j], p[i - 1]) * side(q[j - 1], q[j], p[i]) < 0
+        )
+          n++;
+    return n;
+  };
+  const dir = path.join(__dirname, '../examples'),
+    examples = readdirSync(dir)
+      .filter(f => f.endsWith('.draft'))
+      .map(f => [f, readFileSync(path.join(dir, f), 'utf8')])
+      .filter(([, src]) => !/^(slide|panel) /m.test(src));
+  /** Boxes with twice as many lines, so lines turn close to boxes and to each other. */
+  const dense = Array.from({ length: 8 }, (_, seed) => {
+    let k = seed + 1;
+    const pick = (n: number) => (k = (k * 48271) % 2147483647) % n,
+      n = 10 + pick(10),
+      lines = Array.from({ length: n }, (_, i) => `node n${i} "Box ${i}"`);
+    for (let i = 0; i < 2 * n; i++) {
+      const a = pick(n),
+        b = pick(n);
+      if (a !== b) lines.push(`edge e${i} n${a} -> n${b}${pick(3) ? '' : ' "label"'}`);
+    }
+    return [`dense ${seed}`, lines.join('\n')];
+  });
+
+  it('cross no line and enter no box that the square lines did not, in every example and in dense graphs', () => {
+    const bad: string[] = [];
+    let lines = 0,
+      wider = 0;
+    for (const [f, src] of [...examples, ...dense]) {
+      const square = projectScene(checkSource(src)),
+        curved = clone(square);
+      curved.appearance.overrides.lines = 'curved';
+      const [a, b] = [square, curved].map(d => {
+          const { vg, rects } = visibleRects(d);
+          return computeRoutes(d, vg, rects).routes;
+        }),
+        rects = [...visibleRects(square).rects].filter(([id]) =>
+          square.graph.nodes.some(n => n.id === id),
+        ),
+        inside = (p: P[]) =>
+          rects.flatMap(([id, r]) =>
+            p.some(
+              q => q.x > r.x + 1 && q.x < r.x + r.w - 1 && q.y > r.y + 1 && q.y < r.y + r.h - 1,
+            )
+              ? [id]
+              : [],
+          );
+      const was = new Map(a.map(r => [r.id, flat(r.path)])),
+        now = new Map(b.map(r => [r.id, flat(r.path)]));
+      expect(b.map(r => [r.id, r.points, r.label && [r.label.x, r.label.y]])).toEqual(
+        a.map(r => [r.id, r.points, r.label && [r.label.x, r.label.y]]),
+      );
+      const ids = [...was.keys()];
+      lines += ids.length;
+      ids.forEach((id, i) => {
+        // A wider curve cuts its corner, so a changed line is shorter.
+        if (JSON.stringify(was.get(id)) !== JSON.stringify(now.get(id))) wider++;
+        if (length(now.get(id)!) > length(was.get(id)!) + 0.01) bad.push(`${f}: ${id} is longer`);
+        const extra = inside(now.get(id)!).filter(n => !inside(was.get(id)!).includes(n));
+        if (extra.length) bad.push(`${f}: ${id} enters ${extra}`);
+        for (const o of ids.slice(i + 1)) {
+          const n = crossings(now.get(id)!, now.get(o)!),
+            m = n && crossings(was.get(id)!, was.get(o)!);
+          if (n > m) bad.push(`${f}: ${id} x ${o} ${m} -> ${n}`);
+        }
+      });
+    }
+    expect(bad).toEqual([]);
+    expect(wider).toBeGreaterThan(lines / 4);
+  }, 30_000);
 });

@@ -633,6 +633,7 @@ export const THEME_ATTRS = {
   boxes: 'boxes',
   'line-ends': 'lineEnds',
   spacing: 'spacing',
+  lines: 'lines',
   canvas: 'canvas',
   text: 'text',
   connection: 'connection',
