@@ -11,9 +11,7 @@ function Viewer() {
   }, 15000);
   function reset(message: string) {
     clearTimeout(timeout);
-    const previous = image();
     setImage(undefined);
-    if (previous) URL.revokeObjectURL(previous);
     setStatus(message);
   }
   app.ontoolresult = ({ content, isError }) => {
@@ -23,13 +21,9 @@ function Viewer() {
     if (isError) return;
     for (const item of content) {
       if (item.type !== 'image' || item.mimeType !== 'image/png') continue;
-      try {
-        const bytes = Uint8Array.from(atob(item.data), c => c.charCodeAt(0));
-        setImage(URL.createObjectURL(new Blob([bytes], { type: 'image/png' })));
-        setStatus('');
-      } catch {
-        reset('Unable to read the PNG. Use the tool result.');
-      }
+      // ChatGPT allows data images but blocks blob URLs in the app frame.
+      setImage('data:image/png;base64,' + item.data);
+      setStatus('');
       break;
     }
   };

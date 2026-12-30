@@ -103,7 +103,8 @@ try {
       const errors: string[] = [];
       page.on('pageerror', err => errors.push(err.message));
       await page.setContent(
-        '<style>body{margin:0}iframe{width:100%;height:540px;border:0}</style><iframe sandbox="allow-scripts"></iframe>',
+        // The srcdoc frame inherits the host's image policy.
+        '<meta http-equiv="Content-Security-Policy" content="img-src data:"><style>body{margin:0}iframe{width:100%;height:540px;border:0}</style><iframe sandbox="allow-scripts"></iframe>',
       );
       await page.evaluate(html => {
         const frame = document.querySelector('iframe')!;
