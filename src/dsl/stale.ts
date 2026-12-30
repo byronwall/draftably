@@ -1,17 +1,16 @@
 import type { Scene } from './compile';
 
 /**
- * Whether the layout ignored a soft position line: a `stay` the arrangement outgrew, or any `stay`,
- * `nudge` or preferred `near` saved before its scope's direction changed.
+ * Whether the layout ignored a soft position line: a `stay` the arrangement outgrew, or a line
+ * whose `when=` names the other direction.
  */
 export function ignoredPositions(scene: Scene) {
   const of = (code: string) =>
       new Set(scene.diagnostics.flatMap(d => (d.code === code ? d.ids : []))),
     outgrown = of('stale-stay'),
     turned = of('turned-stay');
-  return (command: string, id: string, required = false) =>
-    (command === 'stay' && outgrown.has(id)) ||
-    (['stay', 'nudge', 'near'].includes(command) && !required && turned.has(id));
+  return (command: string, id: string, tagged: boolean) =>
+    (tagged && turned.has(id)) || (command === 'stay' && outgrown.has(id));
 }
 
 /**
@@ -25,9 +24,7 @@ export function staleLines(scene: Scene): Set<number> {
       d.code === 'relaxed' && d.level === 'warning' && d.line ? [d.line] : [],
     ),
     ...scene.model.hints
-      .filter(
-        h => 'id' in h && ignored(h.type, h.id, h.type === 'near' && h.strength === 'required'),
-      )
+      .filter(h => 'id' in h && ignored(h.type, h.id, 'when' in h && !!h.when))
       .map(h => h.line),
   ]);
 }

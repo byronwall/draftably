@@ -79,6 +79,90 @@ describe('positions saved before a direction change', () => {
       expect([id, now.byId.get(id)!.x]).toEqual([id, was.byId.get(id)!.x]);
   });
 
+  it('holds again when the direction changes back', async () => {
+    const dragged = await drag(file('flow direction=down'), { ship: [180, 0] }),
+      back = dragged
+        .replace('root flow direction=down', 'root flow direction=right')
+        .replace('root flow direction=right', 'root flow direction=down');
+    expect(places(await compile(back))).toEqual(places(await compile(dragged)));
+  });
+
+  const chain = (n: number, layout: string) =>
+    [
+      'diagram "Chain" version=1',
+      ...Array.from({ length: n }, (_, i) => `node n${i} "Box ${i}"`),
+      ...Array.from({ length: n - 1 }, (_, i) => `edge e${i} n${i} -> n${i + 1}`),
+      `layout root ${layout}`,
+      '',
+    ].join('\n');
+  const turn = (text: string) => text.replace('direction=down', 'direction=right');
+
+  it.each([
+    ['two boxes', chain(2, 'flow direction=down'), { n1: [60, 0] }, (t: string) => t],
+    [
+      'two of three boxes',
+      chain(3, 'flow direction=down'),
+      { n0: [60, 0], n1: [60, 0] },
+      (t: string) => t,
+    ],
+    [
+      'fit= with a direction',
+      chain(4, 'flow direction=down fit=slide'),
+      { n1: [60, 0] },
+      (t: string) => t,
+    ],
+    [
+      'a label changed after the drag',
+      chain(4, 'flow direction=down'),
+      { n1: [60, 0] },
+      (t: string) => t.replace('"Box 2"', '"A much longer label than before"'),
+    ],
+  ] as const)('lets go of a drag of %s', async (_, text, by, then) => {
+    const dragged = await drag(text, by as never);
+    expect(places(await compile(then(turn(dragged))))).toEqual(
+      places(await compile(then(turn(text)))),
+    );
+  });
+
+  it('lets go inside a group that the root engine arranges', async () => {
+    const text = [
+      'diagram "Groups" version=1',
+      'group g "Group"',
+      ...['a', 'b', 'c'].map(id => `node ${id} "${id}" in=g`),
+      'node d "d"',
+      'edge e1 a -> b',
+      'edge e2 b -> c',
+      'edge e3 c -> d',
+      'layout root engine=layered direction=down',
+      '',
+    ].join('\n');
+    const dragged = await drag(text, { b: [90, 0] });
+    expect(dragged).toMatch(/^stay a .*when=down$/m);
+    expect(places(await compile(turn(dragged)))).toEqual(places(await compile(turn(text))));
+  });
+
+  it('keeps a position the author wrote, beside ignored ones', async () => {
+    const turned = turn(await drag(chain(4, 'flow direction=down'), { n1: [60, 0] })),
+      text = `${turned}node key "Legend"\nnear key n3 side=below gap=60\n`,
+      scene = await compile(text);
+    expect(scene.byId.get('key')!.x).toBe(scene.byId.get('n3')!.x);
+    const near = text.split('\n').findIndex(l => l.startsWith('near key')) + 1;
+    expect(staleLines(scene).has(near)).toBe(false);
+    expect(await drag(text, { n2: [0, 90] })).toContain('near key n3 side=below gap=60\n');
+  });
+
+  it('keeps a drag when a new connection makes it match the other direction', async () => {
+    const fork = (more: string) =>
+      `diagram "Fork" version=1\nnode v "V"\nnode s "S"\nnode f "F"\nedge e1 v -> f\n${more}layout root flow direction=right\n`;
+    const dragged = await drag(fork(''), { f: [100, 0] }),
+      scene = await compile(dragged.replace('layout root', 'edge e2 v -> s\nlayout root'));
+    expect(staleLines(scene).size).toBe(0);
+  });
+
+  it('writes no when= where fit= picks the direction', async () => {
+    expect(await drag(chain(4, 'flow fit=slide'), { n1: [0, 60] })).not.toContain('when=');
+  });
+
   it('keeps a column made by hand in a rightward flow', async () => {
     const text = `${file('flow direction=right')}stay cart x=0 y=0\nstay ship x=0 y=140\nstay pay x=0 y=300\nstay work x=20 y=420\nstay done x=0 y=640\n`,
       scene = await compile(text);

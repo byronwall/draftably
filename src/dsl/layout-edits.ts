@@ -532,6 +532,7 @@ function setStay(source: SourceDoc, id: string, x: number, y: number) {
   if (existing) {
     setAttr(existing, 'x', num(x));
     setAttr(existing, 'y', num(y));
+    setAttr(existing, 'when', undefined);
   } else {
     clearPosition(source, id);
     addRefinement(

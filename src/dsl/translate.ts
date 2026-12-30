@@ -36,6 +36,8 @@ import {
   MIN_GAP,
   type Scene,
   type SceneObject,
+  governingLayout,
+  scopeAxis,
 } from './compile';
 import {
   addRefinement,
@@ -67,6 +69,7 @@ import {
   type Mark,
   type NearSide,
   type SourceDoc,
+  printStatement,
   type Statement,
   type Word,
 } from './syntax';
@@ -132,6 +135,8 @@ export interface Drop {
 /** Replace the `near` of each dropped object with a `stay` at the exact point it was dropped. */
 export function keepDropped(source: SourceDoc, drops: Drop[]) {
   for (const d of drops) {
+    const saved = statements(source).find(s => isSoftPosition(s) && s.args[0]?.value === d.id),
+      axis = saved && getAttr(saved, 'when');
     clearPosition(source, d.id);
     addRefinement(
       source,
@@ -141,6 +146,7 @@ export function keepDropped(source: SourceDoc, drops: Drop[]) {
         [
           ['x', num(Math.max(0, d.local.x))],
           ['y', num(Math.max(0, d.local.y))],
+          ...(axis ? [['when', axis] as [string, Word]] : []),
         ],
       ),
     );
@@ -1351,7 +1357,8 @@ function placeSelection(
       !(swim && sid(parentOf(id)) === 'root'),
   );
 
-  const placed: string[] = [];
+  const placed: string[] = [],
+    was = positionLines(source);
   for (const id of roots) {
     // A timeline row, band or milestone is placed and sized by its dates; a rename or other edit
     // to it writes no position or size.
@@ -1644,7 +1651,40 @@ function placeSelection(
   const anchored =
     lanes || label.startsWith('Resize') ? [] : anchorSurroundings(source, scene, placed, left);
   if (anchored.length) notes.push(`anchored ${anchored.length} nearby`);
+  tagDirection(source, scene, was);
   return [...lines.values()];
+}
+
+/** The soft position lines of a file, as text: what `tagDirection` compares with. */
+export const positionLines = (source: SourceDoc) =>
+  new Set(statements(source).filter(isSoftPosition).map(printStatement));
+
+const isSoftPosition = (s: Statement) => ['near', 'nudge', 'stay'].includes(s.command);
+
+/**
+ * Write `when=` on each soft position line that is not in `was`: the direction its scope reads in
+ * now. The line then lets go when that direction changes, and holds again when it changes back.
+ * Where the root's `fit=` picks the direction, the drawing may turn by itself, so no `when=` goes in.
+ */
+export function tagDirection(source: SourceDoc, scene: Scene, was: Set<string>) {
+  const parent = new Map(
+    statements(source).flatMap(s =>
+      isDeclaration(s) ? [[s.args[0].value, getAttr(s, 'in')?.value ?? 'root'] as const] : [],
+    ),
+  );
+  // The compiled model holds the direction `fit=` picked, so the file says whether it is free.
+  const root = layoutStatement(source, 'root'),
+    fitPicks = !root || !getAttr(root, 'direction');
+  const soft = new Set(scene.model.objects.filter(o => o.frame).map(o => o.id));
+  for (const s of statements(source)) {
+    if (!isSoftPosition(s) || was.has(printStatement(s))) continue;
+    let scope = parent.get(s.args[0].value) ?? 'root';
+    // A soft group places nothing: the layout around it does.
+    while (soft.has(scope)) scope = parent.get(scope) ?? 'root';
+    const layout = governingLayout(scene.model, scope) ?? layoutFor(scene.model, scope),
+      axis = layout.fit && fitPicks ? undefined : scopeAxis(scene.model, scope);
+    setAttr(s, 'when', axis && bare(axis));
+  }
 }
 
 /**
@@ -1664,8 +1704,7 @@ export function anchorSurroundings(
   const scene = layoutView(drawn);
   // A saved position the layout ignores holds nothing, so the box gets a new one.
   const ignored = ignoredPositions(drawn),
-    dropped = (s: Statement) =>
-      ignored(s.command, s.args[0]?.value, getAttr(s, 'strength')?.value === 'required');
+    dropped = (s: Statement) => ignored(s.command, s.args[0]?.value, !!getAttr(s, 'when'));
   const hinted = new Set(
     statements(source)
       .filter(s => POSITION_HINTS.includes(s.command as never) && !dropped(s))
@@ -1705,6 +1744,7 @@ const isDeclaration = (s: Statement) => s.command === 'node' || s.command === 'g
  * it (pins and sizes stay), and anchor what is around it so the rest of the drawing holds.
  */
 export function reflowGroup(source: SourceDoc, scene: Scene, groupId: string) {
+  const was = positionLines(source);
   const inside = new Set(
     scene.objects
       .filter(o => {
@@ -1722,6 +1762,7 @@ export function reflowGroup(source: SourceDoc, scene: Scene, groupId: string) {
     return false;
   });
   anchorSurroundings(source, scene, [groupId]);
+  tagDirection(source, scene, was);
   return inside.size;
 }
 
