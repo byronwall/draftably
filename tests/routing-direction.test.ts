@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { RouteLab, type RouteInput } from '../src/engines/routing-engine';
 import { checkSource } from '../src/dsl/compile';
@@ -93,4 +94,19 @@ describe('a there-and-back pair between two boxes', () => {
       expect(metrics.crossings).toBe(0);
       expect(notes.filter(d => d.code === 'backward-side')).toEqual([]);
     });
+
+  it('still warns when a pair takes opposite sides by a detour', async () => {
+    const text = [
+      readFileSync('tests/fixtures/population-51f64997.draft', 'utf8').replace(
+        /^(near|stay|nudge) .*\n/gm,
+        '',
+      ),
+      'near Rubizuz Fiduk side=below gap=176 offset=-150 when=down',
+      'stay Fiduk x=341 y=0 when=down',
+      'stay Rebural x=0 y=152 when=down',
+      'stay Sonuh x=635 y=152 when=down',
+    ].join('\n');
+    const { notes } = await draw(text);
+    expect(notes.some(d => d.code === 'backward-side')).toBe(true);
+  });
 });

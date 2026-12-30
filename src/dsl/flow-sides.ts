@@ -19,10 +19,11 @@ const level = (side: string) => side === 'left' || side === 'right';
 function nests(r: DrawnRoute, routes: DrawnRoute[]) {
   const side = (x: DrawnRoute, id: string) => (x.from === id ? x.fromSide : x.toSide);
   return (
-    level(r.fromSide) !== level(r.toSide) &&
+    r.points.length === 3 &&
     routes.some(
       q =>
         q !== r &&
+        q.points.length === 3 &&
         [q.from, q.to].includes(r.from) &&
         [q.from, q.to].includes(r.to) &&
         level(side(q, r.from)) !== level(r.fromSide) &&
