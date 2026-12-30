@@ -1,6 +1,6 @@
 /** Group frame metrics shared by the compiler, the projection and the translator. */
 
-/** Space between a group's frame and its content, on the sides and bottom. */
+/** Space between a group's frame and its content in the default theme (`ResolvedAppearance.groupInset`). */
 export const GROUP_INSET = 24;
 /**
  * Space between a group's top edge and its content in the default theme; the title sits in it.
@@ -25,8 +25,8 @@ export const SOFT_RADIUS = 6;
 export const LIFELINE = { dash: '4 5', width: 1 };
 
 /** Top-left of a group's content area, which its children's local positions are relative to. */
-export const contentOrigin = (group: { x: number; y: number }, header = GROUP_HEADER) => ({
-  x: group.x + GROUP_INSET,
+export const contentOrigin = (group: { x: number; y: number }, header: number, inset: number) => ({
+  x: group.x + inset,
   y: group.y + header,
 });
 

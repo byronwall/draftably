@@ -100,7 +100,7 @@ describe('compile', () => {
     for (const o of scene.objects) {
       if (o.parent === 'root') continue;
       const g = scene.byId.get(o.parent)!,
-        origin = contentOrigin(g);
+        origin = contentOrigin(g, scene.look.groupHeader, scene.look.groupInset);
       expect(o.x).toBe(origin.x + o.localX);
       expect(o.x + o.w).toBeLessThanOrEqual(g.x + g.w);
       expect(o.y + o.h).toBeLessThanOrEqual(g.y + g.h);

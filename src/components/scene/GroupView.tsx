@@ -4,7 +4,7 @@ import { resolveAppearance, type ResolvedAppearance } from '../../model/appearan
 import { drawnSwatch } from '../../model/colors';
 import { HALO_GAP, haloInk, MARKER, statusPaint } from '../../model/status';
 import { truncateText } from '../../model/fonts';
-import { groupDash, groupTitleAt, titleInkOver, tabPoint } from '../../model/labels';
+import { groupDash, groupTitleAt, isUnlined, titleInkOver, tabPoint } from '../../model/labels';
 import { sharedSurfaces } from './EdgeView';
 import { groupLinkMark } from '../../model/link';
 import type { Diagram, NodeLayout } from '../../model/types';
@@ -148,7 +148,7 @@ export function GroupView(props: GroupViewProps) {
         height={props.rect.h}
         rx={cells() ? Math.min(4, look().radius) : Math.min(10, look().radius + 4)}
         fill={color().fill}
-        stroke={color().stroke}
+        stroke={isUnlined(props.doc, look(), props.id) ? 'none' : color().stroke}
         stroke-width={paint().width ?? GROUP_BORDER.width}
         stroke-opacity={paint().stroke || dash() ? 1 : GROUP_BORDER.opacity}
         stroke-dasharray={dash()}

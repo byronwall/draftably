@@ -100,7 +100,7 @@ editor and computation workers.
   on a contact sheet. Use `draftably vary architecture.draft --apply best` to keep one.
   In the editor, compare candidates, inspect recorded layout steps, or adjust a local area
   with the layout brush. Layout edits are undoable.
-- **Change the look.** A `theme` line selects drafting, fieldnotes, signal, ink, blueprint, cards or bare.
+- **Change the look.** A `theme` line selects drafting, fieldnotes, signal, ink, blueprint, cards, bare or shelves.
   Themes change the appearance while preserving placement. Color families and type settings
   can also be set in source.
 - **Explain one path.** Named emphasis states keep selected nodes and connections in focus

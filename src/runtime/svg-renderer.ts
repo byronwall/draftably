@@ -56,6 +56,7 @@ import {
   edgeLabelLines,
   edgeLabelType,
   groupDash,
+  isUnlined,
   groupTitleAt,
   titleInkOver,
   nodeLabel,
@@ -455,7 +456,7 @@ function sceneMarkup(
         [
           `<g data-id="${esc(g.id)}"${fade(p)}>`,
           p.halo ? haloMarkup('box', r, { ...look, radius: Math.min(10, look.radius + 4) }) : '',
-          `<rect class="shape" x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" rx="${cells ? Math.min(4, look.radius) : Math.min(10, look.radius + 4)}" fill="${c.fill}" stroke="${c.stroke}" stroke-width="${thick(look, p.width ?? 1)}" stroke-opacity="${p.stroke || dash ? 1 : 0.65}"${dash ? ` stroke-dasharray="${dash}"` : ''}/>`,
+          `<rect class="shape" x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" rx="${cells ? Math.min(4, look.radius) : Math.min(10, look.radius + 4)}" fill="${c.fill}" stroke="${isUnlined(doc, look, g.id) ? 'none' : c.stroke}" stroke-width="${thick(look, p.width ?? 1)}" stroke-opacity="${p.stroke || dash ? 1 : 0.65}"${dash ? ` stroke-dasharray="${dash}"` : ''}/>`,
           ...(title.tab
             ? paintSurface(
                 under(tabPoint(r, title.tab)),

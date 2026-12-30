@@ -12,7 +12,6 @@ import { resolveAppearance } from '../model/appearance';
 import type { ColorKey, Diagram, Rect } from '../model/types';
 import { axisOf, type Scene, type SceneObject } from './compile';
 import { cellsBandFor } from './cells';
-import { GROUP_INSET } from './frame';
 
 /** Editor state that is not part of the source and survives a reprojection. */
 export type ViewState = Partial<Pick<Diagram, 'settings' | 'camera' | 'theme' | 'collapsed'>>;
@@ -93,7 +92,7 @@ export function projectScene(scene: Scene, view: ViewState = {}): Diagram {
       doc.graph.groups.push(entry);
       set(doc.layout.containers, o.id, {
         direction: 'inherit',
-        padding: GROUP_INSET,
+        padding: scene.look.groupInset,
         manualSize: true,
         ...(cells.has(o.id)
           ? { cellsBand: cellsBandFor(scene.look.title.lineHeight, o.titleLines) }

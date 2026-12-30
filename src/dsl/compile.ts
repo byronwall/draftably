@@ -12,7 +12,12 @@
 import { LayoutLab } from '../engines/layout-engine';
 import { FOLD_ASPECT } from '../engines/layout/layered';
 import type { LayoutOptions } from '../engines/layout/types';
-import { DEFAULT_THEME, resolveAppearance, type ResolvedAppearance } from '../model/appearance';
+import {
+  DEFAULT_THEME,
+  resolveAppearance,
+  type ResolvedAppearance,
+  type Styles,
+} from '../model/appearance';
 import { measureText, widestPiece, wrapLines } from '../model/fonts';
 import { rectUnion } from '../model/geometry';
 import {
@@ -1173,7 +1178,7 @@ function withSoftGroups(scene: Scene, m: Model): Scene {
     const members = [...placed.values()].filter(o => within(o.id, g.id)),
       frame = placed.get(layoutParent(by, g.id)),
       origin = frame
-        ? contentOrigin(frame, groupHeaderFor(scene.look, frame.titleLines))
+        ? contentOrigin(frame, groupHeaderFor(scene.look, frame.titleLines), scene.look.groupInset)
         : { x: 0, y: 0 },
       others = [...placed.values()].filter(
         o => !o.frame && !within(o.id, g.id) && !within(g.id, o.id),
@@ -1611,6 +1616,10 @@ function besideTints(label: number, tints: number) {
   return tints ? label + tints - SOFT_GAP : label;
 }
 
+/** The gap of a scope with no `layout` line. */
+const defaultGap = (scope: string, spacing: Styles['spacing']) =>
+  spacing === 'tight' ? (scope === 'root' ? 32 : 12) : scope === 'root' ? 48 : 24;
+
 export function layoutFor(m: Model, scope: string): ModelLayout {
   return (
     m.layouts.find(l => l.scope === scope) ?? {
@@ -1618,7 +1627,7 @@ export function layoutFor(m: Model, scope: string): ModelLayout {
       algorithm: scope === 'root' ? 'flow' : 'column',
       direction: 'auto',
       fold: 'auto',
-      gap: scope === 'root' ? 48 : 24,
+      gap: defaultGap(scope, resolveAppearance(m.appearance).style.spacing),
       minWidth: 0,
       minHeight: 0,
       line: 0,
@@ -3817,7 +3826,8 @@ export function layoutModel(m: Model, arranged?: Map<string, Pos & Size>, slots 
   }
   // Plan routing channels on the arrangement before refinements, so a pin, drag or nudge never
   // changes the room left for lines elsewhere; then lay out with them.
-  const unrefined = { ...m, hints: m.hints.filter(h => h.type === 'size' || h.type === 'order') },
+  const { groupInset: inset } = resolveAppearance(m.appearance),
+    unrefined = { ...m, hints: m.hints.filter(h => h.type === 'size' || h.type === 'order') },
     onChart = onChartEdges(m),
     inChart = chartEdges(m),
     first = layoutPass(unrefined, arranged),
@@ -3852,9 +3862,11 @@ export function layoutModel(m: Model, arranged?: Map<string, Pos & Size>, slots 
         plain.objects,
         m.edges.filter(e => !onChart.has(e.id) && !inChart.has(e.id)),
         m.routing,
+        inset,
       ),
       area(plain.objects),
       c => area(layoutPass(unrefined, arranged, false, c, packFold, grown).objects),
+      inset,
     );
   return layoutPass(m, arranged, false, channels.size ? channels : undefined, packFold, grown);
 }
@@ -4168,7 +4180,7 @@ function layoutPass(
       trailingGap: number[] = [];
     // Where rank `i` starts for its middle to sit a pitch past `lane`'s title.
     const besideTitle = (lane: Item, i: number) =>
-      33 + measureText(lane.label, look.groupTitle) + LANE_PITCH - GROUP_INSET - longest[i] / 2;
+      33 + measureText(lane.label, look.groupTitle) + LANE_PITCH - look.groupInset - longest[i] / 2;
     let length = 0,
       nextRank = 0;
     for (const [i, layer] of layers.entries()) {
@@ -4435,7 +4447,7 @@ function layoutPass(
             });
         });
         // The outermost label may reach part way into the lane's inset.
-        return offset + 4 + Math.max(0, Math.ceil(inner - GROUP_INSET / 2));
+        return offset + 4 + Math.max(0, Math.ceil(inner - look.groupInset / 2));
       };
       const under = spans.filter(x => swimSkips.get(x.id)?.below);
       if (under.length) belowRoom.set(lane, stack(under, true));
@@ -4481,7 +4493,7 @@ function layoutPass(
           continue;
         const center = starts[a] + longest[a] / 2;
         const titleEnd = 33 + measureText(lane.label, look.groupTitle) + LANE_PITCH;
-        const dx = Math.ceil(titleEnd - GROUP_INSET - center);
+        const dx = Math.ceil(titleEnd - look.groupInset - center);
         const next = layers.findIndex(
           (layer, i) => i > a && layer.some(id => laneOf.get(id) === laneOf.get(e.source)),
         );
@@ -4527,15 +4539,15 @@ function layoutPass(
     // Every lane is as long as the drawing; each one is wide enough for its title.
     const title = (l: Item) =>
         Math.ceil(measureText(l.label, look.groupTitle)) + GROUP_TITLE_CHROME,
-      span = Math.max(length + 2 * GROUP_INSET, ...list.map(title));
+      span = Math.max(length + 2 * look.groupInset, ...list.map(title));
     let next = 0;
     for (const lane of list) {
       // The final band spans the whole drawing and fits its title on one line.
       // The provisional child layout may have measured it against a single narrow card.
       titleLines.delete(lane.id);
       const deep = depth.get(lane.id)!;
-      lane.w = right ? span : Math.max(deep + 2 * GROUP_INSET, title(lane));
-      lane.h = header + (right ? deep : length) + GROUP_INSET;
+      lane.w = right ? span : Math.max(deep + 2 * look.groupInset, title(lane));
+      lane.h = header + (right ? deep : length) + look.groupInset;
       const p = right ? { x: 0, y: next } : { x: next, y: 0 };
       local.set(lane.id, p);
       bases.set(lane.id, p);
@@ -4544,7 +4556,7 @@ function layoutPass(
     const total = Math.max(0, next - LANE_GAP);
     return right
       ? { w: list.length ? span : 0, h: total }
-      : { w: total, h: list.length ? header + length + GROUP_INSET : 0 };
+      : { w: total, h: list.length ? header + length + look.groupInset : 0 };
   }
 
   /**
@@ -4625,7 +4637,7 @@ function layoutPass(
             reach = Math.max(reach, g[across]);
             continue;
           }
-          const start = row ? groupHeaderFor(look, titleLines.get(g.id)) : GROUP_INSET,
+          const start = row ? groupHeaderFor(look, titleLines.get(g.id)) : look.groupInset,
             line = (id: string) => {
               const p = local.get(id)!,
                 k = items.get(id)!;
@@ -4694,7 +4706,7 @@ function layoutPass(
             : (() => {
                 const inner = Math.max(
                     empty ? EMPTY_GROUP.w : 0,
-                    sub.w + GROUP_INSET + (channels?.get(o.id)?.right ?? GROUP_INSET),
+                    sub.w + look.groupInset + (channels?.get(o.id)?.right ?? look.groupInset),
                     own.minWidth,
                   ),
                   title = titleFit(o.label, inner, look);
@@ -4714,7 +4726,7 @@ function layoutPass(
                     empty ? EMPTY_GROUP.h : 0,
                     sub.h +
                       groupHeaderFor(look, title.lines) +
-                      (channels?.get(o.id)?.bottom ?? GROUP_INSET),
+                      (channels?.get(o.id)?.bottom ?? look.groupInset),
                     own.minHeight,
                   ),
                 };
@@ -4808,7 +4820,7 @@ function layoutPass(
     const anchor = (a: string, b: string) => {
       if (following.get(b) !== a) return undefined;
       const right = readsAlong(scope) === 'right',
-        head = (g: string) => (right ? groupHeaderFor(look, titleLines.get(g)) : GROUP_INSET),
+        head = (g: string) => (right ? groupHeaderFor(look, titleLines.get(g)) : look.groupInset),
         joins = m.edges.filter(
           e => byId.get(e.source)?.parent === a && byId.get(e.target)?.parent === b,
         );
@@ -5019,9 +5031,9 @@ function layoutPass(
       }
       // A routing channel on the left or under the title moves the content over to make room.
       const room = channels?.get(scope);
-      if (room && (room.left > GROUP_INSET || room.top))
+      if (room && (room.left > look.groupInset || room.top))
         for (const [id, p] of base.positions)
-          base.positions.set(id, { x: p.x + room.left - GROUP_INSET, y: p.y + room.top });
+          base.positions.set(id, { x: p.x + room.left - look.groupInset, y: p.y + room.top });
       const off = offsets(base.axis, base.positions);
       let extraRight = 0,
         extraBottom = 0;
@@ -5038,7 +5050,7 @@ function layoutPass(
         const addInner = (group: FoldBox) => {
           const origin = cellBands.has(group.id)
             ? { x: group.x, y: group.y + cellBands.get(group.id)! }
-            : contentOrigin(group, groupHeaderFor(look, titleLines.get(group.id)));
+            : contentOrigin(group, groupHeaderFor(look, titleLines.get(group.id)), look.groupInset);
           for (const o of children.get(group.id) ?? []) {
             const l = local.get(o.id);
             if (!l) continue;
@@ -5061,7 +5073,7 @@ function layoutPass(
         const right = fold.axis === 'right',
           axis = right ? 'x' : 'y',
           size = right ? 'w' : 'h';
-        const gutter = GROUP_INSET - LANE_PITCH;
+        const gutter = Math.max(0, look.groupInset - LANE_PITCH);
         const occupied = Math.max(...[...boxes.values()].map(b => b[axis] + b[size]));
         const before = Math.max(0, -turns.min - (right ? gutter : 0));
         // Keep an authored position free when the leading gutter would push a sibling onto it.
@@ -5452,7 +5464,7 @@ function layoutPass(
           o.id,
           cellBands.has(o.id)
             ? { x: box.x, y: box.y + cellBands.get(o.id)! }
-            : contentOrigin(box, groupHeaderFor(look, box.titleLines)),
+            : contentOrigin(box, groupHeaderFor(look, box.titleLines), look.groupInset),
           depth + 1,
         );
     }

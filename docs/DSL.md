@@ -1630,8 +1630,8 @@ The file owns the diagram's appearance. A `theme` line picks a preset and may ov
 diagram-wide values; `theme-color` lines change or add colors. Every value is optional: anything
 not written comes from the preset, and a file with no `theme` line uses Drafting. On a dark page,
 the viewer and the editor draw a Drafting file in Drafting's dark variant, with the same sizes:
-with no `theme` line or with `theme drafting`, also with padding and font overrides. `theme bare`
-follows a dark page the same way. Another theme, a `theme-color` line, or `canvas=`, `text=` or `connection=` on the `theme` line keeps the
+with no `theme` line or with `theme drafting`, also with padding and font overrides. `theme bare` and
+`theme shelves` follow a dark page the same way. Another theme, a `theme-color` line, or `canvas=`, `text=` or `connection=` on the `theme` line keeps the
 file's colors on every page.
 
 A dark `canvas=` makes a light theme dark: `theme cards canvas="#0B0B0F"` draws dark cards with pale
@@ -1656,6 +1656,7 @@ node focus "Main step" color=brand shade=800
 | `blueprint`  | Dark: white lines on blueprint blue, cyan and yellow, monospace titles.      | monospace  | 16 / 20       |
 | `cards`      | Compact left-aligned cards: icon tiles, boxed line labels, a dotted page.    | sans-serif | 10 / 11       |
 | `bare`       | Icons and words with no boxes, on quiet lines. Boxes fit their words.        | sans-serif | 5 / 5         |
+| `shelves`    | `bare` with each group on a pale panel that has no outline.                  | sans-serif | 5 / 5         |
 
 `theme` attributes: `padding-x` and `padding-y` (4–48, the space between a node's edge and its
 title), `radius` (0–24, rectangle corners), `title-font`, `detail-font` (a title's lines after its
@@ -1663,9 +1664,9 @@ name; the title's font by default) and `annotation-font` (`sans`, `serif` or `mo
 settings below, and `canvas`, `text` and `connection` colors. Colors are hex values in double quotes:
 `#` outside quotes starts a comment.
 
-Eight style settings change how things are drawn. Each works on its own with any theme. `cards`
-sets the first six to the second choice, and `bare` sets `icon-style`, `title-align`, `boxes` and
-`line-ends`:
+Nine style settings change how things are drawn. Each works on its own with any theme. `cards`
+sets the first six to the second choice. `bare` sets `icon-style`, `title-align`, `boxes`,
+`line-ends` and `spacing`, and `shelves` adds `group-line=none`:
 
 | Setting       | Choices            | The second choice                                                                |
 | ------------- | ------------------ | -------------------------------------------------------------------------------- |
@@ -1677,6 +1678,14 @@ sets the first six to the second choice, and `bare` sets `icon-style`, `title-al
 | `grid`        | `none`, `dots`     | Dots on the page. Slides and posters draw none, and nor does a transparent page. |
 | `boxes`       | `filled`, `none`   | A plain box draws only its icon and words. Boxes and pills fit their words.      |
 | `line-ends`   | `arrow`, `none`    | A plain line has no arrowhead. Messages and timeline links keep theirs.          |
+| `spacing`     | `normal`, `tight`  | Less room round a group's members, and smaller gaps where a file writes none.    |
+
+`group-line` has a third choice, `none`: a group is a pale panel with no outline. A swim lane, a
+`cells` group, a group with a change mark and a group inside another group keep their outlines.
+
+`spacing=tight` lowers the default gaps: 32px at the root and 12px in a group (48 and 24 with
+`normal`), and 16px on a `layout` line that has no `gap=` (28). A written `gap=` always holds.
+Engine lines keep their own `node-gap=` and `rank-gap=`.
 
 With `boxes=none`, a box that says something still draws: a color, a change mark, `count=` or
 `role=`. A pill draws as a small chip, and cells, tables and a sequence's participants keep their
@@ -1697,7 +1706,7 @@ legend line solid "One order" color=path
 ```
 
 `theme drafting icon-style=tile edge-labels=pill` keeps the default colors, and still follows a
-dark page. `icon-style`, `group-title`, `boxes` and `detail-font` can change sizes; the others move nothing.
+dark page. `icon-style`, `group-title`, `boxes`, `spacing` and `detail-font` can change the layout; the others move nothing.
 Circles, diamonds, pills without a tile, cells, table rows and `icon-pos=top` boxes keep their own
 arrangement. Cells and tables keep the title in their band.
 
@@ -1705,7 +1714,7 @@ Switching themes keeps rows and order, but it can move and resize boxes. Nodes a
 sized in Drafting (with the file's own overrides) and drawn at the theme's size in their slot,
 centred along the reading direction
 with each row keeping its top. A slot grows only where the theme's node is larger than the gap
-around it can absorb, so rows and order always hold. With `boxes=none`, as in `bare`, each box fits
+around it can absorb, so rows and order always hold. With `boxes=none`, as in `bare` and `shelves`, each box fits
 its words instead, so the drawing is laid out afresh and rows can change.
 
 Padding and title type change node sizes and so the layout; colors and shades never move

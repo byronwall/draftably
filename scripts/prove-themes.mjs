@@ -324,7 +324,16 @@ try {
   await caughtUp(page);
 
   // 4. Every theme from source.
-  for (const theme of ['drafting', 'fieldnotes', 'signal', 'ink', 'blueprint', 'cards', 'bare']) {
+  for (const theme of [
+    'drafting',
+    'fieldnotes',
+    'signal',
+    'ink',
+    'blueprint',
+    'cards',
+    'bare',
+    'shelves',
+  ]) {
     write(good.replace('theme fieldnotes', `theme ${theme}`));
     await caughtUp(page);
     await page.evaluate(() => document.fonts.ready);

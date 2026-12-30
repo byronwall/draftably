@@ -1,10 +1,11 @@
 /**
- * Diagram appearance: seven preset themes, color families with numeric shades, and the overrides a
+ * Diagram appearance: eight preset themes, color families with numeric shades, and the overrides a
  * file can set. `resolveAppearance` turns a saved appearance into the concrete colors, spacing and
  * type that sizing, the canvas and both SVG exports read, so all of them agree.
  *
  * Diagram appearance is separate from the editor's light or dark mode.
  */
+import { GROUP_INSET } from '../dsl/frame';
 import type { Footnote } from './footnote';
 import type { Note } from './note';
 import { typeProfile, type FontRole, type TypeProfile } from './fonts';
@@ -19,8 +20,10 @@ export type ThemeId =
   | 'blueprint'
   | 'cards'
   | 'bare'
+  | 'shelves'
   | 'drafting-dark'
-  | 'bare-dark';
+  | 'bare-dark'
+  | 'shelves-dark';
 export const THEME_IDS: ThemeId[] = [
   'drafting',
   'fieldnotes',
@@ -29,12 +32,14 @@ export const THEME_IDS: ThemeId[] = [
   'blueprint',
   'cards',
   'bare',
+  'shelves',
 ];
 export const DEFAULT_THEME: ThemeId = 'drafting';
 /** Themes that follow a dark page, and the preset each draws as there. No file names these presets. */
 const DARK_TWIN: Partial<Record<ThemeId, ThemeId>> = {
   drafting: 'drafting-dark',
   bare: 'bare-dark',
+  shelves: 'shelves-dark',
 };
 
 /** Shade stops. Lower numbers are lighter and higher numbers darker, in every theme. */
@@ -93,14 +98,15 @@ export interface ColorDefinition {
 /**
  * How the parts of a drawing are built, apart from colors, spacing and type. Each is one setting on
  * the `theme` line, so any theme can mix them; the first choice is the default. `iconStyle`,
- * `groupTitle` and `boxes` change sizes, so sizing reads them too.
+ * `groupTitle`, `boxes` and `spacing` change sizes, so sizing reads them too.
  */
 export const STYLE_CHOICES = {
   /** An icon beside a title: small in the line of text, or large on a tinted tile at the left. */
   iconStyle: ['inline', 'tile'],
   titleAlign: ['center', 'left'],
   edgeLabels: ['plain', 'pill'],
-  groupLine: ['solid', 'dashed'],
+  /** `none` leaves a group as a pale panel. */
+  groupLine: ['solid', 'dashed', 'none'],
   /** A group's title in a band inside its frame, or small on the frame's top line. */
   groupTitle: ['inside', 'border'],
   grid: ['none', 'dots'],
@@ -111,6 +117,8 @@ export const STYLE_CHOICES = {
   boxes: ['filled', 'none'],
   /** With `none`, a plain line has no arrowhead. A colored line and a written `head=` keep theirs. */
   lineEnds: ['arrow', 'none'],
+  /** `tight` puts less room round a group's members and between boxes with no written `gap=`. */
+  spacing: ['normal', 'tight'],
 } as const;
 export type StyleKey = keyof typeof STYLE_CHOICES;
 export type Styles = { [K in StyleKey]: (typeof STYLE_CHOICES)[K][number] };
@@ -282,12 +290,19 @@ const BARE = {
   shadow: false,
   titleFont: 'sans',
   annotationFont: 'sans',
-  style: { iconStyle: 'tile', titleAlign: 'left', boxes: 'none', lineEnds: 'none' },
+  style: {
+    iconStyle: 'tile',
+    titleAlign: 'left',
+    boxes: 'none',
+    lineEnds: 'none',
+    spacing: 'tight',
+  },
   titleSize: 13,
   titleLine: 16,
   annotationSize: 11,
   chroma: 0.95,
 } satisfies Partial<Preset>;
+const SHELVES = { ...BARE, style: { ...BARE.style, groupLine: 'none' } } satisfies Partial<Preset>;
 
 export const PRESETS: Record<ThemeId, Preset> = {
   drafting: {
@@ -504,6 +519,37 @@ export const PRESETS: Record<ThemeId, Preset> = {
     group: { fill: '#121419', stroke: '#30343C', ink: '#C6CAD2' },
     ...BARE,
     primary: ['#8FB4F5', 300],
+    secondary: ['#F0B43C', 400],
+  },
+  shelves: {
+    label: 'Shelves',
+    description: 'Icons and words on pale panels, one panel per group',
+    dark: false,
+    canvas: '#FFFFFF',
+    text: '#14161A',
+    muted: '#5A606B',
+    connection: '#565D69',
+    line: '#8A919D',
+    node: { fill: '#FFFFFF', stroke: '#D5D8DE', ink: '#14161A' },
+    group: { fill: '#F1F3F5', stroke: '#D9DCE2', ink: '#565D69' },
+    ...SHELVES,
+    primary: ['#1F7A6B', 600],
+    secondary: ['#E8A317', 400],
+  },
+  // `shelves` on a dark page: the same type and spacing, so nothing moves.
+  'shelves-dark': {
+    label: 'Shelves dark',
+    description: 'Shelves on a near-black page, for a dark host',
+    dark: true,
+    canvas: '#0B0C0F',
+    text: '#F2F3F5',
+    muted: '#9AA0AA',
+    connection: '#9AA0AA',
+    line: '#666C78',
+    node: { fill: '#24272E', stroke: '#454A55', ink: '#F2F3F5' },
+    group: { fill: '#16181D', stroke: '#30343C', ink: '#A9AEB8' },
+    ...SHELVES,
+    primary: ['#6FD0BC', 300],
     secondary: ['#F0B43C', 400],
   },
 };
@@ -852,6 +898,8 @@ export interface ResolvedAppearance {
   grid?: string;
   /** Space above a group's content; a title inside the frame sits in it. */
   groupHeader: number;
+  /** Space between a group's frame and its content, on the sides and bottom. */
+  groupInset: number;
   /** Every family and the shades it defines: built-in ones plus the file's own. */
   families: Map<string, Map<Shade, Swatch>>;
   custom: Set<string>;
@@ -863,8 +911,11 @@ export interface ResolvedAppearance {
 
 /** Least space above a group's content when its title is on the frame's line. */
 const BORDER_HEADER = 28;
+/** Space between a group's frame and its content, by `spacing=`. */
+const GROUP_INSETS = { normal: GROUP_INSET, tight: 14 } as const;
 /** Height of a group's title band, derived from the title's line height. */
-export const groupHeaderFor = (lineHeight: number) => Math.round(lineHeight + 32);
+export const groupHeaderFor = (lineHeight: number, spacing: Styles['spacing'] = 'normal') =>
+  Math.round(lineHeight + (spacing === 'tight' ? 18 : 32));
 
 const cache = new Map<string, ResolvedAppearance>();
 
@@ -946,7 +997,10 @@ export function resolveAppearance(appearance?: DiagramAppearance): ResolvedAppea
     style,
     ...(style.grid === 'dots' ? { grid: mixColors(canvas, text, 0.15) } : {}),
     // Two nested titles, each centred on its own line, stay clear of each other in a slide's large type.
-    groupHeader: border ? Math.max(BORDER_HEADER, noteLine + 8) : groupHeaderFor(title.lineHeight),
+    groupHeader: border
+      ? Math.max(BORDER_HEADER, noteLine + 8)
+      : groupHeaderFor(title.lineHeight, style.spacing),
+    groupInset: GROUP_INSETS[style.spacing],
     families,
     custom,
     strikeRemoved: !!a.config?.strikeRemoved,

@@ -9,7 +9,7 @@ import { RouteLab } from '../engines/routing-engine';
 import type { Diagram, LayoutSettings, Rect, RoutingSettings } from '../model/types';
 import { layoutView, type Scene, type SceneObject } from './compile';
 import { UNIT_WIDTH } from './cells';
-import { contentOrigin, GROUP_INSET } from './frame';
+import { contentOrigin } from './frame';
 import { UnsupportedEdit } from './translate';
 import { groupHeaderFor } from '../model/labels';
 import {
@@ -572,7 +572,8 @@ export function writeArrangement(source: SourceDoc, drawn: Scene, after: Diagram
   );
   const dated = (o: SceneObject) => timelines.has(o.parent);
   const fitted = new Map<string, Rect>(),
-    header = (o: SceneObject) => groupHeaderFor(scene.look, o.titleLines);
+    header = (o: SceneObject) => groupHeaderFor(scene.look, o.titleLines),
+    inset = scene.look.groupInset;
   const fit = (o: SceneObject): Rect => {
     const known = fitted.get(o.id);
     if (known) return known;
@@ -587,10 +588,10 @@ export function writeArrangement(source: SourceDoc, drawn: Scene, after: Diagram
               x1 = Math.max(...kids.map(k => k.x + k.w)),
               y1 = Math.max(...kids.map(k => k.y + k.h));
             return {
-              x: x0 - GROUP_INSET,
+              x: x0 - inset,
               y: y0 - header(o),
-              w: x1 - x0 + 2 * GROUP_INSET,
-              h: y1 - y0 + header(o) + GROUP_INSET,
+              w: x1 - x0 + 2 * inset,
+              h: y1 - y0 + header(o) + inset,
             };
           })()
         : { x: r.x, y: r.y, w: o.w, h: o.h };
@@ -606,7 +607,7 @@ export function writeArrangement(source: SourceDoc, drawn: Scene, after: Diagram
       origin =
         o.parent === 'root'
           ? { x: 0, y: 0 }
-          : contentOrigin(fitted.get(o.parent)!, header(scene.byId.get(o.parent)!));
+          : contentOrigin(fitted.get(o.parent)!, header(scene.byId.get(o.parent)!), inset);
     const x = Math.round(r.x - origin.x),
       y = Math.round(r.y - origin.y);
     if (Math.abs(x - o.localX) < 1 && Math.abs(y - o.localY) < 1) continue;

@@ -199,7 +199,16 @@ describe('independent viewer lifecycle', () => {
       viewer.destroy();
     }
     // Every theme's faces load, including one whose row names use a face its titles don't.
-    for (const theme of ['drafting', 'fieldnotes', 'signal', 'ink', 'blueprint', 'cards', 'bare']) {
+    for (const theme of [
+      'drafting',
+      'fieldnotes',
+      'signal',
+      'ink',
+      'blueprint',
+      'cards',
+      'bare',
+      'shelves',
+    ]) {
       const element = host(),
         viewer = mountViewer(element);
       const text = `theme ${theme}\nlayout root timeline\nnode a "A" at=2025-01-01 key=A1 end-label=date`;

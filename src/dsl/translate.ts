@@ -966,7 +966,7 @@ function localRect(scene: Scene, parent: string, r: Rect): Rect | null {
   if (parent === 'root') return { ...r };
   const p = scene.byId.get(parent);
   if (!p) return null;
-  const o = contentOrigin(p, groupHeaderFor(scene.look, p.titleLines));
+  const o = contentOrigin(p, groupHeaderFor(scene.look, p.titleLines), scene.look.groupInset);
   return { x: r.x - o.x, y: r.y - o.y, w: r.w, h: r.h };
 }
 

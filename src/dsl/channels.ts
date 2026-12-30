@@ -1,7 +1,7 @@
 /**
  * Routing channels inside groups.
  *
- * A group leaves `GROUP_INSET` between its members and its border. That is padding, not room for
+ * A group leaves its inset (`groupInset`) between its members and its border. That is padding, not room for
  * a line: a line routed through it runs beside a member and along the border at once. When a
  * connection has to travel inside a group (a member boxed in by its neighbours, or a link between
  * two of the group's children that can't go straight across), the group grows a channel on one
@@ -12,11 +12,10 @@
  * from that geometry, and lays it out again with them.
  */
 import type { ModelEdge } from './syntax';
-import { GROUP_INSET } from './frame';
 
 /**
  * Room a group leaves round its content: the inset on the left, right and bottom (at least
- * `GROUP_INSET`), and extra room under the title band on top (0 without a channel there).
+ * the group's inset), and extra room under the title band on top (0 without a channel there).
  */
 export interface Channel {
   left: number;
@@ -38,6 +37,7 @@ export function trimChannels(
   plan: Map<string, Channel>,
   plain: number,
   measure: (channels: Map<string, Channel>) => number,
+  inset: number,
 ): Map<string, Channel> {
   const out = new Map(plan);
   const sides = [...out].flatMap(([id, c]) =>
@@ -50,7 +50,7 @@ export function trimChannels(
   for (const { id, side } of sides) {
     if (!out.size || measure(out) <= plain * CHANNEL_BUDGET) break;
     const c = { ...out.get(id)!, lines: { ...out.get(id)!.lines, [side]: 0 } };
-    c[side] = side === 'top' ? 0 : GROUP_INSET;
+    c[side] = side === 'top' ? 0 : inset;
     if (Object.values(c.lines).some(Boolean)) out.set(id, c);
     else out.delete(id);
   }
@@ -82,7 +82,8 @@ const CLEAR = 10;
 export function planChannels(
   objects: Box[],
   edges: ModelEdge[],
-  routing: { edgeGap?: number; portGap?: number; standoff?: number } = {},
+  routing: { edgeGap?: number; portGap?: number; standoff?: number },
+  inset: number,
 ): Map<string, Channel> {
   const byId = new Map(objects.map(o => [o.id, o])),
     ancestors = (id: string) => {
@@ -184,7 +185,7 @@ export function planChannels(
     gap = Math.max(routing.edgeGap ?? EDGE_GAP, routing.portGap ?? EDGE_GAP);
   // A side channel runs a standoff from the members and from the border; a top channel runs
   // under the title band, which already clears the border, so it needs the standoff below only.
-  const width = (k: number) => (k ? 2 * standoff + (k - 1) * gap : GROUP_INSET);
+  const width = (k: number) => (k ? 2 * standoff + (k - 1) * gap : inset);
   return new Map(
     [...counts].map(([id, c]) => [
       id,
