@@ -84,14 +84,25 @@ export const ARROW_HALF_HEIGHT = MARKER_SHAPES.arrow.h / 2 - arrowWingY + MARKER
 const shapeOf = (kind: EndMarker): MarkerShape | undefined =>
   kind === 'none' ? undefined : MARKER_SHAPES[kind];
 
-/** The `<marker>` box for an end. A tail's mark turns to face away from the line. */
-export const markerBox = (kind: Exclude<EndMarker, 'none'>, tail: boolean) => ({
-  markerWidth: MARKER_SHAPES[kind].w,
-  markerHeight: MARKER_SHAPES[kind].h,
-  refX: MARKER_SHAPES[kind].x,
-  refY: MARKER_SHAPES[kind].h / 2,
-  orient: tail ? 'auto-start-reverse' : 'auto',
-});
+/** Half a turn about the middle of a box `w` by `h`. */
+const halfTurn = (w: number, h: number) => `rotate(180 ${w / 2} ${h / 2})`;
+
+/**
+ * The `<marker>` box for an end, and the `transform` of its path. A tail's mark faces away from
+ * the line: the path is turned in its box, because resvg (the PNG output) reads
+ * `orient="auto-start-reverse"` as no turn at all.
+ */
+export const markerBox = (kind: Exclude<EndMarker, 'none'>, tail: boolean) => {
+  const { w, h, x } = MARKER_SHAPES[kind];
+  return {
+    markerWidth: w,
+    markerHeight: h,
+    refX: tail ? w - x : x,
+    refY: h / 2,
+    orient: 'auto',
+    transform: tail ? halfTurn(w, h) : undefined,
+  };
+};
 
 /** Room round an end mark for its casing: the casing stroke's reach past the mark's own. */
 export const CASE_PAD = 1.5;
@@ -101,13 +112,17 @@ export const CASE_PAD = 1.5;
  * line's backing; its path moves by `CASE_PAD` so the mark stays on the line end.
  */
 export const caseBox = (kind: Exclude<EndMarker, 'none'>, tail: boolean) => {
-  const box = markerBox(kind, tail);
+  const box = markerBox(kind, tail),
+    markerWidth = box.markerWidth + 2 * CASE_PAD,
+    markerHeight = box.markerHeight + 2 * CASE_PAD,
+    shift = `translate(${CASE_PAD} ${CASE_PAD})`;
   return {
     ...box,
-    markerWidth: box.markerWidth + 2 * CASE_PAD,
-    markerHeight: box.markerHeight + 2 * CASE_PAD,
+    markerWidth,
+    markerHeight,
     refX: box.refX + CASE_PAD,
     refY: box.refY + CASE_PAD,
+    transform: tail ? `${halfTurn(markerWidth, markerHeight)} ${shift}` : shift,
   };
 };
 

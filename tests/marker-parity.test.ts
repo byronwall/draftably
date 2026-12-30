@@ -21,7 +21,7 @@ function drawing(root: ParentNode, id: string) {
     return {
       ...Object.fromEntries(ATTRS.map(a => [a, marker.getAttribute(a)])),
       ...Object.fromEntries(
-        ['d', 'fill', 'stroke', 'stroke-width'].map(a => [a, path.getAttribute(a)]),
+        ['d', 'transform', 'fill', 'stroke', 'stroke-width'].map(a => [a, path.getAttribute(a)]),
       ),
     };
   };
