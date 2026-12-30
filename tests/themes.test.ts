@@ -235,6 +235,31 @@ describe('appearance in the file', () => {
     for (const p of starts) expect(p.x).toBeCloseTo(faces(p.y) ? words.x + words.w : hub.x + hub.w);
   });
 
+  it('moves no box when one node takes a color, for every node of every file', async () => {
+    const dir = (d: string) => {
+        const at = path.join(__dirname, d);
+        return readdirSync(at).flatMap(f => (f.endsWith('.draft') ? [path.join(at, f)] : []));
+      },
+      moved: string[] = [];
+    let count = 0;
+    for (const f of [...dir('fixtures'), ...dir('../examples')]) {
+      const file = readFileSync(f, 'utf8');
+      if (/^(slide|panel) /m.test(file)) continue;
+      const src = `theme bare\n${file.replace(/^theme .*$/m, '').replace(/ (color|shade)=\S+/g, '')}`,
+        boxes = async (s: string) =>
+          JSON.stringify((await compile(s)).objects.map(o => [o.id, o.x, o.y, o.w, o.h])),
+        was = await boxes(src);
+      for (const [line, id] of src.matchAll(/^node (\S+) ".*$/gm)) {
+        if (line.includes('<<')) continue;
+        count++;
+        if ((await boxes(src.replace(line, `${line} color=blue`))) !== was)
+          moved.push(`${path.basename(f)}: ${id}`);
+      }
+    }
+    expect(moved).toEqual([]);
+    expect(count).toBeGreaterThan(300);
+  }, 60_000);
+
   it('draws a group as a panel with no line, except where the line sets it apart', () => {
     const svg = renderSvg(
         projectScene(
@@ -611,6 +636,66 @@ describe('levels', () => {
             true,
           );
   });
+});
+
+describe('staggered trees', () => {
+  /** A tree of 8 to 30 nodes with uneven families, words and sizes. */
+  const tree = (seed: number, direction: string, stagger: string) => {
+    let k = seed + 1;
+    const pick = (n: number) => (k = (k * 48271) % 2147483647) % n,
+      n = 8 + pick(23),
+      words = ['A', 'Linux box', 'Payments and orders', 'Search ranking\\noffline for everyone'],
+      extras = ['', ' size=small', ' size=large', ' icon=user', ' shape=dot count=12'],
+      lines = ['node n0 "Root"'];
+    for (let i = 1; i < n; i++)
+      lines.push(
+        `node n${i} "${words[pick(4)]}"${extras[pick(5)]}`,
+        `edge e${i} n${pick(Math.ceil(i / 3))} -> n${i}`,
+      );
+    return `theme ${pick(2) ? 'bare' : 'shelves'}\nlayout root engine=tree root=n0 direction=${direction} stagger=${stagger}\n${lines.join('\n')}`;
+  };
+
+  it.each([
+    ['down', 'x', 'w'],
+    ['right', 'y', 'h'],
+  ] as const)(
+    'keep nodes apart, in two rows a level at most, and take no more room across, reading %s',
+    async (direction, at, size) => {
+      const bad: string[] = [];
+      let narrower = 0;
+      for (let seed = 0; seed < 30; seed++) {
+        const [on, off] = await Promise.all(
+            ['on', 'off'].map(async s => (await compile(tree(seed, direction, s))).objects),
+          ),
+          across = (n: typeof on) =>
+            Math.max(...n.map(b => b[at] + b[size])) - Math.min(...n.map(b => b[at]));
+        on.forEach((a, i) => {
+          for (const b of on.slice(i + 1))
+            if (a.x + a.w > b.x && b.x + b.w > a.x && a.y + a.h > b.y && b.y + b.h > a.y)
+              bad.push(`seed ${seed}: ${a.id} is on ${b.id}`);
+        });
+        // Layout pushes nodes that meet apart, out of their rows, so an overlap shows as a third row.
+        const depth = new Map([['n0', 0]]),
+          rows = new Map<number, number[]>();
+        for (const [, a, b] of tree(seed, direction, 'on').matchAll(/ (n\d+) -> (n\d+)/g))
+          depth.set(b, depth.get(a)! + 1);
+        for (const n of on) {
+          const mid = direction === 'down' ? n.y + n.h / 2 : n.x + n.w / 2,
+            at = rows.get(depth.get(n.id)!) ?? [];
+          rows.set(depth.get(n.id)!, at);
+          // Positions are whole pixels, so one row's middles can differ by a half.
+          if (!at.some(y => Math.abs(y - mid) <= 1)) at.push(mid);
+        }
+        for (const [d, at] of rows)
+          if (at.length > 2) bad.push(`seed ${seed}: level ${d} has ${at.length} rows`);
+        if (across(on) > across(off) + 1) bad.push(`seed ${seed}: wider`);
+        if (across(on) < across(off) - 1) narrower++;
+      }
+      expect(bad).toEqual([]);
+      expect(narrower).toBeGreaterThan(10);
+    },
+    30_000,
+  );
 });
 
 describe('curved lines', () => {
