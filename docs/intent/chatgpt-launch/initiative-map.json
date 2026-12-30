@@ -8,7 +8,7 @@
     "last_updated": "2026-12-29",
     "summary": "Launch free inline diagrams in ChatGPT, then test a website subscription for private cross-device history.",
     "status": "active",
-    "next_action": "Test all three delivery modes on an isolated HTTPS endpoint in ChatGPT. Verify historical cleanup separately."
+    "next_action": "Build viewer controls and private editor handoff. Verify production retention separately before rollout."
   },
   "artifacts": {
     "intent_brief": {
@@ -528,9 +528,10 @@
         "proof": "Compare three response forms in ChatGPT and local harness",
         "valid_intermediate_state": "Working attachment plus isolated viewer proof",
         "rollback": "Remove UI association",
-        "status": "active",
+        "status": "completed",
         "evidence": [
-          "85a10ce35 pnpm prove:chatgpt passed locally across default, attachment and inline delivery. ChatGPT confirmation remains open."
+          "85a10ce35 pnpm prove:chatgpt passed locally across default, attachment and inline delivery. ChatGPT confirmation remains open.",
+          "ChatGPT web in Chrome showed one inline diagram at scales 2 and 3 without an image prompt. Both attachment controls showed text only. Reopening left 16 ledger entries unchanged. See integrations/chatgpt/README.md."
         ]
       },
       {
@@ -543,7 +544,8 @@
         "rollback": "Disable call logging and keep corrected disclosures",
         "status": "active",
         "evidence": [
-          "Local Worker proof found zero rows after public and admin calls. Historical deletion remains gated."
+          "Local Worker proof found zero rows after public and admin calls. Historical deletion remains gated.",
+          "Isolated D1 had one account, zero shares and zero retained MCP calls after the live tests."
         ]
       },
       {
@@ -556,7 +558,8 @@
         "rollback": "Revoke review sessions and disable review sign-in",
         "status": "active",
         "evidence": [
-          "Local reviewer sign-in and sign-out passed. Needs private credentials and real host consent."
+          "Local reviewer sign-in and sign-out passed. Needs private credentials and real host consent.",
+          "ChatGPT connected the dedicated lab reviewer through OAuth with draw scope."
         ]
       },
       {
@@ -569,7 +572,8 @@
         "rollback": "Disable listed connection while preserving ordinary clients",
         "status": "active",
         "evidence": [
-          "Local Worker proofs checked six tools, three delivery modes, OAuth consent, one debit under contention and report access. Live OAuth remains open."
+          "Local Worker proofs checked six tools, three delivery modes, OAuth consent, one debit under contention and report access. Live OAuth remains open.",
+          "Live OAuth succeeded on the isolated Worker. The original Draftably connection was unchanged."
         ]
       },
       {
