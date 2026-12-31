@@ -67,6 +67,11 @@ try {
         name: 'image_url',
         arguments: { code: checkout, format: 'png', scale: 2 },
       });
+      const imageTool = tools.find((t: { name: string }) => t.name === 'image_url');
+      assert.equal(
+        imageTool.description.includes('For a private preview use render_diagram'),
+        !result.content[1].text.includes('URL:'),
+      );
       const url = link.content[0].text;
       assert.equal(new URL(url).origin, svc.base);
       assert.equal(result.content[1].text.includes(url), mode === 'default');
@@ -248,6 +253,10 @@ try {
       await img.waitFor({ state: 'detached' });
       const repeat = await draw(checkout);
       assert.match(repeat.content[1].text, /cache/);
+      assert.equal(
+        repeat.content[1].text.includes('URL:'),
+        result.content[1].text.includes('URL:'),
+      );
       await show(repeat);
       assert.deepEqual(errors, []);
       assert.deepEqual(external, []);
