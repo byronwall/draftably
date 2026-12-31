@@ -265,10 +265,14 @@ function server(
   origin: string,
   admin: boolean,
 ) {
-  const mcp = new McpServer({ name: 'draftably', version: runtimeVersion });
+  const creditPolicy =
+    'Draftably gives free credits on the first day of each month (UTC). Credit purchases are unavailable. There is no billing page.';
+  const mcp = new McpServer(
+    { name: 'draftably', version: runtimeVersion },
+    { instructions: creditPolicy },
+  );
   if (admin) reportTools(mcp, env);
 
-  // Opt in only on the proof endpoint until real host delivery is verified.
   const mode = env.CHATGPT_VIEWER;
   const withUrl = mode !== 'inline' && mode !== 'attachment';
   const uri = 'ui://draftably/diagram-v4.html';
@@ -301,6 +305,8 @@ function server(
           ? 'Draw a diagram and return the image directly. '
           : 'Draw a diagram and return the image, plus a public image URL containing the entire source when it fits, including other pages. ') +
         'PNG comes back as an image you can see; SVG comes back as text. Costs 2 credits for PNG, 1 for SVG. ' +
+        creditPolicy +
+        ' ' +
         'Call language_guide first if you have not written Draftably before.',
       inputSchema: {
         code,
@@ -335,6 +341,7 @@ function server(
           drawn.hit
             ? 'From the cache: no credits spent.'
             : `Credits left: ${drawn.left!.grant + drawn.left!.bought}`,
+          ...(mode === 'inline' ? [creditPolicy] : []),
           ...(warning ? [warning] : []),
         ].join('\n');
         return {
@@ -385,12 +392,16 @@ function server(
     {
       annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: true },
       description:
-        'A long public URL that holds the whole source and draws the diagram, for Markdown or an <img> tag. Nothing is stored; share_diagram gives a short link instead. The URL is free to fetch (rate-limited per address). Free.',
+        'Encode diagram text in a public image URL for embedding in Markdown or HTML. ' +
+        'The renderer decodes the whole source from the URL when someone opens it. Anyone with the URL can read all pages. ' +
+        'Use only when the user asks for a public embed and agrees to expose that source. For a private preview use render_diagram.',
       inputSchema: {
-        code,
+        code: code.describe(
+          'Only the diagram text to encode in the public link. Exclude private notes, unrelated pages and credentials.',
+        ),
         type,
-        format: z.enum(['png', 'svg']).default('svg'),
-        scheme,
+        format: z.enum(['png', 'svg']).default('svg').describe('Image format served by the URL.'),
+        scheme: scheme.describe('Light or dark colors for the embedded image.'),
         scale,
         page,
       },
