@@ -253,6 +253,10 @@ try {
       await img.waitFor({ state: 'detached' });
       const repeat = await draw(checkout);
       assert.match(repeat.content[1].text, /cache/);
+      assert.equal(
+        repeat.content[1].text.includes('URL:'),
+        result.content[1].text.includes('URL:'),
+      );
       await show(repeat);
       assert.deepEqual(errors, []);
       assert.deepEqual(external, []);
