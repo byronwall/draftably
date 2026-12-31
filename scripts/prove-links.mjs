@@ -55,7 +55,9 @@ async function each(items, work) {
   );
 }
 
-const browser = await chromium.launch();
+const browser = await chromium.launch({
+  args: ['--use-mock-keychain', '--password-store=basic'],
+});
 // As a browser asks: `/api` answers other clients with plain text.
 const request = await playwright.newContext({ extraHTTPHeaders: { accept: 'text/html,*/*' } });
 
@@ -85,10 +87,13 @@ async function visit(work) {
 
 const ready = page =>
   page.waitForFunction(
-    () =>
-      [...document.querySelectorAll('h1, .canvas, .start, .cm-content')].some(el =>
-        el.checkVisibility(),
-      ),
+    () => {
+      // The static docs preview has a visible h1 and five links. Wait for the router
+      // to replace it before collecting sections or clicking the article's links.
+      const docs = /^\/docs(?:\/|$)/.test(location.pathname);
+      const selector = docs ? '#docs-content article h1' : 'h1, .canvas, .start, .cm-content';
+      return [...document.querySelectorAll(selector)].some(el => el.checkVisibility());
+    },
     undefined,
     { timeout: 15000 },
   );
