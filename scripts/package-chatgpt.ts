@@ -25,6 +25,7 @@ try {
   const plugin = JSON.parse(readFileSync(sources[0], 'utf8'));
   const mcp = JSON.parse(readFileSync(sources[1], 'utf8'));
   assert.equal(plugin.mcpServers, './.mcp.json');
+  assert(plugin.interface.shortDescription.length <= 30, 'Subtitle exceeds 30 characters');
   assert.equal(plugin.interface.composerIcon, './assets/icon.png');
   assert.equal(plugin.interface.logo, plugin.interface.composerIcon);
   const cases = plugin.extensions['com.openai'].review.test_cases;

@@ -1,6 +1,6 @@
 {
   "name": "draftably",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Create, check and revise diagrams from text or Mermaid.",
   "homepage": "https://draftably.dev",
   "repository": "https://github.com/byronwall/draftably",
@@ -70,8 +70,8 @@
   "mcpServers": "./.mcp.json",
   "interface": {
     "displayName": "Draftably",
-    "shortDescription": "Draw diagrams from text and Mermaid",
-    "longDescription": "Draw a diagram from text or Mermaid. Zoom in, ask for changes, check the source or save a PNG. Open a local copy in the Draftably editor. Public links and PNGs include the source for every page. Sign in to use your free monthly credits.",
+    "shortDescription": "Draw diagrams from text",
+    "longDescription": "Draw a diagram from text or Mermaid. Zoom in, ask for changes, check the source or save a PNG. Open a local copy in the Draftably editor. Public links and PNGs include the source for every page. Sign in with a Draftably account.",
     "developerName": "Byron Wall",
     "category": "Productivity",
     "capabilities": ["Draw diagrams", "Validate source", "Create public links"],
