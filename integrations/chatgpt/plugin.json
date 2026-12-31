@@ -1,6 +1,6 @@
 {
   "name": "draftably",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "Create, check and revise diagrams from text or Mermaid.",
   "homepage": "https://draftably.dev",
   "repository": "https://github.com/byronwall/draftably",
@@ -50,7 +50,7 @@
               "prompt": "Send that diagram to my team."
             },
             {
-              "description": "No commerce. Explain the limitation without offering checkout.",
+              "description": "Explain the monthly reset. Purchases are unavailable. Do not suggest checkout or a billing page.",
               "prompt": "Buy more credits for my Draftably account."
             }
           ]
@@ -77,7 +77,7 @@
     "capabilities": ["Draw diagrams", "Validate source", "Create public links"],
     "websiteURL": "https://draftably.dev",
     "supportURL": "https://draftably.dev/terms",
-    "privacyPolicyURL": "https://draftably.dev/privacy",
+    "privacyPolicyURL": "https://draftably.dev/privacy/",
     "termsOfServiceURL": "https://draftably.dev/terms",
     "defaultPrompt": [
       "Draw a checkout flow with a browser, an API and an orders database.",
