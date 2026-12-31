@@ -394,7 +394,8 @@ function server(
       description:
         'Encode diagram text in a public image URL for embedding in Markdown or HTML. ' +
         'The renderer decodes the whole source from the URL when someone opens it. Anyone with the URL can read all pages. ' +
-        'Use only when the user asks for a public embed and agrees to expose that source. For a private preview use render_diagram.',
+        'Use only when the user asks for a public embed and agrees to expose that source.' +
+        (withUrl ? '' : ' For a private preview use render_diagram.'),
       inputSchema: {
         code: code.describe(
           'Only the diagram text to encode in the public link. Exclude private notes, unrelated pages and credentials.',
