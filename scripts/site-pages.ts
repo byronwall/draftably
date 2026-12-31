@@ -81,7 +81,7 @@ const clip = (text: string) => {
   return `${flat.slice(0, 147).replace(/\s+\S*$/, '')}…`;
 };
 
-async function docsPages(): Promise<Meta[]> {
+async function siteContent() {
   // The docs read DSL.md and their pages through Vite (`?raw`, globs), so load them the same way.
   const server = await createServer({
     configFile: path.join(root, 'vite.site.config.ts'),
@@ -112,7 +112,8 @@ async function docsPages(): Promise<Meta[]> {
       const target = pages.find(p => p.path === `docs/${to}`)!;
       return { ...target, path: `docs/${from}`, movedTo: target.path };
     });
-    return [...pages, ...moved];
+    const { legalHtml } = await server.ssrLoadModule('/legal/content.ts');
+    return { pages: [...pages, ...moved], privacy: legalHtml('privacy') as string };
   } finally {
     await server.close();
   }
@@ -127,8 +128,11 @@ const urlOf = (meta: Meta) => {
   return `${origin}${base}${p ? `${p}/` : ''}`;
 };
 
-/** The page's text before the app runs. One line, so a second run can find and replace it. */
+/** The page's text before the app runs. The home page stays on one line for repeat builds. */
 function staticBody(meta: Meta) {
+  if (meta.path === 'privacy') {
+    return `<div class="page"><main class="legal"><article class="doc">${privacy}</article></main></div>`;
+  }
   const links = [
     [`${base}app/`, 'Editor'],
     [`${base}play/`, 'Playground'],
@@ -174,7 +178,8 @@ const template = fs
   .split('\n')
   .filter(line => !/(property="og:|name="twitter:|rel="canonical"|name="theme-color")/.test(line))
   .join('\n');
-const all = [...SITE, ...(await docsPages())];
+const { pages, privacy } = await siteContent();
+const all = [...SITE, ...pages];
 for (const meta of all) {
   const file = path.join(out, meta.path, 'index.html');
   fs.mkdirSync(path.dirname(file), { recursive: true });
